@@ -188,6 +188,14 @@ optional [gpu-unlock](docs/GPU-UNLOCK.md) module; without it expect lower prefil
 - **Tuned draft head**: faster decode with identical output.
 - **Setup**: a tuned single-GPU profile by default, a check that the context you pick fits your VRAM, the best model file that fits fully on big cards, and updates that bring existing installs to the same settings.
 
+## Inkling 2 Mini (optional, new in 0.6.0)
+<!-- DRAFT for owner review; speed row from the merged-build verification run -->
+
+A second engine, `strata-inkling`, runs Inkling 2 Mini (a looped mixture-of-experts model). It is built separately
+and off by default, so the Qwen setup above does not change. Tested on RTX 3080 20 GB + 10 GB: SQ-10 decodes about
+106-112 tok/s plain and 131-220 tok/s with the drafter (depends on the text), up to 1M context.
+Build, presets and switches: [docs/INKLING.md](docs/INKLING.md).
+
 ## Ready-made configs
 
 `./setup.sh` writes a config for your card. If you have one of the cards below you can also start from the exact

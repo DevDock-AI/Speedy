@@ -1,5 +1,12 @@
 # Changelog
 
+## Speedy 0.6.0 (DRAFT, date TBD)
+<!-- DRAFT for owner review -->
+- **New optional engine: Inkling 2 Mini** (`strata-inkling`, sources in `engines/inkling2/`, build off by default; the Qwen engine and its binary are unchanged). Tested on RTX 3080 20 GB + 10 GB with the two-card expert split. See [docs/INKLING.md](docs/INKLING.md).
+- What is faster than the stock engine: output head kept resident, activation quantised once per step, output head split by vocabulary across both cards, exact verify window for the drafter, fused prompt attention, long-context fixes, and a KV split that runs long-context attention on both cards (512K decode +72.6%).
+- Five presets for 20 GB + 10 GB in `configs/inkling/` (SQ-10 / SQ-15 / SQ-20 at 32K with the drafter, SQ-10 at 200K and 1M). Every switch is off in the code; the presets turn on the tested ones.
+- serve/version.py -> 0.6.0.
+
 ## Speedy 0.5.5 (2026-11-24)
 - **New coding-tuned MTP drafter, downloaded from Hugging Face**: setup and updates now fetch the draft head's `dense.bin` from [DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP](https://huggingface.co/DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP), pinned to a fixed commit and checked by size and sha256. Measured against the stock draft head (same engine, back-to-back runs): about +10% decode on Signal AP-Q4_K_XL and +4% on UD-Q4_K_XL. Existing installs switch to it on their next update.
 - If Hugging Face cannot be reached or a file does not match, setup falls back to the previous drafter (GitHub release asset), then to the stock one; setup never fails because of it. The download goes to a temporary file and replaces the old one only after it checks out. `HF_ENDPOINT` mirrors work. `STRATA_MTP_HF=0` skips Hugging Face; `--mtp-drafter stock` / `STRATA_MTP_DRAFTER=stock` still keep the stock drafter.
