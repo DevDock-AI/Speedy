@@ -413,6 +413,34 @@ int main(int argc, char** argv) {
         const strata::GgufModel m2({tp.string()});
         check(!strata::core::check_gguf_layout(m2, t, err, &n) && err.find("blk.8.indexer.k_proj") != std::string::npos,
               "an MTP indexer tensor, optional, is still shape-checked when present");
+        // the reader splits a fused shared expert when the metadata declares it (expert_count 5 = 2^2 + 1, no shared
+        // width): the routed tensors become [.., .., 4] at the same offset and the last expert's bytes read as 2-D
+        // blk.N.ffn_*_shexp.weight; the layout check takes that view, and the bytes are the fused tensor's last 1/5
+        for (auto& x : ts)
+            if (x.name == "blk.8.indexer.k_proj.weight") x.shape[1] -= 1;
+        fixture::write(tp, {fixture::str("general.architecture", "qwen4exp"), fixture::u32("qwen4exp.expert_count", 5)}, ts);
+        {
+            const strata::GgufFile raw(tp.string());
+            const strata::GgufModel m3({tp.string()});
+            const strata::TensorInfo* ex = m3.find("blk.2.ffn_up_exps.weight");
+            const strata::TensorInfo* sh = m3.find("blk.2.ffn_up_shexp.weight");
+            size_t nsh = 0;
+            for (int64_t l = 0; l < t.n_layers + t.n_mtp_layers; ++l)
+                for (const char* r : {"gate", "up", "down"})
+                    nsh += m3.find("blk." + std::to_string(l) + ".ffn_" + r + "_shexp.weight") != nullptr;
+            check(raw.fused_shared_routed_count() == 4 && ex && sh && ex->shape.size() == 3 && ex->shape[2] == 4 &&
+                      sh->shape.size() == 2 && sh->shape[0] == ex->shape[0] && sh->shape[1] == ex->shape[1] &&
+                      sh->offset == ex->offset + strata::tensor_payload_bytes(*sh) * 4 &&
+                      nsh == (size_t) (3 * (t.n_layers + t.n_mtp_layers)),
+                  "a fused shared expert is split at read: routed [.., .., 4] + 2-D *_shexp over the last expert");
+            if (sh && ex) {
+                const uint8_t* a = raw.tensor_data(*sh);
+                const uint8_t* b = raw.tensor_data(*ex) + strata::tensor_payload_bytes(*sh) * 4;
+                check(a == b, "the shared expert's bytes are the fused tensor's last slice");
+            }
+            err.clear();
+            check(strata::core::check_gguf_layout(m3, t, err, &n), "the split view passes the fused layout check " + err);
+        }
     }
     std::printf(g_fail ? "FAILED (%d)\n" : "ALL PASSED\n", g_fail);
     return g_fail ? 1 : 0;

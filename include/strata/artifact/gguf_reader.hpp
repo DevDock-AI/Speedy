@@ -429,6 +429,16 @@ public:
     }
     const uint8_t* tensor_data(const TensorInfo& t) const { return base_ + data_start_ + t.offset; }
 
+    /// The routed-expert count of a file whose metadata declares a FUSED shared expert (Qwen4-35B: expert_count
+    /// N + 1 with the shared expert as the last one; `expert_shared_count = 1`, or expert_count = 2^k + 1 with no
+    /// expert_shared_feed_forward_length - the rule of read_geometry), else 0.
+    uint64_t fused_shared_routed_count() const;
+    /// Splits every blk.N.ffn_{gate,up,down}_exps.weight of `n_routed + 1` experts into the routed tensor
+    /// ([.., .., n_routed], same offset) and a 2-D blk.N.ffn_{gate,up,down}_shexp.weight over the last expert's bytes,
+    /// so every reader of `tensors()` sees an ordinary shared expert.  Runs at open for a file with the metadata;
+    /// a later shard of a split model (no metadata of its own) gets it from GgufModel.  Returns the tensors split.
+    size_t split_fused_shared_expert(uint64_t n_routed);
+
 private:
     void open() {
 #ifdef _WIN32
@@ -520,6 +530,7 @@ private:
             if (n_tensors != 0) throw std::runtime_error("GGUF: data section starts past EOF");
             data_start_ = size_;
         }
+        if (const uint64_t nr = fused_shared_routed_count()) split_fused_shared_expert(nr);
     }
 
     std::string path_;
@@ -551,6 +562,52 @@ inline uint64_t tensor_payload_bytes(const TensorInfo& t) {
     return blocks * (uint64_t) bb;
 }
 
+inline uint64_t GgufFile::fused_shared_routed_count() const {
+    const MetaValue* arch = get("general.architecture");
+    if (!arch || arch->type != MetaType::STRING) return 0;
+    const std::string p = arch->s + ".";
+    const MetaValue* ec = get(p + "expert_count");
+    if (!ec || !ec->is_num()) return 0;
+    const uint64_t e = ec->u;
+    uint64_t shared = 0;
+    if (const MetaValue* sc = get(p + "expert_shared_count"); sc && sc->is_num()) shared = sc->u;
+    const bool odd_pow2 = e > 2 && ((e - 1) & (e - 2)) == 0;
+    if (shared == 1 || (shared == 0 && odd_pow2 && !get(p + "expert_shared_feed_forward_length"))) return e - 1;
+    return 0;
+}
+
+inline size_t GgufFile::split_fused_shared_expert(uint64_t n_routed) {
+    static const char* roles[3] = {"gate", "up", "down"};
+    if (n_routed == 0) return 0;
+    std::vector<TensorInfo> add;
+    for (auto& t : tensors_) {
+        if (t.name.rfind("blk.", 0) != 0 || t.shape.size() != 3 || t.shape[2] != n_routed + 1) continue;
+        for (const char* r : roles) {
+            const std::string suf = std::string(".ffn_") + r + "_exps.weight";
+            if (t.name.size() <= suf.size() || t.name.compare(t.name.size() - suf.size(), suf.size(), suf) != 0) continue;
+            const uint64_t bytes = tensor_payload_bytes(t);
+            if (bytes == 0 || bytes % (n_routed + 1) != 0) break;   // left whole: the layout check names it
+            const uint64_t per = bytes / (n_routed + 1);
+            TensorInfo sh;
+            sh.name = t.name.substr(0, t.name.size() - suf.size()) + ".ffn_" + r + "_shexp.weight";
+            sh.shape = {t.shape[0], t.shape[1]};
+            sh.type = t.type;
+            sh.offset = t.offset + per * n_routed;
+            t.shape[2] = n_routed;
+            add.push_back(std::move(sh));
+            break;
+        }
+    }
+    for (auto& a : add) {
+        bool dup = false;
+        for (const auto& t : tensors_) dup = dup || t.name == a.name;
+        if (dup) throw std::runtime_error("GGUF: " + a.name + " is in the file and in the fused shared expert");
+    }
+    const size_t n = add.size();
+    for (auto& a : add) tensors_.push_back(std::move(a));
+    return n;
+}
+
 // The shards of one model (strata::gguf_split_paths), opened together; tensors are looked up across all of them.
 // From eddoursul/Strata 8029fa9, with the split-key validation of #255 (gopinath87607) made a property of the
 // model rather than of one loader: a split GGUF carries the model's metadata (general.architecture and the
@@ -568,6 +625,8 @@ public:
         if (paths.empty()) throw std::runtime_error("GGUF: a model needs at least one shard");
         for (const auto& p : paths) shards_.push_back(std::make_unique<GgufFile>(p));
         validate_split();
+        if (const uint64_t nr = shards_[0]->fused_shared_routed_count())   // shard 0 split itself at open
+            for (size_t i = 1; i < shards_.size(); ++i) shards_[i]->split_fused_shared_expert(nr);
         for (size_t i = 0; i < shards_.size(); ++i)
             for (const auto& t : shards_[i]->tensors()) {
                 const auto ins = index_.emplace(t.name, std::make_pair(i, &t));

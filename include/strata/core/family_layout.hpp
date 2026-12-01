@@ -315,6 +315,10 @@ inline bool check_gguf_layout(const strata::GgufModel& m, const ModelGeometry& g
         }
         bool same = t->shape.size() == shape.size();
         for (size_t i = 0; same && i < shape.size(); ++i) same = t->shape[i] == (uint64_t) shape[i];
+        // a fused shared expert's routed tensor, as GgufFile reads it: split to n_expert (+ the *_shexp slices)
+        if (!same && g.shexp_fused && shape.size() == 3 && shape[2] == g.n_expert + 1 && t->shape.size() == 3 &&
+            t->shape[0] == (uint64_t) shape[0] && t->shape[1] == (uint64_t) shape[1] && t->shape[2] == (uint64_t) g.n_expert)
+            same = true;
         if (!same) {
             std::string got, want;
             for (uint64_t d : t->shape) got += (got.empty() ? "" : ", ") + std::to_string(d);
