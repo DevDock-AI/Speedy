@@ -22,20 +22,25 @@
 // All of those are asserted observable in `ple_parity.cpp` rather than trusted.
 #pragma once
 
+#include "strata/core/geometry.hpp"
+
 #include <cstdint>
 #include <string>
 
 namespace strata::kernels {
 
 // ---- geometry, every value confirmed against the artifact (docs/gguf-metadata.txt) ----
-inline constexpr int NG_N_EMBD = 2560;          // n_embd
-inline constexpr int PLE_HEAD_DIM = 160;        // qwen4exp.embedding_length_per_layer_input
-inline constexpr int NGRAM_SIZE = 3;            // qwen4exp.ple.ngram_size
-inline constexpr int HEADS_PER_NGRAM = 8;       // qwen4exp.ple.heads_per_ngram
+// From the compiled shape (core/geometry.hpp): Flash-Next 2560 / 160, the Qwen4-35B edition 2048 / 128.
+inline constexpr int NG_N_EMBD = (int) strata::core::kCompiledGeometry.n_embd;                 // n_embd
+inline constexpr int PLE_HEAD_DIM = (int) strata::core::kCompiledGeometry.ple_head_dim;        // qwen4exp.embedding_length_per_layer_input
+inline constexpr int NGRAM_SIZE = (int) strata::core::kCompiledGeometry.ple_ngram;             // qwen4exp.ple.ngram_size
+inline constexpr int HEADS_PER_NGRAM = (int) strata::core::kCompiledGeometry.ple_heads_per_ngram;   // qwen4exp.ple.heads_per_ngram
 inline constexpr int PLE_N_HEADS = (NGRAM_SIZE - 1) * HEADS_PER_NGRAM;   // 16
-inline constexpr int PLE_CONV_KERNEL = 4;       // qwen4exp.ple.conv_kernel
+inline constexpr int PLE_CONV_KERNEL = (int) strata::core::kCompiledGeometry.ple_conv;         // qwen4exp.ple.conv_kernel
+static_assert(PLE_N_HEADS * PLE_HEAD_DIM == NG_N_EMBD, "the PLE heads flatten to n_embd");
+static_assert(PLE_HEAD_DIM % 32 == 0, "PLE rows are whole 32-value blocks");
 inline constexpr int32_t PLE_EOS_TOKEN_ID = 248044;
-inline constexpr int NG_HC = 4;                 // hyper_connection.count
+inline constexpr int NG_HC = (int) strata::core::kCompiledGeometry.hc;   // hyper_connection.count
 inline constexpr int NG_HC_DIM = NG_HC * NG_N_EMBD;                      // 10240
 inline constexpr int NG_HIST = (PLE_CONV_KERNEL - 1) * NGRAM_SIZE;       // 9
 inline constexpr int32_t TOKEN_NULL = -1;       // LLAMA_TOKEN_NULL
@@ -92,6 +97,7 @@ struct PleConsts {
     uint64_t mult[NGRAM_SIZE];
     uint64_t vocab[PLE_N_HEADS];
     uint64_t offset[PLE_N_HEADS];
+    int32_t eos = PLE_EOS_TOKEN_ID;   ///< qwen4exp.ple.eos_token_id: the n-gram context cut
 };
 PleConsts ple_artifact_consts();
 

@@ -1578,7 +1578,7 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
     // (plan_, skip_) come after the addition, and so does its doorbell - so the host's pool(l+1), which overwrites the
     // doorbell payload and h_ymiss_, starts only after the GPU has waited for flag l and copied layer l's rows.
     const bool dfr = defer_ok(T, nullptr);
-    auto deferred = [&](int64_t l) { return dfr && l + 1 < le_ && !(ple_on && l == 0); };
+    auto deferred = [&](int64_t l) { return dfr && l + 1 < le_ && !(ple_on && l + 1 == ple_layer()); };
     // STRATA_VERIFY_DEFER_CPU_BELOW: post(l) of a deferred layer waits for the partial flag and takes the CPU rows of routing
     // weight >= defer_heavy_; late_add takes the others (copy_rows_by_weight, the plan's GPU rows zeroed as by
     // copy_rows_from_mapped).  The host's side is heavy_layer (the same layers).
@@ -1730,7 +1730,7 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
         // the previous layer's FFN write, folded into this layer's first read (a control vector after it has
         // already applied it)
         bool pending = l > 0 && !cvec().covers(l - 1);
-        if (l == 1 && ple_on) {
+        if (l == ple_layer() && ple_on) {
             if (grp == 0) {
                 if (tp_) tp_wait_epoch(m_ple_flag_, tp_epoch_d_, 1, cs);   // the rows gathered once, for both cards
                 else if (ar_on()) wait_flag_ge(m_flag_, 1, cs);
@@ -3216,7 +3216,7 @@ bool Verifier::defer_ok(int T, std::string* why) const {
     if (remote_opt_ != nullptr) return no("--remote-expert-opt");
     if (ar_on()) return no("every expert of the stage is in VRAM: no CPU rows");
     // record_window's deferred(): not the stage's last layer, nor layer 0 under the PLE block
-    const bool ple_layer0 = lb_ == 0 && ss_->ple.ready() && ple_stage();
+    const bool ple_layer0 = lb_ <= ple_layer() - 1 && ss_->ple.ready() && ple_stage();   // holds the layer before it
     if (le_ - 1 - lb_ - (ple_layer0 ? 1 : 0) < 1) return no("no layer of the stage to defer");
     // (STRATA_FUSE_HEAD_GR changes only the last layer's write, which is never deferred)
     const strata::kernels::Cvec& cv = strata::kernels::cvec();
@@ -3229,7 +3229,7 @@ bool Verifier::defer_ok(int T, std::string* why) const {
 // (the others run in one pass; run and service raise the partial flag after every pool call anyway, so a layer this
 // misjudges is slower, never stuck)
 bool Verifier::heavy_layer(int T, int64_t l) const {
-    if (defer_heavy_ <= 0.0f || l + 1 >= le_ || (l == 0 && ss_->ple.ready() && ple_stage())) return false;
+    if (defer_heavy_ <= 0.0f || l + 1 >= le_ || (l + 1 == ple_layer() && ss_->ple.ready() && ple_stage())) return false;
     return defer_ok(T, nullptr);
 }
 

@@ -674,12 +674,24 @@ inline std::string check_architecture_qwen35moe(const GgufFile& g) {
 /// keys every qwen4exp file has carried since the first guard are required; any other key the file does not carry
 /// keeps the compiled value.  The keys that describe one thing twice (the interval and `compress_ratios`, the key
 /// and value head widths, the routed and shared expert widths) must agree.
+/// An optional non-negative integer key: absent leaves `out`; false with `err` when it is not an integer.
+inline bool read_int_opt0(const GgufFile& f, const std::string& key, int64_t& out, std::string& err) {
+    const MetaValue* v = f.get(key);
+    if (!v) return true;
+    if (!v->is_num() || v->type == MetaType::F32 || v->type == MetaType::F64 || v->type == MetaType::BOOL) {
+        err = key + " is not an integer";
+        return false;
+    }
+    out = (int64_t) v->u;
+    return true;
+}
+
 inline std::string read_geometry(const GgufFile& f, core::ModelGeometry& g) {
     g = core::kCompiledGeometry;
     const MetaValue* arch = f.get("general.architecture");
     if (!arch) return "missing general.architecture";
-    if (arch->s != "qwen4exp") return "architecture is '" + arch->s + "', this engine requires 'qwen4exp'";
-    const std::string p = "qwen4exp.";
+    if (!is_qwen4_arch(arch->s)) return "architecture is '" + arch->s + "', this engine requires 'qwen4exp'";
+    const std::string p = arch->s + ".";
     std::string err;
     // an integer key into `out`: present and positive, or absent and not `required`
     auto read_int = [&](const char* key, int64_t& out, bool required) {
@@ -725,10 +737,31 @@ inline std::string read_geometry(const GgufFile& f, core::ModelGeometry& g) {
         {"hyper_connection.count", &core::ModelGeometry::hc, false},
         {"hyper_connection.low_rank", &core::ModelGeometry::hc_lr, false},
         {"expert_feed_forward_length", &core::ModelGeometry::n_ff, false},
+        {"embedding_length_per_layer_input", &core::ModelGeometry::ple_head_dim, false},
+        {"ple.ngram_size", &core::ModelGeometry::ple_ngram, false},
+        {"ple.heads_per_ngram", &core::ModelGeometry::ple_heads_per_ngram, false},
+        {"ple.conv_kernel", &core::ModelGeometry::ple_conv, false},
     };
+    g.ple_head_dim = -1;   // absent: n_embd / the PLE heads, below
     for (const Key& k : keys)
         if (!read_int(k.key, g.*k.field, k.required)) return err;
+    if (g.ple_head_dim < 0) g.ple_head_dim = g.n_embd / std::max<int64_t>(1, g.ple_n_heads());
 
+    // A fused shared expert (Qwen4-35B: expert_count 257 / expert_used_count 9 with the shared one as the last
+    // expert) is declared by `expert_shared_count = 1`, or by `expert_count` = 257 = 2^k + 1 with no separate
+    // shared-expert width; then the routed count and top-k are one less and the loader splits the shared slice.
+    {
+        int64_t shared = 0;
+        if (!read_int_opt0(f, p + "expert_shared_count", shared, err)) return err;
+        const bool odd_pow2 = g.n_expert > 2 && ((g.n_expert - 1) & (g.n_expert - 2)) == 0;
+        if (shared > 1) return p + "expert_shared_count = " + std::to_string(shared) + ", the engine takes one shared expert";
+        if (shared == 1 || (odd_pow2 && !f.get(p + "expert_shared_feed_forward_length"))) {
+            if (g.n_expert_used < 2) return p + "expert_used_count must count the fused shared expert too";
+            g.n_expert -= 1;
+            g.n_expert_used -= 1;
+            g.shexp_fused = true;
+        }
+    }
     int64_t value_length = g.head_dim, ff_shexp = g.n_ff;
     if (!read_int("attention.value_length", value_length, false) ||
         !read_int("expert_shared_feed_forward_length", ff_shexp, false))
@@ -740,6 +773,14 @@ inline std::string read_geometry(const GgufFile& f, core::ModelGeometry& g) {
         return p + "expert_shared_feed_forward_length = " + std::to_string(ff_shexp) +
                " and expert_feed_forward_length = " + std::to_string(g.n_ff) +
                ": the shared expert is read with the routed experts' width";
+    // an in-file MTP block (nextn) sits after the trunk and is not a trunk layer
+    {
+        int64_t nextn = 0;
+        if (!read_int_opt0(f, p + "nextn_predict_layers", nextn, err)) return err;
+        if (nextn >= g.n_layers) return p + "nextn_predict_layers is not smaller than block_count";
+        g.n_layers -= nextn;
+        g.n_mtp_layers = nextn;
+    }
     if (const MetaValue* v = f.get(p + "attention.layer_norm_rms_epsilon")) {
         if (!v->is_num() || !(v->num() > 0)) return p + "attention.layer_norm_rms_epsilon must be a positive number";
         g.rms_eps = v->num();
@@ -748,6 +789,22 @@ inline std::string read_geometry(const GgufFile& f, core::ModelGeometry& g) {
         if (v->type != MetaType::ARRAY || v->count == 0) return "tokenizer.ggml.tokens is not a list of tokens";
         g.n_vocab = (int64_t) v->count;
     }
+    // The PLE layer, 0-based as the converter writes it (Flash-Next: `ple.layers = [1]`, the layer whose blk.1.ple_*
+    // tensors run the block; HF's config calls the same layer `ple_layer_ids = [2]`, "the rows arrive before layer 2").
+    if (const MetaValue* v = f.get(p + "ple.layers")) {
+        int64_t id = -1;
+        if (v->type == MetaType::ARRAY && v->items.size() == 1 && v->items[0].is_num()) id = (int64_t) v->items[0].u;
+        else if (v->type != MetaType::ARRAY && v->is_num()) id = (int64_t) v->u;
+        if (id < 0 || id >= g.n_layers)
+            return p + "ple.layers must name one layer in 0.." + std::to_string(g.n_layers - 1) +
+                   " (the engine runs one PLE block)";
+        g.ple_layer = id;
+    }
+    if ((g.ple_ngram - 1) * g.ple_heads_per_ngram * g.ple_head_dim != g.n_embd)
+        return p + "embedding_length_per_layer_input = " + std::to_string(g.ple_head_dim) + " x " +
+               std::to_string((g.ple_ngram - 1) * g.ple_heads_per_ngram) + " PLE heads is not embedding_length = " +
+               std::to_string(g.n_embd);
+    if (g.ple_head_dim % 32) return p + "embedding_length_per_layer_input must be a multiple of 32 (block formats)";
 
     if (g.n_head % g.n_head_kv != 0)
         return p + "attention.head_count = " + std::to_string(g.n_head) + " is not a multiple of head_count_kv = " +
@@ -766,7 +823,8 @@ inline std::string read_geometry(const GgufFile& f, core::ModelGeometry& g) {
     // The layer split, twice over: the interval, and a ratio per layer that is non-zero (the indexer's pooling
     // block) exactly on the full-attention layers.
     if (const MetaValue* v = f.get(p + "attention.compress_ratios")) {
-        if (v->type != MetaType::ARRAY || v->count != (uint64_t) g.n_layers || v->items.size() != v->count)
+        if (v->type != MetaType::ARRAY || v->items.size() != v->count ||
+            (v->count != (uint64_t) g.n_layers && v->count != (uint64_t) (g.n_layers + g.n_mtp_layers)))
             return p + "attention.compress_ratios must list one entry for each of the " + std::to_string(g.n_layers) +
                    " layers";
         // A list of zeros only is a converter's placeholder, not a layer split (#2396: orcarouter's
@@ -802,8 +860,7 @@ inline std::string read_geometry(const GgufFile& f, core::ModelGeometry& g) {
 /// Returns "" when the compiled kernels can run `g`, else the first metadata key whose value they are not
 /// compiled for.  Only the expert count and the experts per token are free (the router and the expert paths
 /// take them at run time); the vocabulary is free because the head and the embedding take their tensors' shapes.
-inline std::string geometry_unsupported(const core::ModelGeometry& g) {
-    const core::ModelGeometry& c = core::kCompiledGeometry;
+inline std::string geometry_unsupported(const core::ModelGeometry& g, const core::ModelGeometry& c) {
     struct Pin {
         const char* key;
         int64_t core::ModelGeometry::*field;
@@ -828,11 +885,15 @@ inline std::string geometry_unsupported(const core::ModelGeometry& g) {
         {"hyper_connection.count", &core::ModelGeometry::hc},
         {"hyper_connection.low_rank", &core::ModelGeometry::hc_lr},
         {"expert_feed_forward_length", &core::ModelGeometry::n_ff},
+        {"embedding_length_per_layer_input", &core::ModelGeometry::ple_head_dim},
+        {"ple.ngram_size", &core::ModelGeometry::ple_ngram},
+        {"ple.heads_per_ngram", &core::ModelGeometry::ple_heads_per_ngram},
+        {"ple.conv_kernel", &core::ModelGeometry::ple_conv},
     };
     for (const Pin& pin : pins)
         if (g.*pin.field != c.*pin.field)
             return std::string("qwen4exp.") + pin.key + " = " + std::to_string(g.*pin.field) +
-                   ", the kernels are compiled for " + std::to_string(c.*pin.field);
+                   ", the kernels are compiled for " + std::to_string(c.*pin.field) + core::other_shape_hint(g);
     // one constant in the norm kernels; the files carry it as an f32, so compare at f32 precision
     if (std::abs(g.rms_eps - c.rms_eps) > 1e-6 * c.rms_eps) {
         char buf[160];
@@ -841,6 +902,19 @@ inline std::string geometry_unsupported(const core::ModelGeometry& g) {
         return buf;
     }
     return {};
+}
+
+/// `geometry_unsupported` against the shape THIS build is compiled for.
+inline std::string geometry_unsupported(const core::ModelGeometry& g) {
+    return geometry_unsupported(g, core::kCompiledGeometry);
+}
+
+/// Index into core::kCompiledShapes of the shape `g` is, or -1: a file every key of which some build of the
+/// engine is compiled for (the strict check, against the whole shape set rather than this build's shape).
+inline int known_compiled_shape(const core::ModelGeometry& g) {
+    for (int i = 0; i < (int) (sizeof core::kCompiledShapes / sizeof core::kCompiledShapes[0]); ++i)
+        if (geometry_unsupported(g, core::kCompiledShapes[i]).empty()) return i;
+    return -1;
 }
 
 /// The architecture guard: "" when the engine can read the model whose metadata shard is `f`.  Qwen3.8-Flash-Next
@@ -853,7 +927,15 @@ inline std::string check_architecture(const GgufFile& f) {
     if (family == ModelFamily::Qwen35Moe) return check_architecture_qwen35moe(f);
     core::ModelGeometry g;   // anything else is refused by name by read_geometry
     std::string err = read_geometry(f, g);
-    if (err.empty()) err = geometry_unsupported(g);
+    // strict, but against the whole shape set: a Qwen4-35B file reads (tools, tests, the converter) in any build;
+    // the engine guard below then requires the shape THIS build's kernels are compiled for
+    if (err.empty() && known_compiled_shape(g) < 0) {
+        // name the first key that differs from the shape of the same width, if one is in the set
+        const core::ModelGeometry* near = &core::kCompiledGeometry;
+        for (const core::ModelGeometry& c : core::kCompiledShapes)
+            if (c.n_embd == g.n_embd) near = &c;
+        err = geometry_unsupported(g, *near);
+    }
     return err;
 }
 
@@ -862,6 +944,12 @@ inline std::string check_architecture(const GgufFile& f) {
 inline std::string check_engine_architecture(const GgufFile& g) {
     std::string err = check_architecture(g);
     if (!err.empty()) return err;
+    if (model_family(g) == ModelFamily::Qwen4Exp) {
+        core::ModelGeometry geo;
+        read_geometry(g, geo);
+        err = geometry_unsupported(geo);
+        if (!err.empty()) return err;
+    }
     return model_family_not_supported(model_family(g));
 }
 

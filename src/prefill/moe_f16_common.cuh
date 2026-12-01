@@ -27,6 +27,7 @@
 // SOFTWARE.
 #pragma once
 
+#include "strata/core/geometry.hpp"
 #include <cstdint>
 #include <cstdlib>
 
@@ -47,8 +48,11 @@ namespace strata::prefill::fused::f16 {
 constexpr int AB = 80;           // activation / H bytes per 64 values: 64 codes, {d0, d1}, {sum0, sum1}
 constexpr int THREADS = 256;
 constexpr int ROWS = 128;        // weight rows per work item
-constexpr int GU_NFB = 640 / 64, D_NFB = 2560 / ROWS;   // work items per tile: 64 features, 128 output rows
-constexpr int GU_ACT_LD = 2560 / 64 * AB, H_LD = 640 / 64 * AB;   // bytes per activation / H row
+// the compiled shape's widths (core/geometry.hpp): Flash-Next 640 / 2560, the Qwen4-35B edition 512 / 2048
+constexpr int PF_FF = (int) strata::core::kCompiledGeometry.n_ff, PF_H = (int) strata::core::kCompiledGeometry.n_embd;
+static_assert(PF_FF % 64 == 0 && PF_H % ROWS == 0, "whole tiles");
+constexpr int GU_NFB = PF_FF / 64, D_NFB = PF_H / ROWS;   // work items per tile: 64 features, 128 output rows
+constexpr int GU_ACT_LD = PF_H / 64 * AB, H_LD = PF_FF / 64 * AB;   // bytes per activation / H row
 
 /// STRATA_PF_F16=1 (on top of STRATA_PF_FUSED=1): the covered formats take the F16 kernels on gfx11.
 inline bool requested() {

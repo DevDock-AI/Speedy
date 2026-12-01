@@ -139,6 +139,17 @@ endif()
 option(STRATA_BUILD_TESTS "Build the test suite" ${_strata_tests_default})
 option(STRATA_BUILD_CONVERSATION_TESTS "Build standalone conversation cache tests" OFF)
 option(STRATA_WERROR "Treat compiler warnings as errors" OFF)
+# The model shape the kernels are compiled for (include/strata/core/geometry.hpp kCompiledShapes).  One shape per build:
+# flash_next (the default, Qwen3.8-Flash-Next, unchanged) or qwen4_35b (EXPERIMENTAL: Qwen4-35B-A3B from a leaked,
+# unverified config; the engine path is not complete - docs in the qwen4 prep notes).
+set(STRATA_SHAPE "flash_next" CACHE STRING "Model shape the kernels are compiled for: flash_next or qwen4_35b")
+set_property(CACHE STRATA_SHAPE PROPERTY STRINGS flash_next qwen4_35b)
+if(STRATA_SHAPE STREQUAL "qwen4_35b")
+  add_compile_definitions(STRATA_SHAPE_QWEN4_35B=1)
+  message(STATUS "Strata: kernels compiled for the Qwen4-35B-A3B shape (EXPERIMENTAL)")
+elseif(NOT STRATA_SHAPE STREQUAL "flash_next")
+  message(FATAL_ERROR "STRATA_SHAPE must be flash_next or qwen4_35b, not '${STRATA_SHAPE}'")
+endif()
 # #2027: defined here, before the GPU section reads it to register the native-expert tests (it was defined at the
 # native-experts section far below, so a first configure registered four tests fewer than the second)
 option(STRATA_NATIVE_EXPERTS "Native (IQ) expert support through ggml-cpu" ON)

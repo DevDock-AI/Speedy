@@ -8,6 +8,7 @@
 // once (or on CUDA, where the read is not built) the read reports that it did not run and the test passes as a skip.
 // `--off`: with STRATA_HC_PERSIST unset the persistent read must never run (the default path is untouched).
 // GPU, synthetic, no model.
+#include "strata/core/geometry.hpp"
 #include "strata/kernels/fused_gr.hpp"
 
 #include <cuda_runtime.h>
@@ -23,7 +24,7 @@
 namespace k = strata::kernels;
 
 namespace {
-constexpr int N = 2560, HC = 4, D = N * HC, LR = 320, TM = 8;
+constexpr int N = (int) strata::core::kCompiledGeometry.n_embd, HC = (int) strata::core::kCompiledGeometry.hc, D = N * HC, LR = (int) strata::core::kCompiledGeometry.hc_lr, TM = 8;   // the compiled shape
 void ck(cudaError_t e, const char* w) {
     if (e != cudaSuccess) {
         std::fprintf(stderr, "%s: %s\n", w, cudaGetErrorString(e));

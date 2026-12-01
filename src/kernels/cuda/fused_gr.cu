@@ -28,12 +28,13 @@
 namespace strata::kernels {
 namespace {
 
-constexpr int N = 2560;         // n_embd
-constexpr int HC = 4;           // streams
+constexpr int N = (int) strata::core::kCompiledGeometry.n_embd;   // n_embd: 2560 (Qwen4-35B: 2048)
+constexpr int HC = (int) strata::core::kCompiledGeometry.hc;      // streams
 constexpr int D = N * HC;       // 10240
-constexpr int LR = 320;         // hc_lr
+constexpr int LR = (int) strata::core::kCompiledGeometry.hc_lr;   // hc_lr: 320 (Qwen4-35B: 256)
 // the latency-hidden norm/up (gr_norm_fast_kernel / gr_up_fast_kernel, STRATA_GR_FAST): gfx906's, built for CUDA too
-#if defined(STRATA_HIP_GFX906) || !defined(__HIPCC__)
+// (the Qwen4-35B edition leaves it out: its up kernel is written for LR = 320, five chunks of 8 per lane pair)
+#if (defined(STRATA_HIP_GFX906) || !defined(__HIPCC__)) && !defined(STRATA_SHAPE_QWEN4_35B)
 #define STRATA_GR_FAST_BUILD 1
 #else
 #define STRATA_GR_FAST_BUILD 0
@@ -939,7 +940,11 @@ __global__ void __launch_bounds__(THREADS) gr_up_v3_kernel(GrMulti m, const floa
 //    accumulates its chunks lane + 32 q in ascending order, as in the plain read with either tile.  Before sm_80
 //    (and on HIP) the staging is a plain copy: the same bits, only not asynchronous.
 constexpr int kHcPlain = 1, kHcSplit = 2, kHcStaged = 3;
+#if !defined(STRATA_SHAPE_QWEN4_35B)
 constexpr int H_TILE = 1280;                          // staged tile: half a stream = 160 chunks of 8, 5 per lane
+#else
+constexpr int H_TILE = 1024;                          // Qwen4-35B: half a 2048 stream = 128 chunks of 8, 4 per lane
+#endif
 constexpr int HQ = H_TILE / 8 / 32;
 constexpr int N_HTILES = D / H_TILE;                  // 8
 static_assert(N % H_TILE == 0, "a staged tile never straddles two streams");
@@ -1499,6 +1504,7 @@ void launch_multi(const GrMulti& m, int variant, cudaStream_t st, unsigned long 
             case 6: gr_up_multi_kernel<6, true, true><<<UPM_BLOCKS, THREADS, 0, st>>>(m); break;
             default: gr_up_multi_kernel<kFusedGrMaxT, false, true><<<UPM_BLOCKS, THREADS, 0, st>>>(m); break;
         }
+#if !defined(STRATA_SHAPE_QWEN4_35B)   // gr_up75_kernel is written for LR = 320 (a 40-chunk row, 8 in the tail)
     } else if (n_tok >= 3 && up75_on()) {   // T 1-2: gr_up_multi_kernel is as fast or faster (fused_gr_bench, cold)
         switch (no_multi_gr ? kFusedGrMaxT : n_tok) {
             case 1: gr_up75_kernel<1, true><<<UPM_BLOCKS, THREADS, 0, st>>>(m); break;
@@ -1509,6 +1515,7 @@ void launch_multi(const GrMulti& m, int variant, cudaStream_t st, unsigned long 
             case 6: gr_up75_kernel<6, true><<<UPM_BLOCKS, THREADS, 0, st>>>(m); break;
             default: gr_up75_kernel<kFusedGrMaxT, false><<<UPM_BLOCKS, THREADS, 0, st>>>(m); break;
         }
+#endif
     } else
     switch (no_multi_gr ? kFusedGrMaxT : n_tok) {
         case 1: gr_up_multi_kernel<1, true><<<UPM_BLOCKS, THREADS, 0, st>>>(m); break;
@@ -2843,7 +2850,12 @@ __device__ __forceinline__ T shfl_xor_persist(T v, int mask) {
 // LDS) and (2) one launch with two grid barriers instead of three launches and the gaps between them.  Prefetching the
 // up weights (into registers or by touching them into L2 / Infinity Cache) and the epilogue inputs measured no gain on
 // gfx1030 and is gone: the 13 MB are read once from VRAM whichever way.
+#if !defined(STRATA_SHAPE_QWEN4_35B)
 constexpr int NB = 80, SL = D / NB, SPS = N / SL, UPC = N / NB, NR = LR + HC;
+#else
+constexpr int NB = 64, SL = D / NB, SPS = N / SL, UPC = N / NB, NR = LR + HC;   // Qwen4-35B: 8192 / 64 = 128-wide slices
+#endif
+static_assert(D % NB == 0 && N % SL == 0 && N % NB == 0 && NB % 4 == 0, "whole slices, float4 partial reads");
 static_assert(UPC * HC * 2 == THREADS, "a thread pair per up row");
 struct PArgs {
     FusedGrArgs a[kFusedGrMaxT];
