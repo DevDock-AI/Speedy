@@ -54,8 +54,8 @@ model and the drafter keep their own licenses (see [NOTICE](../NOTICE)).
 
 ## Presets
 
-In [`configs/inkling/`](../configs/inkling/). Placeholders as in [CONFIG-PLACEHOLDERS.md](CONFIG-PLACEHOLDERS.md),
-plus `<INKLING_SERVE_DIR>` (the serve layer, see "Serving" below).
+In [`configs/inkling/`](../configs/inkling/). Placeholders as in [CONFIG-PLACEHOLDERS.md](CONFIG-PLACEHOLDERS.md)
+(`cwd` and `serve_dir` are `<SPEEDY_DIR>`: Speedy's own `serve/`, see "Serving" below).
 
 | Preset | Pack | Context | KV | Mode | Use |
 |---|---|---|---|---|---|
@@ -146,11 +146,20 @@ All are off in the code; the presets turn on what was tested. Environment variab
 
 ## Serving
 
-Speedy's own `serve/` does not run Inkling in 0.6.0. The serve layer for `arch: inkling2_loop` is upstream Strata's
-serve at commit `8db8753d5`, unmodified: check out [Strata](https://github.com/Niko1221/Strata) at that commit, set
-`<INKLING_SERVE_DIR>` in the preset to it, and start its server with the preset. The presets listen on
-`127.0.0.1:8291` and speak the same OpenAI- and Anthropic-compatible API. In our release check on this setup, 24 of
-24 tool-call requests were well-formed.
+Speedy's own `serve/` runs Inkling 2 Mini (config `"arch": "inkling2_loop"`, or an engine named `strata-inkling`), with
+the same OpenAI- and Anthropic-compatible API as for Qwen:
+
+```bash
+python serve/server.py --engine strata --config configs/inkling/inkling2-sq10-20g10.json
+```
+
+The presets listen on `127.0.0.1:8291`. The Inkling path of the serve layer is ported from Strata 0.2.23 (MIT): its
+chat template and channel tokens (thinking, text, JSON tool calls), the thinking levels `none` .. `max`
+(`reasoning_effort`, presets: `none`), and a default thinking budget per level (none/minimal 1024, low 2048, medium
+4096, high 8192, xhigh/max 16384 tokens; `"inkling_thinking_budget"` or `"reasoning_budget_tokens"` sets one number,
+0 = none). Speedy's own serve features apply on top (answer room, reasoning effort floor for tool requests, tool-call
+name aliases, ...). Not in 0.6.0 for Inkling: pictures, logprobs, Strata's measured "auto" drafting (here `"drafting":
+"auto"` means off; the presets name `--draft` themselves) and Strata's multi-slot conversation routing.
 
 ## License and credits
 

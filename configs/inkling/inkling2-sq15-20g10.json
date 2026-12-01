@@ -20,8 +20,8 @@
   "--draft-plain",
   "1.0"
  ],
- "cwd": "<INKLING_SERVE_DIR>",
- "serve_dir": "<INKLING_SERVE_DIR>",
+ "cwd": "<SPEEDY_DIR>",
+ "serve_dir": "<SPEEDY_DIR>",
  "tokenizer": "<MODELS_DIR>/inkling2-mini/serve-tokenizer",
  "model_name": "inkling2-mini",
  "log": "<LOG_DIR>/inkling2-sq15-20g10.log",

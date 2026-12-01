@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import jinja2
+import jinja2.ext
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 LOGGER = logging.getLogger(__name__)
@@ -52,6 +53,16 @@ def normalize_baked_chat_template(source: str) -> str:
     return source.replace(_BROKEN_PRESERVE_THINKING, _FIXED_PRESERVE_THINKING)
 
 
+class _GenerationExtension(jinja2.ext.Extension):
+    """No-op Jinja2 `{% generation %}...{% endgeneration %}` tag of HuggingFace chat templates (Inkling 2 Mini's).
+    A template without the tag renders exactly as before."""
+    tags = {"generation"}
+
+    def parse(self, parser):
+        next(parser.stream)
+        return parser.parse_statements(("name:endgeneration",), drop_needle=True)
+
+
 class ChatTemplate:
     """The model's chat template, rendered with the same Jinja settings as transformers' apply_chat_template."""
 
@@ -62,10 +73,11 @@ class ChatTemplate:
         def tojson(x, ensure_ascii=False, indent=None, separators=None, sort_keys=False):
             return json.dumps(x, ensure_ascii=ensure_ascii, indent=indent, separators=separators, sort_keys=sort_keys)
 
-        env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True, extensions=["jinja2.ext.loopcontrols"])
+        env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True, extensions=["jinja2.ext.loopcontrols", _GenerationExtension])
         env.filters["tojson"] = tojson
         env.globals["raise_exception"] = raise_exception
         self.source = normalize_baked_chat_template(Path(path).read_text(encoding="utf-8"))
+        self._is_inkling2 = "<|content_invoke_tool_json|>" in self.source or "tool_declare<|content_xml|>" in self.source
         self.template = env.from_string(self.source)
         # opt-in (the server sets it from STRATA_SKIP_EMPTY_THINK): a history turn without thinking renders no
         # thinking block instead of an empty one (a template that does not know the variable ignores it)
@@ -82,6 +94,10 @@ class ChatTemplate:
                                                       and not _has_image(m.get("content")) and not m.get("tool_calls"))]
         if self.skip_empty_think:
             kwargs.setdefault("strata_skip_empty_think", True)
+        if self._is_inkling2:                   # Inkling 2 Mini (serve/inkling_dialect.py): parsed call arguments, its level words
+            from serve import inkling_dialect
+            messages = inkling_dialect.prepare_messages(messages)
+            kwargs = inkling_dialect.template_kwargs(kwargs)
         return self.template.render(messages=messages, tools=tools, add_generation_prompt=add_generation_prompt,
                                     **kwargs)
 
@@ -124,6 +140,21 @@ class ChatTemplate:
 
         history = [user, {"role": "assistant", "content": "strata_caps_answer",
                           "reasoning_content": "strata_caps_reasoning"}, user]
+        if self._is_inkling2:                   # Inkling 2 Mini: its own spelling of the same capabilities (Strata 0.2.23)
+            def inkling_calls(count):
+                calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}} for i in range(count)]
+                messages = [user, {"role": "assistant", "content": "", "tool_calls": [{"function": call} for call in calls]}]
+                messages += [{"role": "tool", "name": f"strata_caps_call_{i}", "content": f"strata_caps_result_{i}"}
+                             for i in range(count)] + [user]
+                prompt = render(messages, tools)
+                return all(f"<|message_model|>strata_caps_call_{i}<|content_invoke_tool_json|>" in prompt
+                           and f"strata_caps_result_{i}" in prompt for i in range(count))
+            return {"supports_tools": all(s in tool_prompt for s in ("strata_caps_call_0", "strata_caps_description",
+                                                                     "tool_declare<|content_xml|>")),
+                    "supports_tool_calls": inkling_calls(1),
+                    "supports_system_role": "strata_caps_system" in render([{"role": "system", "content": "strata_caps_system"}, user]),
+                    "supports_parallel_tool_calls": inkling_calls(2),
+                    "supports_preserve_reasoning": False}
         return {"supports_tools": all(s in tool_prompt for s in
                                       ("strata_caps_call_0", "strata_caps_description", "<tool_call>", "<function=")),
                 "supports_tool_calls": calls_supported(1),
@@ -161,12 +192,19 @@ EFFORT_DEEPSEEK = {"none": None, "off": None, "minimal": None, "disabled": None,
                    "low": "low", "medium": "medium", "high": "high", "xhigh": "max", "max": "max", "maximum": "max"}
 _EFFORT_QWEN = dict(EFFORT)
 _NUMERIC_EFFORT = False
+_FAMILY: str | None = None
 
 
 def use_family(family: str | None) -> None:
     """The reasoning-effort words of the model family this server runs (module state, like ENV_TO_USER)."""
-    global _NUMERIC_EFFORT
+    global _NUMERIC_EFFORT, _FAMILY
+    _FAMILY = family
     EFFORT.clear()
+    if family == "inkling2":                     # Inkling 2 Mini: its template's level words (serve/inkling_dialect.py)
+        from serve import inkling_dialect
+        EFFORT.update(inkling_dialect.EFFORT)
+        _NUMERIC_EFFORT = False
+        return
     EFFORT.update(EFFORT_DEEPSEEK if family == "deepseek41" else _EFFORT_QWEN)
     _NUMERIC_EFFORT = family == "deepseek41"
 
@@ -175,6 +213,9 @@ def effort_kwargs(value) -> dict:
     """A reasoning effort as given by a client -> the template's kwargs.  Unknown values are a 400, not a crash."""
     if value is None or value == "":
         return {}
+    if _FAMILY == "inkling2":                    # Inkling 2 Mini: none .. max (or a number 0..0.99) reach its template as the level word
+        from serve import inkling_dialect
+        return {"reasoning_effort": "none" if value is False else inkling_dialect.normalize_effort(value)}
     if value is False:
         return {"enable_thinking": False}
     if _NUMERIC_EFFORT and isinstance(value, int) and not isinstance(value, bool):
@@ -577,12 +618,35 @@ def require_messages(messages: list) -> None:
         raise ValueError("messages must be a non-empty list: send at least one message")
 
 
+def _name_tool_results(messages: list[dict]) -> None:
+    """Give each tool result the name of the function whose call it answers (Strata #7051), while the call ids are here.
+
+    Inkling's template writes the header `<|message_tool|>NAME<|content_text|>` from `message.name`.  The calls are those
+    of the assistant message before the whole run of results; a result whose id matches no call, or more than one, stays
+    unnamed.  The other families' templates do not read a tool message's name: only Inkling gets it."""
+    if _FAMILY != "inkling2":
+        return
+    for i, m in enumerate(messages):
+        if m["role"] != "tool" or m.get("name"):
+            continue
+        j = i
+        while j and messages[j - 1]["role"] == "tool":
+            j -= 1
+        prev = messages[j - 1] if j else {}
+        if prev.get("role") != "assistant" or not m.get("_call_id"):
+            continue
+        named = [(c.get("function") or {}).get("name") for c in prev.get("tool_calls") or [] if c.get("_call_id") == m["_call_id"]]
+        if len(named) == 1 and isinstance(named[0], str) and named[0]:
+            m["name"] = named[0]
+
+
 def _order_chat_tool_results(messages: list[dict]) -> None:
     """The template pairs results by position, so restore call order while IDs are still available.
 
     Only a complete, unambiguous run of results is reordered. Legacy or incomplete histories keep their
     received order. IDs are private to this conversion and never reach the template.
     """
+    _name_tool_results(messages)
     i = 0
     while i < len(messages):
         if messages[i]["role"] != "tool":
@@ -2706,3 +2770,49 @@ class OutputParser:
         self._reset_scan()
         self.state, self.lead = "content", True
         return [Event("tool_call", call=call)]
+
+
+class InklingOutputParser(OutputParser):
+    """The parser for Inkling 2 Mini (ported from Strata 0.2.23): serve/inkling_dialect.py reads its channel tokens
+    (`<|content_thinking|>`, `<|content_text|>`, `<|content_invoke_tool_json|>`, ...) and hands the text and the calls
+    (as `<tool_call>` JSON, so the call-form recovery is always on) to OutputParser; the thinking goes out as reasoning
+    events.  Starts in content mode: the model opens and closes its thinking itself."""
+
+    def __init__(self, thinking: bool = True, tools: list[dict] | None = None, stream_tools: bool = False,
+                 recover: bool = False, declared_only: bool = False, deferred: bool = False):
+        super().__init__(thinking=False, tools=tools, stream_tools=stream_tools, recover=True,
+                         declared_only=declared_only, deferred=deferred)
+        from serve import inkling_dialect
+        self._dialect = inkling_dialect.InklingDialect()
+        self.wrap_up = inkling_dialect.REASONING_WRAP_UP       # what closes the thinking when its budget is spent
+        self.wrap_up_short = inkling_dialect.END_MSG          # ... and when the room left to answer is short
+
+    @property
+    def reasoning_now(self) -> bool:
+        """The model is inside a `<|content_thinking|>` block (the base parser's own state stays "content")."""
+        return self._dialect.state in ("think", "think_end")
+
+    @property
+    def clean(self) -> bool:
+        """A clean point to close the thinking at: nothing held here or in the dialect, and no block end waiting to be
+        confirmed (`think_end`)."""
+        return super().clean and not self._dialect.buf and self._dialect.state != "think_end"
+
+    def _dispatch(self, chunks: list[tuple[str, str]]) -> list[Event]:
+        out: list[Event] = []
+        for kind, chunk in chunks:
+            if kind == "reasoning":
+                out.append(Event("reasoning", chunk))
+            elif chunk:
+                out.extend(super().feed(chunk))
+        return out
+
+    def feed(self, delta: str) -> list[Event]:
+        return self._dispatch(self._dialect.feed_channels(delta))
+
+    def feed_token(self, piece: str, *, is_special: bool) -> list[Event]:
+        return self._dispatch(self._dialect.feed_token(piece, is_special=is_special))
+
+    def finish(self, reason: str | None = None) -> list[Event]:
+        out = self._dispatch(self._dialect.feed_channels("", final=True, reason=reason))
+        return out + super().finish(reason)
