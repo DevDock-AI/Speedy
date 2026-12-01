@@ -1,0 +1,22 @@
+engines/inkling2 - origin of this tree
+======================================
+
+Taken from Strata (https://github.com/Niko1221/Strata, MIT, (c) 2026 Niko1221 and the Strata contributors),
+base commit 8db8753d5 (strata-inkling 0.1.71), plus the Speedy contributors' Inkling changes up to 5259d3711.
+Only the files the strata-inkling target compiles are here (engine/src/inkling2 whole, plus the headers, quant
+library, reader, third-party decoders and registered tests it needs). Paths are the upstream engine/ paths.
+
+Changed by the Speedy contributors relative to 8db8753d5 (all switches default off in code):
+  src/inkling2/cuda/ink_attn.cuh, ink_attn_tc.cuh, ink_cmp_apply.cuh, ink_cmp_ctrl.cuh, ink_cmp_df2_merge.cuh,
+  ink_cmp_pf_gqa3.cuh, ink_cmp_rescat.cuh, ink_cmp_resmix.cuh, ink_cmp_screen_i8.cuh, ink_cuda.cuh,
+  ink_cuda_backend.cu, ink_dflash2.cuh, ink_draft_ctl.cuh, ink_dspark.cuh, ink_ep2_mail.cuh, ink_kernels.cuh,
+  ink_moe_cuda.cuh, ink_prmt_decode_test.cu, ink_rtx5090_kernels.cuh, ink_runner.cuh, ink_sm120_cfg.cuh
+  src/inkling2/ink_main.cpp
+  notices/PROJECT-MAYA-MIT.txt
+
+Build-isolation edits made when importing into Speedy:
+  src/inkling2/CMakeLists.txt: engine root pinned to this tree in both standalone and integrated mode; private
+    target names strata_ink_quant / strata_ink_zstd_dec (never reuse an outer target).
+  src/inkling2/{cuda,metal,sycl}/CMakeLists.txt: the same target renames.
+  src/inkling2/hip/ink_hip_df2.hip.h: notice path in a comment points at the shipped notice file.
+  notices/*.txt: file paths updated to engines/inkling2/src/...

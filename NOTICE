@@ -45,6 +45,19 @@ Ideas adapted (re-implemented, no code copied)
 - Cloudflare "Code Mode" (pattern only): tools/codemode_mcp.py.
 
 -------------------------------------------------------------------------------------------------------------------
+Inkling 2 Mini engine (engines/inkling2)  [DRAFT for owner review]
+-------------------------------------------------------------------------------------------------------------------
+engines/inkling2 is taken from Strata at commit 8db8753d5 (strata-inkling 0.1.71), MIT License
+(licenses/Strata-MIT.txt); changes by the Speedy contributors are listed in engines/inkling2/UPSTREAM.txt.
+- Project Maya (MIT, (c) 2026 Peasant Smith and the Project Maya contributors): design of the two-card EP2 mailbox
+  (engines/inkling2/src/inkling2/cuda/ink_ep2_mail.cuh). License text: licenses/Maya-MIT.txt,
+  engines/inkling2/notices/PROJECT-MAYA-MIT.txt.
+- DFlash 2 kernels (MIT): engines/inkling2/notices/DFLASH2-TJM8874-MIT.txt.
+- DFlash 2 drafter weights (Apache-2.0): not bundled; notice engines/inkling2/notices/INKLING-2-MINI-DFLASH2-APACHE-2.0.txt.
+- third_party/zstd-dec (BSD-3-Clause / GPLv2) and third_party/stb (MIT / public domain) under engines/inkling2
+  keep their own license files.
+
+-------------------------------------------------------------------------------------------------------------------
 Not bundled
 -------------------------------------------------------------------------------------------------------------------
 - gpu-unlock (https://github.com/Zagitta/gpu-unlock): an optional, separately installed third-party kernel module
@@ -52,6 +65,7 @@ Not bundled
   See docs/GPU-UNLOCK.md.
 - Model weights (Qwen3.8-Flash-Next and its quantisations) are not part of this repository and keep their own
   licenses.
+- Inkling 2 Mini weights and the DFlash 2 drafter are not part of this repository and keep their own licenses.
 
 The Speedy logo (docs/assets/speedy-logo.webp, docs/assets/speedy-logo-small.png) and the older mascot and icon
 (docs/assets/logo.svg, docs/assets/icon.svg) are artwork made for this project.
