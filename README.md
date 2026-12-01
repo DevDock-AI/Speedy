@@ -97,8 +97,8 @@ anything other than `127.0.0.1` ([SECURITY.md](SECURITY.md)).
 not fit on the card stays in RAM. Plan for about 128 GB with the 4-bit files; smaller files and models need less
 ([docs/MODELS.md](docs/MODELS.md)).
 
-**Inkling 2 Mini** is a separate, source-built engine that `setup.sh` does not install yet: two commands to build,
-then a ready-made preset ([docs/INKLING.md](docs/INKLING.md)).
+**Inkling 2 Mini** is a separate engine, `strata-inkling`: the release zips include it (Linux and Windows, RTX 20 to 50),
+or build it with two commands; then a ready-made preset ([docs/INKLING.md](docs/INKLING.md)).
 
 **Different hardware?** Point an AI coding agent (Claude Code, OpenCode, Codex) at this repository and ask it to tune
 a config for your cards. The repo is written for that: [AGENTS.md](AGENTS.md), per-card tuning guides in

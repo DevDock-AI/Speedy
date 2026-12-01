@@ -13,6 +13,10 @@ else()
   enable_language(C)
 endif()
 include(${_ink_engine_root}/cmake/strata_symbols.cmake)   # -DSTRATA_KEEP_SYMBOLS=ON: host debug information, same machine code (the release scripts keep the symbol files)
+if(MSVC)   # Speedy: large translation units (the CUDA runner) need more COFF sections; sources are UTF-8. Not used by other compilers.
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/bigobj> $<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>
+                      $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/bigobj> $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/utf-8>)
+endif()
 
 # Vendored ZSTD decompressor (zero external libzstd dependency on Win/Linux/macOS)
 set(_zstd_dir "${_ink_engine_root}/third_party/zstd-dec")

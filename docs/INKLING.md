@@ -12,7 +12,7 @@ The engine is taken from Strata (strata-inkling 0.1.71, MIT) with our speed and 
 
 - RTX 3080 20 GB + RTX 3080 10 GB (sm_86), two-card expert split (`--layer-split ep2`) with P2P. This is the only
   tested setup in 0.6.0.
-- sm_89 and sm_120 compile in CI; they are not tested on a GPU.
+- sm_75, sm_89 and sm_120 (and the Windows build) compile in CI; they are not tested on a GPU.
 - No single-card or 10 GB + 10 GB preset yet. Vision was not tested here.
 
 Have other cards? Point an AI coding agent at this repository and let it adapt a preset: the switches below are
@@ -29,8 +29,11 @@ all off in the code, so it can turn them on one at a time and measure.
    ```
 
    Set `CMAKE_CUDA_ARCHITECTURES` to your card (89 for RTX 40, 120 for RTX 50). Inside the main tree,
-   `-DSTRATA_BUILD_INKLING2=ON` builds the same target too; use a separate build directory for it. There are no
-   release binaries for this engine in 0.6.0.
+   `-DSTRATA_BUILD_INKLING2=ON` builds the same target too; use a separate build directory for it.
+
+   Or skip the build: from 0.6.0 every release zip (`strata-<linux|windows>-x64-<rtx20|rtx30|rtx40|rtx50>.zip`)
+   contains `strata-inkling` (`strata-inkling.exe` on Windows) next to `strata`, built for that card family. Point the
+   preset's `"exe"` at it. Only the Linux RTX 30 build has run on a GPU; the Windows build is compiled in CI and untested.
 2. Get the model files (below).
 3. Copy a preset from [`configs/inkling/`](../configs/inkling/) and fill in the placeholders.
 4. Serve it (see [Serving](#serving)), or measure first with the engine's own benchmark mode:
