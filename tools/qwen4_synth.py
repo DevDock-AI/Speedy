@@ -129,7 +129,7 @@ def main() -> int:
     for name, shape in tensor_table(a.experts, a.vocab, a.fused_shexp):
         n = int(np.prod(shape))
         if len(shape) == 1 or shape[0] % 64 or n < 4096:
-            arr = rng.standard_normal(shape[::-1], dtype=np.float32) * 0.02
+            arr = rng.standard_normal(shape, dtype=np.float32) * 0.02   # add_f32 writes the array shape as the GGUF shape
             if name.endswith("norm.weight"):
                 arr += 1.0
             w.add_f32(name, arr)
