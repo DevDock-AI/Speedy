@@ -39,13 +39,7 @@ head. The draft head only guesses ahead; the output is the same as without it.
 | **Q2_0** <sub>fastest</sub> | **200** | **216** | **186** | 3,941 |
 | **IQ3_S** <sub>fastest 3-bit</sub> | **205** | **196** | **195** | 4,037 |
 
-Measured back to back with UD-Q4_K_XL on the stock draft head, which gave 154 / 174 / 138 decode and 2,814 prefill in
-that run. The Q2_0 and IQ3_S rows are our fastest 2-bit and 3-bit files, measured on the Speedy 0.4.6 engine
-with the model's stock draft head (one screen per file). On the 20 GB card alone Signal AP-Q4_K_XL decodes at 136-148. `setup.sh` installs UD-Q4_K_XL and our draft
-head; Signal is a manual download for now ([how](docs/BENCHMARKS.md)). Context is 229K tokens as shipped and grows to
-1M; a session grown to 1M tokens still answered 9 of 9 recall questions. A short screen of 1-2 runs per cell, so a
-cell can be off by a few percent. All file sizes (incl. UD-IQ4_XS and Q2_0), the one-card table and the method:
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+Context grows from 229K to 1M tokens. Signal is a manual download ([how](docs/BENCHMARKS.md)); all files, methods and the one-card numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ### Inkling 2 Mini (optional second engine, new in 0.6.0)
 
