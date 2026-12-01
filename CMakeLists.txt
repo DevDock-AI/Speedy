@@ -2915,6 +2915,15 @@ if(STRATA_BUILD_DSV41 AND NOT STRATA_ENABLE_CUDA AND NOT STRATA_ENABLE_HIP AND N
 endif()
 
 # Optional Inkling 2 Mini engine (separate binary strata-inkling, own sources under engines/inkling2).
+# the prompt path's shape-dependent expert kernels (blob dequant / gather, route top-k, SwiGLU) at the build's
+# compiled shape (Flash-Next, or -DSTRATA_SHAPE=qwen4_35b) against host references (GPU, synthetic, no model)
+if(STRATA_BUILD_TESTS AND STRATA_ENABLE_CUDA AND NOT STRATA_HIP_GFX906 AND TARGET strata_mmq AND TARGET strata_prefill)
+  add_executable(pf_shape_parity src/prefill/pf_shape_parity.cu)
+  target_link_libraries(pf_shape_parity PRIVATE strata_prefill strata_mmq)
+  add_test(NAME pf_shape_parity COMMAND pf_shape_parity)
+  set_tests_properties(pf_shape_parity PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 # Default OFF: the Qwen build is unchanged. Preferred build: standalone configure of engines/inkling2/src/inkling2 (docs/INKLING.md).
 option(STRATA_BUILD_INKLING2 "Build the optional Inkling 2 Mini engine (strata-inkling)" OFF)
 if(STRATA_BUILD_INKLING2)

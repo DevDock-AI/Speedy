@@ -4015,7 +4015,7 @@ void route(const float* logits, int32_t* ids, float* weights, int64_t T, int64_t
     else if (n_expert == 256)
         route_kernel<8><<<(unsigned) ((T + 7) / 8), 256, 0, (cudaStream_t) stream>>>(logits, ids, weights, T);
     else
-        strata::kernels::router_top10(logits, (int) T, (int) n_expert, 10, ids, weights, stream);
+        strata::kernels::router_top10(logits, (int) T, (int) n_expert, TOPK, ids, weights, stream);
     check("route");
 }
 __global__ void route_hist_kernel(const int32_t* __restrict__ ids, int64_t n, int32_t* __restrict__ hist, int32_t ne) {
