@@ -1,0 +1,53 @@
+{
+ "arch": "inkling2_loop",
+ "exe": "<SPEEDY_DIR>/build-inkling/strata-inkling",
+ "args": [
+  "--serve",
+  "--native",
+  "<MODELS_DIR>/inkling2-mini/Inkling-2-Mini-SQ-10.strata",
+  "--max-context",
+  "1048576",
+  "--kv",
+  "k8v4",
+  "--gpus",
+  "0,1",
+  "--layer-split",
+  "ep2",
+  "--chunk",
+  "4096",
+  "--draft",
+  "off"
+ ],
+ "cwd": "<SPEEDY_DIR>",
+ "serve_dir": "<SPEEDY_DIR>",
+ "tokenizer": "<MODELS_DIR>/inkling2-mini/serve-tokenizer",
+ "model_name": "inkling2-mini",
+ "log": "<LOG_DIR>/inkling2-sq10-1m-20g10.log",
+ "port": 8291,
+ "host": "127.0.0.1",
+ "gpu": [
+  0,
+  1
+ ],
+ "gpu_order": "as_given",
+ "drafting": "off",
+ "reasoning_effort": "none",
+ "env": {
+  "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+  "CUDA_VISIBLE_DEVICES": "<GPU1_UUID>,<GPU2_UUID>",
+  "STRATA_INK_EP2_LEAN": "1",
+  "STRATA_INK_EP2_GRAPH": "1",
+  "STRATA_INK_FLASH_PF_SM80": "1",
+  "STRATA_INK_M_INVARIANT": "1",
+  "STRATA_INK_HEAD_CACHE": "1",
+  "STRATA_INK_Q8X_ONCE": "1",
+  "STRATA_INK_ATTN_GLUE": "1",
+  "STRATA_INK_EP2_HEAD_SPLIT": "1",
+  "STRATA_INK_LONG_SPLITS": "1",
+  "STRATA_INK_EP2_KV_SPLIT": "1"
+ },
+ "lib_dirs": [
+  "<SPEEDY_DIR>/build-inkling",
+  "/usr/local/cuda/lib64"
+ ]
+}

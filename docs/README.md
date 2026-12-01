@@ -28,6 +28,7 @@ Use the guide for your GPU and operating system. Model and feature support can d
 | More than one GPU | [Multiple GPUs](MULTI_GPU.md) |
 | Two cards: one reads the prompt, one makes the answer (opt-in) | [Split serving](SPLIT_SERVE.md) |
 | Older GPUs | [Experimental hardware](OLDER_GPUS.md) |
+| Inkling 2 Mini engine (optional, Speedy 0.6.0) | [Inkling](INKLING.md) |
 
 ## Developers and contributors
 

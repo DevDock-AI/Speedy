@@ -1,8 +1,10 @@
 Speedy
 Copyright (c) 2026 Niko1221 and the Strata contributors
 Copyright (c) 2026 the Speedy contributors (changes in this fork)
-Speedy's own code is licensed under the Speedy Personal & Non-Commercial License v1.0 (see LICENSE).
-Code taken from Strata stays under the MIT License (see licenses/Strata-MIT.txt).
+Speedy's own code and changes, including the changes to the Inkling 2 Mini engine, are licensed under the Speedy
+Personal & Non-Commercial License v1.0 (see LICENSE). Code taken from Strata stays under the MIT License (see
+licenses/Strata-MIT.txt). A file that holds both is under MIT for the Strata part and under the Speedy license for
+the changes; the upstream copyright and permission notices are kept.
 
 Speedy is a fork of Strata (https://github.com/Niko1221/Strata, MIT, (c) Niko1221 and the Strata contributors),
 based on Strata v0.2.7.1 (upstream commit 46c152a1). All of Strata's files keep that copyright. Code under
@@ -36,13 +38,27 @@ On integration branches (integ/v02-prs, integ/v02-prs2): opt-in, not in main unt
 -------------------------------------------------------------------------------------------------------------------
 Ideas adapted (re-implemented, no code copied)
 -------------------------------------------------------------------------------------------------------------------
-- Basalt (https://github.com/jesdga95/basalt), MIT, Copyright (c) 2026 Jesus Gulfo: slot-budget alignment
-  (Basalt PR #120 -> Speedy J13), PSI-driven cache shedding (PR #113 -> C4), the pinned bounce buffer (PR #66 -> C3,
-  later dropped), per-expert pool readiness (J02, rejected). License text: licenses/Basalt-MIT.txt.
 - StrataFast (a Strata fork with a second-GPU prompt split): studied for the dual-GPU roadmap; no code taken.
 - architectds/Strata branch "best" (MIT): INT8 tensor-core (IMMA) prompt attention. It is already in upstream
   Strata as STRATA_PROMPT_ATTN_IMMA; Speedy only turns it on by default.
 - Cloudflare "Code Mode" (pattern only): tools/codemode_mcp.py.
+
+-------------------------------------------------------------------------------------------------------------------
+Inkling 2 Mini engine (engines/inkling2)
+-------------------------------------------------------------------------------------------------------------------
+engines/inkling2 is taken from Strata at commit 8db8753d5 (strata-inkling 0.1.71), MIT License,
+Copyright (c) 2026 Niko1221 and the Strata contributors (licenses/Strata-MIT.txt). The files the Speedy contributors
+changed are listed in engines/inkling2/UPSTREAM.txt; those changes are under the Speedy license (LICENSE), the rest
+of each file stays MIT.
+- Project Maya (MIT, (c) 2026 Peasant Smith and the Project Maya contributors): design of the two-card EP2 mailbox
+  (engines/inkling2/src/inkling2/cuda/ink_ep2_mail.cuh). License text: licenses/Maya-MIT.txt,
+  engines/inkling2/notices/PROJECT-MAYA-MIT.txt.
+- DFlash 2 kernels by tjm8874 (MIT): two kernels adapted; notice and license text in
+  engines/inkling2/notices/DFLASH2-TJM8874-MIT.txt.
+- DFlash 2 drafter weights by Inco AI / z-lab (Apache-2.0): not bundled; notice
+  engines/inkling2/notices/INKLING-2-MINI-DFLASH2-APACHE-2.0.txt.
+- engines/inkling2/third_party/zstd-dec (BSD-3-Clause or GPLv2; used under BSD-3-Clause) and
+  engines/inkling2/third_party/stb (MIT or public domain) keep their own LICENSE files.
 
 -------------------------------------------------------------------------------------------------------------------
 Not bundled
@@ -51,6 +67,8 @@ Not bundled
   used on the reference machine. No part of it is in this repository; it keeps its own license.
   See docs/GPU-UNLOCK.md.
 - Model weights (Qwen3.8-Flash-Next and its quantisations) are not part of this repository and keep their own
+  licenses.
+- Inkling 2 Mini weights and the DFlash 2 drafter weights are not part of this repository and keep their own
   licenses.
 
 The Speedy logo (docs/assets/speedy-logo.webp, docs/assets/speedy-logo-small.png) and the older mascot and icon

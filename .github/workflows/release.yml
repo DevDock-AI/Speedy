@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the ready-made engines that setup.py downloads (strata-<os>-x64-<family>.zip: the engine + BUILD.json, one card family per run; a tag push builds rtx30) and attaches
+# Builds the ready-made engines that setup.py downloads (strata-<os>-x64-<family>.zip: the engine + BUILD.json + strata-inkling, one card family per run; a tag push builds rtx30) and attaches
 # them to the release of the pushed tag. CUDA 13.0 matches the CUDA wheels setup.py installs next to the engine.
 on:
   push:
@@ -43,15 +43,19 @@ jobs:
           ref: ${{ env.TAG }}
       - run: cmake -S . -B build -G Ninja $FLAGS "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS"
       - run: cmake --build build --target strata -j 4
+      # Inkling 2 Mini engine: its own standalone build (engines/inkling2), so the strata build above stays exactly as before
+      - run: cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS" "-DSTRATA_INK_CUDA_ARCHS=$ARCHS"
+      - run: cmake --build build-inkling --target strata-inkling -j 4
+      - run: build-inkling/strata-inkling --version
       - name: Package
         run: |
-          mkdir pkg && cp build/strata pkg/
+          mkdir pkg && cp build/strata pkg/ && cp build-inkling/strata-inkling pkg/
           python3 - <<'PY'
           import json, os
           json.dump({"version": os.environ["TAG"].lstrip("v"), "backend": "cuda", "toolkit": 13, "archs": [int(os.environ["ARCHS"])],
                      "ptx": False, "source": "release", "isa_floor": "avx2", "vision": False}, open("pkg/BUILD.json", "w"), indent=1)
           PY
-          cd pkg && zip -9 ../strata-linux-x64-$FAM.zip strata BUILD.json
+          cd pkg && zip -9 ../strata-linux-x64-$FAM.zip strata BUILD.json strata-inkling
       - run: gh release upload "$TAG" strata-linux-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,16 +76,19 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - run: cmake -S . -B build -G Ninja ${{ env.FLAGS }} "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
       - run: cmake --build build --target strata -j 4
+      # Inkling 2 Mini engine: its own standalone build (engines/inkling2), static MSVC runtime like strata.exe (STRATA_PORTABLE)
+      - run: cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" "-DSTRATA_INK_CUDA_ARCHS=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - run: cmake --build build-inkling --target strata-inkling -j 4
       - name: Package
         shell: bash
         run: |
-          mkdir pkg && cp build/strata.exe pkg/
+          mkdir pkg && cp build/strata.exe pkg/ && cp build-inkling/strata-inkling.exe pkg/
           python - <<'PY'
           import json, os
           json.dump({"version": os.environ["TAG"].lstrip("v"), "backend": "cuda", "toolkit": 13, "archs": [int(os.environ["ARCHS"])],
                      "ptx": False, "source": "release", "isa_floor": "avx2", "vision": False}, open("pkg/BUILD.json", "w"), indent=1)
           PY
-          cd pkg && 7z a -tzip -mx=9 ../strata-windows-x64-$FAM.zip strata.exe BUILD.json
+          cd pkg && 7z a -tzip -mx=9 ../strata-windows-x64-$FAM.zip strata.exe BUILD.json strata-inkling.exe
       - shell: bash
         run: gh release upload "$TAG" strata-windows-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"
         env:

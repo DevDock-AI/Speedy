@@ -54,6 +54,10 @@ with their measured numbers; opt-in engineering switches (e.g. `STRATA_POOL_DEP`
 
 See also: [CONFIGS.md](CONFIGS.md) (presets), [ARCHITECTURE.md](ARCHITECTURE.md) (where each change lives).
 
+**Inkling 2 Mini engine (Speedy 0.6.0).** Nothing on this page applies to it. The optional `strata-inkling` engine has
+no built-in defaults: every `STRATA_INK_*` switch is off in the code and the presets in `configs/inkling/` turn on the
+tested ones ([INKLING.md](INKLING.md#switches)).
+
 **Server defaults (Speedy 0.5.0).** These apply when the config and the request name nothing; the request always wins.
 
 | Setting | Default | Off / change |

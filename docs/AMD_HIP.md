@@ -212,8 +212,7 @@ ctest --test-dir build-hip --output-on-failure --timeout 60 -E '^(ple_parity|pla
 
 ## Model and serving configuration
 
-Prepare a supported model pack and its MTP runtime with the existing tools. For OrcaRouter IQ3_XXS, follow the
-[compatibility conversion](ORCA.md). Add `--experts-bin` to the `tools/iq_pack.py` command: mmap requires the pack's
+Prepare a supported model pack and its MTP runtime with the existing tools. Add `--experts-bin` to the `tools/iq_pack.py` command: mmap requires the pack's
 `experts.bin`, which the default native packing does not emit and which uses more disk. Keep each model's pack and tokenizer
 together.
 
@@ -231,7 +230,7 @@ build-hip/strata --serve \
 ```
 
 `--serve` is the engine's internal token protocol. For a browser or OpenAI API, put these args in the `args` array of the
-[server JSON example](ORCA.md#local-server), set `exe` to `build-hip/strata`, and use the matching pack's `tokenizer`
+server JSON config, set `exe` to `build-hip/strata`, and use the matching pack's `tokenizer`
 directory:
 
 ```sh

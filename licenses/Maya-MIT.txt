@@ -1,6 +1,14 @@
+Project Maya two-card hand-off design (MIT License)
+===================================================
+
+The EP2 mailbox protocol of engines/inkling2/src/inkling2/cuda/ink_ep2_mail.cuh (per-visit sequence word written after the data, bounded spin,
+error word instead of a hang, lean two-send visit) follows the design of Project Maya (src/ik2/ik2_main.cu two_send_win / two_send_win_mail).
+The code is our own; the design is used under this licence:
+
 MIT License
 
-Copyright (c) 2026 Jesús Gulfo
+Copyright (c) 2026 Peasant Smith and the Project Maya contributors
+Copyright (c) 2026 Niko1221 and the Strata contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

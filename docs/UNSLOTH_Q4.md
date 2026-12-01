@@ -104,7 +104,7 @@ the same file ([Quality](#quality-against-llamacpp-on-the-same-file)).
 ## The MTP draft layer
 
 The draft layer is the base model's, the same one the other packs use. If setup installed Strata, you have it (`mtp/rt`
-in `Strata-data`). Otherwise build it as [ORCA.md](ORCA.md#preparation) shows (`tools/mtp_fetch.py`,
+in `Strata-data`). Otherwise build it with (`tools/mtp_fetch.py`,
 `tools/mtp_pack.py`, `tools/mtp_rt.py`, then copy `data/draft_vocab.bin` to `mtp/rt/`).
 
 ## The server

@@ -45,7 +45,7 @@ binary, 60K / 120K / 200K plus a warm turn, the short quality gate for anything 
    - Unequal cards: #3306 per-GPU prompt chunk (`STRATA_PREFILL_MAX`), #4380 fused-ring check per device, #3742 /
      #4002 parallel per-stage park.
    - StrataFast-style second-GPU prompt split, only if its single-card fit check passes.
-   - Prompt-time layer pipeline with decode expert tiers (Basalt's multi-GPU plan): an engineering item, only if
+   - Prompt-time layer pipeline with decode expert tiers: an engineering item, only if
      the modes above leave the decode GPU wait above 15 %.
    - Power asymmetry (320 / 320 vs 260 / 260 vs 320 / 220 W) and "spend the new memory deliberately": the extra VRAM
      among expert slots, KV resident cells, prompt chunk and draft, one at a time.

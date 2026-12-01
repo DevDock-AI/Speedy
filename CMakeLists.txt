@@ -2902,3 +2902,10 @@ if(STRATA_BUILD_DSV41 AND NOT STRATA_ENABLE_CUDA AND NOT STRATA_ENABLE_HIP AND N
     target_compile_definitions(ds4_gg_bench PRIVATE STRATA_DSV41_TQ_CPU=1)
   endif()
 endif()
+
+# Optional Inkling 2 Mini engine (separate binary strata-inkling, own sources under engines/inkling2).
+# Default OFF: the Qwen build is unchanged. Preferred build: standalone configure of engines/inkling2/src/inkling2 (docs/INKLING.md).
+option(STRATA_BUILD_INKLING2 "Build the optional Inkling 2 Mini engine (strata-inkling)" OFF)
+if(STRATA_BUILD_INKLING2)
+  add_subdirectory(engines/inkling2/src/inkling2 ${CMAKE_BINARY_DIR}/inkling2)
+endif()

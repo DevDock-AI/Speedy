@@ -1,5 +1,5 @@
 // include/strata/core/memory_pressure.hpp - Speedy C4: Linux pressure-stall information (PSI) for the parked
-// conversation cache.  Idea after Basalt PR #113 (jesdga95/basalt, MIT); thresholds and code are our own.
+// conversation cache.
 //
 // /proc/pressure/memory reports the share of wall time in which some (or all) tasks stalled on memory:
 //   some avg10=1.23 avg60=0.50 avg300=0.10 total=123456
