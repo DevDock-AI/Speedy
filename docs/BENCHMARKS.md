@@ -58,7 +58,7 @@ about that many tokens. Rows are model file sizes, from smallest to largest; lar
 | **UD-Q4_K_XL** <sub>best quality</sub> | **122** | **121** | **122** | **115** | 729 | 346 | 2,409 | 2,200 |
 | **Signal AP-Q4_K_XL** <sub>faster drop-in, see below</sub> | **136** | **148** | **138** | **127** | 860 | 440 | 2,414 | 2,216 |
 
-<sub>Speedy 0.4.8 engine, mean of 2 runs. \* one run; the other measured 28 tokens/s (a measurement fault) and is left out. Configs: [`configs/cards/rtx3080-20gb/1x/`](../configs/cards/rtx3080-20gb/1x/). Signal row: Speedy 0.5.4 with the Speedy MTP drafter, measured back to back with UD-Q4_K_XL on the stock drafter, which gave 114 / 112 / 113 / 114 decode in that run.</sub>
+<sub>Speedy 0.4.8 engine, mean of 2 runs. \* one run; the other measured 28 tokens/s (a measurement fault) and is left out. Configs: [`configs/cards/rtx3080-20gb/1x/`](../configs/cards/rtx3080-20gb/1x/). Signal row (our top speed): Speedy 0.5.4 with our fine-tuned draft head (Speedy MTP), measured back to back with UD-Q4_K_XL on the stock drafter, which gave 114 / 112 / 113 / 114 decode in that run.</sub>
 
 **RTX 3080 20 GB + RTX 3080 10 GB** (the model's layers are split across the two cards)
 
@@ -71,7 +71,7 @@ about that many tokens. Rows are model file sizes, from smallest to largest; lar
 | **UD-Q4_K_XL** <sub>best quality</sub> | **168** | **170** | **161** | **155** | 1,226 | 1,300 | 2,950 | 3,150 |
 | **Signal AP-Q4_K_XL** <sub>faster drop-in, see below</sub> | **187** | **218** | **176** | **145** | 804 | 452 | 3,134 | 3,006 |
 
-<sub>Speedy 0.4.6 engine, a short screen of 1-2 runs per cell, so single cells can be off by a few percent. Configs: [`configs/cards/rtx3080-20gb/2x/`](../configs/cards/rtx3080-20gb/2x/). Signal row: Speedy 0.5.4 with the Speedy MTP drafter, measured back to back with UD-Q4_K_XL on the stock drafter, which gave 154 / 174 / 162 / 138 decode in that run.</sub>
+<sub>Speedy 0.4.6 engine, a short screen of 1-2 runs per cell, so single cells can be off by a few percent. Configs: [`configs/cards/rtx3080-20gb/2x/`](../configs/cards/rtx3080-20gb/2x/). Signal row (our top speed): Speedy 0.5.4 with our fine-tuned draft head (Speedy MTP), measured back to back with UD-Q4_K_XL on the stock drafter, which gave 154 / 174 / 162 / 138 decode in that run.</sub>
 
 **Signal (faster drop-in).** [Signal-3.8-Flash-Next](https://huggingface.co/agentionai/Signal-3.8-Flash-Next-GGUF) by
 agentionai is a light fine-tune of Qwen3.8-Flash-Next: same 125B size, same architecture, vision encoder and draft head,

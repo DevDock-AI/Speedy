@@ -4,7 +4,7 @@
 
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
-Run big open models locally on gaming cards: **Qwen3.8-Flash-Next** and, new, **Inkling 2 Mini**.
+Run big open models locally on gaming cards: **Qwen3.8-Flash-Next** and, new, **Inkling 2 Mini**, with **Qwen4 support on the way**.
 Built for coding agents: no infinite loops, no broken tool calls, no answers cut off.
 
 [![License: Personal & Non-Commercial](https://img.shields.io/badge/License-Personal%20%26%20Non--Commercial-orange.svg)](LICENSE)
@@ -30,18 +30,19 @@ Numbers are tokens per second; decode is how fast the answer is written, prefill
 
 ### Qwen3.8-Flash-Next (125B, the main model)
 
-One stream, with the model's built-in draft head. The draft head only guesses ahead; the output is the same as
-without it.
+Our top speed: one stream, the [Signal](docs/BENCHMARKS.md) fine-tune of Qwen3.8-Flash-Next with our fine-tuned draft
+head. The draft head only guesses ahead; the output is the same as without it.
 
 | Model file | Decode, chat | Decode, code | Decode after a 110K-token prompt | Prefill, 110K-token prompt |
 |:---|---:|---:|---:|---:|
-| **UD-Q4_K_XL** <sub>best quality</sub> | **168** | **170** | **155** | 3,150 |
-| **UD-IQ4_XS** <sub>good balance</sub> | **184** | **211** | **176** | 3,728 |
-| **Q2_0** <sub>fastest</sub> | **200** | **216** | **186** | 3,941 |
+| **Signal AP-Q4_K_XL** <sub>best quality</sub> | **187** | **218** | **145** | 3,006 |
 
-On the 20 GB card alone UD-Q4_K_XL decodes at 115-122. Context is 229K tokens as shipped and grows to 1M; a session
-grown to 1M tokens still answered 9 of 9 recall questions. A short screen of 1-2 runs per cell, so a cell can be off
-by a few percent. All file sizes, the one-card table and the method: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+Measured back to back with UD-Q4_K_XL on the stock draft head, which gave 154 / 174 / 138 decode and 2,814 prefill in
+that run. On the 20 GB card alone Signal AP-Q4_K_XL decodes at 136-148. `setup.sh` installs UD-Q4_K_XL and our draft
+head; Signal is a manual download for now ([how](docs/BENCHMARKS.md)). Context is 229K tokens as shipped and grows to
+1M; a session grown to 1M tokens still answered 9 of 9 recall questions. A short screen of 1-2 runs per cell, so a
+cell can be off by a few percent. All file sizes (incl. UD-IQ4_XS and Q2_0), the one-card table and the method:
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ### Inkling 2 Mini (optional second engine, new in 0.6.0)
 
