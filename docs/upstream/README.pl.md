@@ -38,7 +38,7 @@ Najpierw polecamy **ISTA-DASLab**, potem **Unsloth** i innych dostawców — o i
 | **ISTA-DASLab · polecany** | Q2\_0, IQ2\_XS, IQ3\_XXS, IQ3\_S. [Coder: IQ1\_M](../../docs/MODELS.md#coder) do programowania. |
 | **Unsloth** | UD-IQ4\_XS, UD-Q4\_K\_XL, UD-Q5\_K\_XL, UD-Q6\_K\_XL, Q8\_0 |
 | **Gyro · agentionai** | [Gyro-S, Gyro-M](https://huggingface.co/agentionai/Qwen3.8-Flash-Next-Gyro-GGUF). Zużywa mniej pamięci, ale działa wolniej. |
-| **Inne opcje** | [Swift 1.5](../../docs/MODELS.md#swift-15), [NVFP4](../../docs/NVFP4.md), [OrcaRouter](../../docs/ORCA.md) |
+| **Inne opcje** | [Swift 1.5](../../docs/MODELS.md#swift-15), [NVFP4](../../docs/NVFP4.md) |
 
 [Porównaj rozmiary, wymagania pamięciowe i zgodność](../../docs/MODELS.md).
 

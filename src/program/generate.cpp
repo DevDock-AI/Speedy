@@ -7337,7 +7337,7 @@ int main(int argc, char** argv) {
                     uint64_t used = 0;
                     skip = 0;
                     for (const auto& pr : profile) {
-                        // J13 (Basalt PR #120 audit): the cache's own stride, guard included (STRATA_MMQ_DIRECT), so the estimate
+                        // J13 (audit): the cache's own stride, guard included (STRATA_MMQ_DIRECT), so the estimate
                         // never counts more resident pairs than open_sized can lay out; byte-identical with the default guard 0
                         const uint64_t b = pl.native ? (uint64_t) strata::core::ExpertCache::slot_stride((int64_t) nib::slot_bytes(pr.first), slot_guard)
                                                      : (uint64_t) pl.max_blob;

@@ -38,9 +38,6 @@ On integration branches (integ/v02-prs, integ/v02-prs2): opt-in, not in main unt
 -------------------------------------------------------------------------------------------------------------------
 Ideas adapted (re-implemented, no code copied)
 -------------------------------------------------------------------------------------------------------------------
-- Basalt (https://github.com/jesdga95/basalt), MIT, Copyright (c) 2026 Jesus Gulfo: slot-budget alignment
-  (Basalt PR #120 -> Speedy J13), PSI-driven cache shedding (PR #113 -> C4), the pinned bounce buffer (PR #66 -> C3,
-  later dropped), per-expert pool readiness (J02, rejected). License text: licenses/Basalt-MIT.txt.
 - StrataFast (a Strata fork with a second-GPU prompt split): studied for the dual-GPU roadmap; no code taken.
 - architectds/Strata branch "best" (MIT): INT8 tensor-core (IMMA) prompt attention. It is already in upstream
   Strata as STRATA_PROMPT_ATTN_IMMA; Speedy only turns it on by default.

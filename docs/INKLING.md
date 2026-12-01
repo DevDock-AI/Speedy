@@ -122,11 +122,6 @@ At 1M the model answers correctly but slowly: about half of the KV cache (some 5
 the cards and is kept in system RAM, and reading a 1M-token prompt takes about an hour. Treat 1M as "it works", and
 200K-512K as the practical range.
 
-**For scale.** A published recipe for two RTX 3090 (24 GB each, another engine, the official 4-bit checkpoint)
-reports 313 / 166 / 126 tokens/s for the long code / explanation / story prompts. That is their published claim, not
-measured by us. With the same prompts and settings our SQ-10 drafter row above gives 215.9 / 146.7 / 134.2 on the
-3080 pair. The weights differ, so this is a rough guide and not a like-for-like result.
-
 ## Switches
 
 All are off in the code; the presets turn on what was tested. Environment variables of the engine process.

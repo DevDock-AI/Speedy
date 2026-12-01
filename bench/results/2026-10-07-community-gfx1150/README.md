@@ -114,7 +114,7 @@ Decode did not move with any of them. All seven of STRIX_HALO.md section 5 toget
 ## Not tested
 
 - Answer quality beyond the greedy comparisons above (no KL, no benchmark), other models (only GSQ-RCO IQ3_XXS; the
-  OrcaRouter IQ3_XXS of [ORCA.md](../../../docs/ORCA.md) also started and answered with the table), contexts past
+  OrcaRouter IQ3_XXS also started and answered with the table), contexts past
   14K tokens.
 - `--prefill 16384`: the table has T=16384 rows, but this machine serves `--prefill auto`.
 - Other ROCm versions: the table is for hipBLASLt 100401 only; the engine refuses it with another version.

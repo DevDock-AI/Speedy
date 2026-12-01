@@ -13,8 +13,8 @@ Debian 13, CUDA 13.4.
 | defaults | Production env defaults built in | Speedy | on; `STRATA_UPSTREAM_DEFAULTS=1` turns them off | speedy_defaults_test | = presets |
 | A4 | INT8-KV prompt attention on IMMA | architectds/Strata (MIT), already in upstream as an opt-in | `STRATA_PROMPT_ATTN_IMMA=1` default | qsa_prompt_attn_parity; suite; needle 3/3 | 32K prefill +2.0 %, decode +2.1 % |
 | E25 | KV prefetch in prefill | upstream opt-in | `STRATA_KV_PREFETCH=1` default | - | Q2 +1.5 % (32K), +1.4 % (128K) |
-| J13 | Pin-by-need estimate priced with `ExpertCache::slot_stride` (guard included) | idea: Basalt PR #120 (MIT) | always; byte-identical with guard 0 | slot_budget_test | audit fix |
-| C4 | PSI-driven shedding of parked conversations | idea: Basalt PR #113 (MIT) | `STRATA_PSI_SHED=<avg10 %>`, off | memory_pressure_test | robustness |
+| J13 | Pin-by-need estimate priced with `ExpertCache::slot_stride` (guard included) | audit | always; byte-identical with guard 0 | slot_budget_test | audit fix |
+| C4 | PSI-driven shedding of parked conversations | own | `STRATA_PSI_SHED=<avg10 %>`, off | memory_pressure_test | robustness |
 | F2 | Code Mode MCP tool | pattern: Cloudflare Code Mode | client opt-in | tools/test_codemode_mcp.py | - |
 | harness | `bench/speedbench.py` and `bench/suffix.py` (90 % reuse gate) | Speedy | - | mock-server check | - |
 | presets | `configs/make_configs.py`, `configs/generic/` (5 packs) | Speedy | - | - | see docs/BENCHMARKS.md |
@@ -39,6 +39,6 @@ Debian 13, CUDA 13.4.
 | #4226 persistent disk conversation cache | G0-0000 | see the PR | A/B pending |
 
 ## Not carried (reason)
-- C3 pinned bounce buffer (Basalt PR #66 idea): no gain (park 110 vs 98 ms); upstream `STRATA_CKPT_ASYNC` covers it.
+- C3 pinned bounce buffer: no gain (park 110 vs 98 ms); upstream `STRATA_CKPT_ASYNC` covers it.
 - J02 arm 2 pool dependency scheduling (branch `exp/J02-pool-dep`): decode is bound by RAM bandwidth, +0.8 % (noise).
 - Full list of what was rejected: [docs/TUNING-HISTORY.md](docs/TUNING-HISTORY.md). Dual-GPU items: [docs/ROADMAP.md](docs/ROADMAP.md).

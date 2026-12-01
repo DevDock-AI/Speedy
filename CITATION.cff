@@ -22,9 +22,3 @@ references:
     authors:
       - name: "Zagitta"
     url: "https://github.com/Zagitta/gpu-unlock"
-  - type: software
-    title: "Basalt"
-    authors:
-      - name: "Jesus Gulfo"
-    url: "https://github.com/jesdga95/basalt"
-    license: MIT

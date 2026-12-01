@@ -31,7 +31,7 @@ Numbers are tokens per second; decode is how fast the answer is written, prefill
 ### Qwen3.8-Flash-Next (125B, the main model)
 
 Our top speed: one stream, the [Signal](docs/BENCHMARKS.md) fine-tune of Qwen3.8-Flash-Next with our fine-tuned draft
-head. The draft head only guesses ahead; the output is the same as without it.
+head. The draft head guesses ahead and the main model checks every guessed token.
 
 | Model file | Decode, chat | Decode, code | Decode after a 110K-token prompt | Prefill, 110K-token prompt |
 |:---|---:|---:|---:|---:|

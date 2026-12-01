@@ -51,7 +51,7 @@ Rejected on the v0.2.7.1 base: `STRATA_MMVQ_IL_PF=1` and `STRATA_GRAPH_PRIO=1` (
 Q2_0 and IQ3_S (no gain: they stream little).
 
 Rejected or closed, with the reason:
-- J02 arm 2 (Basalt per-expert gate/up -> down readiness in the CPU pool): bitwise and TSan-clean, but decode
+- J02 arm 2 (per-expert gate/up -> down readiness in the CPU pool): bitwise and TSan-clean, but decode
   +0.8 % (noise) and -0.9 % at 2K. Decode is bound by RAM bandwidth, not by pool scheduling.
 - C3 pinned bounce buffer for checkpoint saves: warm TTFT unchanged, park 110 vs 98 ms. Superseded by upstream
   `STRATA_CKPT_ASYNC` in 0.2.7.
@@ -64,7 +64,7 @@ Rejected or closed, with the reason:
 - D1 `--lookup-chain 3` (x0.90 on agent turns), `--suffix-draft 7` (x0.997): MTP-only stays.
 - KQ256 (Q4 budget 80, repeat): no gain. `STRATA_QSA_ROWS=1`: no gain at 128K. `STRATA_MMQ_DIRECT`: needs a
   pointer-table build, not pursued.
-- B5 AVX2 row-kernel audit vs Basalt: the same multi-row design; Basalt's only extra is an AVX-VNNI build (Zen 3 has
+- B5 AVX2 row-kernel audit: already a multi-row design; the only extra idea is an AVX-VNNI build (Zen 3 has
   none).
 - E4 KV replacement policy replay: the KV stream already hits VRAM on 98.5-99 % of block reads at 128K, so a better
   policy is worth at most 1-2 % of reads.

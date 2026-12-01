@@ -1,6 +1,6 @@
 # Changelog
 
-## Speedy 0.6.0
+## Speedy 0.6.0 (2026-12-01)
 - **New optional engine: Inkling 2 Mini** (`strata-inkling`, sources in `engines/inkling2/`, taken from Strata's strata-inkling 0.1.71). The release zips (Linux and Windows, rtx20 / rtx30 / rtx40 / rtx50) include `strata-inkling` next to `strata`; in a source build it is off by default. The Qwen engine and its build are unchanged. Tested on RTX 3080 20 GB + RTX 3080 10 GB with the two-card expert split; RTX 20 / 40 / 50 and Windows builds compile in CI and are untested on a GPU. Speedy's own `serve/` serves it (text and tool calls; the Inkling path ported from Strata 0.2.23), Qwen behaviour unchanged. See [docs/INKLING.md](docs/INKLING.md).
 - **Measured on that pair** (one stream, decode, chat / code / JSON): SQ-10 109 / 106 / 112 tokens/s plain and 132 / 179 / 221 with the DFlash 2 drafter; SQ-20 (exact weights) 85 / 82 / 87 plain and 120 / 149 / 163 with the drafter. 64 streams at once: 781 tokens/s in total on SQ-10. Tool calls 24 of 24 well-formed.
 - **Our changes on top of the stock engine**: output head kept resident, activation quantised once per step, output head split by vocabulary across both cards (+7.1% plain decode), exact verify window for the drafter, fused prompt attention on RTX 30, long-context fixes, and a KV split that runs long-context attention on both cards (decode after a 512K-token prompt 23.7 -> 41.4 tokens/s with both long-context switches, same text). Every switch is off in the code; the presets turn on the tested ones.
