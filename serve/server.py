@@ -5874,6 +5874,24 @@ class Service:
         if path is not None:
             Path(path).unlink(missing_ok=True)
 
+    def tool_call_ban_ids(self) -> tuple[int, ...]:
+        """The id of `<tool_call>` when it is one special token of the vocabulary and the engine takes a logit bias
+        (not the split engine, not batch slots): what tool_choice "none" with its tools in the prompt bans.  Only the
+        Qwen call format; another dialect (DSML, Inkling) gets no ban, its parser still reads no call."""
+        e = self.engine
+        if self.parser_cls is not OutputParser or getattr(self, "inkling", False) or getattr(e, "split_engine", False) \
+                or getattr(e, "batch", 0) or (getattr(e, "info", None) or {}).get("logit_bias") != 1:
+            return ()
+        try:
+            special = [int(x) for x in self.tok.encode(CALL_START, parse_special=True)]
+            plain = [int(x) for x in self.tok.encode(CALL_START, parse_special=False)]
+        except Exception:
+            return ()
+        n_vocab = len(getattr(self.tok, "tokens", ())) or None
+        if len(special) != 1 or special == plain or special[0] < 0 or (n_vocab and special[0] >= n_vocab):
+            return ()
+        return (special[0],)
+
     def _constrain_supported(self) -> bool:
         """The engine takes a per-request logit bias (its INFO line says logit_bias=1) and runs one request at a time."""
         e = self.engine
@@ -6488,10 +6506,20 @@ class Service:
                 budget = max(1, max_new - reserve)
                 if max_new < ANSWER_ROOM_MIN_CAP:
                     room_only = True    # a short cap: no staged nudges, as on the answer-room path above
-        history_tools = with_history_tools(tools, sampling)
+        no_calls = bool((sampling or {}).get("_no_tool_calls"))
+        if no_calls:
+            # tool_choice "none" with its tools kept in the prompt (keep_tools_for_none): nothing is declared, no
+            # call is read (an undeclared one is text too), and the call opener is banned where the engine samples
+            tools, deferred = None, False
+            ban = self.tool_call_ban_ids()
+            if ban:
+                n_vocab = len(getattr(self.tok, "tokens", ())) or None
+                bias = bias_api.normalize((sampling or {}).get("logit_bias"), n_vocab)
+                sampling = {**sampling, "logit_bias": {**bias, **{t: -100.0 for t in ban}}}
+        history_tools = None if no_calls else with_history_tools(tools, sampling)
         parser = self.parser_cls(thinking=thinking, tools=history_tools, stream_tools=True,
-                                 recover=self.tool_call_recovery, declared_only=declared_only,
-                                 deferred=deferred or self.undeclared_tool_calls == "call")   # #4622: opt-in, as for a deferred tool
+                                 recover=self.tool_call_recovery and not no_calls, declared_only=declared_only or no_calls,
+                                 deferred=not no_calls and (deferred or self.undeclared_tool_calls == "call"))   # #4622: opt-in, as for a deferred tool
         # Inkling: its channel tags are fed as tags (a control token), never read out of text the model wrote
         inkling_special_ids = inkling_kind.channel_ids(self.tok) if self.inkling and hasattr(parser, "feed_token") else None
         # Strata #5969: engine-side constrained tool-name decoding (config "tool_name_constraint": true): only the names the
@@ -7826,6 +7854,16 @@ def prompt_progress(svc: Service):
         return None
     return {"total": int(total), "cache": int(getattr(engine, "reused", 0) or 0), "processed": int(read),
             "time_ms": int(getattr(engine, "progress_ms", 0) or 0)}
+
+
+def keep_tools_for_none(req: dict) -> bool:
+    """tool_choice "none" with STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=1: the request's tools stay in the prompt, so it
+    starts as the conversation's cached prompt does (a compaction or summary turn that keeps its tools array and says
+    "none" read the whole conversation again, the tool list being the prompt's first tokens).  No call is read from
+    the reply then, and the engine is told never to write the call opener (Service._run, `_no_tool_calls`).  Off by
+    default: the prompt the model sees for "none" changes."""
+    return (os.environ.get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS", "0") == "1"
+            and tool_choice_of(req.get("tool_choice"))[0] == "none")
 
 
 def openai_chunks(svc: Service, req: dict, ids, thinking, tools, max_new, cancel, run=None, force=None):
@@ -9333,7 +9371,10 @@ def make_handler(svc: Service):
             messages, tools, kw = openai_to_messages(req)
             require_messages(messages)                # an empty conversation is a 400, as OpenAI answers it, not a reply to nothing
             self._no_local_images(messages)
+            shown = None                             # keep_tools_for_none: the tools the prompt keeps for "none"
             if tool_choice_of(req.get("tool_choice"))[0] == "none":   # as the Responses route: no tools are offered
+                if keep_tools_for_none(req):
+                    shown, req = tools, {**req, "_no_tool_calls": True}
                 tools = None
             force = svc.force_text(forced_call(req.get("tool_choice"), tools))      # a bad value is a 400 before anything is sent
             messages, validator = prepare_format(req.get("response_format"), messages)
@@ -9380,7 +9421,8 @@ def make_handler(svc: Service):
             cancel = threading.Event()
             self._watch_client(cancel)                       # #430 #431 (#1999: before prepare, which can take long)
             setattr(cancel, "_strata_session", request_session(self.headers, req))
-            ids, thinking, max_new = svc.prepare(messages, tools, kw, max_new, force=force, req=req, cancel=cancel)
+            ids, thinking, max_new = svc.prepare(messages, shown or tools, kw, max_new, force=force, req=req,
+                                                 cancel=cancel)
             _debug_req("openai", req, messages, tools, max_new, thinking, len(ids))
             run = run_with_mcp(svc, svc.mcp, messages, tools, kw, ids, thinking, max_new, max_req, req, cancel,
                                {t["name"] for t in extra}) if use_mcp else None
@@ -9553,6 +9595,10 @@ def make_handler(svc: Service):
             responses_api.check_request(req)
             messages = responses_api.input_messages(req)
             tools, names, skipped = responses_api.request_tools(req)
+            kept = None                              # keep_tools_for_none: the tools the prompt keeps for "none"
+            if keep_tools_for_none(req):
+                kept = responses_api.request_tools({**req, "tool_choice": "auto"})[0]
+                req = {**req, "_no_tool_calls": True}
             effort = (req.get("reasoning") or {}).get("effort") if isinstance(req.get("reasoning"), dict) else None
             effort = svc.effort_default() if effort is None else effort
             if effort_below_floor(effort, getattr(svc, "effort_floor", None)) and \
@@ -9592,6 +9638,8 @@ def make_handler(svc: Service):
             # #924 (opt-in): a Codex compaction request is rendered with its conversation's tools, so its prompt
             # starts as the cached one did; the parser and the response keep the request's own tools
             shown = responses_api.prompt_tools(req, tools) if svc.codex_compaction_cache else tools
+            if kept:
+                shown = kept
             try:
                 try:
                     ids, thinking, max_new = svc.prepare(messages, shown, kw, req.get("max_output_tokens") or 0, req=req,
@@ -9631,7 +9679,10 @@ def make_handler(svc: Service):
             messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked)
             self._no_local_images(messages)
             callable_tools, deferred = anthropic_tools(req)     # #4663: the deferred tools are callable, unlisted
+            shown = None                             # keep_tools_for_none: the tools the prompt keeps for "none"
             if tool_choice_of(req.get("tool_choice"))[0] == "none":   # Anthropic's {"type": "none"}: no tools offered
+                if keep_tools_for_none(req):         # (and /v1/messages/count_tokens counts the same prompt)
+                    shown, req, deferred = tools, {**req, "_no_tool_calls": True}, False
                 tools = callable_tools = None
             force = svc.force_text(forced_call(req.get("tool_choice"), tools))        # "any" / {"type": "tool", "name": N}
             max_new = int(req.get("max_tokens") or 0)                  # 0/-1: the rest of the context
@@ -9642,7 +9693,8 @@ def make_handler(svc: Service):
             self._watch_client(cancel)                       # #430 #431 (#1999: before prepare, which can take long)
             setattr(cancel, "_strata_session", request_session(self.headers, req))
             try:
-                ids, thinking, max_new = svc.prepare(messages, tools, kw, max_new, force=force, req=req, cancel=cancel)
+                ids, thinking, max_new = svc.prepare(messages, shown or tools, kw, max_new, force=force, req=req,
+                                                     cancel=cancel)
             except ContextOverflow as e:
                 raise ValueError(e.anthropic_text()) from None       # #4838: Anthropic's own wording first, Strata's sentence after it
             _debug_req("anthropic", req, messages, tools, max_new, thinking, len(ids))
@@ -11184,6 +11236,11 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
     svc.configure_toolguard(cfg.get("env"))            # 0.4.6 guards: the process environment or the config's `env`
     if (cfg.get("env") or {}).get("STRATA_TOOLCALL_FAIL_LOG") and not os.environ.get("STRATA_TOOLCALL_FAIL_LOG"):
         os.environ["STRATA_TOOLCALL_FAIL_LOG"] = str(cfg["env"]["STRATA_TOOLCALL_FAIL_LOG"])   # log_toolcall_failure
+    if (cfg.get("env") or {}).get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS") is not None \
+            and os.environ.get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS") is None:   # keep_tools_for_none reads the process env
+        os.environ["STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS"] = str(cfg["env"]["STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS"])
+    if os.environ.get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS") == "1":
+        print("[strata] tool_choice none keeps the tools in the prompt (STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=1)", flush=True)
     if cfg.get("images"):                               # image generation (serve/images.py), set up by setup --images
         icfg = {k: (os.path.abspath(os.path.join(cfg.get("cwd") or ".", v))
                     if k in ("exe", "diffusion_model", "vae", "llm", "out_dir") and isinstance(v, str)
