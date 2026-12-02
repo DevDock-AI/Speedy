@@ -67,3 +67,29 @@ class ArgKeyCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReplayOwnerSession(unittest.TestCase):
+    """Replay of the owner-session case (session ses_df2086ce..., 2026-11-24): the model
+    meant tabId (its reasoning says "call preview_snapshot with tabId") but wrote tabID
+    for the declared preview_snapshot({tabId?: string}).  The logged raw call was an
+    `execute` JS body, so the raw text here is rebuilt faithfully as a direct call."""
+    SCHEMA = {"name": "preview_snapshot", "parameters": {"type": "object", "properties": {
+        "tabId": {"type": "string"}}}}
+    RAW = ("<tool_call>\n<function=preview_snapshot>\n"
+           "<parameter=tabID>\ntab_1_c12bd6fc-0c6c-4b6a-aa79-d9f43c87fc56\n</parameter>\n"
+           "</function>\n</tool_call>")
+
+    def _args(self):
+        p = OutputParser(thinking=False, tools=[self.SCHEMA], stream_tools=True)
+        ev = p.feed(self.RAW) + p.finish()
+        return [e.call.arguments for e in ev if e.kind == "tool_call"]
+
+    def test_on(self):
+        env = {k: v for k, v in os.environ.items() if k != "STRATA_TOOLCALL_ARGKEY_REPAIR"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(self._args(), [{"tabId": "tab_1_c12bd6fc-0c6c-4b6a-aa79-d9f43c87fc56"}])
+
+    def test_off(self):
+        with mock.patch.dict(os.environ, {"STRATA_TOOLCALL_ARGKEY_REPAIR": "0"}):
+            self.assertEqual(self._args(), [{"tabID": "tab_1_c12bd6fc-0c6c-4b6a-aa79-d9f43c87fc56"}])
