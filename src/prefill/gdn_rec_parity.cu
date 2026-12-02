@@ -32,6 +32,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+
+#include "strata/core/geometry.hpp"  // gdn_tc.cuh (included below) reads kCompiledShapeIndex
 #include <vector>
 
 namespace {

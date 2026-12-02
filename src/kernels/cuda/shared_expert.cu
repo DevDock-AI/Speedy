@@ -421,7 +421,9 @@ void shared_expert(const uint8_t* x_q8_0, const uint8_t* x_q8k, const uint16_t* 
     // gate and up projections, then silu(gate) * up in place in `gate`
     // native->x_q8_1: the caller's q8_1 image of x (STRATA_MTP_QFUSE: the hyper-connection read wrote it, the same bytes
     // native_quantize_q8_1 writes) - read as is; the quantize launch is skipped
-    const void* x_q8 = native->x_q8_1 != nullptr ? native->x_q8_1 : native->q8_1;
+    // native == nullptr (the header's default, used by the selftest): no native projection, x_q8 unused - as before the
+    // RDNA3 port, which read native->x_q8_1 unconditionally here
+    const void* x_q8 = native == nullptr ? nullptr : native->x_q8_1 != nullptr ? native->x_q8_1 : native->q8_1;
     if ((native_gate || native_up) && native->x_q8_1 == nullptr)
         native_quantize_q8_1(x_f32, native->q8_1, (int) n_embd, 1, stream);
     if (native_gate)

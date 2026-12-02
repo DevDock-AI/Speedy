@@ -31,7 +31,7 @@ Numbers are tokens per second; decode is how fast the answer is written, prefill
 ### Qwen3.8-Flash-Next (125B, the main model)
 
 Our top speed: one stream, the [Signal](docs/BENCHMARKS.md) fine-tune of Qwen3.8-Flash-Next with our fine-tuned draft
-head. The draft head guesses ahead and the main model checks every guessed token.
+head ([free on Hugging Face](https://huggingface.co/DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP), no login needed). The draft head guesses ahead and the main model checks every guessed token.
 
 | Model file | Decode, chat | Decode, code | Decode after a 110K-token prompt | Prefill, 110K-token prompt |
 |:---|---:|---:|---:|---:|
@@ -108,6 +108,7 @@ The license allows AI-assisted changes for personal use.
 - 🎯 **Finishes real coding tasks.** 22 of 24 on a Terminal-Bench 2.1 subset and 24 of 24 on our coding suite, with OpenCode driving the real server ([details](docs/BENCHMARKS.md#coding-agents)). A loop breaker notices an agent going in circles and names the next step.
 - 🔧 **Reliable tool calls.** Names are checked against what the client declared and malformed calls are repaired: 24 of 24 well-formed in the release check.
 - 🧠 **Thinks, then answers.** Medium reasoning with a 32K-token budget by default, reminders to wrap up, and room reserved so a reply is not cut off before the answer.
+- 🚀 **Our own draft head.** Fine-tuned for Qwen3.8-Flash-Next and free to download: [DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP](https://huggingface.co/DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP) (no login needed).
 - ⚡ **Fast on cards you can afford.** Every speed change is adopted only after a back-to-back comparison and a quality check. A follow-up turn in a long conversation is read from cache.
 - 📚 **Long context.** 229K tokens as Qwen3.8-Flash-Next ships, growing to 1M in the same config.
 - 🔌 **Drop-in API.** OpenAI- and Anthropic-compatible, images in chat included.

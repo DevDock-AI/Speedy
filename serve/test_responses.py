@@ -791,5 +791,48 @@ class CodexCompactionOverHttp(Server):
         self.assertEqual(again, before)                  # so A's compaction still starts as A's turn
 
 
+class CollectCancelledTest(unittest.TestCase):
+    """A cancelled non-streaming request ends without a final event: collect must raise its own, handled error."""
+
+    def test_no_final_event(self):
+        created = {"type": "response.created", "response": {"id": "r", "status": "in_progress"}}
+        delta = {"type": "response.output_text.delta", "delta": "x"}
+        for events in ([created, delta], [], [None], [created]):
+            with self.assertRaises(responses.ResponseCancelled):
+                collect(events)
+
+    def test_final_event_unchanged(self):
+        done = {"type": "response.completed", "response": {"id": "r", "status": "completed"}}
+        self.assertEqual(collect([None, done]), done["response"])
+        self.assertEqual(collect([{**done, "timings": {"a": 1}}]), {**done["response"], "timings": {"a": 1}})
+
+
+class CustomToolKeepAlive(Server):
+    """A custom tool's input is sent whole at its end: while it is written the stream must still get keep-alives."""
+
+    def test_keep_alive_while_custom_input_is_written(self):
+        from unittest import mock
+        self.engine.scripts = [self.tok.encode(
+            "</think>\n\n<tool_call>\n<function=apply_patch>\n<parameter=input>\n*** Begin Patch\n" + "x" * 120 +
+            "\n</parameter>\n</function>\n</tool_call><|im_end|>", parse_special=True)]
+        self.engine.script = self.engine.scripts[0]
+        self.engine.delay = 0.01
+        tools = [{"type": "custom", "name": "apply_patch", "description": "Edit files."}]
+        with mock.patch("serve.server.KEEPALIVE_S", 0.2):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    c.request("POST", "/v1/responses", headers={"Content-Type": "application/json"},
+                              body=json.dumps({"model": "m", "input": "go", "tools": tools, "stream": True}).encode())
+                    raw = c.getresponse().read().decode()
+            finally:
+                c.close()
+        # 120 input bytes at 10 ms each, KEEPALIVE_S 0.2: several keep-alives while the input is written
+        writing = raw[raw.index("event: response.output_item.added"):raw.index("event: response.custom_tool_call_input.delta")]
+        self.assertGreaterEqual(writing.count(": keep-alive"), 3)
+        self.assertIn("response.completed", raw)
+        self.assertIn("*** Begin Patch", raw)
+
+
 if __name__ == "__main__":
     unittest.main()

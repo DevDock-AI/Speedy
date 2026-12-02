@@ -62,11 +62,13 @@ def _parse_tool_body(header_name: str, body: str, kind: str, *, truncated: bool 
             obj = json.loads(raw)
         except ValueError:
             # Recover common trailing garbage / unclosed brace if cut
+            # the first object that parses from the first `{` (an extra `}` or text after it is left out); a
+            # greedy `{...}` match took the extra brace along, failed to parse and lost the arguments
             obj = None
-            m = re.search(r"\{.*\}", raw, re.S)
-            if m:
+            start = raw.find("{")
+            if start >= 0:
                 try:
-                    obj = json.loads(m.group(0))
+                    obj, _ = json.JSONDecoder().raw_decode(raw, start)
                 except ValueError:
                     obj = None
         if isinstance(obj, dict):
@@ -465,6 +467,37 @@ def template_kwargs(kwargs: dict) -> dict:
 # numbers: header 0.9 + tail 0.2 gave 485 thinking tokens between 253 at 0.2 and 712 at 0.9), so this is not the default and not the same answers.
 TAIL_ROLE_TEXT = "<|message_system|>"                                # the token that opens the trailing turn: the engine's --tail-role-token
 EFFORT_TAIL_TURN = "<|message_system|><|content_text|>Thinking effort level: {}<|end_message|>"     # the template's own line
+
+
+TAIL_TURN_MAX_TOKENS = 64      # the engine looks for the trailing turn within the last this many tokens (ink_serve.h kTailTurnMaxTokens)
+TAIL_TURN_AFTER = 16           # ... and only after the first this many (the head's own level / tool turns are not a tail)
+
+
+def ckpt_position(ids: list[int], tail_role_token: int = -1) -> int:
+    """Where the engine takes the prompt-end checkpoint of `ids` (ink_serve.h prompt_ckpt_position): prompt_len - 1, or - with
+    `--tail-role-token T` and a turn that opens with T within the last 64 tokens (after the first 16) - one token in front of that turn.
+    The engine reuses the checkpoint only when `ids[:position]` starts the next prompt, so serve's slot choice uses this same position."""
+    n = len(ids)
+    at = n - 1
+    if tail_role_token is None or tail_role_token < 0:
+        return at
+    i = n - 1
+    while i > TAIL_TURN_AFTER and n - i <= TAIL_TURN_MAX_TOKENS:
+        if ids[i] == tail_role_token:
+            return min(at, i - 1)
+        i -= 1
+    return at
+
+
+def tail_role_token_of(args) -> int:
+    """The id after `--tail-role-token` in an engine's arguments, -1 when there is none."""
+    args = list(args or [])
+    if "--tail-role-token" in args:
+        try:
+            return int(args[args.index("--tail-role-token") + 1])
+        except (IndexError, ValueError):
+            return -1
+    return -1
 
 
 def level_text(level: float) -> str:

@@ -6,10 +6,16 @@
 //      are asserted OBSERVABLE first - XOR vs sum, `%` vs `&`, the cut DIRECTION, the NULL sentinel - because
 //      each rival reading produces a perfectly valid index in range.
 //   B. THE TABLE against numpy reading the ORIGINAL GGUF at the offset the validated `gguf_reader` reports.
-//   C. THE BLOCK against ggml's own graph, captured in `bench/micro/ple_in.bin` / `ple_out.bin` by
-//      `ple_layer_xcheck.cpp`.  That file records EVERY intermediate (key, value, gate, gated, normalized,
-//      conv_out, result), so a mismatch can be attributed to a stage instead of guessed at - and the weights
-//      in it were checked to be the artifact's real ones before this test was written.
+//   C. THE BLOCK against a reference that records EVERY intermediate (key, value, gate, gated, normalized,
+//      conv_out, result), so a mismatch can be attributed to a stage instead of guessed at.  Two formats:
+//        * the compact reference `tests/fixtures/ple/ple_ref.bin` (magic PLEREF02, ~1.1 MB, in the repository),
+//          written by `tools/ple_capture.py`: numpy float64 from the documented ggml math with the weights read
+//          from the GGUF by its own parser - not this project's code and not the kernel.  It holds NO weights and
+//          no table rows (token ids, a seeded hidden input, computed activations); emb and every weight are read
+//          here from the user's GGUF / pack.
+//        * the original ggml capture `ple_in.bin` / `ple_out.bin` by `ple_layer_xcheck.cpp` (~131 MB, full F32
+//          weights), still accepted.
+#include "strata/artifact/gguf_reader.hpp"
 #include "strata/kernels/ple.hpp"
 #include "strata/kernels/ngram.hpp"
 #include "strata/kernels/f16_bits.hpp"
@@ -141,9 +147,61 @@ struct PleCapture {
     std::vector<float> emb, hidden, w_key, w_value, w_nk, w_nq, w_nc, w_conv, hist;
     // oracle outputs
     std::vector<float> key, value, gate, gated, normalized, conv_out, result;
+    // compact reference (PLEREF02): only token ids, the seeded hidden, the conv history and the outputs; emb and
+    // every weight come from the user's model files (`complete_compact`, and the big two after the pack read)
+    bool compact = false;
+    std::vector<int32_t> tokens, prev;
 };
 
+/// The compact reference starts with this magic; the ggml capture starts with its int32 n_embd.
+bool is_compact_ref(const char* path) {
+    char m[8] = {0};
+    std::FILE* f = std::fopen(path, "rb");
+    if (!f) return false;
+    const bool ok = std::fread(m, 1, 8, f) == 8 && std::memcmp(m, "PLEREF02", 8) == 0;
+    std::fclose(f);
+    return ok;
+}
+
+/// tests/fixtures/ple/ple_ref.bin - NO model weights and no table rows: "PLEREF02", int32 n_embd hc nt kern dil,
+/// f32 eps, int32 tokens[nt], int32 prev[nt][ngram-1] (oldest first, -1 = none), then f32 hidden[nt][H] (seeded
+/// input), hist[H][9] (computed conv history), and the stage outputs key[nt][H] value[nt][N] gate[nt][hc] gated
+/// normalized conv_out result [nt][H].  `complete_compact` fills emb and the weights from the user's model files.
+bool load_compact(const char* path, PleCapture& c) {
+    std::FILE* f = std::fopen(path, "rb");
+    if (!f) return false;
+    char m[8];
+    int32_t h[5] = {0};
+    if (std::fread(m, 1, 8, f) != 8 || std::fread(h, 4, 5, f) != 5 || std::fread(&c.eps, 4, 1, f) != 1) {
+        std::fclose(f); return false;
+    }
+    c.n_embd = h[0]; c.hc = h[1]; c.nt = h[2]; c.kern = h[3]; c.dil = h[4];
+    if (c.n_embd != k::NG_N_EMBD || c.hc != k::NG_HC || c.nt < 2 || c.nt > 64 ||
+        c.kern != k::PLE_CONV_KERNEL || c.dil != k::NGRAM_SIZE || c.eps != k::NG_RMS_EPS) {
+        std::fclose(f); return false;
+    }
+    const long long nd = c.n_embd, hcd = (long long) c.hc * c.n_embd, nt = c.nt,
+                    hist = (long long) (c.kern - 1) * c.dil, np = k::NGRAM_SIZE - 1;
+    const long long bytes = 32 + 4 * (nt + nt * np + nt * hcd + hist * hcd + nt * (5 * hcd + nd + c.hc));
+    if (file_size(path) != bytes) { std::fclose(f); return false; }
+    auto rd = [f](std::vector<float>& v, long long n) {
+        v.resize((size_t) n);
+        return std::fread(v.data(), 4, (size_t) n, f) == (size_t) n;
+    };
+    c.tokens.resize((size_t) nt);
+    c.prev.resize((size_t) (nt * np));
+    const bool ok = std::fread(c.tokens.data(), 4, c.tokens.size(), f) == c.tokens.size() &&
+                    std::fread(c.prev.data(), 4, c.prev.size(), f) == c.prev.size() &&
+                    rd(c.hidden, nt * hcd) && rd(c.hist, hist * hcd) &&
+                    rd(c.key, nt * hcd) && rd(c.value, nt * nd) && rd(c.gate, nt * c.hc) && rd(c.gated, nt * hcd) &&
+                    rd(c.normalized, nt * hcd) && rd(c.conv_out, nt * hcd) && rd(c.result, nt * hcd);
+    std::fclose(f);
+    c.compact = ok;
+    return ok;
+}
+
 bool load_capture(const char* in_path, const char* out_path, PleCapture& c) {
+    if (is_compact_ref(in_path)) return load_compact(in_path, c);
     std::FILE* fi = std::fopen(in_path, "rb");
     if (!fi) return false;
     int32_t h[5] = {0};
@@ -183,6 +241,173 @@ bool load_capture(const char* in_path, const char* out_path, PleCapture& c) {
          rd(fo, c.normalized, nt * hcd) && rd(fo, c.conv_out, nt * hcd) && rd(fo, c.result, nt * hcd);
     std::fclose(fo);
     return ok;
+}
+
+/// The two quantized PLE weights the kernel reads, wherever this machine's files keep them:
+///   * a pack with `index.txt` - the rows of `blk.1.ple_key.weight` / `blk.1.ple_value.weight` give the offsets in
+///     `dense.bin`.  A native pack (tools/iq_pack.py) stores `ple_value` as raw BF16 (index kind 4) and does NOT
+///     store `ple_key` (0 bytes: the engine serves it natively from GGUF shard 1), so the key's Q2_0 blocks are
+///     read from shard 1 and split into the codes / fp16-scales planes the S-form kernel takes;
+///   * a pack without `index.txt` - the canonical layout's fixed offsets from `ple_oracle_vectors.inc`.
+struct PleQuant {
+    std::vector<uint8_t> key_codes, key_scales_f16;   // 2-bit codes (4 per byte), fp16 scale per 64 values
+    std::vector<uint16_t> value_bf16;
+    std::string key_from, value_from;
+};
+
+struct PackRow { bool found = false; int kind = -1; uint64_t dst_off = 0, dst_bytes = 0, codes_bytes = 0, scales_bytes = 0;
+                 int scales_fp16 = 0; };
+
+/// One row of `<pack>/index.txt` (the 19-field format `WeightTable::load` parses).  false = no index file.
+bool pack_row(const std::string& pack, const char* want, PackRow& r) {
+    std::FILE* f = std::fopen((pack + "/index.txt").c_str(), "rb");
+    if (!f) return false;
+    char line[1024];
+    while (std::fgets(line, sizeof line, f)) {
+        if (line[0] == '#') continue;
+        char name[256] = {0};
+        int file = 0, cb = 0, bias = 0, group = 0, book = 0, has_off = 0, act = 0;
+        unsigned long long so = 0, sb = 0, dofs = 0, db = 0, ccb = 0, scb = 0, ob = 0;
+        long long ne0 = 0, ne1 = 0;
+        if (std::sscanf(line, "%255s %d %d %llu %llu %llu %llu %lld %lld %d %d %d %d %d %llu %llu %llu %d %d", name, &file,
+                        &r.kind, &so, &sb, &dofs, &db, &ne0, &ne1, &cb, &bias, &group, &book, &has_off, &ccb, &scb, &ob,
+                        &r.scales_fp16, &act) == 19 && std::strcmp(name, want) == 0) {
+            r.found = true; r.dst_off = dofs; r.dst_bytes = db; r.codes_bytes = ccb; r.scales_bytes = scb;
+            break;
+        }
+    }
+    std::fclose(f);
+    return true;
+}
+
+/// Where the key will come from: true = GGUF shard 1 is needed (so its absence is a SKIP, not a failure).
+bool key_needs_main_shard(const std::string& pack) {
+    PackRow r;
+    if (!pack_row(pack, "blk.1.ple_key.weight", r)) return false;   // canonical pack, fixed offsets
+    return !(r.found && r.dst_bytes > 0 && r.codes_bytes == o::kKeyCodesBytes && r.scales_bytes == o::kKeyScalesBytes);
+}
+
+bool load_ple_quant(const std::string& pack, const std::string& gguf_main, PleQuant& q, std::string& err) {
+    const std::string dense = pack + "/dense.bin";
+    const size_t nd = (size_t) k::NG_N_EMBD, values = nd * nd;
+    PackRow kr, vr;
+    const bool indexed = pack_row(pack, "blk.1.ple_key.weight", kr);
+    if (!indexed) {
+        q.key_codes = read_at(dense.c_str(), (long long) o::kKeyCodesOffset, (size_t) o::kKeyCodesBytes);
+        q.key_scales_f16 = read_at(dense.c_str(), (long long) o::kKeyScalesOffset, (size_t) o::kKeyScalesBytes);
+        const std::vector<uint8_t> raw = read_at(dense.c_str(), (long long) o::kValueOffset, (size_t) o::kValueBytes);
+        // canonical pack: BF16 promoted to 32 bits; the high half is exact
+        q.value_bf16.resize(raw.size() / 4);
+        for (size_t i = 0; i < q.value_bf16.size(); ++i) {
+            uint32_t u;
+            std::memcpy(&u, raw.data() + i * 4, 4);
+            q.value_bf16[i] = (uint16_t) (u >> 16);
+        }
+        q.key_from = q.value_from = "canonical pack (fixed offsets)";
+        if (q.key_codes.empty() || q.key_scales_f16.empty() || q.value_bf16.size() != values) {
+            err = "cannot read the ple_key/ple_value regions from " + dense;
+            return false;
+        }
+        return true;
+    }
+    pack_row(pack, "blk.1.ple_value.weight", vr);
+    if (!vr.found) { err = pack + "/index.txt has no blk.1.ple_value.weight"; return false; }
+    if (vr.kind == 4 && vr.dst_bytes == values * 2) {          // raw BF16
+        const std::vector<uint8_t> raw = read_at(dense.c_str(), (long long) vr.dst_off, (size_t) vr.dst_bytes);
+        q.value_bf16.resize(raw.empty() ? 0 : values);
+        if (!raw.empty()) std::memcpy(q.value_bf16.data(), raw.data(), raw.size());
+    } else if (vr.kind == 1 && vr.dst_bytes == values * 4) {   // BF16 promoted to 32 bits
+        const std::vector<uint8_t> raw = read_at(dense.c_str(), (long long) vr.dst_off, (size_t) vr.dst_bytes);
+        q.value_bf16.resize(raw.size() / 4);
+        for (size_t i = 0; i < q.value_bf16.size(); ++i) {
+            uint32_t u;
+            std::memcpy(&u, raw.data() + i * 4, 4);
+            q.value_bf16[i] = (uint16_t) (u >> 16);
+        }
+    } else {
+        err = "blk.1.ple_value.weight in " + pack + "/index.txt is not BF16 (kind " + std::to_string(vr.kind) + ", " +
+              std::to_string(vr.dst_bytes) + " B)";
+        return false;
+    }
+    if (q.value_bf16.size() != values) { err = "cannot read blk.1.ple_value.weight from " + dense; return false; }
+    q.value_from = "pack index.txt";
+    if (!key_needs_main_shard(pack)) {
+        if (!kr.scales_fp16) { err = "pack ple_key scales are not fp16"; return false; }
+        q.key_codes = read_at(dense.c_str(), (long long) kr.dst_off, (size_t) kr.codes_bytes);
+        q.key_scales_f16 = read_at(dense.c_str(), (long long) (kr.dst_off + kr.codes_bytes), (size_t) kr.scales_bytes);
+        q.key_from = "pack index.txt";
+        if (q.key_codes.empty() || q.key_scales_f16.empty()) { err = "cannot read blk.1.ple_key.weight from " + dense; return false; }
+        return true;
+    }
+    // the native pack serves the key from GGUF shard 1: Q2_0 blocks = fp16 d + 16 code bytes per 64 values
+    try {
+        strata::GgufFile g(gguf_main);
+        const strata::TensorInfo* t = g.find("blk.1.ple_key.weight");
+        const uint64_t blocks = (uint64_t) o::kKeyScalesBytes / 2;
+        if (!t || t->type != 42 || t->elements() != blocks * 64 || t->shape.size() != 2 || t->shape[0] != nd) {
+            err = gguf_main + ": blk.1.ple_key.weight is missing or not Q2_0 [2560, 10240]";
+            return false;
+        }
+        const std::vector<uint8_t> raw = read_at(gguf_main.c_str(), (long long) (g.data_start() + t->offset), (size_t) (blocks * 18));
+        if (raw.empty()) { err = "cannot read blk.1.ple_key.weight from " + gguf_main; return false; }
+        q.key_codes.resize((size_t) blocks * 16);
+        q.key_scales_f16.resize((size_t) blocks * 2);
+        for (size_t b = 0; b < blocks; ++b) {
+            std::memcpy(q.key_scales_f16.data() + b * 2, raw.data() + b * 18, 2);
+            std::memcpy(q.key_codes.data() + b * 16, raw.data() + b * 18 + 2, 16);
+        }
+        q.key_from = "GGUF shard 1 (native pack)";
+    } catch (const std::exception& e) {
+        err = gguf_main + ": " + e.what();
+        return false;
+    }
+    return true;
+}
+
+/// PLEREF02: emb = the PLE table rows of the stored tokens (n-gram hash + gather), the norm / conv weights from
+/// GGUF shard 1.  When the pack is indexed, its copies of those weights must be byte-identical to the GGUF's - the
+/// "same weights" check, since the reference no longer carries a weight of its own.
+bool complete_compact(PleCapture& c, const k::PleTable& table, const std::string& pack, const std::string& gguf_main,
+                      std::string& err) {
+    const size_t N = (size_t) k::NG_N_EMBD, H = (size_t) k::NG_HC_DIM;
+    const k::PleConsts C = k::ple_artifact_consts();
+    std::vector<uint32_t> rows((size_t) c.nt * k::PLE_N_HEADS);
+    k::ngram_rows(c.tokens.data(), c.prev.data(), c.nt, C, rows.data());
+    c.emb.assign((size_t) c.nt * N, 0.0f);
+    for (int t = 0; t < c.nt; ++t) table.gather(rows.data() + (size_t) t * k::PLE_N_HEADS, c.emb.data() + (size_t) t * N);
+    try {
+        strata::GgufFile g(gguf_main);
+        auto raw = [&](const char* name, uint32_t type, size_t n, size_t esz, std::vector<uint8_t>& out) {
+            const strata::TensorInfo* ti = g.find(name);
+            if (!ti || ti->type != type || ti->elements() != n) { err = gguf_main + ": " + name + " missing or wrong type/shape"; return false; }
+            out = read_at(gguf_main.c_str(), (long long) (g.data_start() + ti->offset), n * esz);
+            if (out.empty()) { err = std::string("cannot read ") + name; return false; }
+            PackRow r;
+            if (pack_row(pack, name, r) && r.found && r.dst_bytes == n * esz) {
+                const std::vector<uint8_t> p = read_at((pack + "/dense.bin").c_str(), (long long) r.dst_off, n * esz);
+                const bool same = p == out;
+                std::printf("  pack %-28s == GGUF shard 1 bytes: %s\n", name, same ? "yes" : "*** NO ***");
+                if (!same) { err = std::string("pack and GGUF disagree on ") + name; return false; }
+            }
+            return true;
+        };
+        std::vector<uint8_t> b;
+        auto f32s = [&](const char* name, std::vector<float>& v) {
+            if (!raw(name, 0, H, 4, b)) return false;
+            v.resize(H); std::memcpy(v.data(), b.data(), H * 4); return true;
+        };
+        if (!f32s("blk.1.ple_norm_key.weight", c.w_nk) || !f32s("blk.1.ple_norm_query.weight", c.w_nq) ||
+            !f32s("blk.1.ple_norm_conv.weight", c.w_nc))
+            return false;
+        const size_t nc = H * (size_t) c.kern;
+        if (!raw("blk.1.ple_conv1d.weight", 1, nc, 2, b)) return false;
+        c.w_conv.resize(nc);
+        for (size_t i = 0; i < nc; ++i) { uint16_t hb; std::memcpy(&hb, b.data() + i * 2, 2); c.w_conv[i] = k::f32_from_f16(hb); }
+    } catch (const std::exception& e) {
+        err = gguf_main + ": " + e.what();
+        return false;
+    }
+    return true;
 }
 
 int history_advance_regression() {
@@ -257,16 +482,25 @@ int main(int argc, char** argv) {
     std::string gguf = std::getenv("STRATA_PLE_GGUF") ? std::getenv("STRATA_PLE_GGUF")
                                                       : "../../Q2_0/Qwen3.8-Flash-Next-GSQ-RCO-Q2_0-00002-of-00002.gguf";
     std::string in_bin = "bench/micro/ple_in.bin", out_bin = "bench/micro/ple_out.bin";
+    // GGUF shard 1 (the layer-1 PLE key for a native pack): --gguf-main, else $STRATA_PLE_GGUF_MAIN, else beside --gguf
+    std::string gguf_main = std::getenv("STRATA_PLE_GGUF_MAIN") ? std::getenv("STRATA_PLE_GGUF_MAIN") : "";
+    if (std::getenv("STRATA_PLE_PACK")) pack = std::getenv("STRATA_PLE_PACK");
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--selftest") selftest = true;
         else if (a == "--check-fixtures") check_fixtures = true;
         else if (a == "--pack" && i + 1 < argc) pack = argv[++i];
         else if (a == "--gguf" && i + 1 < argc) gguf = argv[++i];
+        else if (a == "--gguf-main" && i + 1 < argc) gguf_main = argv[++i];
         else if (a == "--in" && i + 1 < argc) in_bin = argv[++i];
         else if (a == "--out" && i + 1 < argc) out_bin = argv[++i];
-        else { std::fprintf(stderr, "usage: ple_parity [--selftest] [--check-fixtures] [--pack D] [--gguf F] [--in F] [--out F]\n");
+        else { std::fprintf(stderr, "usage: ple_parity [--selftest] [--check-fixtures] [--pack D] [--gguf F] [--gguf-main F] [--in F] [--out F]\n");
                return 2; }
+    }
+    if (gguf_main.empty()) {
+        gguf_main = gguf;
+        const size_t at = gguf_main.rfind("-00002-of-00002");
+        if (at != std::string::npos) gguf_main.replace(at, 15, "-00001-of-00002");
     }
     if (selftest && check_fixtures) {
         std::fprintf(stderr, "ple_parity: --check-fixtures is CPU-only; use it separately from --selftest\n");
@@ -279,20 +513,38 @@ int main(int argc, char** argv) {
     PleCapture cap;
     bool preflight_done = false;
     if (selftest || check_fixtures) {
+        // The oracles are real artifacts: the Flash-Next Q2_0 GGUF (PLE table; shard 1 too when a native pack does not
+        // hold ple_key), its dense pack, and the block reference (tests/fixtures/ple/ple_ref.bin, or the old ggml capture
+        // ple_in.bin / ple_out.bin).  When an input is ABSENT the test reports SKIP (77, ctest "Skipped", never a pass);
+        // an input that is present but wrong is still a hard failure below.
+        const std::string pack_dense = pack + "/dense.bin";
+        std::vector<const std::string*> inputs = {&gguf, &pack_dense, &in_bin};
+        const bool compact_ref = is_compact_ref(in_bin.c_str());
+        if (!compact_ref) inputs.push_back(&out_bin);
+        if (compact_ref || (file_size(pack_dense.c_str()) >= 0 && key_needs_main_shard(pack))) inputs.push_back(&gguf_main);
+        for (const std::string* p : inputs) {
+            if (file_size(p->c_str()) < 0) {
+                std::printf("SKIP ple_parity: required real-artifact input not present: %s (needs the Flash-Next PLE GGUF, "
+                            "its pack and the block reference; set --gguf/--pack/--in or STRATA_PLE_GGUF/STRATA_PLE_PACK)\n", p->c_str());
+                return 77;
+            }
+        }
         if (!table.open(gguf, err) || table.rows() != o::kTableRows ||
             file_size(gguf.c_str()) != (long long) o::kTableDataStart + (long long) o::kTableRows * k::PLE_ROW_BYTES) {
             std::fprintf(stderr, "ple_parity: required PLE table is missing or incompatible: %s (%s)\n", gguf.c_str(), err.c_str());
             return 2;
         }
-        const uint64_t pack_needed = std::max({o::kKeyCodesOffset + o::kKeyCodesBytes,
-            o::kKeyScalesOffset + o::kKeyScalesBytes, o::kValueOffset + o::kValueBytes});
-        const long long pack_size = file_size((pack + "/dense.bin").c_str());
-        if (pack_size < 0 || (uint64_t) pack_size < pack_needed) {
-            std::fprintf(stderr, "ple_parity: required dense pack is missing or truncated: %s/dense.bin\n", pack.c_str());
+        PleQuant probe;
+        if (!load_ple_quant(pack, gguf_main, probe, err)) {
+            std::fprintf(stderr, "ple_parity: required PLE weights are missing or incompatible: %s\n", err.c_str());
             return 2;
         }
         if (!load_capture(in_bin.c_str(), out_bin.c_str(), cap)) {
             std::fprintf(stderr, "ple_parity: required block fixtures are missing, truncated or incompatible: %s / %s\n", in_bin.c_str(), out_bin.c_str());
+            return 2;
+        }
+        if (cap.compact && !complete_compact(cap, table, pack, gguf_main, err)) {
+            std::fprintf(stderr, "ple_parity: cannot complete the PLE reference from the model files: %s\n", err.c_str());
             return 2;
         }
         preflight_done = true;
@@ -574,7 +826,8 @@ int main(int argc, char** argv) {
 
     // ============================ C. THE BLOCK ============================
     std::printf("\nC. the PLE block, against ggml's own graph (ple_in.bin / ple_out.bin)\n");
-    if (!preflight_done && !load_capture(in_bin.c_str(), out_bin.c_str(), cap)) {
+    if (!preflight_done && (!load_capture(in_bin.c_str(), out_bin.c_str(), cap) ||
+                            (cap.compact && !complete_compact(cap, table, pack, gguf_main, err)))) {
         std::printf("  cannot load %s / %s\n", in_bin.c_str(), out_bin.c_str());
         std::printf("\nple_parity: %d failures, BLOCK SKIPPED; partial diagnostic only\n", bad);
         return selftest || bad ? 1 : 0;
@@ -598,16 +851,15 @@ int main(int argc, char** argv) {
     //      re-quantizing the f32 would be a different tensor.  Reading the pack is right and it was checked:
     //      the pack's decode of row 0 reproduces the capture's w_key row 0 exactly (see the round entry).
     //      Only the two regions are read, not all 5.4 GB of `dense.bin`.
-    std::vector<uint8_t> key_codes =
-        read_at((pack + "/dense.bin").c_str(), (long long) o::kKeyCodesOffset, (size_t) o::kKeyCodesBytes);
-    const std::vector<uint8_t> raw_scales =
-        read_at((pack + "/dense.bin").c_str(), (long long) o::kKeyScalesOffset, (size_t) o::kKeyScalesBytes);
-    const std::vector<uint8_t> raw_value =
-        read_at((pack + "/dense.bin").c_str(), (long long) o::kValueOffset, (size_t) o::kValueBytes);
-    if (key_codes.empty() || raw_scales.empty() || raw_value.empty()) {
-        std::printf("  cannot read the ple_key/ple_value regions from %s/dense.bin\n", pack.c_str());
+    PleQuant quant;
+    if (!load_ple_quant(pack, gguf_main, quant, err)) {
+        std::printf("  %s\n", err.c_str());
         return 2;
     }
+    std::printf("  ple_key from %s, ple_value from %s; reference: %s\n", quant.key_from.c_str(),
+                quant.value_from.c_str(), cap.compact ? "compact (PLEREF02)" : "ggml capture");
+    std::vector<uint8_t> key_codes = std::move(quant.key_codes);
+    const std::vector<uint8_t> raw_scales = std::move(quant.key_scales_f16);
     // fp16 -> f32 for the scales, which is what every S-form kernel in this project expects
     const size_t n_scales = raw_scales.size() / 2;
     std::vector<float> key_scales(n_scales);
@@ -616,19 +868,14 @@ int main(int argc, char** argv) {
         std::memcpy(&h, raw_scales.data() + i * 2, 2);
         key_scales[i] = k::f32_from_f16(h);
     }
-    // ple_value is BF16 promoted to 32 bits in the pack; take the high half, which is exact
-    std::vector<uint16_t> value_bf16(raw_value.size() / 4);
-    for (size_t i = 0; i < value_bf16.size(); ++i) {
-        uint32_t u;
-        std::memcpy(&u, raw_value.data() + i * 4, 4);
-        value_bf16[i] = (uint16_t) (u >> 16);
-    }
+    const std::vector<uint16_t> value_bf16 = std::move(quant.value_bf16);
     // ple_conv1d is F16 in the pack; the capture holds it as f32 in ggml order, and the kernel wants F16
     std::vector<uint16_t> conv1d_f16(cap.w_conv.size());
     for (size_t i = 0; i < conv1d_f16.size(); ++i) conv1d_f16[i] = k::f16_from_f32(cap.w_conv[i]);
 
     // ---- the check that the two sources describe the SAME weights ---------------------------------
-    {
+    // (the compact reference holds no weights: its check is the pack-vs-GGUF byte comparison in complete_compact)
+    if (!cap.compact) {
         // dequantize key row 0 with the canonical rule and compare to the capture's w_key row 0.
         // NOT `fmax`, for the reason above: it discards NaN, so a NaN would leave `worst` at 0 and report a
         // perfect match.
@@ -648,6 +895,19 @@ int main(int argc, char** argv) {
                     "pack ple_key row 0 == the capture's w_key row 0",
                     (le(worst, 0.0) && nf == 0) ? "yes" : "*** NO ***", worst, nf);
         if (!le(worst, 0.0) || nf) ++bad;
+    }
+    // The compact reference stores no weights; the host f32 reference below needs `ple_key` and `ple_value` whole,
+    // so they are decoded here with the canonical rules (exact: Q2_0 code * fp16 scale, BF16 high half).
+    if (cap.compact) {
+        const size_t N = (size_t) k::NG_N_EMBD, H = (size_t) k::NG_HC_DIM;
+        cap.w_key.assign(H * N, 0.0f);
+        for (size_t i = 0; i < H * N; ++i)
+            cap.w_key[i] = (float) ((int) ((key_codes[i / 4] >> ((i % 4) * 2)) & 3) - 1) * key_scales[i / 64];
+        cap.w_value.assign(N * N, 0.0f);
+        for (size_t i = 0; i < N * N; ++i) {
+            const uint32_t bits = uint32_t(value_bf16[i]) << 16;
+            std::memcpy(&cap.w_value[i], &bits, 4);
+        }
     }
 
     // ---- run the block for both tokens of the capture ---------------------------------------------

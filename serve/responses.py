@@ -691,12 +691,23 @@ class Assembler:
         return self.event("response.failed", response=self.snapshot())
 
 
+class ResponseCancelled(Exception):
+    """The events ended without a final response.completed/incomplete/failed: the request was cancelled (the client
+    left) before the answer was finished, so there is no whole response object to return."""
+
+
+_FINAL = ("response.completed", "response.incomplete", "response.failed")
+
+
 def collect(events) -> dict:
-    """The non-streaming answer: the final response object."""
+    """The non-streaming answer: the final response object.  Raises ResponseCancelled when the events stop before a
+    final event (a cancelled request skips the assembler's finish)."""
     last = None
     for e in events:
         if e is not None:
             last = e
+    if not isinstance(last, dict) or last.get("type") not in _FINAL or not isinstance(last.get("response"), dict):
+        raise ResponseCancelled("the request ended before the response was finished")
     if last.get("timings"):                          # as on a whole /v1/chat/completions reply (#107)
         return {**last["response"], "timings": last["timings"]}
     return last["response"]

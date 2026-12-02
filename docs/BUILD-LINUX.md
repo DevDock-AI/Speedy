@@ -60,7 +60,9 @@ See docs/TUNING-HISTORY.md.
 
 ## Known test results (v0.2.7.1 base, RTX 3080 10 GB, CUDA 13.4)
 `ctest -j 1` with the GPU free: all tests pass except three that do not depend on Speedy's changes:
-`ple_parity` (needs the Q2_0 GGUF at `../../Q2_0/`, a developer-machine path), `isa_guard_check` (two AVX-512
+`ple_parity` (needs the Flash-Next Q2_0 GGUF and its pack: configure with `-DSTRATA_PLE_GGUF=<...-00002-of-00002.gguf>
+-DSTRATA_PLE_PACK=<pack dir>`, shard 1 beside shard 2; the block reference is in the repo, see
+[tests/fixtures/ple/README.md](../tests/fixtures/ple/README.md); without the model files it is Skipped), `isa_guard_check` (two AVX-512
 reference functions in `libstrata_kernels_cpu.a` flagged by the ISA lint under GCC 14) and `cuda_spill_guard` (two
 fused native prompt kernels use 48 bytes of stack on sm_86 with nvcc 13.4). Running ctest with `-j 6` on a 10 GB card
 fails ~80 GPU tests with `out of memory`; that is the parallelism, not a bug.

@@ -1206,6 +1206,7 @@ class StrataEngine:
                  env: dict | None = None, lazy: bool = False, cpus: list[int] | None = None, _attempt: int = 0):
         self.spawn = (exe, list(args), cwd, log, env, False, cpus)   # to start it again after it died (issue #27)
         self.inkling_engine = inkling_kind.is_inkling_exe(exe)   # Inkling 2 Mini's engine (serve/inkling_kind.py): its own sampling keys
+        self.tail_role_token = inkling_dialect.tail_role_token_of(args)   # --tail-role-token (-1: none): where an Inkling prompt checkpoint sits
         self.session_save_reclaim = '--session-save-reclaim' in args
         paths = {k: v for k, v in zip(args, args[1:]) if k in ("--native", "--pack")}
         self.model_path = paths.get("--native") or paths.get("--pack", "pack/full")
@@ -2434,6 +2435,7 @@ class StrataEngine:
                         self._apply_bdone(f)
                         # what the slot's sessions hold now: the prompt and every token fed (all but the last one)
                         self.slot_held[slot] = list(prompt) + out[gen0:-1] if len(out) > gen0 else []
+                        self.__dict__.setdefault("slot_plen", {})[slot] = len(prompt)   # the prompt part of slot_held (Inkling checkpoint)
                         if f[3:4] == ["nonfinite"]:              # #879: the engine dropped the slot's state
                             self.slot_held[slot] = []
                             raise EngineNonFinite("the engine's logits became non-finite (#879)")
@@ -2566,6 +2568,14 @@ class StrataEngine:
                 return 0
             if len(h) < len(prompt) and prompt[:len(h)] == h:
                 return len(h)
+            if getattr(self, "inkling_engine", False) is True:
+                # Inkling: the engine's prompt-end checkpoint (ink_serve.h prompt_ckpt_position): the previous prompt but its last
+                # token, or with --tail-role-token (effort_position "end") in front of a trailing level turn - the next request
+                # renders the history without the old level turn
+                plen = getattr(self, "slot_plen", {}).get(b, len(h))
+                ck = h[:plen]
+                n = inkling_dialect.ckpt_position(ck, getattr(self, "tail_role_token", -1))
+                return n if n >= 1 and len(prompt) > n and prompt[:n] == ck[:n] else 0
             k = len(h) - 1 - h[::-1].index(self.TURN_ID) if self.TURN_ID in h else 0
             return k if 0 < k < len(prompt) and prompt[:k] == h[:k] else 0
         best = max(free, key=held_prefix)
@@ -9396,11 +9406,21 @@ def make_handler(svc: Service):
             def events():
                 yield from asm.start()
                 done = None
+                quiet = time.perf_counter()
                 for kind, x in svc.run(ids, thinking, tools, max_new, req, cancel):
                     if kind == "ping":
+                        quiet = time.perf_counter()
                         yield None
                     elif kind == "event":
-                        yield from asm.feed(x)
+                        out = asm.feed(x)
+                        if out:
+                            quiet = time.perf_counter()
+                            yield from out
+                        elif time.perf_counter() - quiet >= KEEPALIVE_S:
+                            # a custom tool's input is held back until its end: the engine's own heartbeat sees
+                            # parser events and stays quiet, so the client would get nothing while it is written
+                            quiet = time.perf_counter()
+                            yield None
                     elif kind == "done":
                         done = x
                 if done is not None and done["finish"] != "cancel" and not cancel.is_set():
@@ -9409,6 +9429,9 @@ def make_handler(svc: Service):
             if not req.get("stream"):
                 try:
                     result = responses_api.collect(items)
+                except responses_api.ResponseCancelled:          # the client left: nobody to answer
+                    self._note(outcome="disconnected")
+                    return
                 except StructuredOutputError as e:
                     return self._json(502, responses_error_body(str(e), "server_error",
                                                                 code="structured_output_failed"))
@@ -9422,6 +9445,8 @@ def make_handler(svc: Service):
                     return self._json(503, responses_error_body(str(e), "server_error", code="server_error"))
                 except ValueError as e:                      # the engine's ERR line
                     return self._json(500, responses_error_body(str(e), "server_error", code="server_error"))
+                finally:
+                    items.close()
                 return self._json(200, result)
             self._sse()
             last = time.monotonic()
