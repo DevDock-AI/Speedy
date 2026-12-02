@@ -1,4 +1,4 @@
-"""A tiny RANDOM-WEIGHT GGUF with the Qwen4-35B-A3B shapes (leaked config, UNVERIFIED), for the loader and the
+"""A tiny RANDOM-WEIGHT GGUF with the Qwen4-35B-A3B shapes (pre-release information, unconfirmed), for the loader and the
 layout / geometry checks of the Qwen4-35B edition (-DSTRATA_SHAPE=qwen4_35b).
 
 Every kernel-pinned dimension is the 35B shape's (core/geometry.hpp kQwen4_35BGeometry): hidden 2048, 40 trunk layers

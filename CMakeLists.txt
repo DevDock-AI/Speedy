@@ -140,8 +140,8 @@ option(STRATA_BUILD_TESTS "Build the test suite" ${_strata_tests_default})
 option(STRATA_BUILD_CONVERSATION_TESTS "Build standalone conversation cache tests" OFF)
 option(STRATA_WERROR "Treat compiler warnings as errors" OFF)
 # The model shape the kernels are compiled for (include/strata/core/geometry.hpp kCompiledShapes).  One shape per build:
-# flash_next (the default, Qwen3.8-Flash-Next, unchanged) or qwen4_35b (EXPERIMENTAL: Qwen4-35B-A3B from a leaked,
-# unverified config; the engine path is not complete - docs in the qwen4 prep notes).
+# flash_next (the default, Qwen3.8-Flash-Next, unchanged) or qwen4_35b (EXPERIMENTAL: Qwen4-35B-A3B from pre-release
+# information, unconfirmed; the engine path is not complete - docs in the qwen4 prep notes).
 set(STRATA_SHAPE "flash_next" CACHE STRING "Model shape the kernels are compiled for: flash_next or qwen4_35b")
 set_property(CACHE STRATA_SHAPE PROPERTY STRINGS flash_next qwen4_35b)
 if(STRATA_SHAPE STREQUAL "qwen4_35b")

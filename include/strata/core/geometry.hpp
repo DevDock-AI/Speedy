@@ -82,9 +82,9 @@ struct ModelGeometry {
 /// Qwen3.8-Flash-Next (the defaults above).
 inline constexpr ModelGeometry kFlashNextGeometry{};
 
-/// Qwen4-35B-A3B, from a leaked config: UNVERIFIED.  hidden 2048, 40 layers (3 GDN + 1 QSA), QSA 16 q / 2 kv
+/// Qwen4-35B-A3B, from pre-release information, unconfirmed.  hidden 2048, 40 layers (3 GDN + 1 QSA), QSA 16 q / 2 kv
 /// heads of 256 (GQA 8), indexer 4 x 128 / block 4 / top-2048, HC 4 x low-rank 256, 256 experts top-8, expert and
-/// shared FFN 512, PLE 16 heads x 128.  The GDN head counts were not in the leak: 16 k / 32 v heads (Qwen3.5-35B's)
+/// shared FFN 512, PLE 16 heads x 128.  The GDN head counts were not in the pre-release information: 16 k / 32 v heads (Qwen3.5-35B's)
 /// is a guess, the first thing to check against the real config.
 inline constexpr ModelGeometry make_qwen4_35b_geometry() {
     ModelGeometry g{};

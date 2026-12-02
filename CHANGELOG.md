@@ -1,6 +1,6 @@
 # Changelog
 
-## Speedy 0.6.1
+## Speedy 0.6.1 (2026-12-02)
 - **Qwen4-35B-A3B architecture support prepared.** The engine now has a second compiled shape next to Qwen3.8-Flash-Next: `-DSTRATA_SHAPE=qwen4_35b` builds the kernels, loader and layout for the expected Qwen4-35B-A3B geometry (hidden 2048, 40 layers + 1 MTP block, 256 experts top-8, fused shared expert, PLE layer and constants read from the file). It was verified on synthetic random-weight models at those shapes (`tools/qwen4_synth.py`): loader, layout and geometry checks, and the GPU kernel parity tests at the 35B shape. See [docs/QWEN4.md](docs/QWEN4.md).
 - **Qwen3.8-Flash-Next is unchanged.** The default build is still the Flash-Next shape; its output text is bit-identical to the build before this change (2 of 2 runs, six prompts up to 200K tokens) and its speed is the same within run-to-run noise.
 - **Fix: fused hyper-connection kernel at shapes other than Flash-Next.** `fused_gr.cu` used fixed tile and chunk sizes that only fit hidden size 2560 / low rank 320; at the 35B shape one read ran past the end of its rows. Tile, up-projection halves and the Q8_0 chunk now come from the compiled shape, with compile-time checks. The Flash-Next machine code is identical.

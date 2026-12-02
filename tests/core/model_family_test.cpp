@@ -289,7 +289,7 @@ int main(int argc, char** argv) {
         check(e == "missing blk.3.indexer.k_proj.weight", "Flash-Next: a missing indexer tensor is refused (" + e + ")");
     }
     {
-        // Qwen4-35B-A3B (leaked config, UNVERIFIED): the second shape of the compiled set.  Hidden 2048, 40 layers
+        // Qwen4-35B-A3B (pre-release information, unconfirmed): the second shape of the compiled set.  Hidden 2048, 40 layers
         // + 1 MTP block, QSA 16 / 2 x 256 (GQA 8), indexer 4 x 128, HC 4 x 256, 256 experts top-8, FF 512, PLE
         // 16 x 128 at layer 1 (HF ple_layer_ids [2]).  GDN 16 / 32 is a guess (Qwen3.5-35B's).
         const Dims q4 = {41, 2048, 16, 2, 256, 256, 8, 512, 512, 4, 128, 16, 32, 4096, 4, 1, 4, 256, 4, 128};
