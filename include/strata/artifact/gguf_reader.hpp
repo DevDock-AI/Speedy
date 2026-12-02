@@ -990,10 +990,10 @@ inline std::string check_architecture(const GgufFile& f) {
     // the engine guard below then requires the shape THIS build's kernels are compiled for
     if (err.empty() && known_compiled_shape(g) < 0) {
         // name the first key that differs from the shape of the same width, if one is in the set
-        const core::ModelGeometry* near = &core::kCompiledGeometry;
+        const core::ModelGeometry* closest = &core::kCompiledGeometry;
         for (const core::ModelGeometry& c : core::kCompiledShapes)
-            if (c.n_embd == g.n_embd) near = &c;
-        err = geometry_unsupported(g, *near);
+            if (c.n_embd == g.n_embd) closest = &c;
+        err = geometry_unsupported(g, *closest);
     }
     return err;
 }
