@@ -1,5 +1,9 @@
 # Changelog
 
+## Speedy 0.6.3 (2026-12-02)
+- Fix a server test that could replace /dev/null with a regular file when the serve tests ran as root; the update cache now refuses to overwrite non-regular files.
+- serve/version.py -> 0.6.3.
+
 ## Speedy 0.6.2 (2026-12-02)
 Fix release. No new features; Qwen3.8-Flash-Next output text is bit-identical to 0.6.1.
 - **serve: `/v1/responses` without streaming no longer crashes when the client cancels the request.**

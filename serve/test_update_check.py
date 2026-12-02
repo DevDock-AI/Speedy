@@ -140,7 +140,9 @@ class ServerWiring(unittest.TestCase):
 
         class Svc:
             pass
-        c = uc.UpdateChecker("0.4.7", env={"STRATA_UPDATE_CACHE": os.devnull}, opener=Opener({uc.LATEST_URL: release()}),
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        c = uc.UpdateChecker("0.4.7", env={"STRATA_UPDATE_CACHE": str(Path(tmp.name) / "u.json")}, opener=Opener({uc.LATEST_URL: release()}),
                              log=lambda s: None)
         c.check_now()
         svc = Svc()
@@ -148,6 +150,16 @@ class ServerWiring(unittest.TestCase):
         self.assertEqual(server.speedy_version_info(svc)["latest"], "0.4.8")
         Svc.update_checker = None
         self.assertEqual(server.speedy_version_info(Svc())["current"], server.SPEEDY_VERSION)
+
+
+class CacheTarget(unittest.TestCase):
+    def test_save_cache_never_replaces_a_non_regular_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = uc.UpdateChecker("0.4.7", env={"STRATA_UPDATE_CACHE": d}, opener=Opener({uc.LATEST_URL: release()}),
+                                 log=lambda s: None)
+            c.check_now()
+            self.assertTrue(Path(d).is_dir())
+            self.assertFalse(Path(d).with_suffix(".tmp").exists())
 
 
 class Updater(unittest.TestCase):
