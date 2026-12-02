@@ -732,6 +732,11 @@ def _split_tool_steps(messages: list[dict]) -> list[dict]:
 def openai_to_messages(req: dict) -> tuple[list[dict], list[dict] | None, dict]:
     """OpenAI Chat Completions -> (template messages, template tools, template kwargs)."""
     messages = []
+    for i, m in enumerate(_object_list(req.get("messages"), "messages")):
+        if m.get("role") is not None and not isinstance(m["role"], str):
+            raise ValueError(f"messages[{i}].role must be a string")
+        if m.get("content") is not None and not isinstance(m["content"], (str, list)):
+            raise ValueError(f"messages[{i}].content must be a string or a list of content parts")
     for i, m in enumerate(_split_tool_steps(_object_list(req.get("messages"), "messages"))):
         role = m.get("role")
         if role == "developer":
@@ -770,6 +775,8 @@ def openai_to_messages(req: dict) -> tuple[list[dict], list[dict] | None, dict]:
         effort = False
     kwargs.update(effort_kwargs(effort))
     # the vLLM / llama.cpp convention: {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "low"}}
+    if not isinstance(req.get("chat_template_kwargs") or {}, dict):
+        raise ValueError("chat_template_kwargs must be an object")
     for k, v in (req.get("chat_template_kwargs") or {}).items():
         if k == "enable_thinking" and not v:
             kwargs = {"enable_thinking": False}
@@ -885,7 +892,14 @@ def anthropic_to_messages(req: dict, think_unasked: bool = True) -> tuple[list[d
         messages.append({"role": "system",
                          "content": pin_billing_stamp(_text_of(_check_parts(system, "system", TEXT_PARTS)))})
     for i, m in enumerate(_object_list(req.get("messages"), "messages")):
-        content = _check_parts(m.get("content"), f"messages[{i}].content", ANTHROPIC_BLOCKS)
+        if m.get("role") is not None and not isinstance(m["role"], str):
+            raise ValueError(f'messages[{i}].role must be a string ("user" or "assistant")')
+        raw = m.get("content")
+        if raw is not None and not isinstance(raw, (str, list)):
+            raise ValueError(f"messages[{i}].content must be a string or a list of content blocks")
+        if isinstance(raw, list) and not all(isinstance(b, dict) for b in raw):
+            raise ValueError(f"messages[{i}].content must be a list of content block objects")
+        content = _check_parts(raw, f"messages[{i}].content", ANTHROPIC_BLOCKS)
         if isinstance(content, str):
             messages.append({"role": m["role"], "content": content})
             continue

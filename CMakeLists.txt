@@ -1347,6 +1347,7 @@ endif()
       set_tests_properties(dma_batch_registered_parity PROPERTIES TIMEOUT 120)
     endif()
     add_executable(gdn_rec_parity src/prefill/gdn_rec_parity.cu)
+    target_include_directories(gdn_rec_parity PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_libraries(gdn_rec_parity PRIVATE ${_strata_gpu_runtime_target})
     add_test(NAME gdn_rec_parity COMMAND gdn_rec_parity)
     # STRATA_GDN_TC=1: the tensor-core helpers of the scan, each on one warp against a double-precision reference.  Any sm_80+
@@ -1633,18 +1634,38 @@ endif()
   # `ngram.cpp` is host-only but lives in `strata_kernels` because `ple.cu` shares its geometry constants, and
   # splitting them across two libraries would only add a layer.
   #
-  # The pack, the original GGUF and the ggml capture are all REQUIRED inputs: this test's oracles are real
-  # artifacts, so the working directory is pinned to the source tree and a missing input is a hard error
-  # INSIDE the test.  A test that passes by finding nothing to compare is the failure mode this project keeps
-  # re-learning.
-  add_executable(ple_parity src/kernels/ple_parity.cpp)
-  target_include_directories(ple_parity PRIVATE ${_strata_gpu_include_directories})
-  target_link_libraries(ple_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
-  set(STRATA_PLE_FIXTURE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bench/micro" CACHE PATH
-      "Directory containing required ple_in.bin and ple_out.bin parity fixtures")
-  add_test(NAME ple_parity COMMAND ple_parity --selftest
-    --in "${STRATA_PLE_FIXTURE_DIR}/ple_in.bin" --out "${STRATA_PLE_FIXTURE_DIR}/ple_out.bin"
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # Real-artifact oracles: the Flash-Next Q2_0 GGUF (STRATA_PLE_GGUF = shard 2, shard 1 is found beside it) and its
+  # pack (STRATA_PLE_PACK, the directory holding dense.bin) are not in the repository; the block reference
+  # tests/fixtures/ple/ple_ref.bin is (tools/ple_capture.py, see its README).  An ABSENT input is a SKIP (77), a
+  # present-but-wrong one a hard error INSIDE the test.  A test that passes by finding nothing to compare is the
+  # failure mode this project keeps re-learning.  Flash-Next artifacts only: not registered in another shape build.
+  if(STRATA_SHAPE STREQUAL "flash_next")
+    add_executable(ple_parity src/kernels/ple_parity.cpp)
+    target_include_directories(ple_parity PRIVATE ${_strata_gpu_include_directories})
+    target_link_libraries(ple_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+    set(STRATA_PLE_FIXTURE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/ple" CACHE PATH
+        "Directory containing the PLE block reference ple_ref.bin (or the old ple_in.bin + ple_out.bin)")
+    set(STRATA_PLE_GGUF "$ENV{STRATA_PLE_GGUF}" CACHE FILEPATH
+        "Flash-Next Q2_0 GGUF shard 2 (-00002-of-00002, PLE table) for ple_parity; empty = test skips")
+    set(STRATA_PLE_PACK "$ENV{STRATA_PLE_PACK}" CACHE PATH
+        "Flash-Next Q2_0 pack directory (dense.bin, index.txt) for ple_parity; empty = test skips")
+    if(EXISTS "${STRATA_PLE_FIXTURE_DIR}/ple_ref.bin")
+      set(_ple_ref --in "${STRATA_PLE_FIXTURE_DIR}/ple_ref.bin")
+    else()
+      set(_ple_ref --in "${STRATA_PLE_FIXTURE_DIR}/ple_in.bin" --out "${STRATA_PLE_FIXTURE_DIR}/ple_out.bin")
+    endif()
+    set(_ple_args ${_ple_ref})
+    if(STRATA_PLE_GGUF)
+      list(APPEND _ple_args --gguf "${STRATA_PLE_GGUF}")
+    endif()
+    if(STRATA_PLE_PACK)
+      list(APPEND _ple_args --pack "${STRATA_PLE_PACK}")
+    endif()
+    add_test(NAME ple_parity COMMAND ple_parity --selftest ${_ple_args}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    # 77 = SKIP: a real-artifact input (GGUF, pack) is absent; present but wrong still fails
+    set_tests_properties(ple_parity PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
   # STRATA_PLE_COMPACT: the raw IQ4_NL rows dequantized on the device against the host decode, bit for bit (synthetic, no model)
   add_executable(ple_iq4nl_dequant_test src/kernels/ple_iq4nl_dequant_test.cpp)
   target_include_directories(ple_iq4nl_dequant_test PRIVATE ${_strata_gpu_include_directories})

@@ -10024,6 +10024,9 @@ int main(int argc, char** argv) {
         const int64_t want = std::max<int64_t>(cells, hold);
         const int64_t target = std::max<int64_t>(kvg.step, (want + kvg.step - 1) / kvg.step * kvg.step);
         if (kvg.cells < target + 2 * kvg.step || kvg.lo >= kvg.top) return true;
+        // every card is quiet before pool chunks are unmapped, not just the current one (kv_quiesce syncs only that):
+        // the elastic K/V is one-GPU today, but a stage's session would register its pools in the same list
+        ixg_sync_all();
         strata::core::qsa_kv_elastic_shrink(target, [&](strata::core::VmmChunk h) { kvg.spare.push_back(h); });
         kvg.cells = strata::core::qsa_kv_elastic_cells();
         strata::core::VmmRange& r = *xcache.vmm_range();
@@ -13166,10 +13169,19 @@ int main(int argc, char** argv) {
         std::function<void()> adapt_fence;
         int64_t adapt_nswaps = 0;   // the blocking tier's swaps chosen, cumulative (the decode timing line's swaps/window)
         // the VRAM tier follows the conversation (the same rule as the speculative loop below)
-        auto adapt = [&]() -> bool {
+        // The routing counts the expert dispatch adds to (expert_pool_dispatch_multi) are read and decayed on the
+        // thread that runs the windows, never on the tier's thread: adapt() works on this snapshot, taken (and the
+        // counts decayed) right before a round starts.  Serially the same values as reading them in place.
+        auto adapt_ready = [&] { return pending.empty() && late.empty(); };   // else adapt() would return at once
+        auto usage_take = [&]() -> std::vector<float> {
+            std::vector<float> snap = drive.d.usage;
+            for (float& v : drive.d.usage) v *= o.adapt_decay;
+            return snap;
+        };
+        auto adapt = [&](const std::vector<float>& usage) -> bool {   // usage: usage_take()'s snapshot
             if (!pending.empty()) return true;   // the previous swaps are still in flight
             if (!late.empty()) return true;      // a prompt's refill is still joining (STRATA_REFILL_OVERLAP)
-            if (remote_opt && !remote_opt->adapt(drive.d.usage, host_res, pending, o.adapt_swaps, *srcp)) return false;
+            if (remote_opt && !remote_opt->adapt(usage, host_res, pending, o.adapt_swaps, *srcp)) return false;
             struct Swap { float gain; int32_t layer, in, out; int card; };   // card: whose cache the victim's slot is (tp2)
             std::vector<Swap> swaps;
             std::vector<std::pair<float, int32_t>> cand, vict;   // vict: e | card << 16
@@ -13180,7 +13192,7 @@ int main(int argc, char** argv) {
                 if (!drive.d.fetch_avail.empty()) drive.d.fetch_avail[(size_t) l] = 0;
                 cand.clear();
                 vict.clear();
-                const float* u = drive.d.usage.data() + l * g.n_expert;
+                const float* u = usage.data() + l * g.n_expert;
                 const int32_t* r = host_res.data() + l * g.n_expert;
                 const int32_t* r1 = tp2 ? host_res1.data() + l * g.n_expert : nullptr;   // tp2: card 1's table
                 for (int32_t e = 0; e < (int32_t) g.n_expert; ++e) {
@@ -13396,18 +13408,17 @@ int main(int argc, char** argv) {
             // #477: the routing counted since the start (each count adds up to 1 / (1 - --adapt-decay) over its
             // decays: the sum is proportional to the routing itself) - only with --expert-profile-save, else `heat`
             // is empty
-            for (size_t i = 0; i < heat.size(); ++i) heat[i] += (double) drive.d.usage[i];
+            for (size_t i = 0; i < heat.size(); ++i) heat[i] += (double) usage[i];
             if (peer.valid()) {                   // multi-GPU: the peer takes the next most-routed CPU misses
                 std::vector<int32_t> r0 = host_res;
                 for (const auto& [i, slot] : pending) r0[(size_t) i] = slot;   // swapped into the primary already
                 std::string perr;
-                if (!peer.adapt(drive.d.usage.data(), r0.data(),
+                if (!peer.adapt(usage.data(), r0.data(),
                                 o.peer_adapt_swaps >= 0 ? o.peer_adapt_swaps : o.adapt_swaps, perr)) {
                     std::fprintf(stderr, "strata serve: %s\n", perr.c_str());
                     return false;
                 }
             }
-            for (float& v : drive.d.usage) v *= o.adapt_decay;
             return true;
         };
         // ---- --adapt-async 1: the asynchronous adaptive tier (opt-in; the resident RAM mode, see the checks where
@@ -14703,8 +14714,9 @@ int main(int argc, char** argv) {
                 bool ok = true;
                 ~AdaptRun() { if (th.joinable()) th.join(); }   // an error return below still joins it
             } adapt_run;
-            if (!drive.d.usage.empty() && !ajob && !in_prompt_read && (++ba_window % o.adapt_every) == 0 && pending.empty())
-                adapt_run.th = std::thread([&] { adapt_run.ok = adapt(); });
+            if (!drive.d.usage.empty() && !ajob && !in_prompt_read && (++ba_window % o.adapt_every) == 0 && pending.empty() &&
+                adapt_ready())
+                adapt_run.th = std::thread([&, us = usage_take()] { adapt_run.ok = adapt(us); });
             // Accept the proposal only when the target picked it and there is room to emit both tokens.
             std::vector<int> keep(bs.size(), 0);
             for (int a = 0; a < A; ++a) {
@@ -15247,7 +15259,7 @@ int main(int argc, char** argv) {
                 if (pmtp && !pmtp_settle()) return false;   // STRATA_PIPED_MTP: the queued commits and draft chains are done first
                 const Clock::time_point ta = Clock::now();
                 pa_last = pa_windows;
-                if (!adapt()) {
+                if (adapt_ready() && !adapt(usage_take())) {
                     std::printf("ERR an adaptive refill failed\n");
                     return false;
                 }
@@ -18437,9 +18449,9 @@ int main(int argc, char** argv) {
                     if (pl_adapt_thr.joinable()) return true;   // still adapting
                     pl_apply();
                     if (!drive.d.usage.empty() && o.adapt_every > 0 && (rounds % o.adapt_iv(rounds)) == 0 && pending.empty() &&
-                        !exch_wait) {
+                        !exch_wait && adapt_ready()) {
                         pl_adapt_done = false;
-                        pl_adapt_thr = std::thread([&] { strata::platform::name_this_thread("strata-adapt"); strata::aux_cpus::pin_current_thread(); pl_adapt_ok = adapt(); pl_adapt_done = true; });
+                        pl_adapt_thr = std::thread([&, us = usage_take()] { strata::platform::name_this_thread("strata-adapt"); strata::aux_cpus::pin_current_thread(); pl_adapt_ok = adapt(us); pl_adapt_done = true; });
                     }
                     return true;
                 };
@@ -19319,8 +19331,8 @@ int main(int argc, char** argv) {
                 std::thread adapt_thr;   // the adaptive tier beside the commit and the draft (as in generate)
                 bool adapt_ok = true;
                 // (--adapt-async 1: the asynchronous tier above instead, ticked before the window)
-                if (!drive.d.usage.empty() && !ajob && ((rounds + 1) % o.adapt_iv(rounds)) == 0)
-                    adapt_thr = std::thread([&] { strata::platform::name_this_thread("strata-adapt"); strata::aux_cpus::pin_current_thread(); adapt_ok = adapt(); });
+                if (!drive.d.usage.empty() && !ajob && ((rounds + 1) % o.adapt_iv(rounds)) == 0 && adapt_ready())
+                    adapt_thr = std::thread([&, us = usage_take()] { strata::platform::name_this_thread("strata-adapt"); strata::aux_cpus::pin_current_thread(); adapt_ok = adapt(us); });
                 // TENSOR PARALLEL: the two commit graphs' launches (~1.3 ms of host time) go out on a helper thread while
                 // this thread runs the drafter (its own stream; the commit touches neither the final rows nor the ring).
                 // STRATA_TP_COMMIT_THREAD=0: the commit first, as the serial loop does.

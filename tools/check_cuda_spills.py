@@ -37,6 +37,10 @@ import sys
 # reading the CUDA 13.0 objects); an allowance is only ever raised here, never lowered, and the entries that now read 0 with
 # CUDA 13.0 keep theirs (another toolkit may spill where this one does not).  New: the DFlash2 kernels gemm8_kernel and
 # rope_table_kernel (a kernel parameter struct indexed in a loop), native_gu_swiglu_kernel on sm_86.
+# 0.6.2: re-measured for sm_86 with CUDA 13.4 (cuobjdump --dump-resource-usage, spill bytes from -Xptxas -v). Raised:
+# dequant_gu_kernel and the fused prefill native_kernel (the opt-in STRATA_PF_FUSED_NT=256 instances of types 17 / 22).
+# New: native_mmvq_il_pf_kernel (STRATA_MMVQ_IL_PF variants, never listed before), hcp::persist_kernel<6, true>,
+# gemm_iq_f16_grouped_kernel and gdn_conv_w_kernel. Each line says whether it is a spill (a finding to fix later) or a frame.
 # Kernels with a stack frame at 011c9e60 (v0.2.2), measured with CUDA 13.1 (V13.1.80) for sm_86 and sm_120 (Release): the ones
 # that keep a per-thread array in local memory, and the ones ptxas spills.  Key: the demangled kernel name without its
 # template arguments and parameter list (namespace kept; matched exactly), so every instantiation of a template kernel
@@ -76,7 +80,12 @@ ALLOWED = {
     # (no spill)
     "strata::kernels::{anonymous}::copy_kernel": {"sm_120": (88, 0), "sm_86": (88, 0)},
     # 16-byte stack frame on sm_86 and sm_120, no spill; per-thread array not located in the source
-    "strata::kernels::{anonymous}::dequant_gu_kernel": {"sm_120": (16, 0), "sm_86": (16, 0)},
+    # 0.6.2, CUDA 13.4: sm_86 frame 32 bytes, still no spill (ptxas -v: 0 / 0 at 44 registers)
+    "strata::kernels::{anonymous}::dequant_gu_kernel": {"sm_120": (16, 0), "sm_86": (32, 0)},
+    # 32-byte stack frame on sm_86 at 241 registers, no spill (ptxas -v: 0 / 0); the <256, false, false> instance
+    "strata::kernels::{anonymous}::gemm_iq_f16_grouped_kernel": {"sm_86": (32, 0)},
+    # spill 12 / 12 at 64 registers on sm_86, the <6, true> instance only (six-token launches); no local array
+    "strata::kernels::{anonymous}::hcp::persist_kernel": {"sm_86": (16, 0)},
     # the TYPE 11 (Q3_K) instantiations: uint32_t aux[4], the block's unpacked scales (16 B); on sm_86 also the
     # TYPE 14 (Q6_K) vectorised instantiation's T buf[32] flush buffer (64 B); no spill
     # f-027-int, CUDA 13.0: sm_120 allowance raised from STACK 16 to 128 (measured)
@@ -133,6 +142,10 @@ ALLOWED = {
     "strata::kernels::{anonymous}::native_gu_swiglu_kernel": {"sm_120": (72, 0), "sm_86": (8, 0)},
     # float o[NC] plus spill 60 / 60 at 56 registers under __launch_bounds__(4 * WARP)
     "strata::kernels::{anonymous}::native_mmvq_il_kernel": {"sm_120": (24, 0)},
+    # REAL SPILLS, all 279 sm_86 instances (IQ4_XS / Q4_K / Q5_K / Q6_K): up to 2772 / 2800 bytes at the 128 / 96-register
+    # caps of __launch_bounds__(4 * WARP, MINB = 4 / 5), frames up to 1336 bytes. Opt-in only: used when STRATA_MMVQ_IL_PF
+    # is set (its table is sm_80 only); the default decode path is native_mmvq_il_kernel above
+    "strata::kernels::{anonymous}::native_mmvq_il_pf_kernel": {"sm_86": (1336, 0)},
     # 16-byte stack frame on sm_86 and sm_120, no spill; per-thread array not located in the source
     "strata::kernels::{anonymous}::pair_kernel": {"sm_120": (16, 0), "sm_86": (16, 0)},
     # spill 24 / 24 at 168 registers under __launch_bounds__(THREADS = 128, 3); its qa[3][2][4] / x[2][2][2][4] stay in
@@ -160,7 +173,11 @@ ALLOWED = {
     "strata::kernels::{anonymous}::s27_gu_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
     # spill 36 / 52 (sm_86), 32 / 32 (sm_120) at the 128-register cap of __launch_bounds__(THREADS = 512, 1); its q[8]
     # / raw[5] / bq[4] / a[4] / d[4] stay in registers
-    "strata::prefill::fused::{anonymous}::native_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
+    # 0.6.2, CUDA 13.4: sm_86 raised to 48 for the opt-in STRATA_PF_FUSED_NT=256 instances <17 / 22, true, 2, 256>
+    # (spill 48 / 52 and 52 / 56 at 128 registers); the default 512-thread instances stay at 32
+    "strata::prefill::fused::{anonymous}::native_kernel": {"sm_120": (32, 0), "sm_86": (48, 0)},
+    # spill 24 / 36 at 56 registers on sm_86, no local array; the opt-in single-pass conv (STRATA_GDN_CONVL2=2, added after 0.2.7)
+    "strata::prefill::{anonymous}::gdn_conv_w_kernel": {"sm_86": (24, 0)},
     # float x[GRW_PER] (GRW_PER = 10): the thread's rows for the norm (no spill)
     "strata::prefill::{anonymous}::gr_write_cvec_norm_rs_kernel": {"sm_86": (40, 0)},
     # float v[GRW_PER] (GRW_PER = 10): the thread's rows for the norm (no spill)

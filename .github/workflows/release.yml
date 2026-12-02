@@ -20,6 +20,12 @@ on:
 permissions:
   contents: write
 
+# One build per tag + family: `gh release create` pushes the tag (starts an rtx30 run) and the release process then dispatches
+# all four families, rtx30 included. The later run of the same tag + family cancels the earlier one instead of building it twice.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}-${{ inputs.family || 'rtx30' }}-${{ inputs.os || 'all' }}
+  cancel-in-progress: true
+
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
   FAM: ${{ inputs.family || 'rtx30' }}
