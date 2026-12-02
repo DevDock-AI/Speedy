@@ -1,5 +1,10 @@
 # Changelog
 
+## Speedy 0.6.4 (2026-12-02)
+- serve (Inkling): a tool call to a tool the request did not declare, or one whose arguments cannot be read, is no longer returned as raw `<tool_call>` text. The model gets one retry with a tool error (STRATA_TOOLCALL_REPAIR=0 turns it off); if that fails, the answer says which call was refused. The names are in strata_rejected_tool_calls.
+- serve (Inkling): tool names with a `functions.` / `mcp__` prefix or another case resolve to the declared tool, as for Qwen; a call with a corrupted name key keeps its arguments.
+- serve/version.py -> 0.6.4.
+
 ## Speedy 0.6.3 (2026-12-02)
 - Fix a server test that could replace /dev/null with a regular file when the serve tests ran as root; the update cache now refuses to overwrite non-regular files.
 - serve/version.py -> 0.6.3.

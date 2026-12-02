@@ -1796,6 +1796,10 @@ class OutputParser:
             return not self.declared_only
         return name in self.schemas or name in self.aliases or self.deferred
 
+    def _json_call(self, body: str) -> ToolCall | None:
+        """recover: a `{"name": ..., "arguments": ...}` body inside the wrapper -> its call (json_tool_call)."""
+        return json_tool_call(body, self.schemas)
+
     def _loose_open(self, after: str):
         """#3441: `after` (text after a `<tool_call>`, whitespace dropped) opens a call in a drifted form that names a
         declared tool -> (name, length of the opener); "wait" while it may still become one; None otherwise."""
@@ -2634,7 +2638,7 @@ class OutputParser:
                 i = self.buf.find(CALL_END)
                 if i < 0:
                     return out
-                call = json_tool_call(self.buf[:i].strip(), self.schemas)
+                call = self._json_call(self.buf[:i].strip())
                 if call is None:
                     out.append(Event("content", self._track(CALL_START + self.buf[:i + len(CALL_END)])))
                 else:
@@ -2800,6 +2804,11 @@ class InklingOutputParser(OutputParser):
         self._dialect = inkling_dialect.InklingDialect()
         self.wrap_up = inkling_dialect.REASONING_WRAP_UP       # what closes the thinking when its budget is spent
         self.wrap_up_short = inkling_dialect.END_MSG          # ... and when the room left to answer is short
+        self.native_rejected: list[dict] = []   # calls refused instead of returned as text (see _native_call)
+        self.accepted = 0                       # calls handed to the client
+        self.last_accepted = None
+        self.visible_text = False               # text the client sees came out
+        self._dropped: set[str] = set()         # ids of announced calls that were refused
 
     @property
     def reasoning_now(self) -> bool:
@@ -2812,13 +2821,129 @@ class InklingOutputParser(OutputParser):
         confirmed (`think_end`)."""
         return super().clean and not self._dialect.buf and self._dialect.state != "think_end"
 
+    # A call the model made in its own tool channel (or wrote as a `<tool_call>` block in its text) is never handed back as
+    # the internal `<tool_call>` frame: a name the request did not declare, arguments that cannot be read or a call cut
+    # off land in `native_rejected` ({"name", "arguments", "raw", "reason", "source"}) and the server decides (the repair
+    # retry, then serve/inkling_dialect.rejected_call_text or a call for undeclared_tool_calls "call").  The base
+    # parser reads every call whatever its name (_callable); _filter then keeps the declared ones (_declared).
+
+    def _callable(self, name: str) -> bool:
+        return True
+
+    def _declared(self, name: str) -> bool:
+        return OutputParser._callable(self, name)
+
+    def _resolve(self, name) -> str:
+        n = str(name or "").strip()
+        return n if n in self.schemas else self.aliases.get(n, n)
+
+    def _json_call(self, body: str) -> ToolCall | None:
+        body = body.strip()
+        m = _JSON_FENCE.match(body)
+        if m:
+            body = body[m.end():].rstrip()
+            body = body[:-3] if body.endswith("```") else body
+        try:
+            obj = json.loads(body.replace("<\\/", "</") if "<\\/" in body else body)
+        except ValueError:
+            return None
+        if not isinstance(obj, dict) or not isinstance(obj.get("name"), str) or not obj["name"].strip():
+            return None
+        args = obj.get("arguments", obj.get("parameters", obj.get("args", {})))
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                return None
+        if args is None:
+            args = {}
+        return ToolCall(name=self._resolve(obj["name"]), arguments=args) if isinstance(args, dict) else None
+
+    def _reject(self, name, arguments, raw, reason, source) -> None:
+        self.native_rejected.append({"name": str(name or "")[:200], "arguments": arguments, "raw": (raw or "")[:2000],
+                                     "reason": reason, "source": source})
+        self.unread += 1
+        if reason == "undeclared" and len(self.unread_names) < 5:
+            self.unread_names.append(str(name or "")[:80])
+
+    def _filter(self, evs: list[Event], source: str) -> list[Event]:
+        out = []
+        for ev in evs:
+            if ev.kind in ("tool_start", "tool_args", "tool_call") and ev.call is not None:
+                if ev.call.id in self._dropped or not self._declared(ev.call.name):
+                    self._dropped.add(ev.call.id)
+                    if ev.kind == "tool_call":
+                        self._reject(ev.call.name, ev.call.arguments, "", "undeclared", source)
+                    continue
+                if ev.kind == "tool_call":
+                    self.accepted += 1
+                    self.last_accepted = ev.call.name
+            elif ev.kind == "content" and CALL_START in (ev.text or ""):
+                text = ev.text
+                at = text.find(CALL_START)
+                frame = text[at:]
+                if frame.rstrip().endswith(CALL_END):
+                    body = frame.strip()[len(CALL_START):-len(CALL_END)].strip()
+                    m = re.match(r"<function=\s*([^<>\s]+)", body)
+                    name = m.group(1) if m else ""
+                    if not m:
+                        try:
+                            name = str(json.loads(body.replace("<\\/", "</")).get("name") or "")
+                        except (ValueError, AttributeError):
+                            name = ""
+                    self._reject(self._resolve(name), None, body, "malformed", source)
+                    if text[:at].strip():
+                        out.append(Event("content", text[:at]))
+                    continue
+            if ev.kind == "content" and (ev.text or "").strip():
+                self.visible_text = True
+            out.append(ev)
+        return out
+
+    def _native_call(self, frame: str) -> list[Event]:
+        meta = self._dialect.call_meta.pop(0) if self._dialect.call_meta else {}
+        if meta.get("malformed") or (meta.get("truncated") and meta.get("arguments") is None):
+            self._reject(self._resolve(meta.get("name")), None, meta.get("raw"),
+                         "truncated" if meta.get("truncated") else "malformed", "native")
+            return []
+        args = meta.get("arguments")
+        if args is None:                           # `<function=NAME>` written in the tool channel: the base parser reads it
+            before = len(self.native_rejected)
+            evs = self._filter(super().feed(frame), "native")
+            for r in self.native_rejected[before:]:
+                r["source"] = "native"
+            return evs
+        name = self._resolve(meta.get("name"))
+        header = self._resolve(meta.get("header"))
+        if not self._declared(name) and header and self._declared(header):
+            name = header                          # the JSON "name" drifted, the channel header names a declared tool
+        if not self._declared(name):
+            self._reject(name, args, meta.get("raw"), "undeclared", "native")
+            return []
+        from serve import inkling_dialect
+        if self.schemas:
+            evs = super().feed(inkling_dialect._safe_json_call(name, args))
+        else:
+            evs = []
+        if not any(e.kind == "tool_call" for e in evs):
+            # the base parser did not read it (no tools declared and declared_only off, a deferred tool): the call itself
+            evs = [e for e in evs if not (e.kind == "content" and CALL_START in (e.text or ""))]
+            if self.state == "content" and self.buf and CALL_START not in self.buf:
+                evs.append(Event("content", self._track(self.buf)))
+                self.buf = ""
+            evs = evs + self._stamp([Event("tool_call", call=ToolCall(name=name, arguments=args))])
+            self.lead = True
+        return self._filter(evs, "native")
+
     def _dispatch(self, chunks: list[tuple[str, str]]) -> list[Event]:
         out: list[Event] = []
         for kind, chunk in chunks:
             if kind == "reasoning":
                 out.append(Event("reasoning", chunk))
+            elif kind == "call":
+                out.extend(self._native_call(chunk))
             elif chunk:
-                out.extend(super().feed(chunk))
+                out.extend(self._filter(super().feed(chunk), "text"))
         return out
 
     def feed(self, delta: str) -> list[Event]:
@@ -2829,4 +2954,4 @@ class InklingOutputParser(OutputParser):
 
     def finish(self, reason: str | None = None) -> list[Event]:
         out = self._dispatch(self._dialect.feed_channels("", final=True, reason=reason))
-        return out + super().finish(reason)
+        return out + self._filter(super().finish(reason), "text")

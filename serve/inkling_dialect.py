@@ -54,9 +54,55 @@ def _safe_json_call(name: str, arguments) -> str:
     return f"<tool_call>\n{payload}\n</tool_call>"
 
 
+def _extract_args_object(raw: str) -> dict | None:
+    """Upstream Strata PR #7347: the `args` / `arguments` object of a tool-call JSON whose `name` key came out corrupted
+    (repeated quote tokens) while the header NAME and the args object stayed intact; found by brace matching."""
+    m = re.search(r'"(?:args|arguments)"\s*:\s*', raw)
+    if m is None:
+        return None
+    start = raw.find("{", m.end())
+    if start < 0:
+        return None
+    depth, in_str, esc = 0, False, False
+    for i in range(start, len(raw)):
+        c = raw[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif c == "\\":
+                esc = True
+            elif c == '"':
+                in_str = False
+            continue
+        if c == '"':
+            in_str = True
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                try:
+                    obj = json.loads(raw[start:i + 1])
+                except ValueError:
+                    return None
+                return obj if isinstance(obj, dict) else None
+    return None
+
+
 def _parse_tool_body(header_name: str, body: str, kind: str, *, truncated: bool = False) -> str:
+    return parse_tool(header_name, body, kind, truncated=truncated)[0]
+
+
+def parse_tool(header_name: str, body: str, kind: str, *, truncated: bool = False) -> tuple[str, dict | None]:
+    """A native tool invocation -> (its `<tool_call>` JSON frame or plain text, meta).  meta (None for plain text):
+    name, header, arguments, raw, malformed (None, or why the call cannot be read), truncated."""
     raw = body.strip()
     fallback_name = header_name.strip()
+
+    def call(name, args, malformed=None):
+        return _safe_json_call(name, args), {"name": name, "header": fallback_name, "arguments": args, "raw": raw,
+                                             "malformed": malformed, "truncated": truncated}
+
     if kind == "tool_json":
         try:
             obj = json.loads(raw)
@@ -71,11 +117,16 @@ def _parse_tool_body(header_name: str, body: str, kind: str, *, truncated: bool 
                     obj, _ = json.JSONDecoder().raw_decode(raw, start)
                 except ValueError:
                     obj = None
+            if obj is None and fallback_name:          # #7347: a corrupted name key, the header NAME and args intact
+                args = _extract_args_object(raw)
+                if args is not None:
+                    return call(fallback_name, args)
         if isinstance(obj, dict):
             name = str(obj.get("name") or fallback_name).strip()
             args = obj.get("args") if "args" in obj else obj.get("arguments")
             if args is None:
                 args = {k: v for k, v in obj.items() if k != "name"} if "name" in obj else {}
+            bad = None
             if isinstance(args, str):
                 try:
                     parsed = json.loads(args)
@@ -83,15 +134,16 @@ def _parse_tool_body(header_name: str, body: str, kind: str, *, truncated: bool 
                         args = parsed
                 except ValueError:
                     args = {"raw": args}
+                    bad = "invalid JSON arguments"
             if not isinstance(args, dict):
                 args = {"value": args}
             if name:
-                return _safe_json_call(name, args)
+                return call(name, args, bad)
         if truncated and raw and not raw.startswith("{"):
-            return raw
+            return raw, None
         if fallback_name:
-            return _safe_json_call(fallback_name, {"raw": raw} if raw else {})
-        return raw
+            return call(fallback_name, {"raw": raw} if raw else {}, "invalid JSON arguments" if raw else None)
+        return raw, None
     # tool_text / content_xml: check if it is JSON or XML `<function=...>` / raw text
     if raw.startswith("{"):
         try:
@@ -100,11 +152,14 @@ def _parse_tool_body(header_name: str, body: str, kind: str, *, truncated: bool 
                 name = str(obj.get("name") or fallback_name).strip()
                 args = obj.get("args") if "args" in obj else obj.get("arguments", {})
                 if name and isinstance(args, dict):
-                    return _safe_json_call(name, args)
+                    return call(name, args)
         except ValueError:
             pass
     if "<function=" in raw:
-        return f"<tool_call>\n{raw}\n</tool_call>"
+        m = re.search(r"<function=\s*([^<>\s]+)\s*>", raw)
+        return f"<tool_call>\n{raw}\n</tool_call>", {"name": m.group(1) if m else fallback_name, "header": fallback_name,
+                                                      "arguments": None, "raw": raw, "malformed": None,
+                                                      "truncated": truncated}
     if "<tool_call" in raw or "<invoke" in raw:
         m_call = re.search(r'<(?:tool_call|invoke)\b[^>]*\bname=["\']([^"\']+)["\'][^>]*>(.*?)</(?:tool_call|invoke)>', raw, re.S)
         if m_call:
@@ -115,10 +170,10 @@ def _parse_tool_body(header_name: str, body: str, kind: str, *, truncated: bool 
                 for pm in re.finditer(r'<(?:param|parameter)\b[^>]*\bname=["\']([^"\']+)["\'][^>]*>(.*?)</(?:param|parameter)>', xbody, re.S)
             }
             if xname:
-                return _safe_json_call(xname, xargs)
+                return call(xname, xargs)
     if fallback_name:
-        return _safe_json_call(fallback_name, {"input": raw} if raw else {})
-    return raw
+        return call(fallback_name, {"input": raw} if raw else {})
+    return raw, None
 
 
 class InklingDialect:
@@ -134,6 +189,7 @@ class InklingDialect:
         self._emitted_visible = False
         self.calls = 0
         self._in_think = False
+        self.call_meta: list[dict] = []   # one per ("call", frame) chunk, in order: what InklingOutputParser reads
 
     def _tags_for(self):
         if self.state == "idle":
@@ -168,8 +224,8 @@ class InklingDialect:
         return -1, None, -1
 
     def feed_channels(self, text: str = "", final: bool = False, reason: str | None = None) -> list[tuple[str, str]]:
-        """Stream raw Inkling-2-Mini output into typed `("reasoning" | "content", text)` chunks.
-        Tool invocations are emitted in the `"content"` channel as `<tool_call>\\n{...}\\n</tool_call>` JSON frames."""
+        """Stream raw Inkling-2-Mini output into typed `("reasoning" | "content" | "call", text)` chunks.
+        Tool invocations are emitted as `"call"` chunks, `<tool_call>\\n{...}\\n</tool_call>` JSON frames (meta in call_meta)."""
         self.buf += text
         out: list[tuple[str, str]] = []
         while True:
@@ -282,14 +338,22 @@ class InklingDialect:
         elif self.state in ("tool_json", "tool_text"):
             self.tool_acc += chunk
 
+    def _emit_call(self, rendered: str, meta: dict | None, out: list[tuple[str, str]]) -> None:
+        """A native invocation's frame goes out as a ("call", frame) chunk with its meta in call_meta (a reader that
+        only knows "reasoning" / "content" can treat it as content, as before); plain text as content."""
+        if not rendered:
+            return
+        if meta is not None and "<tool_call>" in rendered:
+            self.calls += 1
+            self.call_meta.append(meta)
+            out.append(("call", rendered))
+        else:
+            out.append(("content", rendered))
+        self._emitted_visible = True
+
     def _close_channel_typed(self, out: list[tuple[str, str]]) -> None:
         if self.state in ("tool_json", "tool_text"):
-            rendered = _parse_tool_body(self.header_acc, self.tool_acc, self.state)
-            if rendered:
-                if "<tool_call>" in rendered:
-                    self.calls += 1
-                out.append(("content", rendered))
-                self._emitted_visible = True
+            self._emit_call(*parse_tool(self.header_acc, self.tool_acc, self.state), out)
             self.tool_acc = ""
             self.header_acc = ""
         elif self.state == "header":
@@ -366,12 +430,7 @@ class InklingDialect:
             out.append(("content", self.header_acc))
             self._emitted_visible = True
         elif self.state in ("tool_json", "tool_text") and (self.tool_acc.strip() or self.header_acc.strip()):
-            rendered = _parse_tool_body(self.header_acc, self.tool_acc, self.state, truncated=True)
-            if rendered:
-                if "<tool_call>" in rendered:
-                    self.calls += 1
-                out.append(("content", rendered))
-                self._emitted_visible = True
+            self._emit_call(*parse_tool(self.header_acc, self.tool_acc, self.state, truncated=True), out)
         self.header_acc = ""
         self.tool_acc = ""
         self._think_acc = ""
@@ -600,3 +659,42 @@ def finish_prompt(prompt: str, *, has_tools: bool = False, forced: bool = False,
     if prompt.endswith(MSG_MODEL):
         return prompt + (f"{CONTENT_THINK}{END_MSG}" if has_tools else CONTENT_TEXT)
     return prompt + (empty_think if has_tools else f"{MSG_MODEL}{CONTENT_TEXT}")
+
+
+# ---- the repair retry (serve/server.py): a rejected native call answered the way the template renders a tool result ----
+MSG_TOOL = "<|message_tool|>"
+
+
+def tool_result_turn(name: str, text: str) -> str:
+    """What follows a reply's last call when the conversation goes on with a tool result, as chat_template.jinja renders
+    it: the assistant turn's `<|content_model_end_sampling|>`, then `<|message_tool|>NAME<|content_text|>TEXT<|end_message|>`."""
+    return f"{END_SAMPLING}{MSG_TOOL}{name}{CONTENT_TEXT}{text}{END_MSG}"
+
+
+def rejected_call_error(rejected: dict, declared: list[str]) -> str:
+    """The tool error the repair retry shows the model for one rejected call."""
+    if rejected.get("reason") == "undeclared":
+        avail = ", ".join(declared) if declared else "none"
+        return (f"Error: no tool named {json.dumps(rejected.get('name') or '')} is available. Available tools: {avail}. "
+                "Call one of these, or answer in text.")
+    if rejected.get("reason") == "truncated":
+        return "Error: the tool call was cut off before it was complete. Send it again, complete and as valid JSON."
+    return "Error: the tool call could not be read (invalid JSON arguments). Send it again as valid JSON."
+
+
+def rejected_call_text(rejected: list[dict], declared: list[str]) -> str:
+    """The answer when only rejected calls are left and no retry fixed them (undeclared_tool_calls "text")."""
+    avail = ", ".join(declared) if declared else "none"
+    lines = []
+    for r in rejected:
+        args = r.get("arguments")
+        shown = json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else str(r.get("raw") or "")
+        if len(shown) > 300:
+            shown = shown[:300] + "..."
+        if r.get("reason") == "undeclared":
+            lines.append(f"The model tried to call a tool that this request does not declare: {json.dumps(r.get('name') or '')} "
+                         f"(arguments: {shown}). Declared tools: {avail}.")
+        else:
+            lines.append(f"The model tried to call the tool {json.dumps(r.get('name') or '')}, but the call could not be read "
+                         f"({r.get('reason') or 'malformed'}: {shown}).")
+    return "\n".join(lines)
