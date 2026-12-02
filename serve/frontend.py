@@ -174,8 +174,19 @@ def _text_of(content) -> str:
         return ""
     if isinstance(content, str):
         return content
-    return "".join(part.get("text", "") for part in content if isinstance(part, dict) and part.get("type") in
-                   TEXT_PARTS)
+    if isinstance(content, dict):
+        content = [content]
+    elif not isinstance(content, list):
+        raise ValueError("content must be a string or a list of content parts")
+    return "".join(_part_text(part) for part in content if isinstance(part, dict) and part.get("type") in TEXT_PARTS)
+
+
+def _part_text(part: dict) -> str:
+    """A text part's text; a text that is not a string is a 400, not a crash while the prompt is joined."""
+    text = part.get("text")
+    if text is not None and not isinstance(text, str):
+        raise ValueError("a content part's text must be a string")
+    return text or ""
 
 
 IMAGE_PARTS = ("image_url", "input_image", "image")
@@ -271,7 +282,7 @@ def _parts_of(content):
         if part.get("type") in IMAGE_PARTS:
             items.append({"type": "image", "source": _image_source(part)})
         elif part.get("type") in TEXT_PARTS and "text" in part:
-            items.append({"type": "text", "text": part.get("text", "")})
+            items.append({"type": "text", "text": _part_text(part)})
     return items
 
 
@@ -729,11 +740,19 @@ def _split_tool_steps(messages: list[dict]) -> list[dict]:
     return out
 
 
+def _call_name(name, where: str) -> str:
+    """A tool call's name in the conversation: a non-empty string, else a 400 (the template would render a broken
+    call, or fail on it)."""
+    if not isinstance(name, str) or not name:
+        raise ValueError(f"{where} must have a string name")
+    return name
+
+
 def openai_to_messages(req: dict) -> tuple[list[dict], list[dict] | None, dict]:
     """OpenAI Chat Completions -> (template messages, template tools, template kwargs)."""
     messages = []
     for i, m in enumerate(_object_list(req.get("messages"), "messages")):
-        if m.get("role") is not None and not isinstance(m["role"], str):
+        if not isinstance(m.get("role"), str) or not m["role"]:
             raise ValueError(f"messages[{i}].role must be a string")
         if m.get("content") is not None and not isinstance(m["content"], (str, list)):
             raise ValueError(f"messages[{i}].content must be a string or a list of content parts")
@@ -748,15 +767,19 @@ def openai_to_messages(req: dict) -> tuple[list[dict], list[dict] | None, dict]:
         out = {"role": role, "content": _parts_of(content) if images else _text_of(content)}
         if role == "tool":
             out["_call_id"] = m.get("tool_call_id")
-        if m.get("reasoning_content"):
-            out["reasoning_content"] = m["reasoning_content"]
+        rc = m.get("reasoning_content")
+        if rc is not None and not isinstance(rc, str):
+            raise ValueError(f"messages[{i}].reasoning_content must be a string")
+        if rc:
+            out["reasoning_content"] = rc
         if m.get("tool_calls"):
             calls = []
             for c in _object_list(m["tool_calls"], "tool_calls"):
                 fn = c.get("function", c)
                 if not isinstance(fn, dict):
                     raise ValueError("tool_calls must be a list of objects (each with a \"function\" object)")
-                calls.append({"function": {"name": fn.get("name"), "arguments": tool_arguments(fn.get("arguments"))},
+                calls.append({"function": {"name": _call_name(fn.get("name"), "each tool call"),
+                                           "arguments": tool_arguments(fn.get("arguments"))},
                               "_call_id": c.get("id")})
             out["tool_calls"] = calls
         messages.append(out)
@@ -820,7 +843,7 @@ def pin_billing_stamp(system: str) -> str:
 
 def _anthropic_tool(t: dict) -> dict:
     """An Anthropic tool -> the template's form of it (also what the output parser reads its schema from)."""
-    return {"name": t["name"], "description": t.get("description", ""), "parameters": t.get("input_schema", {})}
+    return {"name": t["name"], "description": t.get("description") or "", "parameters": t.get("input_schema") or {}}
 
 
 def anthropic_tools(req: dict) -> tuple[list[dict] | None, bool]:
@@ -888,11 +911,13 @@ def anthropic_to_messages(req: dict, think_unasked: bool = True) -> tuple[list[d
     shown = {t["name"] for t in declared if t["name"] not in deferred}
     messages = []
     system = req.get("system")
+    if system is not None and not isinstance(system, (str, list)):
+        raise ValueError("system must be a string or a list of text blocks")
     if system:
         messages.append({"role": "system",
                          "content": pin_billing_stamp(_text_of(_check_parts(system, "system", TEXT_PARTS)))})
     for i, m in enumerate(_object_list(req.get("messages"), "messages")):
-        if m.get("role") is not None and not isinstance(m["role"], str):
+        if not isinstance(m.get("role"), str) or not m["role"]:
             raise ValueError(f'messages[{i}].role must be a string ("user" or "assistant")')
         raw = m.get("content")
         if raw is not None and not isinstance(raw, (str, list)):
@@ -911,12 +936,15 @@ def anthropic_to_messages(req: dict, think_unasked: bool = True) -> tuple[list[d
         for j, block in enumerate(content or []):
             kind = block.get("type")
             if kind == "text":
-                text.append(block.get("text", ""))
+                text.append(_part_text(block))
                 parts.append(block)
             elif kind in IMAGE_PARTS:
                 parts.append(block)
             elif kind == "thinking":
-                reasoning.append(block.get("thinking", ""))
+                thought = block.get("thinking")
+                if thought is not None and not isinstance(thought, str):
+                    raise ValueError(f"messages[{i}].content[{j}].thinking must be a string")
+                reasoning.append(thought or "")
             elif kind == "tool_addition":
                 # #5952: the added tool's definition where the client added it, in the form a tool_reference loads
                 # one (_tool_references): the prompt's start (its tool list) stays the same, and so does its cache
@@ -930,7 +958,8 @@ def anthropic_to_messages(req: dict, think_unasked: bool = True) -> tuple[list[d
                     text.append(added)
                     parts.append({"type": "text", "text": added})
             elif kind == "tool_use":
-                calls.append({"function": {"name": block.get("name"), "arguments": tool_arguments(block.get("input"))},
+                calls.append({"function": {"name": _call_name(block.get("name"), f"messages[{i}].content[{j}] (tool_use)"),
+                                           "arguments": tool_arguments(block.get("input"))},
                               "_call_id": block.get("id")})
             elif kind == "tool_result":
                 # A tool's image (Claude Code's Read of a picture) reaches the encoder like a user's, as the OpenAI
@@ -1452,8 +1481,16 @@ def coerce_value(value: str, declared, notes: list | None = None):
 
 
 def _declared_type(prop):
-    """The `type` a parameter's schema declares (None when it declares none)."""
-    return prop.get("type") if isinstance(prop, dict) else None
+    """The `type` a parameter's schema declares (None when it declares none).  An enum of strings only, with no type,
+    is a string: `{"enum": ["true", "false"]}` keeps the word "true", where JSON-decoding it gave a boolean the schema
+    does not allow."""
+    if not isinstance(prop, dict):
+        return None
+    t = prop.get("type")
+    enum = prop.get("enum")
+    if t is None and isinstance(enum, list) and enum and all(isinstance(v, str) for v in enum):
+        return "string"
+    return t
 
 
 def _tool_params(schema):
@@ -1638,13 +1675,13 @@ def parse_tool_call(body: str, schema: dict | None = None, notes: list | None = 
             head, _, value = pname.rstrip()[:-len(PARAM_END) + 1].partition("\n")
             key = head.strip()
             if key and key not in args and (not props or key in props):
-                v = coerce_value(value.strip("\n"), (props.get(key) or {}).get("type"), notes)
+                v = coerce_value(value.strip("\n"), _declared_type(props.get(key)), notes)
                 if v is not _SKIP:
                     args[key] = v
             if notes is not None:
                 notes.append(f"a parameter opener without its '>' was read ({key})")
             continue
-        declared = (props.get(pname) or {}).get("type")
+        declared = _declared_type(props.get(pname))
         end = param_end(rest, final=True, name=pname.strip(), allow_reopen=(declared == "string" or declared is None))
         value = rest[:end] if end >= 0 else rest
         rest = rest[end + len(PARAM_END):] if end >= 0 else ""
@@ -2065,6 +2102,7 @@ class OutputParser:
 
     def _reset_scan(self):
         self._call_end_checked = 0   # closing-tag search progress for the current wrapped call
+        self._func_end_seen = (0, "")  # (length of self.buf known to hold no FUNC_END, its first and last characters)
         self.sp = 0                  # how much of self.buf (the call body) the scanner has consumed
         self.ss = "name"             # name -> between -> str|raw -> ... -> function_done -> done
         self.scall = None            # the ToolCall being streamed (its id is reused by the final event)
@@ -2077,7 +2115,8 @@ class OutputParser:
         self.svstart = 0
         self.sunwrapped = False      # the parameter being read is the whole argument object
         self.sunvalue = None         # ... and its parsed value, held until the call's </function>
-        self.sjson = ""              # #6285: the argument JSON of this call so far (sent, then held)
+        self.sjson = []              # #6285: the argument JSON of this call so far (sent, then held), in pieces
+        self.sjson_len = 0           # ... and its length (joining the pieces on every feed was quadratic)
         self.shold_at = -1           # where in sjson holding began (a repair may change the rest); -1: not holding
         self.sprops = {}
 
@@ -2095,19 +2134,34 @@ class OutputParser:
             self._call_end_checked = -1
         return call_end(self.buf, self._final)
 
+    def _function_end(self) -> int:
+        """function_end(self.buf), without walking the call again while no FUNC_END has arrived: the walk can only
+        answer -1 then, and repeating it on every streamed piece of a long value was quadratic.  Only the text appended
+        since the last check is searched (with overlap for a tag split across feeds); a rewritten buffer starts over."""
+        n, mark = self._func_end_seen
+        buf = self.buf
+        if not (n and len(buf) >= n and buf[:32] + buf[max(0, n - 32):n] == mark):
+            n = 0
+        if buf.find(FUNC_END, max(0, n - len(FUNC_END) + 1)) < 0:
+            self._func_end_seen = (len(buf), buf[:32] + buf[-32:])
+            return -1
+        self._func_end_seen = (0, "")
+        return function_end(buf, self._final)
+
     def _scan(self) -> list[Event]:
         """Advance the streaming view of the call body in self.buf (see stream_tools)."""
         out = []
 
         def args(s):
             if s:
-                self.sjson += s
+                self.sjson.append(s)
+                self.sjson_len += len(s)
                 if self.shold_at < 0:
                     out.append(Event("tool_args", s, call=self.scall))
 
         def hold():                  # #6285: what follows may be repaired (repair_arguments): sent at the close
             if self.shold_at < 0 and self.sprops:
-                self.shold_at = len(self.sjson)
+                self.shold_at = self.sjson_len
         while True:
             rest = self.buf[self.sp:]
             if self.ss == "name":
@@ -2123,7 +2177,7 @@ class OutputParser:
                 self.scall = ToolCall(name=name, arguments={})
                 self._stamp([Event("tool_start", call=self.scall)])   # its final event copies this id
                 props = ((self.schemas.get(name) or {}).get("parameters") or {}).get("properties") or {}
-                self.sdeclared = {k: (v or {}).get("type") for k, v in props.items()}
+                self.sdeclared = {k: _declared_type(v) for k, v in props.items()}
                 self.sprops = props
                 out.append(Event("tool_start", call=self.scall))
                 args("{")
@@ -2255,7 +2309,8 @@ class OutputParser:
 
     def _repaired_tail(self, tail: str) -> str:
         """The held JSON plus `tail`, with the members repair_arguments changes: the keys already sent stay as sent."""
-        sent, rest = self.sjson[:self.shold_at], self.sjson[self.shold_at:] + tail
+        sjson = "".join(self.sjson)
+        sent, rest = sjson[:self.shold_at], sjson[self.shold_at:] + tail
         try:
             whole = json.loads(sent + rest)
             done = json.loads(sent.rstrip().rstrip(",") + "}")
@@ -2680,7 +2735,7 @@ class OutputParser:
             else:
                 drop = None
                 if self.bare:                       # no wrapper: the call ends at its </function>; a stray
-                    i = function_end(self.buf, self._final)   # </tool_call> after it is the wrapper's closer, dropped
+                    i = self._function_end()   # </tool_call> after it is the wrapper's closer, dropped
                     if i >= 0:
                         after = self.buf[i:].lstrip()
                         if after.startswith(CALL_END):
@@ -2692,7 +2747,7 @@ class OutputParser:
                     if i >= 0:
                         drop = len(CALL_END)
                     # Only a following call opener confirms an omitted wrapper closer.
-                    f = function_end(self.buf, self._final)
+                    f = self._function_end()
                     nxt = self.buf[f:].lstrip() if f >= 0 else ""
                     if re.match(r"<tool_call>\s*<function=\s*[^<>\s]+\s*>", nxt):
                         i, drop = f, 0
