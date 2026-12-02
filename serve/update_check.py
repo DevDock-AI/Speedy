@@ -137,6 +137,8 @@ class UpdateChecker:
 
     def save_cache(self) -> None:
         try:
+            if self.path.exists() and not self.path.is_file():
+                return                                 # never rename over a device/dir (e.g. /dev/null as root)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             with self.lock:
