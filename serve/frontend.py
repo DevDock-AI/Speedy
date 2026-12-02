@@ -1280,6 +1280,8 @@ def json_tool_call(body: str, schemas: dict) -> ToolCall | None:
             return None
     if args is None:
         args = {}
+    if isinstance(args, dict):
+        args = _fold_args(args, schemas.get(obj["name"]))
     return ToolCall(name=obj["name"], arguments=args) if isinstance(args, dict) else None
 
 
@@ -1520,6 +1522,31 @@ def string_items(value, name):
     return out
 
 
+def _key_fold(k):
+    return str(k).casefold().replace("_", "").replace("-", "")
+
+
+def _fold_key_case(out, props):
+    """Rename top-level keys the schema does not declare to the one declared property that matches them ignoring case,
+    `_` and `-` (`tabID` -> `tabId`), when that property is not already written.  0 or 2+ matches: untouched."""
+    n = 0
+    for k in [k for k in out if k not in props]:
+        f = _key_fold(k)
+        hits = [p for p in props if _key_fold(p) == f]
+        if len(hits) == 1 and hits[0] not in out:
+            out[hits[0]] = out.pop(k)
+            n += 1
+    return n
+
+
+def _fold_args(args, schema):
+    if os.environ.get("STRATA_TOOLCALL_ARGKEY_REPAIR", "1") == "0":
+        return args
+    props, _ = _tool_params(schema)
+    out = dict(args)
+    return out if props and _fold_key_case(out, props) else args
+
+
 def repair_arguments(args, schema=None, notes=None):
     """#6285: the arguments a call wrote in a shape the tool's schema does not declare, read as the call it meant.
     Three slips, each only when the schema settles the reading:
@@ -1546,6 +1573,10 @@ def repair_arguments(args, schema=None, notes=None):
             out[k] = v
         if notes is not None:
             notes.append("an `arguments` object was read as the call's own parameters")
+    if os.environ.get("STRATA_TOOLCALL_ARGKEY_REPAIR", "1") != "0":
+        cased = _fold_key_case(out, props)
+        if cased and notes is not None:
+            notes.append("an argument key written in another letter case was read as the declared one")
     borrowed = False
     for k in [k for k in out if k not in props]:
         name = borrowed_parameter(k, props, required)
@@ -2857,7 +2888,10 @@ class InklingOutputParser(OutputParser):
                 return None
         if args is None:
             args = {}
-        return ToolCall(name=self._resolve(obj["name"]), arguments=args) if isinstance(args, dict) else None
+        name = self._resolve(obj["name"])
+        if isinstance(args, dict):
+            args = _fold_args(args, self.schemas.get(name))
+        return ToolCall(name=name, arguments=args) if isinstance(args, dict) else None
 
     def _reject(self, name, arguments, raw, reason, source) -> None:
         self.native_rejected.append({"name": str(name or "")[:200], "arguments": arguments, "raw": (raw or "")[:2000],
