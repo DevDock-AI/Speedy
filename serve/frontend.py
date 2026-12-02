@@ -1535,6 +1535,7 @@ def _fold_key_case(out, props):
         hits = [p for p in props if _key_fold(p) == f]
         if len(hits) == 1 and hits[0] not in out:
             out[hits[0]] = out.pop(k)
+            print(f"argkey-case repaired: {k} -> {hits[0]}", flush=True)
             n += 1
     return n
 
