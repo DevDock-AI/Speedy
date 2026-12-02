@@ -409,8 +409,9 @@ int main(int argc, char** argv) {
         check(strata::core::check_gguf_layout(m, t, err, &n), "a complete tiny fused / MTP file passes " + err);
         for (auto& x : ts)
             if (x.name == "blk.8.indexer.k_proj.weight") x.shape[1] += 1;   // the optional MTP indexer, wrong shape
-        fixture::write(tp, {fixture::str("general.architecture", "qwen4exp")}, ts);
-        const strata::GgufModel m2({tp.string()});
+        const fs::path tp2 = d.path / "q4-tiny-badidx.gguf";   // own files: Windows cannot rewrite a mapped one
+        fixture::write(tp2, {fixture::str("general.architecture", "qwen4exp")}, ts);
+        const strata::GgufModel m2({tp2.string()});
         check(!strata::core::check_gguf_layout(m2, t, err, &n) && err.find("blk.8.indexer.k_proj") != std::string::npos,
               "an MTP indexer tensor, optional, is still shape-checked when present");
         // the reader splits a fused shared expert when the metadata declares it (expert_count 5 = 2^2 + 1, no shared
@@ -418,10 +419,11 @@ int main(int argc, char** argv) {
         // blk.N.ffn_*_shexp.weight; the layout check takes that view, and the bytes are the fused tensor's last 1/5
         for (auto& x : ts)
             if (x.name == "blk.8.indexer.k_proj.weight") x.shape[1] -= 1;
-        fixture::write(tp, {fixture::str("general.architecture", "qwen4exp"), fixture::u32("qwen4exp.expert_count", 5)}, ts);
+        const fs::path tp3 = d.path / "q4-tiny-fused.gguf";
+        fixture::write(tp3, {fixture::str("general.architecture", "qwen4exp"), fixture::u32("qwen4exp.expert_count", 5)}, ts);
         {
-            const strata::GgufFile raw(tp.string());
-            const strata::GgufModel m3({tp.string()});
+            const strata::GgufFile raw(tp3.string());
+            const strata::GgufModel m3({tp3.string()});
             const strata::TensorInfo* ex = m3.find("blk.2.ffn_up_exps.weight");
             const strata::TensorInfo* sh = m3.find("blk.2.ffn_up_shexp.weight");
             size_t nsh = 0;
