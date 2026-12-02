@@ -306,6 +306,11 @@ def log_toolcall_failure(record: dict) -> None:
             pass
 
 
+def inkling_repair_tries(value) -> int:
+    """Inkling's repair retry for a rejected native tool call: on (1 retry) unless STRATA_TOOLCALL_REPAIR is set to 0."""
+    return 0 if str(value if value is not None else "").strip() == "0" else 1
+
+
 def toolcall_repair_tries(value) -> int:
     """STRATA_TOOLCALL_REPAIR: 0 (unset, off) or the retries per reply, at most 2."""
     try:
@@ -4457,6 +4462,7 @@ class Service:
         self.answer_room = True                       # 0.1.45: see ANSWER_ROOM_MIN_CAP (the config's "answer_room": false turns it off)
         self.reasoning_close_retry = False            # #1053 (opt-in): close the thinking once when a reply ends inside it
         self.toolcall_repair = toolcall_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR"))   # retries (0: off)
+        self.inkling_repair = inkling_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR"))     # Inkling: on unless 0
         self.configure_toolguard(None)                # 0.4.6: STRATA_TOOLCALL_CONSTRAIN / DROP_THINKING_ABOVE / REPEAT_WARN
         self.codex_compaction_cache = False           # #924 (opt-in): a Codex compaction is rendered with its conversation's tools
         self.codex_thread_titles = False              # #923 (opt-in): answer Codex's thread-title turns without the engine
@@ -6559,6 +6565,12 @@ class Service:
         repair_held = None          # the events held since that `<tool_call>` (None: not holding)
         repair_orig = None          # the first reply's state, sent as before if every retry fails
         answer_parts, toolfail_logged = [], False   # the answer's text (failure log), and a line already written
+        # Inkling: a native call the parser refused (an undeclared name, arguments it cannot read, cut off) is never returned as the
+        # internal `<tool_call>` frame.  A turn that ends with only refused calls is continued once with a tool error for each
+        # (the template's tool-result turn), so the model can call a declared tool or answer; see InklingOutputParser._native_call
+        ink_on = bool(self.inkling and hasattr(parser, "native_rejected"))
+        ink_left = getattr(self, "inkling_repair", 1) if ink_on else 0
+        ink_from, ink_orig, gen_ids_ok = 0, None, True   # native_rejected[ink_from:] are this attempt's; the first attempt's
         # 0.4.6 constrained tool-call opening (STRATA_TOOLCALL_CONSTRAIN): the same conditions as the repair, a text
         # prompt, and an engine that takes a per-request logit bias (not with --batch)
         cto_ok = bool(getattr(self, "toolcall_constrain", False) and type(parser) is OutputParser and parser.schemas
@@ -7110,7 +7122,31 @@ class Service:
                                   f"(coverage={repeat_coverage:.3f}); resuming the same output with the low-effort "
                                   "instruction (reasoning_loop_recovery)", flush=True)
                             continue
+                        ink_new = parser.native_rejected[ink_from:] if ink_on else []
+                        if (ink_new and finish == "stop" and ink_left and not parser.accepted and not wrap and not opens
+                                and not repeated and not looped and recover_prompt is None and not nonfinite
+                                and (stops is None or stops.hit is None) and not cancel.is_set()):
+                            declared = [k for k in parser.schemas if isinstance(k, str)]
+                            text = "".join(inkling_dialect.tool_result_turn(r["name"] or "tool",
+                                                                            inkling_dialect.rejected_call_error(r, declared))
+                                           for r in ink_new)
+                            text = inkling_dialect.finish_prompt(text, has_tools=bool(declared), thinking=bool(thinking))
+                            extra = self.tok.encode(text, parse_special=True)
+                            if max_new - n - len(extra) >= 64:
+                                ink_left -= 1
+                                ink_orig = {"names": [r["name"] for r in ink_new], "tries": 1,
+                                            "text": "".join(r.get("raw") or "" for r in ink_new)}
+                                ink_from = len(parser.native_rejected)
+                                gen_ids_ok = False
+                                print(f"[strata] Inkling tool call repair: the call(s) {', '.join(ink_orig['names'])} "
+                                      f"({', '.join(r['reason'] for r in ink_new)}) did not read as a call of a declared tool: "
+                                      "the model gets a tool error and continues (try 1; STRATA_TOOLCALL_REPAIR=0 turns this off)",
+                                      flush=True)
+                                prompt = prompt + seg + extra       # the injected turn is the prompt's, not the reply's tokens
+                                finish = "length"
+                                continue
                         if (self.inkling and finish == "stop" and not close_retried and not answered and not wrap and not opens
+                                and not (ink_on and parser.native_rejected)
                                 and not repeated and not looped and (stops is None or stops.hit is None) and not cancel.is_set()
                                 and max_new - n > 8):
                             # Inkling (Strata #6612 / #6620): the reply ended with no text and no call (hidden thinking, then its stop
@@ -7355,6 +7391,24 @@ class Service:
             answered = answered or (ev.kind in ("content", "tool_start", "tool_call")
                                     and bool((ev.text or "").strip() or ev.kind != "content"))
             yield "event", ev
+        ink_left_over = parser.native_rejected[ink_from:] if ink_on else []
+        if ink_on and ink_orig is not None:
+            if parser.accepted:
+                name = getattr(parser, "last_accepted", None) or "call"
+                self._repaired({"text": ink_orig["text"], "tries": 1}, name)
+                self._toolcall_failed("repaired", 1, ink_orig["text"], parser, ids, n, cancel, name)
+            else:
+                print("[strata] Inkling tool call repair failed: the retry made no call of a declared tool", flush=True)
+                self._toolcall_failed("unrepaired", 1, ink_orig["text"], parser, ids, n, cancel)
+            toolfail_logged = True
+        if ink_left_over and not parser.accepted and not parser.visible_text and not cancel.is_set():
+            # only refused calls are left: a clear answer, never the frame (undeclared_tool_calls "call" made an undeclared name
+            # a call already, in the parser)
+            declared = [k for k in parser.schemas if isinstance(k, str)]
+            text = inkling_dialect.rejected_call_text(ink_left_over, declared)
+            print(f"[strata] Inkling: {len(ink_left_over)} refused tool call(s) answered as text", flush=True)
+            answered = True
+            yield "event", Event("content", text)
         if (self.inkling and not answered and finish in ("stop", "length") and max_new and max_new > INKLING_ROOM_MIN_CAP
                 and not cancel.is_set()):
             # Inkling: never a silent empty reply (the thinking took the whole token limit, or the model stopped with nothing
@@ -7382,13 +7436,17 @@ class Service:
         if parser.unread:
             named = getattr(parser, "unread_names", None)
             print(f"[strata] {parser.unread} <tool_call> block(s) in the answer did not read as a call of a declared "
-                  "tool and went back as text (a name the request did not declare, or a form the template does "
-                  "not use)" + (f"; the names the model wrote: {', '.join(named)}" if named else "")
+                  + ("tool and were refused (Inkling: never returned as the call frame)" if ink_on else
+                     "tool and went back as text (a name the request did not declare, or a form the template does not use)")
+                  + (f"; the names the model wrote: {', '.join(named)}" if named else "")
                   + "; the response carries them as strata_rejected_tool_calls, /metrics counts them", flush=True)
             with self.status_lock:
                 self.totals["tool_calls_unread"] = self.totals.get("tool_calls_unread", 0) + parser.unread
             # #3796: the same names for the client (a machine-readable marker next to the text, which stays as the model wrote it)
             rejected = [{"name": nm, "reason": "undeclared"} for nm in named or []]
+            if ink_on:      # Inkling: the calls refused in the reply as returned (not those a repair retry replaced)
+                rejected = [{"name": r["name"], "reason": r["reason"]}
+                            for r in (parser.native_rejected if ink_orig is not None and not parser.accepted else ink_left_over)]
         if stops is not None and stops.hit is None and stops.held:
             yield "event", Event("content", stops.flush())     # the held tail was not a stop string after all
         done = {"finish": finish, "completion_tokens": n, "reused": (timings or {}).get("cache_n", 0),
@@ -7398,7 +7456,7 @@ class Service:
             done["stop_sequence"] = stops.hit
         if rejected:
             done["rejected_tool_calls"] = rejected
-        done["_gen_ids"] = list(raw_ids)               # run() keeps them with the thinking (_Written), then drops the key
+        done["_gen_ids"] = list(raw_ids) if gen_ids_ok else None   # run() keeps them with the thinking (_Written), then drops the key
         yield "done", done
 
 
@@ -11121,6 +11179,8 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
     # tool call repair (TOOLCALL_REPAIR_OPEN): the process environment or the config's `env` (the engine ignores it)
     svc.toolcall_repair = toolcall_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR")
                                                 or (cfg.get("env") or {}).get("STRATA_TOOLCALL_REPAIR"))
+    svc.inkling_repair = inkling_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR")
+                                              or (cfg.get("env") or {}).get("STRATA_TOOLCALL_REPAIR"))
     svc.configure_toolguard(cfg.get("env"))            # 0.4.6 guards: the process environment or the config's `env`
     if (cfg.get("env") or {}).get("STRATA_TOOLCALL_FAIL_LOG") and not os.environ.get("STRATA_TOOLCALL_FAIL_LOG"):
         os.environ["STRATA_TOOLCALL_FAIL_LOG"] = str(cfg["env"]["STRATA_TOOLCALL_FAIL_LOG"])   # log_toolcall_failure
