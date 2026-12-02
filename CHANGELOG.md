@@ -1,5 +1,13 @@
 # Changelog
 
+## Speedy 0.6.1
+- **Qwen4-35B-A3B architecture support prepared.** The engine now has a second compiled shape next to Qwen3.8-Flash-Next: `-DSTRATA_SHAPE=qwen4_35b` builds the kernels, loader and layout for the expected Qwen4-35B-A3B geometry (hidden 2048, 40 layers + 1 MTP block, 256 experts top-8, fused shared expert, PLE layer and constants read from the file). It was verified on synthetic random-weight models at those shapes (`tools/qwen4_synth.py`): loader, layout and geometry checks, and the GPU kernel parity tests at the 35B shape. See [docs/QWEN4.md](docs/QWEN4.md).
+- **Qwen3.8-Flash-Next is unchanged.** The default build is still the Flash-Next shape; its output text is bit-identical to the build before this change (2 of 2 runs, six prompts up to 200K tokens) and its speed is the same within run-to-run noise.
+- **Fix: fused hyper-connection kernel at shapes other than Flash-Next.** `fused_gr.cu` used fixed tile and chunk sizes that only fit hidden size 2560 / low rank 320; at the 35B shape one read ran past the end of its rows. Tile, up-projection halves and the Q8_0 chunk now come from the compiled shape, with compile-time checks. The Flash-Next machine code is identical.
+- **Known limits.** No Qwen4-35B model has run end to end: the shape numbers are from pre-release information and are unconfirmed. The in-file MTP drafter is not wired (its tensor names are not known yet), and the check against the real model waits for the official weights. Release binaries are the Flash-Next shape only.
+- Inkling 2 Mini: unchanged.
+- serve/version.py -> 0.6.1.
+
 ## Speedy 0.6.0 (2026-12-01)
 - **New optional engine: Inkling 2 Mini** (`strata-inkling`, sources in `engines/inkling2/`, taken from Strata's strata-inkling 0.1.71). The release zips (Linux and Windows, rtx20 / rtx30 / rtx40 / rtx50) include `strata-inkling` next to `strata`; in a source build it is off by default. The Qwen engine and its build are unchanged. Tested on RTX 3080 20 GB + RTX 3080 10 GB with the two-card expert split; RTX 20 / 40 / 50 and Windows builds compile in CI and are untested on a GPU. Speedy's own `serve/` serves it (text and tool calls; the Inkling path ported from Strata 0.2.23), Qwen behaviour unchanged. See [docs/INKLING.md](docs/INKLING.md).
 - **Measured on that pair** (one stream, decode, chat / code / JSON): SQ-10 109 / 106 / 112 tokens/s plain and 132 / 179 / 221 with the DFlash 2 drafter; SQ-20 (exact weights) 85 / 82 / 87 plain and 120 / 149 / 163 with the drafter. 64 streams at once: 781 tokens/s in total on SQ-10. Tool calls 24 of 24 well-formed.

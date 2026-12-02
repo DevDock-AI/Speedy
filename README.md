@@ -4,7 +4,7 @@
 
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
-Run big open models locally on gaming cards: **Qwen3.8-Flash-Next** and, new, **Inkling 2 Mini**, with **Qwen4 support on the way**.
+Run big open models locally on gaming cards: **Qwen3.8-Flash-Next** and, new, **Inkling 2 Mini**, with **Qwen4-35B architecture ready** (verified on test models; full support when the official weights land).
 Built for coding agents: no infinite loops, no broken tool calls, no answers cut off.
 
 [![License: Personal & Non-Commercial](https://img.shields.io/badge/License-Personal%20%26%20Non--Commercial-orange.svg)](LICENSE)
