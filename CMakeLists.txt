@@ -139,6 +139,17 @@ endif()
 option(STRATA_BUILD_TESTS "Build the test suite" ${_strata_tests_default})
 option(STRATA_BUILD_CONVERSATION_TESTS "Build standalone conversation cache tests" OFF)
 option(STRATA_WERROR "Treat compiler warnings as errors" OFF)
+# The model shape the kernels are compiled for (include/strata/core/geometry.hpp kCompiledShapes).  One shape per build:
+# flash_next (the default, Qwen3.8-Flash-Next, unchanged) or qwen4_35b (EXPERIMENTAL: Qwen4-35B-A3B from pre-release
+# information, unconfirmed; the engine path is not complete - docs in the qwen4 prep notes).
+set(STRATA_SHAPE "flash_next" CACHE STRING "Model shape the kernels are compiled for: flash_next or qwen4_35b")
+set_property(CACHE STRATA_SHAPE PROPERTY STRINGS flash_next qwen4_35b)
+if(STRATA_SHAPE STREQUAL "qwen4_35b")
+  add_compile_definitions(STRATA_SHAPE_QWEN4_35B=1)
+  message(STATUS "Strata: kernels compiled for the Qwen4-35B-A3B shape (EXPERIMENTAL)")
+elseif(NOT STRATA_SHAPE STREQUAL "flash_next")
+  message(FATAL_ERROR "STRATA_SHAPE must be flash_next or qwen4_35b, not '${STRATA_SHAPE}'")
+endif()
 # #2027: defined here, before the GPU section reads it to register the native-expert tests (it was defined at the
 # native-experts section far below, so a first configure registered four tests fewer than the second)
 option(STRATA_NATIVE_EXPERTS "Native (IQ) expert support through ggml-cpu" ON)
@@ -2640,7 +2651,7 @@ if(STRATA_NATIVE_EXPERTS)
       add_test(NAME native_expert_parity_bf16_embd COMMAND native_expert_parity --bf16-embd)
     endif()
   endif()
-  # #296's real-weight checks (OrcaRouter Q4_K_S files; docs/ORCA_Q4_K_S.md) - test programs, not part of a release
+  # #296's real-weight checks (Q4_K_S files with Q5_0 experts) - test programs, not part of a release
   if(STRATA_ENABLE_CUDA AND STRATA_BUILD_TESTS)
     add_executable(ple_q5_parity src/kernels/ple_q5_parity.cpp)
     target_link_libraries(ple_q5_parity PRIVATE strata_kernels strata_artifact ggml-base ${_strata_gpu_runtime_target})
@@ -2904,6 +2915,15 @@ if(STRATA_BUILD_DSV41 AND NOT STRATA_ENABLE_CUDA AND NOT STRATA_ENABLE_HIP AND N
 endif()
 
 # Optional Inkling 2 Mini engine (separate binary strata-inkling, own sources under engines/inkling2).
+# the prompt path's shape-dependent expert kernels (blob dequant / gather, route top-k, SwiGLU) at the build's
+# compiled shape (Flash-Next, or -DSTRATA_SHAPE=qwen4_35b) against host references (GPU, synthetic, no model)
+if(STRATA_BUILD_TESTS AND STRATA_ENABLE_CUDA AND NOT STRATA_HIP_GFX906 AND TARGET strata_mmq AND TARGET strata_prefill)
+  add_executable(pf_shape_parity src/prefill/pf_shape_parity.cu)
+  target_link_libraries(pf_shape_parity PRIVATE strata_prefill strata_mmq)
+  add_test(NAME pf_shape_parity COMMAND pf_shape_parity)
+  set_tests_properties(pf_shape_parity PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 # Default OFF: the Qwen build is unchanged. Preferred build: standalone configure of engines/inkling2/src/inkling2 (docs/INKLING.md).
 option(STRATA_BUILD_INKLING2 "Build the optional Inkling 2 Mini engine (strata-inkling)" OFF)
 if(STRATA_BUILD_INKLING2)

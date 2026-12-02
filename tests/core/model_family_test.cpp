@@ -208,7 +208,8 @@ int main(int argc, char** argv) {
         const std::string e = strata::check_engine_architecture(a);
         check(e.find("Qwen3.6-35B-A3B") != std::string::npos && e.find("does not run it yet") != std::string::npos,
               "the engine guard refuses Qwen3.6: recognised, not supported yet");
-        check(strata::check_engine_architecture(b).empty(), "the engine guard runs qwen4exp");
+        if (strata::core::kCompiledShapeIndex == 0) check(strata::check_engine_architecture(b).empty(), "the engine guard runs qwen4exp");
+        else check(!strata::check_engine_architecture(b).empty(), "the Qwen4-35B build's engine guard refuses Flash-Next");
         std::vector<Kv> kv = metadata("qwen35moe", kQwen36, 8);
         for (auto it = kv.begin(); it != kv.end(); ++it)
             if (it->key == "qwen35moe.ssm.time_step_rank") { kv.erase(it); break; }
@@ -242,14 +243,14 @@ int main(int argc, char** argv) {
         strata::core::ModelGeometry f;
         const bool okf = geometry_of(fn, f, k, err);
         const strata::core::ModelGeometry c;
-        check(okf && strata::core::compiled_geometry_mismatch(f).empty() && k == 10 && f.n_expert == c.n_expert &&
+        check(okf && strata::core::compiled_geometry_mismatch(f, c).empty() && k == 10 && f.n_expert == c.n_expert &&
                   f.ssm_conv_channels == c.ssm_conv_channels && f.n_vocab == c.n_vocab && f.hc_dim() == c.hc_dim(),
               "Flash-Next's metadata gives exactly the compiled geometry");
         Dims coder = kFlashNext;
         coder.experts = 256;
         const fs::path cp = d.path / "coder.gguf";
         fixture::write(cp, metadata("qwen4exp", coder, 8), {});
-        check(geometry_of(cp, f, k, err) && f.n_expert == 256 && strata::core::compiled_geometry_mismatch(f).empty(),
+        check(geometry_of(cp, f, k, err) && f.n_expert == 256 && strata::core::compiled_geometry_mismatch(f, c).empty(),
               "the Coder's 256 experts are a run-time size, not a kernel mismatch");
         Dims wrong = kQwen36;
         wrong.inner = 4000;
@@ -286,6 +287,162 @@ int main(int argc, char** argv) {
                 if (it->name == "blk.3.indexer.k_proj.weight") { ts.erase(it); break; }
         });
         check(e == "missing blk.3.indexer.k_proj.weight", "Flash-Next: a missing indexer tensor is refused (" + e + ")");
+    }
+    {
+        // Qwen4-35B-A3B (pre-release information, unconfirmed): the second shape of the compiled set.  Hidden 2048, 40 layers
+        // + 1 MTP block, QSA 16 / 2 x 256 (GQA 8), indexer 4 x 128, HC 4 x 256, 256 experts top-8, FF 512, PLE
+        // 16 x 128 at layer 1 (HF ple_layer_ids [2]).  GDN 16 / 32 is a guess (Qwen3.5-35B's).
+        const Dims q4 = {41, 2048, 16, 2, 256, 256, 8, 512, 512, 4, 128, 16, 32, 4096, 4, 1, 4, 256, 4, 128};
+        auto meta35 = [&](const char* arch, const Dims& dm, bool fused, bool ple_keys, uint64_t ple_hd) {
+            std::vector<Kv> kv = metadata(arch, dm, 248320);
+            const std::string p = std::string(arch) + ".";
+            kv.push_back(fixture::u32(p + "nextn_predict_layers", dm.nextn));
+            std::vector<uint64_t> ratios;
+            for (uint64_t l = 0; l < dm.block_count; ++l) ratios.push_back(l < dm.block_count - dm.nextn && l % 4 == 3 ? 4 : 0);
+            kv.push_back(fixture::u32s(p + "attention.compress_ratios", ratios));
+            if (ple_keys) {
+                kv.push_back(fixture::u32s(p + "ple.layers", {1}));
+                kv.push_back(fixture::u32(p + "ple.ngram_size", 3));
+                kv.push_back(fixture::u32(p + "ple.heads_per_ngram", 8));
+                kv.push_back(fixture::u32(p + "ple.conv_kernel", 4));
+                kv.push_back(fixture::u32(p + "embedding_length_per_layer_input", ple_hd));
+            }
+            if (fused) {   // the shared expert fused as expert 256: 257 experts, top-9, no shared width key
+                for (auto it = kv.begin(); it != kv.end(); ++it)
+                    if (it->key == p + "expert_shared_feed_forward_length") { kv.erase(it); break; }
+                for (auto& e : kv) {
+                    if (e.key == p + "expert_count") e.u = 257;
+                    if (e.key == p + "expert_used_count") e.u = 9;
+                }
+            }
+            return kv;
+        };
+        auto read35 = [&](const std::string& name, const std::vector<Kv>& kv, strata::core::ModelGeometry& g, int64_t& k,
+                          std::string& err) {
+            const fs::path pth = d.path / name;
+            fixture::write(pth, kv, {});
+            return geometry_of(pth, g, k, err);
+        };
+        const strata::core::ModelGeometry& want = strata::core::kQwen4_35BGeometry;
+        strata::core::ModelGeometry g;
+        int64_t k = 0;
+        std::string err;
+        bool ok = read35("q4.gguf", meta35("qwen4exp", q4, false, true, 128), g, k, err);
+        check(ok, "Qwen4-35B geometry reads (in any build: the shape set)" + (ok ? std::string() : ": " + err));
+        check(g.family == strata::ModelFamily::Qwen4Exp && g.n_layers == 40 && g.n_mtp_layers == 1 && g.n_embd == 2048 &&
+                  g.n_qsa_layers() == 10 && strata::core::layer_kind(g, 40) == strata::core::LayerKind::Mtp,
+              "Qwen4-35B: 40 trunk layers (10 QSA) + 1 MTP block, hidden 2048");
+        check(g.n_head / g.n_head_kv == 8 && g.head_dim == 256 && g.hc == 4 && g.hc_lr == 256 && g.idx_q_heads == 4 &&
+                  g.idx_key_dim == 128 && g.n_expert == 256 && k == 8 && g.n_ff == 512 && g.n_ff_shexp == 512,
+              "Qwen4-35B: GQA 8 x 256, HC 4 x 256, indexer 4 x 128, 256 experts top-8, FF 512");
+        check(g.ple_layer == 1 && g.ple_head_dim == 128 && g.ple_embed_dim() == 2048 && g.ple_ngram == 3 && g.ple_conv == 4,
+              "Qwen4-35B PLE: layer 1 from ple.layers, 16 heads x 128 = 2048");
+        check(strata::core::compiled_shape_of(g) == 1 && strata::core::compiled_geometry_mismatch(g, want).empty(),
+              "Qwen4-35B is shape 1 of the compiled set");
+        check(strata::core::compiled_shape_of(strata::core::kFlashNextGeometry) == 0, "Flash-Next is shape 0");
+        {
+            const strata::GgufFile f((d.path / "q4.gguf").string());
+            strata::core::ModelGeometry rg;
+            const std::string re = strata::read_geometry(f, rg);
+            check(re.empty() && strata::known_compiled_shape(rg) == 1 && rg.n_layers == 40 && rg.ple_head_dim == 128,
+                  "read_geometry (the guard's reader) agrees: shape 1" + (re.empty() ? std::string() : ": " + re));
+            check(strata::check_architecture(f).empty(), "the architecture guard accepts the Qwen4-35B shape");
+            const std::string eg = strata::check_engine_architecture(f);
+            if (strata::core::kCompiledShapeIndex == 0)
+                check(eg.find("qwen4_35b") != std::string::npos,
+                      "the Flash-Next build's engine guard refuses it and names the build that runs it");
+            else
+                check(eg.empty(), "the Qwen4-35B build's engine guard accepts it");
+            check(strata::core::compiled_geometry_mismatch(g).empty() == (strata::core::kCompiledShapeIndex == 1),
+                  "compiled_geometry_mismatch is this build's shape only");
+        }
+        // without the PLE keys the head width follows n_embd / 16
+        ok = read35("q4-noplekeys.gguf", meta35("qwen4exp", q4, false, false, 0), g, k, err);
+        check(ok && g.ple_head_dim == 128 && g.ple_layer == 1, "no PLE keys: head width 2048 / 16 = 128, layer 1");
+        // the arch alias
+        ok = read35("q4-alias.gguf", meta35("qwen4moe", q4, false, true, 128), g, k, err);
+        check(ok && g.family == strata::ModelFamily::Qwen4Exp && strata::core::compiled_shape_of(g) == 1,
+              "general.architecture 'qwen4moe' reads as the same family, keys under its own prefix" +
+                  (ok ? std::string() : ": " + err));
+        // the fused shared expert (aiter's E = 257, top-9 incl. shared)
+        ok = read35("q4-fused.gguf", meta35("qwen4exp", q4, true, true, 128), g, k, err);
+        check(ok && g.shexp_fused && g.n_expert == 256 && k == 8 && g.n_ff_shexp == 512 &&
+                  strata::core::compiled_shape_of(g) == 1,
+              "a fused shared expert (257 experts, top-9) reads as 256 + shared, top-8" + (ok ? std::string() : ": " + err));
+        {
+            const strata::core::FusedSharedSlice sl = strata::core::fused_shared_slice(g, 257ull * 1000);
+            check(sl.bytes == 1000 && sl.offset == 256000, "the shared expert is the last 1/257 of the fused tensor");
+        }
+        // strict: one field of the other shape is refused, naming the key
+        Dims bad = q4;
+        bad.hc_lr = 320;
+        ok = read35("q4-bad.gguf", meta35("qwen4exp", bad, false, true, 128), g, k, err);
+        check(!ok && err.find("low_rank") != std::string::npos,
+              "hidden 2048 with HC low-rank 320 is no compiled shape, refused naming hyper_connection.low_rank");
+        {
+            const strata::GgufFile f((d.path / "q4-bad.gguf").string());
+            check(strata::check_architecture(f).find("low_rank") != std::string::npos,
+                  "and the architecture guard refuses it, naming the key");
+        }
+        ok = read35("q4-badple.gguf", meta35("qwen4exp", q4, false, true, 160), g, k, err);
+        check(!ok && err.find("embedding_length_per_layer_input") != std::string::npos,
+              "a PLE head width that does not flatten to n_embd is refused");
+        // the layout table: a tiny Qwen4-35B-like file with an MTP block carrying HC + QSA, and a fused shared expert
+        strata::core::ModelGeometry t;
+        t.n_layers = 8; t.n_mtp_layers = 1; t.n_embd = 64; t.n_head = 4; t.n_head_kv = 1; t.head_dim = 16;
+        t.n_expert = 4; t.n_ff = 32; t.n_ff_shexp = 32; t.ssm_state_size = 8; t.ssm_k_heads = 2; t.ssm_v_heads = 4;
+        t.ssm_value_dim = 32; t.ssm_conv_channels = 2 * 8 * 2 + 32; t.hc = 2; t.hc_lr = 8; t.idx_q_heads = 2;
+        t.idx_key_dim = 8; t.n_vocab = 16; t.shexp_fused = true;
+        std::vector<Tensor> ts = tensors_of(t);
+        bool has_shexp = false, mtp_hc = false, mtp_attn = false;
+        for (const auto& x : ts) {
+            has_shexp = has_shexp || x.name.find("ffn_up_shexp") != std::string::npos;
+            mtp_hc = mtp_hc || x.name == "blk.8.hc_attn_down.weight";
+            mtp_attn = mtp_attn || x.name == "blk.8.attn_q.weight";
+        }
+        check(!has_shexp && mtp_hc && mtp_attn, "fused layout: no *_shexp matrices; the MTP block has HC + attention");
+        const fs::path tp = d.path / "q4-tiny.gguf";
+        fixture::write(tp, {fixture::str("general.architecture", "qwen4exp")}, ts);
+        const strata::GgufModel m({tp.string()});
+        size_t n = 0;
+        err.clear();
+        check(strata::core::check_gguf_layout(m, t, err, &n), "a complete tiny fused / MTP file passes " + err);
+        for (auto& x : ts)
+            if (x.name == "blk.8.indexer.k_proj.weight") x.shape[1] += 1;   // the optional MTP indexer, wrong shape
+        const fs::path tp2 = d.path / "q4-tiny-badidx.gguf";   // own files: Windows cannot rewrite a mapped one
+        fixture::write(tp2, {fixture::str("general.architecture", "qwen4exp")}, ts);
+        const strata::GgufModel m2({tp2.string()});
+        check(!strata::core::check_gguf_layout(m2, t, err, &n) && err.find("blk.8.indexer.k_proj") != std::string::npos,
+              "an MTP indexer tensor, optional, is still shape-checked when present");
+        // the reader splits a fused shared expert when the metadata declares it (expert_count 5 = 2^2 + 1, no shared
+        // width): the routed tensors become [.., .., 4] at the same offset and the last expert's bytes read as 2-D
+        // blk.N.ffn_*_shexp.weight; the layout check takes that view, and the bytes are the fused tensor's last 1/5
+        for (auto& x : ts)
+            if (x.name == "blk.8.indexer.k_proj.weight") x.shape[1] -= 1;
+        const fs::path tp3 = d.path / "q4-tiny-fused.gguf";
+        fixture::write(tp3, {fixture::str("general.architecture", "qwen4exp"), fixture::u32("qwen4exp.expert_count", 5)}, ts);
+        {
+            const strata::GgufFile raw(tp3.string());
+            const strata::GgufModel m3({tp3.string()});
+            const strata::TensorInfo* ex = m3.find("blk.2.ffn_up_exps.weight");
+            const strata::TensorInfo* sh = m3.find("blk.2.ffn_up_shexp.weight");
+            size_t nsh = 0;
+            for (int64_t l = 0; l < t.n_layers + t.n_mtp_layers; ++l)
+                for (const char* r : {"gate", "up", "down"})
+                    nsh += m3.find("blk." + std::to_string(l) + ".ffn_" + r + "_shexp.weight") != nullptr;
+            check(raw.fused_shared_routed_count() == 4 && ex && sh && ex->shape.size() == 3 && ex->shape[2] == 4 &&
+                      sh->shape.size() == 2 && sh->shape[0] == ex->shape[0] && sh->shape[1] == ex->shape[1] &&
+                      sh->offset == ex->offset + strata::tensor_payload_bytes(*sh) * 4 &&
+                      nsh == (size_t) (3 * (t.n_layers + t.n_mtp_layers)),
+                  "a fused shared expert is split at read: routed [.., .., 4] + 2-D *_shexp over the last expert");
+            if (sh && ex) {
+                const uint8_t* a = raw.tensor_data(*sh);
+                const uint8_t* b = raw.tensor_data(*ex) + strata::tensor_payload_bytes(*sh) * 4;
+                check(a == b, "the shared expert's bytes are the fused tensor's last slice");
+            }
+            err.clear();
+            check(strata::core::check_gguf_layout(m3, t, err, &n), "the split view passes the fused layout check " + err);
+        }
     }
     std::printf(g_fail ? "FAILED (%d)\n" : "ALL PASSED\n", g_fail);
     return g_fail ? 1 : 0;

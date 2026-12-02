@@ -19,6 +19,7 @@
 #include "strata/core/geometry.hpp"
 
 #include <cstdint>
+#include <algorithm>
 #include <cstdio>
 #include <set>
 #include <string>
@@ -32,7 +33,9 @@ inline bool geometry_from_gguf(const strata::GgufFile& meta, ModelGeometry& g, i
     err = strata::check_architecture(meta);
     if (!err.empty()) return false;
     const strata::ModelFamily family = strata::model_family(meta);
-    const std::string p = std::string(strata::model_family_arch(family)) + ".";
+    // the keys sit under the string the file carries (a Qwen4 size may say "qwen4moe"; see is_qwen4_arch)
+    const strata::MetaValue* arch = meta.get("general.architecture");
+    const std::string p = (arch ? arch->s : std::string(strata::model_family_arch(family))) + ".";
     g = ModelGeometry{};
     g.family = family;
     // a key the file carries replaces the default; `required` keys were checked present by the guard
@@ -60,8 +63,8 @@ inline bool geometry_from_gguf(const strata::GgufFile& meta, ModelGeometry& g, i
     num("ssm.inner_size", g.ssm_value_dim);
     num("full_attention_interval", g.qsa_interval);
     g.head_dim = key_length;
+    num("nextn_predict_layers", g.n_mtp_layers);   // qwen35moe: required; qwen4exp: an in-file MTP block, if any
     if (family == strata::ModelFamily::Qwen35Moe) {
-        num("nextn_predict_layers", g.n_mtp_layers);
         g.hc = g.hc_lr = 0;                 // a plain pre-norm residual
         g.idx_q_heads = g.idx_key_dim = 0;  // dense attention, no sparse indexer
     } else {
@@ -69,7 +72,26 @@ inline bool geometry_from_gguf(const strata::GgufFile& meta, ModelGeometry& g, i
         num("hyper_connection.low_rank", g.hc_lr);
         num("attention.indexer.head_count", g.idx_q_heads);
         num("attention.indexer.key_length", g.idx_key_dim);
+        g.ple_head_dim = -1;
+        num("embedding_length_per_layer_input", g.ple_head_dim);
+        num("ple.ngram_size", g.ple_ngram);
+        num("ple.heads_per_ngram", g.ple_heads_per_ngram);
+        num("ple.conv_kernel", g.ple_conv);
+        if (const strata::MetaValue* v = meta.get(p + "ple.layers"))
+            if (v->type == strata::MetaType::ARRAY && v->items.size() == 1) g.ple_layer = (int64_t) v->items[0].u;
+        // the fused shared expert: read_geometry (run by the guard above) decided it; mirror its rule
+        int64_t shared = 0;
+        num("expert_shared_count", shared);
+        const bool odd_pow2 = g.n_expert > 2 && ((g.n_expert - 1) & (g.n_expert - 2)) == 0;
+        if (shared == 1 || (odd_pow2 && !meta.get(p + "expert_shared_feed_forward_length"))) {
+            g.n_expert -= 1;
+            top_k -= 1;
+            g.n_expert_used = top_k;
+            g.shexp_fused = true;
+            g.n_ff_shexp = g.n_ff;
+        }
     }
+    if (g.ple_head_dim < 0) g.ple_head_dim = g.ple_n_heads() > 0 ? g.n_embd / g.ple_n_heads() : 0;   // absent: n_embd / heads
     g.n_layers = block_count - g.n_mtp_layers;
     g.ssm_conv_channels = 2 * g.ssm_state_size * g.ssm_k_heads + g.ssm_value_dim;
     if (const strata::MetaValue* v = meta.get("tokenizer.ggml.tokens"))
@@ -96,8 +118,7 @@ inline bool geometry_from_gguf(const strata::GgufFile& meta, ModelGeometry& g, i
 /// The first geometry field that differs from the shapes this engine's kernels are built for (ModelGeometry's
 /// defaults, Flash-Next's), as "<what> is <got>, this engine's kernels are built for <want>"; empty when none.
 /// n_expert and top-k are run-time sizes (the Coder ships 256 experts) and n_vocab is the embedding's business.
-inline std::string compiled_geometry_mismatch(const ModelGeometry& g) {
-    const ModelGeometry c;
+inline std::string compiled_geometry_mismatch(const ModelGeometry& g, const ModelGeometry& c) {
     if (g.family != c.family)
         return std::string("the model is ") + strata::model_family_title(g.family) + ", this engine's kernels are built "
                "for " + strata::model_family_title(c.family);
@@ -124,16 +145,50 @@ inline std::string compiled_geometry_mismatch(const ModelGeometry& g) {
         {"hyper_connection.low_rank", g.hc_lr, c.hc_lr},
         {"expert_feed_forward_length", g.n_ff, c.n_ff},
         {"expert_shared_feed_forward_length", g.n_ff_shexp, c.n_ff_shexp},
-        {"the in-file MTP layers", g.n_mtp_layers, c.n_mtp_layers},
+        // an in-file MTP block is allowed up to the shape's count (a file may ship without it)
+        {"the in-file MTP layers", std::max<int64_t>(g.n_mtp_layers, c.n_mtp_layers), c.n_mtp_layers},
+        {"embedding_length_per_layer_input", g.ple_head_dim, c.ple_head_dim},
+        {"ple.ngram_size", g.ple_ngram, c.ple_ngram},
+        {"ple.heads_per_ngram", g.ple_heads_per_ngram, c.ple_heads_per_ngram},
+        {"ple.conv_kernel", g.ple_conv, c.ple_conv},
     };
     for (const F& f : fields)
         if (f.got != f.want) {
             char buf[256];
-            std::snprintf(buf, sizeof buf, "%s is %lld, this engine's kernels are built for %lld", f.what,
-                          (long long) f.got, (long long) f.want);
+            std::snprintf(buf, sizeof buf, "%s is %lld, this engine's kernels are built for %lld%s", f.what,
+                          (long long) f.got, (long long) f.want, other_shape_hint(g));
             return buf;
         }
     return {};
+}
+
+/// Against the shape THIS build is compiled for (core/geometry.hpp `kCompiledGeometry`).
+inline std::string compiled_geometry_mismatch(const ModelGeometry& g) {
+    return compiled_geometry_mismatch(g, kCompiledGeometry);
+}
+
+/// The index into kCompiledShapes of a shape some build of the engine is compiled for, or -1 (strict: every field
+/// `compiled_geometry_mismatch` compares).
+inline int compiled_shape_of(const ModelGeometry& g) {
+    for (int i = 0; i < (int) (sizeof kCompiledShapes / sizeof kCompiledShapes[0]); ++i)
+        if (compiled_geometry_mismatch(g, kCompiledShapes[i]).empty()) return i;
+    return -1;
+}
+
+/// The fused shared expert's slice inside a routed-expert tensor of `n_expert + 1` experts (GGUF dim 2 slowest, so
+/// each expert is one contiguous run): the shared expert is the LAST one.  `bytes_per_expert` is the tensor's size
+/// over n_expert + 1.  The loader reads [offset, offset + bytes) as the shared expert's gate / up / down matrix and
+/// the first n_expert experts as the routed ones.
+struct FusedSharedSlice {
+    uint64_t offset = 0, bytes = 0;
+};
+inline FusedSharedSlice fused_shared_slice(const ModelGeometry& g, uint64_t tensor_bytes) {
+    FusedSharedSlice s;
+    const uint64_t ne = (uint64_t) g.n_expert + 1;
+    if (!g.shexp_fused || tensor_bytes % ne) return s;
+    s.bytes = tensor_bytes / ne;
+    s.offset = s.bytes * (uint64_t) g.n_expert;
+    return s;
 }
 
 enum class LayerKind { Gdn, Attention, Mtp };
@@ -148,6 +203,7 @@ inline LayerKind layer_kind(const ModelGeometry& g, int64_t layer) {
 struct TensorWant {
     std::string name;
     std::vector<int64_t> shape;
+    bool optional = false;   ///< checked when present (an MTP block's indexer: not known whether files carry it)
 };
 
 /// Every tensor of layer `layer` (kind from `layer_kind`), by family.
@@ -155,16 +211,21 @@ inline std::vector<TensorWant> layer_tensors(const ModelGeometry& g, int64_t lay
     const LayerKind kind = layer_kind(g, layer);
     const int64_t N = g.n_embd, NE = g.n_expert, FF = g.n_ff, FS = g.n_ff_shexp;
     std::vector<TensorWant> t;
-    auto add = [&](const char* s, std::vector<int64_t> shape) { t.push_back({s, std::move(shape)}); };
-    // MoE, every layer (the MTP block's too)
+    auto add = [&](const char* s, std::vector<int64_t> shape, bool optional = false) {
+        t.push_back({s, std::move(shape), optional});
+    };
+    // MoE, every layer (the MTP block's too).  A fused shared expert is the routed tensors' last expert.
+    const int64_t NX = g.shexp_fused ? NE + 1 : NE;
     add("ffn_gate_inp.weight", {N, NE});
     add("ffn_gate_inp_shexp.weight", {N});
-    add("ffn_gate_shexp.weight", {N, FS});
-    add("ffn_up_shexp.weight", {N, FS});
-    add("ffn_down_shexp.weight", {FS, N});
-    add("ffn_gate_exps.weight", {N, FF, NE});
-    add("ffn_up_exps.weight", {N, FF, NE});
-    add("ffn_down_exps.weight", {FF, N, NE});
+    if (!g.shexp_fused) {
+        add("ffn_gate_shexp.weight", {N, FS});
+        add("ffn_up_shexp.weight", {N, FS});
+        add("ffn_down_shexp.weight", {FS, N});
+    }
+    add("ffn_gate_exps.weight", {N, FF, NX});
+    add("ffn_up_exps.weight", {N, FF, NX});
+    add("ffn_down_exps.weight", {FF, N, NX});
     if (g.has_hyper_connections()) {
         // gated residual (Flash-Next): `gr_read` transposes, so the file's orientation is [hc_dim, hc_lr] / [hc_lr, hc_dim]
         const int64_t H = g.hc_dim();
@@ -199,12 +260,14 @@ inline std::vector<TensorWant> layer_tensors(const ModelGeometry& g, int64_t lay
         add("attn_output.weight", {g.n_head * g.head_dim, N});
         add("attn_q_norm.weight", {g.head_dim});
         add("attn_k_norm.weight", {g.head_dim});
-        if (g.has_indexer() && kind == LayerKind::Attention) {
-            // `q_proj` is the QUERY count, `k_proj` the KEY width (round 194: they are different numbers)
-            add("indexer.q_proj.weight", {N, g.idx_q_heads * g.idx_key_dim});
-            add("indexer.k_proj.weight", {N, g.idx_key_dim});
-            add("indexer.q_norm.weight", {g.idx_key_dim});
-            add("indexer.k_norm.weight", {g.idx_key_dim});
+        if (g.has_indexer()) {
+            // `q_proj` is the QUERY count, `k_proj` the KEY width (round 194: they are different numbers).  An
+            // in-file MTP block of a QSA model (Qwen4-35B) may carry its own indexer: checked when present.
+            const bool opt = kind == LayerKind::Mtp;
+            add("indexer.q_proj.weight", {N, g.idx_q_heads * g.idx_key_dim}, opt);
+            add("indexer.k_proj.weight", {N, g.idx_key_dim}, opt);
+            add("indexer.q_norm.weight", {g.idx_key_dim}, opt);
+            add("indexer.k_norm.weight", {g.idx_key_dim}, opt);
         }
     }
     if (kind == LayerKind::Mtp) {
@@ -241,16 +304,21 @@ inline bool check_gguf_layout(const strata::GgufModel& m, const ModelGeometry& g
                               size_t* checked = nullptr) {
     std::set<std::string> named;
     size_t n = 0;
-    auto check = [&](const std::string& name, const std::vector<int64_t>& shape) {
+    auto check = [&](const std::string& name, const std::vector<int64_t>& shape, bool optional = false) {
         named.insert(name);
         size_t s = 0;
         const strata::TensorInfo* t = m.find(name, &s);
+        if (!t && optional) return true;
         if (!t) {
             err = "missing " + name;
             return false;
         }
         bool same = t->shape.size() == shape.size();
         for (size_t i = 0; same && i < shape.size(); ++i) same = t->shape[i] == (uint64_t) shape[i];
+        // a fused shared expert's routed tensor, as GgufFile reads it: split to n_expert (+ the *_shexp slices)
+        if (!same && g.shexp_fused && shape.size() == 3 && shape[2] == g.n_expert + 1 && t->shape.size() == 3 &&
+            t->shape[0] == (uint64_t) shape[0] && t->shape[1] == (uint64_t) shape[1] && t->shape[2] == (uint64_t) g.n_expert)
+            same = true;
         if (!same) {
             std::string got, want;
             for (uint64_t d : t->shape) got += (got.empty() ? "" : ", ") + std::to_string(d);
@@ -269,7 +337,7 @@ inline bool check_gguf_layout(const strata::GgufModel& m, const ModelGeometry& g
         if (!check(w.name, w.shape)) return false;
     for (int64_t l = 0; l < g.n_layers + g.n_mtp_layers; ++l)
         for (const TensorWant& w : layer_tensors(g, l))
-            if (!check("blk." + std::to_string(l) + "." + w.name, w.shape)) return false;
+            if (!check("blk." + std::to_string(l) + "." + w.name, w.shape, w.optional)) return false;
     if (layout_table_complete(g)) {
         for (size_t s = 0; s < m.size(); ++s)
             for (const strata::TensorInfo& t : m.shard(s).tensors())

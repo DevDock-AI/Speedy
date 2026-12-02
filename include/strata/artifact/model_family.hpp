@@ -18,8 +18,16 @@ enum class ModelFamily {
     Qwen35Moe,   ///< Qwen3.6-35B-A3B (Unsloth's MTP GGUFs): plain pre-norm residual, dense attention, nextn MTP block
 };
 
+/// The architecture strings of the Qwen4 hybrid (GDN + QSA + HC + PLE) family.  SGLang names the class Qwen4Exp
+/// (`Qwen4ExpForConditionalGeneration`), so a GGUF of any size of it is expected to say "qwen4exp"; "qwen4moe" and
+/// "qwen4" are accepted in case a converter names a released size differently.  The keys are read under the
+/// string the file carries (`<arch>.block_count`), and the SHAPE (Flash-Next or 35B) comes from those keys.
+inline bool is_qwen4_arch(const std::string& arch) {
+    return arch == "qwen4exp" || arch == "qwen4moe" || arch == "qwen4";
+}
+
 inline ModelFamily model_family_from_arch(const std::string& arch) {
-    if (arch == "qwen4exp") return ModelFamily::Qwen4Exp;
+    if (is_qwen4_arch(arch)) return ModelFamily::Qwen4Exp;
     if (arch == "qwen35moe") return ModelFamily::Qwen35Moe;
     return ModelFamily::Unknown;
 }

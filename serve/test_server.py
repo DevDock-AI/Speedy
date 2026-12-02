@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import copy
 import contextlib
 import io
 import json
@@ -2068,7 +2069,9 @@ class IncrementalPrompts(unittest.TestCase):
             status, b = self.post("/v1/chat/completions", {"model": "m", "max_tokens": 64, "messages": msgs})
             self.assertEqual(status, 200, b)
             prompt = self.svc.template.render(msgs)
-            self.assertEqual(self.engine.last_ids, full.encode_prompt(msgs, None, {}))
+            ref = copy.deepcopy(msgs)
+            self.svc._restore_reasoning(ref, log=False)      # the served prompt has the earlier answers' thinking back
+            self.assertEqual(self.engine.last_ids, full.encode_prompt(ref, None, {}))
             if turn:
                 self.assertGreater(self.svc.prompts.last_reused, len(prompt) // 3)
             msgs.append({"role": "assistant", "content": b["choices"][0]["message"]["content"]})

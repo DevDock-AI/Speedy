@@ -59,16 +59,79 @@ struct ModelGeometry {
     ModelFamily family = ModelFamily::Qwen4Exp;
     int64_t n_mtp_layers = 0;       ///< MTP blocks inside the model file, after the trunk (qwen35moe: blk.40)
 
+    // PLE n-gram prelude (qwen4exp); appended, so Flash-Next's earlier fields keep their places
+    int64_t ple_layer = 1;          ///< 0-based layer whose input gets the PLE block (blk.N.ple_*; HF ple_layer_ids [2] = "before layer 2")
+    int64_t ple_head_dim = 160;     ///< embedding_length_per_layer_input: one table row
+    int64_t ple_ngram = 3;          ///< ple.ngram_size
+    int64_t ple_heads_per_ngram = 8;///< ple.heads_per_ngram
+    int64_t ple_conv = 4;           ///< ple.conv_kernel
+    /// True when the file ships the shared expert fused into the routed tensors as expert index n_expert
+    /// (expert_count = n_expert + 1, expert_used_count = top-k + 1); the loader splits it out.
+    bool shexp_fused = false;
+
     constexpr bool has_indexer() const { return idx_q_heads > 0; }              ///< false: dense attention only
     constexpr bool has_hyper_connections() const { return hc > 0; }             ///< false: plain pre-norm residual
     constexpr int64_t hc_dim() const { return hc * n_embd; }
     /// `layer % qsa_interval == qsa_interval - 1` is full attention.  Derived, not a second list.
     constexpr int64_t n_qsa_layers() const { return n_layers / qsa_interval; }
     constexpr int64_t n_gdn_layers() const { return n_layers - n_qsa_layers(); }
+    constexpr int64_t ple_n_heads() const { return (ple_ngram - 1) * ple_heads_per_ngram; }
+    constexpr int64_t ple_embed_dim() const { return ple_n_heads() * ple_head_dim; }   ///< = n_embd
 };
 
+/// Qwen3.8-Flash-Next (the defaults above).
+inline constexpr ModelGeometry kFlashNextGeometry{};
+
+/// Qwen4-35B-A3B, from pre-release information, unconfirmed.  hidden 2048, 40 layers (3 GDN + 1 QSA), QSA 16 q / 2 kv
+/// heads of 256 (GQA 8), indexer 4 x 128 / block 4 / top-2048, HC 4 x low-rank 256, 256 experts top-8, expert and
+/// shared FFN 512, PLE 16 heads x 128.  The GDN head counts were not in the pre-release information: 16 k / 32 v heads (Qwen3.5-35B's)
+/// is a guess, the first thing to check against the real config.
+inline constexpr ModelGeometry make_qwen4_35b_geometry() {
+    ModelGeometry g{};
+    g.n_embd = 2048;
+    g.n_layers = 40;
+    g.ssm_v_heads = 32;
+    g.ssm_value_dim = 128 * 32;
+    g.ssm_conv_channels = 2 * 128 * 16 + 128 * 32;
+    g.n_head = 16;
+    g.hc_lr = 256;
+    g.n_expert = 256;
+    g.n_expert_used = 8;
+    g.n_ff = 512;
+    g.n_ff_shexp = 512;
+    g.ple_head_dim = 128;
+    g.n_mtp_layers = 1;   // the MTP draft layer, if the converter keeps it in the file (nextn_predict_layers)
+    return g;
+}
+inline constexpr ModelGeometry kQwen4_35BGeometry = make_qwen4_35b_geometry();
+
+/// Every shape one of this engine's builds can be compiled for; `kCompiledGeometry` is the one THIS build is.
+/// A build is one shape (no run-time dispatch): the default build is Flash-Next, byte for byte what it was before
+/// the shape set existed; `-DSTRATA_SHAPE=qwen4_35b` (STRATA_SHAPE_QWEN4_35B) builds the Qwen4-35B edition.
+inline constexpr ModelGeometry kCompiledShapes[] = {kFlashNextGeometry, kQwen4_35BGeometry};
+inline constexpr const char* kCompiledShapeNames[] = {"Qwen3.8-Flash-Next", "Qwen4-35B-A3B"};
+
 /// The shape the kernels are compiled for.  A kernel that fixes a dimension at compile time asserts it here.
+#if defined(STRATA_SHAPE_QWEN4_35B)
+inline constexpr ModelGeometry kCompiledGeometry = kQwen4_35BGeometry;
+inline constexpr int kCompiledShapeIndex = 1;
+#else
 inline constexpr ModelGeometry kCompiledGeometry{};
+inline constexpr int kCompiledShapeIndex = 0;
+#endif
+
+/// " (it is the <name> shape: run the build compiled for it)" when `g` matches another shape of the set on the
+/// fields that tell the shapes apart, else "".  For messages only.
+inline const char* other_shape_hint(const ModelGeometry& g) {
+    for (int i = 0; i < (int) (sizeof kCompiledShapes / sizeof kCompiledShapes[0]); ++i) {
+        const ModelGeometry& c = kCompiledShapes[i];
+        if (i != kCompiledShapeIndex && g.n_embd == c.n_embd && g.n_layers == c.n_layers && g.n_head == c.n_head && g.hc_lr == c.hc_lr &&
+            g.n_ff == c.n_ff)
+            return i == 0 ? " (it is the Qwen3.8-Flash-Next shape: run the default build)"
+                          : " (it is the Qwen4-35B-A3B shape: run the -DSTRATA_SHAPE=qwen4_35b build)";
+    }
+    return "";
+}
 
 /// True for the full-attention layers.  `docs/semantics.md` gives this twice over - `full_attention_interval
 /// = 4` and an explicit `attention.compress_ratios` array - and `read_geometry` checks that the two agree.

@@ -91,14 +91,6 @@
       "sha256": "c842af81dc70c182c48c95d53667ffc0b3c15950ec1fc78f4a4b0651920cd130"
     },
     {
-      "path": "docs/ORCA.md",
-      "sha256": "1b7166714b1b71925ba2c07c070f5dbf53f5f79ac68b226aee20b4041e5ba92c"
-    },
-    {
-      "path": "docs/ORCA_Q4_K_S.md",
-      "sha256": "fd1159e0fa7475fb8ef8bccb7e643af5b4c0900c4019d2d9d92ede55d5ee3e0f"
-    },
-    {
       "path": "docs/PROMPT_CACHE_TAIL.md",
       "sha256": "a9d520ecd4eef73a229188aaafb36543a13856f966bad3cec68e931fd4103909"
     },

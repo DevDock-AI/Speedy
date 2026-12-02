@@ -331,6 +331,23 @@ def index_standalone(src, out, model: Model, compat_bf16: bool = False) -> int:
             pad = (-len(data)) % ALIGN
             fo.write(b"\0" * pad)
             at += len(data) + pad
+    # a fused shared expert (Qwen4-35B: the routed tensors carry n_expert + 1 experts, the shared one last): the
+    # engine's GGUF reader splits the last slice off as blk.N.ffn_{gate,up,down}_shexp.weight and serves it natively
+    # from the GGUF, so the index names those three as it names any served matrix
+    named = {r[0] for r in rows}
+    for name, (g, t, mm, p) in model.where.items():
+        mt = re.match(r"^(blk\.\d+)\.ffn_(gate|up|down)_exps\.weight$", t.name)
+        if not mt or len(t.shape) != 3 or "%s.ffn_gate_inp.weight" % mt.group(1) not in model.where:
+            continue
+        router = model.where["%s.ffn_gate_inp.weight" % mt.group(1)][1]
+        sh = "%s.ffn_%s_shexp.weight" % (mt.group(1), mt.group(2))
+        if int(t.shape[2]) == int(router.shape[1]) + 1 and sh not in named:
+            if t.type_name in FLOAT:
+                print("%s: a fused shared expert in %s is not served natively" % (t.name, t.type_name))
+                return 1
+            served += 1
+            rows.append([sh, "0", "0", "0", "0", "0", "0", str(int(t.shape[0])), str(int(t.shape[1])), "8", "0", "32"]
+                        + ["0"] * 7)
     write_index(out, rows, src, served, 0, publish=False)
     conv = out / "conversions.json.tmp"
     conv.write_text(json.dumps({
@@ -446,9 +463,12 @@ def expert_layout(model: Model, src: pathlib.Path):
         if any(n not in T for n in names):
             return "layer %d: missing %s" % (l, ", ".join(n for n in names if n not in T))
         ts = [T[n] for n in names]
-        if any(t.expected_bytes() is None or len(t.shape) != 3 or int(t.shape[2]) != n_expert for t in ts):
+        # a fused shared expert (Qwen4-35B: n_expert + 1, the shared one last): the routed experts are the first
+        # n_expert, so their offsets are the plain layout's; the engine reads the last slice as the shared expert
+        if any(t.expected_bytes() is None or len(t.shape) != 3 or int(t.shape[2]) not in (n_expert, n_expert + 1)
+               for t in ts):
             return "layer %d: an expert tensor is not [*, *, %d] of whole blocks" % (l, n_expert)
-        per = [t.expected_bytes() // n_expert for t in ts]
+        per = [t.expected_bytes() // int(t.shape[2]) for t in ts]
         if per[0] != per[1] or ts[0].type_name != ts[1].type_name:
             return "layer %d: gate and up differ in type" % l
         blob = per[0] + per[1] + per[2]

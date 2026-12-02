@@ -38,7 +38,7 @@ int main() {
     std::mt19937 rng(706);
     std::normal_distribution<float> nd(0.f, 1.f);
     int fail = 0;
-    for (const int n : {128, 256, 1024, 2560}) {   // 2560 = 40 blocks: an even count of pairs; 128 = one pair
+    for (const int n : {128, 256, 1024, c::H}) {   // the compiled hidden size (2560 = 40 blocks, 2048 = 32): an even count of pairs; 128 = one pair
         const int nblocks = n / 64;
         const size_t row_bytes = (size_t) nblocks * 18;
         const int rows = 37;   // not a multiple of 4: the 4-row path and the tail

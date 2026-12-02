@@ -218,6 +218,36 @@ static void emit_lp_line(const strata::core::Verifier& ver, int t, int32_t token
     std::printf("\n");
 }
 
+// "blk.<ple layer>.<suffix>": the PLE block's tensors sit on the file's `ple.layers` layer (1 on Flash-Next).
+static std::string ple_tensor(const strata::core::ModelGeometry& g, const char* suffix) {
+    return "blk." + std::to_string(g.ple_layer) + "." + suffix;
+}
+
+// The PLE hash constants from a qwen4exp metadata shard: "" and `c` filled, or what is missing / malformed.
+static std::string ple_consts_from_meta(const strata::GgufFile& meta, strata::kernels::PleConsts& c) {
+    namespace k = strata::kernels;
+    const strata::MetaValue* arch = meta.get("general.architecture");
+    if (!arch) return "no general.architecture";
+    const std::string p = arch->s + ".ple.";
+    auto arr = [&](const char* key, uint64_t* out, int n) -> std::string {
+        const strata::MetaValue* v = meta.get(p + key);
+        if (!v) return "missing " + p + key;
+        if (v->type != strata::MetaType::ARRAY || (int) v->items.size() != n)
+            return p + key + " must list " + std::to_string(n) + " numbers";
+        for (int i = 0; i < n; ++i) out[i] = v->items[(size_t) i].u;
+        return {};
+    };
+    std::string e = arr("layer_multipliers", c.mult, k::NGRAM_SIZE);
+    if (e.empty()) e = arr("head_vocab_sizes", c.vocab, k::PLE_N_HEADS);
+    if (e.empty()) e = arr("head_offsets", c.offset, k::PLE_N_HEADS);
+    if (!e.empty()) return e;
+    for (int i = 0; i < k::PLE_N_HEADS; ++i)
+        if (c.vocab[i] == 0) return p + "head_vocab_sizes has a zero";
+    if (const strata::MetaValue* v = meta.get(p + "eos_token_id"))
+        if (v->is_num()) c.eos = (int32_t) v->u;
+    return {};
+}
+
 namespace {
 // STRATA_SPEC_CUM=S (opt-in; unset or 0 = off; from android-imdad/Strata-7900xtx): a window keeps a draft only
 // while the product of the draft layer's probabilities up to it (the chance that every draft so far holds) is at least
@@ -4483,7 +4513,7 @@ int main(int argc, char** argv) {
                      : std::getenv("STRATA_NO_IQ256") == nullptr ? "AVX-2" : "ggml-cpu vec_dot (STRATA_NO_IQ256 set)");
     // the compiled shape; a native model's file replaces it below with its own metadata (read_geometry), which a
     // pruned variant (GSQ-RCO Coder, fewer than 512 experts) differs from
-    strata::core::ModelGeometry g;
+    strata::core::ModelGeometry g = strata::core::kCompiledGeometry;
     int64_t K = g.n_expert_used;
     // THE ROPE CONFIG RESOLVES HERE, BEFORE ANY WEIGHT MOVES - the CLI and the model file have both spoken,
     // and `session_init` below builds the rope table from it and captures the kernels reading its constants
@@ -4512,7 +4542,8 @@ int main(int argc, char** argv) {
                     std::fprintf(stderr, "strata generate: %s: %s\n", o.native_preset.c_str(), mismatch.c_str());
                     return 1;
                 }
-                const std::string p = std::string(strata::model_family_arch(g.family)) + ".";
+                const strata::MetaValue* file_arch = model_gguf.get("general.architecture");
+                const std::string p = (file_arch ? file_arch->s : std::string(strata::model_family_arch(g.family))) + ".";
                 if (const strata::MetaValue* v = model_gguf.get(p + "rope.freq_base")) gguf_rope_base = v->num();
                 if (const strata::MetaValue* v = model_gguf.get(p + "rope.scaling.type")) gguf_rope_type = v->s;
                 if (const strata::MetaValue* v = model_gguf.get(p + "rope.scaling.factor")) gguf_rope_factor = v->num();
@@ -4630,7 +4661,7 @@ int main(int argc, char** argv) {
         }
         if (!o.native_head_gguf.empty()) skip.insert("output.weight");
         // the PLE module validates its canonical key at construction (8 MB); a native pack has none to load
-        if (!native_pack) skip.erase("blk.1.ple_key.weight");
+        if (!native_pack) skip.erase(ple_tensor(g, "ple_key.weight"));
         // #326: a --compat-bf16 pack (OrcaRouter IQ3_XXS) keeps its BF16 key in the arena
         if (native_pack && !strata::core::NativeDense::keep_unquantized_ple_key(o.pack, skip, err)) {
             std::fprintf(stderr, "strata generate: %s\n", err.c_str());
@@ -4911,12 +4942,12 @@ int main(int argc, char** argv) {
     // three buffers are the only allocation.
     // the six layer-1 weights the PLE reads, from CUDA0's table (again after a trimmed split reloads it)
     auto wire_ple = [&](const strata::core::WeightTable& t) -> bool {
-        const strata::core::WeightRef* wk = t.find("blk.1.ple_key.weight");
-        const strata::core::WeightRef* wv = t.find("blk.1.ple_value.weight");
-        const strata::core::WeightRef* wnk = t.find("blk.1.ple_norm_key.weight");
-        const strata::core::WeightRef* wnq = t.find("blk.1.ple_norm_query.weight");
-        const strata::core::WeightRef* wnc = t.find("blk.1.ple_norm_conv.weight");
-        const strata::core::WeightRef* wc = t.find("blk.1.ple_conv1d.weight");
+        const strata::core::WeightRef* wk = t.find(ple_tensor(g, "ple_key.weight").c_str());
+        const strata::core::WeightRef* wv = t.find(ple_tensor(g, "ple_value.weight").c_str());
+        const strata::core::WeightRef* wnk = t.find(ple_tensor(g, "ple_norm_key.weight").c_str());
+        const strata::core::WeightRef* wnq = t.find(ple_tensor(g, "ple_norm_query.weight").c_str());
+        const strata::core::WeightRef* wnc = t.find(ple_tensor(g, "ple_norm_conv.weight").c_str());
+        const strata::core::WeightRef* wc = t.find(ple_tensor(g, "ple_conv1d.weight").c_str());
         if (!wk || !wv || !wnk || !wnq || !wnc || !wc) {
             std::fprintf(stderr, "strata generate: the pack has no blk.1.ple_* tensors, so the PLE cannot be "
                                  "wired - and running without it is a DIFFERENT MODEL (LEDGER L123)\n");
@@ -5100,6 +5131,27 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "strata generate: SSD keep-alive off: the SSD may fall asleep between reads\n");
         if (!wire_ple(wt)) return 1;
         ss.ple.consts = strata::kernels::ple_artifact_consts();
+        if (!o.native_shards.empty()) {
+            // the hash constants the file carries (qwen4exp.ple.*).  A Qwen4 size other than Flash-Next has its own;
+            // the default (Flash-Next) build keeps the transcribed values and only says when a file differs
+            const strata::GgufFile meta(o.native_shards.front());
+            strata::kernels::PleConsts fc = ss.ple.consts;
+            const std::string why = ple_consts_from_meta(meta, fc);
+            bool differs = fc.eos != ss.ple.consts.eos;
+            for (int i = 0; i < strata::kernels::NGRAM_SIZE; ++i) differs = differs || fc.mult[i] != ss.ple.consts.mult[i];
+            for (int i = 0; i < strata::kernels::PLE_N_HEADS; ++i)
+                differs = differs || fc.vocab[i] != ss.ple.consts.vocab[i] || fc.offset[i] != ss.ple.consts.offset[i];
+            if (strata::core::kCompiledShapeIndex != 0) {
+                if (!why.empty()) {
+                    std::fprintf(stderr, "strata generate: PLE hash constants: %s\n", why.c_str());
+                    return 1;
+                }
+                ss.ple.consts = fc;
+            } else if (why.empty() && differs) {
+                std::fprintf(stderr, "strata generate: note: the file's PLE hash constants differ from Flash-Next's; "
+                                     "using Flash-Next's\n");
+            }
+        }
         if (o.ple_delay_us > 0) ple_table.set_injected_delay_us(o.ple_delay_us);
         ss.ple.table = &ple_table;
         ss.ple.token = &ss.ple_token;
@@ -6468,9 +6520,9 @@ int main(int argc, char** argv) {
             strata::core::PleRun& P = tp_ss[1].ple;
             P = ss.ple;
             auto fw = [&](const char* name) { return st0.wt.find(name); };
-            const strata::core::WeightRef *wk = fw("blk.1.ple_key.weight"), *wv = fw("blk.1.ple_value.weight"),
-                                          *wnk = fw("blk.1.ple_norm_key.weight"), *wnq = fw("blk.1.ple_norm_query.weight"),
-                                          *wnc = fw("blk.1.ple_norm_conv.weight"), *wc = fw("blk.1.ple_conv1d.weight");
+            const strata::core::WeightRef *wk = fw(ple_tensor(g, "ple_key.weight").c_str()), *wv = fw(ple_tensor(g, "ple_value.weight").c_str()),
+                                          *wnk = fw(ple_tensor(g, "ple_norm_key.weight").c_str()), *wnq = fw(ple_tensor(g, "ple_norm_query.weight").c_str()),
+                                          *wnc = fw(ple_tensor(g, "ple_norm_conv.weight").c_str()), *wc = fw(ple_tensor(g, "ple_conv1d.weight").c_str());
             float* emb = nullptr;
             float* scr = nullptr;
             if (!wk || !wv || !wnk || !wnq || !wnc || !wc ||
@@ -6589,9 +6641,9 @@ int main(int argc, char** argv) {
             strata::core::PleRun& P = dp_ss[1].ple;
             P = ss.ple;   // the table, constants and host fields; the device parts below are the stage's
             auto fw = [&](const char* name) { return st0.wt.find(name); };
-            const strata::core::WeightRef *wk = fw("blk.1.ple_key.weight"), *wv = fw("blk.1.ple_value.weight"),
-                                          *wnk = fw("blk.1.ple_norm_key.weight"), *wnq = fw("blk.1.ple_norm_query.weight"),
-                                          *wnc = fw("blk.1.ple_norm_conv.weight"), *wc = fw("blk.1.ple_conv1d.weight");
+            const strata::core::WeightRef *wk = fw(ple_tensor(g, "ple_key.weight").c_str()), *wv = fw(ple_tensor(g, "ple_value.weight").c_str()),
+                                          *wnk = fw(ple_tensor(g, "ple_norm_key.weight").c_str()), *wnq = fw(ple_tensor(g, "ple_norm_query.weight").c_str()),
+                                          *wnc = fw(ple_tensor(g, "ple_norm_conv.weight").c_str()), *wc = fw(ple_tensor(g, "ple_conv1d.weight").c_str());
             float* emb = nullptr;
             float* scr = nullptr;
             if (!wk || !wv || !wnk || !wnq || !wnc || !wc ||

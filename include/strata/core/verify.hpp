@@ -644,7 +644,9 @@ private:
     bool chain_overlap() const;          ///< this stage hands off through a flag to a next stage that waits on it
     Verifier* next_ = nullptr;
     void* next_user_ = nullptr;
-    bool ple_stage() const { return lb_ <= 1 && 1 < le_; }   ///< holds layer 1, where the PLE block runs
+    /// The layer the PLE block runs at (the file's `ple.layers`, 1 on Flash-Next).
+    int64_t ple_layer() const { return g_ != nullptr ? g_->ple_layer : 1; }
+    bool ple_stage() const { return lb_ <= ple_layer() && ple_layer() < le_; }   ///< holds the PLE layer (1 on Flash-Next)
     void stage_inputs(int T, const int32_t* tokens, int64_t pos0);
     bool staged_ = false;
     bool copy_used_ = false;
