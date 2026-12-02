@@ -1,4 +1,4 @@
-"""tool_choice "none" with STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=1: the tools stay in the prompt (the conversation's
+"""tool_choice "none" (STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS on by default): the tools stay in the prompt (the conversation's
 cached prefix), no call is read from the reply, and the `<tool_call>` token is banned where the engine samples."""
 import json
 import os
@@ -50,14 +50,23 @@ class KeepToolsForNone(unittest.TestCase):
         self.assertEqual(auto, none)
         self.assertIn("search the web", self.tok.decode(none))
 
-    def test_off_by_default(self):
+    def test_on_by_default(self):
         self.env.stop()
-        self.openai(tool_choice="auto")
-        self.openai(tool_choice="none")
+        with mock.patch.dict(os.environ):
+            os.environ.pop("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS", None)
+            self.openai(tool_choice="auto")
+            self.openai(tool_choice="none")
+        auto, none = self.engine.prompts
+        self.assertEqual(auto, none)
+        self.env.start()
+
+    def test_zero_turns_it_off(self):
+        with mock.patch.dict(os.environ, {"STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS": "0"}):
+            self.openai(tool_choice="auto")
+            self.openai(tool_choice="none")
         auto, none = self.engine.prompts
         self.assertNotEqual(auto, none)
         self.assertNotIn("search the web", self.tok.decode(none))
-        self.env.start()
 
     def _writer(self):
         self.engine = CallWriter(self.tok)

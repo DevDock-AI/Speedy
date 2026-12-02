@@ -7857,12 +7857,12 @@ def prompt_progress(svc: Service):
 
 
 def keep_tools_for_none(req: dict) -> bool:
-    """tool_choice "none" with STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=1: the request's tools stay in the prompt, so it
+    """tool_choice "none" (on by default; STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=0 turns it off): the request's tools stay in the prompt, so it
     starts as the conversation's cached prompt does (a compaction or summary turn that keeps its tools array and says
     "none" read the whole conversation again, the tool list being the prompt's first tokens).  No call is read from
-    the reply then, and the engine is told never to write the call opener (Service._run, `_no_tool_calls`).  Off by
-    default: the prompt the model sees for "none" changes."""
-    return (os.environ.get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS", "0") == "1"
+    the reply then, and the engine is told never to write the call opener (Service._run, `_no_tool_calls`).  On by
+    default since 0.6.5 (faster compaction turns); =0 restores the old prompt without tools for "none"."""
+    return (os.environ.get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS", "1") != "0"
             and tool_choice_of(req.get("tool_choice"))[0] == "none")
 
 
@@ -11239,8 +11239,8 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
     if (cfg.get("env") or {}).get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS") is not None \
             and os.environ.get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS") is None:   # keep_tools_for_none reads the process env
         os.environ["STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS"] = str(cfg["env"]["STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS"])
-    if os.environ.get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS") == "1":
-        print("[strata] tool_choice none keeps the tools in the prompt (STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=1)", flush=True)
+    if os.environ.get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS", "1") != "0":
+        print("[strata] tool_choice none keeps the tools in the prompt (STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=0 turns it off)", flush=True)
     if cfg.get("images"):                               # image generation (serve/images.py), set up by setup --images
         icfg = {k: (os.path.abspath(os.path.join(cfg.get("cwd") or ".", v))
                     if k in ("exe", "diffusion_model", "vae", "llm", "out_dir") and isinstance(v, str)

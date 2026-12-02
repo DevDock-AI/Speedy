@@ -1,5 +1,11 @@
 # Changelog
 
+## Speedy 0.6.5 (2026-12-02)
+- serve: the tool-call parser stays fast on very large streamed arguments; string values of enum parameters stay strings; malformed messages get a 400 instead of failing later.
+- serve: with `tool_choice: "none"` the request's tools now stay in the prompt, so compaction and summary turns reuse the cached prompt and start much faster. No tool call is read from the reply. STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=0 restores the old behaviour.
+- serve: tool-call argument keys written in another case (for example `tabID` for `tabId`) are repaired to the declared name.
+- serve/version.py -> 0.6.5.
+
 ## Speedy 0.6.4 (2026-12-02)
 - serve (Inkling): a tool call to a tool the request did not declare, or one whose arguments cannot be read, is no longer returned as raw `<tool_call>` text. The model gets one retry with a tool error (STRATA_TOOLCALL_REPAIR=0 turns it off); if that fails, the answer says which call was refused. The names are in strata_rejected_tool_calls.
 - serve (Inkling): tool names with a `functions.` / `mcp__` prefix or another case resolve to the declared tool, as for Qwen; a call with a corrupted name key keeps its arguments.
