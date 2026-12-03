@@ -89,6 +89,7 @@ from serve import tool_name_constraint as tnc_api  # noqa: E402
 from serve import toolguard  # noqa: E402
 from serve import update_check  # noqa: E402
 from serve.version import SPEEDY_VERSION  # noqa: E402
+from serve import draft_stats  # noqa: E402
 from serve import lifeline  # noqa: E402
 from serve.structured import StructuredOutputError, prepare_format, validated_json, extract_json  # noqa: E402
 from serve import responses as responses_api  # noqa: E402
@@ -1589,6 +1590,10 @@ class StrataEngine:
             self.last.update(prompt_read=int(f[14]))
         if len(f) >= 16:                                  # #588 (engine 0.1.39+): routed experts read over PCIe
             self.last.update(offloaded=int(f[15]))
+        chain = f[16:21]                                  # only with --lookup-chain: the draft counts by source
+        if len(chain) == 5 and all(x.isdigit() for x in chain):
+            self.last.update(zip(("lookup_accepted", "lookup_offered", "suffix_accepted", "suffix_offered", "windows"),
+                                 map(int, chain)))
         for tok in f[16:]:                                # key=value fields after the positional ones (the prompt's
             key, eq, value = tok.partition("=")           # first chunk and its streamed expert blobs)
             if eq and key in ("chunk", "experts_streamed"):
@@ -4463,6 +4468,7 @@ class Service:
         self.reasoning_close_retry = False            # #1053 (opt-in): close the thinking once when a reply ends inside it
         self.toolcall_repair = toolcall_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR"))   # retries (0: off)
         self.inkling_repair = inkling_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR"))     # Inkling: on unless 0
+        self.draft_stats = None                       # draft_stats.DraftStatsLog (STRATA_DRAFT_STATS_LOG): set in main
         self.configure_toolguard(None)                # 0.4.6: STRATA_TOOLCALL_CONSTRAIN / DROP_THINKING_ABOVE / REPEAT_WARN
         self.codex_compaction_cache = False           # #924 (opt-in): a Codex compaction is rendered with its conversation's tools
         self.codex_thread_titles = False              # #923 (opt-in): answer Codex's thread-title turns without the engine
@@ -5326,6 +5332,7 @@ class Service:
 
     def begin_request(self, path, req):
         """#332: a monitor record for this request, or None when the monitor is off (nothing is kept then)."""
+        self.request_trace.path = path          # for the draft stats line (STRATA_DRAFT_STATS_LOG)
         if not self.api_monitor:
             return None
         raw = json.dumps(req, ensure_ascii=False, indent=2)
@@ -5898,6 +5905,23 @@ class Service:
         if getattr(e, "batch", 0):
             return False
         return (getattr(e, "info", None) or {}).get("logit_bias") == 1
+
+    def _log_draft_stats(self, row, request_id, timings, sampling, thinking, max_new, prompt_tokens, n, thinking_n,
+                         raw_ids, emb, par, finish, ids) -> None:
+        """STRATA_DRAFT_STATS_LOG: this reply's record for the writer thread.  Never raises, never waits for the disk."""
+        try:
+            last, started, passes = row
+            body = getattr(self.request_trace, "body", None)
+            self.draft_stats.put({
+                "id": request_id, "time": time.time(), "started": started, "model": self.model, "finish": finish,
+                "route": getattr(self.request_trace, "path", None), "thinking": thinking, "max_new": max_new,
+                "image": bool(emb), "sampling": dict(sampling or {}), "prompt_tokens": prompt_tokens,
+                "output_tokens": n, "reasoning_tokens": thinking_n, "passes": passes, "timings": timings,
+                "stats": last, "ids": list(raw_ids), "batch": par,
+                "chat": {"body": body, "prompt": ids, "ids": list(raw_ids)}
+                if body is not None and getattr(self.draft_stats, "chat", None) is not None else None})
+        except Exception:                       # noqa: BLE001 - logging only
+            pass
 
     def _constrained_opening(self, base, schemas, sampling, cancel, text="", ids=(), only=None) -> list[int] | None:
         """STRATA_TOOLCALL_CONSTRAIN: the ids that finish a tool call's opening after `<tool_call>` as
@@ -7311,6 +7335,7 @@ class Service:
                 finally:
                     # #266: settle this request's status, history and totals while still holding the fifo: once
                     # it is released the next request sets its own status, which this must not record or clear
+                    stats_row = None
                     with self.status_lock:
                         if st.get("busy") and not timed_out:
                             last = request_stats(segments)          # only this request's own DONEs count
@@ -7361,6 +7386,8 @@ class Service:
                                 if fresh is not None and fresh is not before:      # the engine's clock for THIS request
                                     timings = request_timings(seen, n, last)
                                     self.last_timings = dict(timings, at=int(time.time())) if timings else None
+                            if self.draft_stats is not None and not admission_rejected:
+                                stats_row = (last, started, len(segments))
                             self.last_request_at = time.time()
                             now = time.time()
                             el = now - st.get("started", now)
@@ -7390,6 +7417,9 @@ class Service:
                                 self.status.update(busy=False)
                                 self.status.pop("tail", None)
                                 self.status.pop("tool", None)
+                    if stats_row is not None:           # outside the lock, and after everything the reply needs
+                        self._log_draft_stats(stats_row, request_id, timings, sampling, thinking, max_new, len(ids), n,
+                                              thinking_n, raw_ids, emb, par, finish, ids)
         except QueueCancelled:
             finish = "cancel"
             yield "done", {"finish": "cancel", "completion_tokens": 0, "reused": 0, "timings": None,
@@ -7569,6 +7599,7 @@ def request_stats(segments: list[dict]) -> dict:
         else:
             result.pop(key, None)
     for key in ("prompt_ms", "decode_ms", "generated", "drafts_offered", "drafts_accepted",
+                "lookup_accepted", "lookup_offered", "suffix_accepted", "suffix_offered", "windows",
                 "hits", "lookups", "offloaded", "ram_blobs", "file_blobs", "file_mb", "experts_streamed"):
         if any(segment.get(key) is not None for segment in segments):
             result[key] = sum(segment.get(key) or 0 for segment in segments)
@@ -9001,7 +9032,12 @@ def make_handler(svc: Service):
                             if path == "/v1/responses" else {"error": error}
                         self._json(429, body, retry_after=1)
                         return
-                req = json.loads(self._body() or b"{}")
+                raw_body = self._body() or b"{}"
+                req = json.loads(raw_body)
+                chats = getattr(svc.draft_stats, "chat", None) is not None
+                # STRATA_CHAT_LOG_DIR only: the body as received (no headers)
+                svc.request_trace.body = raw_body if chats and path in ("/v1/chat/completions", "/v1/messages",
+                                                                        "/v1/responses") else None
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if path.startswith("/v1/responses/"):        # retrieve/delete/cancel/compact: nothing is stored
@@ -9130,6 +9166,7 @@ def make_handler(svc: Service):
                         record["finished_at"] = time.time()
                         record["state"] = "error" if record.get("error") else record.get("outcome", "completed")
                     svc.request_trace.record = None
+                svc.request_trace.body = None
 
         def _images(self, req):
             """POST /v1/images/generations (serve/images.py): one sd-cli job in the GPU's turn."""
@@ -11241,6 +11278,9 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
         os.environ["STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS"] = str(cfg["env"]["STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS"])
     if os.environ.get("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS", "1") != "0":
         print("[strata] tool_choice none keeps the tools in the prompt (STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=0 turns it off)", flush=True)
+    spawn = getattr(engine, "spawn", None)              # the arguments the engine was started with, not only the config's
+    svc.draft_stats = draft_stats.from_env(cfg, spawn[1] if spawn and isinstance(spawn[1], list) else None, tok=tok,
+                                           secrets=[preflight_api_key, cfg.get("api_key"), cfg.get("telemetry_read_key")])
     if cfg.get("images"):                               # image generation (serve/images.py), set up by setup --images
         icfg = {k: (os.path.abspath(os.path.join(cfg.get("cwd") or ".", v))
                     if k in ("exe", "diffusion_model", "vae", "llm", "out_dir") and isinstance(v, str)

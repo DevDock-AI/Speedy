@@ -1,0 +1,350 @@
+"""STRATA_DRAFT_STATS_LOG: one line per reply, on every route, and never in a reply's way (no GPU or model pack).
+
+    python -m unittest serve.test_draft_stats -v
+"""
+import errno
+import json
+import os
+import socket
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+from pathlib import Path
+from unittest import mock
+
+from serve import draft_stats
+from serve.frontend import ChatTemplate
+from serve.server import ByteTokenizer, EngineDied, Service, StrataEngine, request_stats, request_timings, serve
+from serve.test_request_accounting import ClockedThinkingEngine
+
+SECRET = "PROMPT-SECRET-7731"
+KEY = "sk-test-key-5512"
+
+
+def rows(path):
+    return [json.loads(x) for x in Path(path).read_text().splitlines() if x]
+
+
+class SlowEngine(ClockedThinkingEngine):
+    """One pass; a token every `delay` s, so a client can leave in the middle."""
+    delay = 0.0
+
+    def generate(self, ids, max_new, sampling, cancel, embeddings=None):
+        for t in super().generate(ids, max_new, sampling, cancel, embeddings):
+            if self.delay:
+                time.sleep(self.delay)
+            yield t
+
+
+class Base(unittest.TestCase):
+    CFG = {"args": ["--spec", "4", "--spec-min-p", "0.5", "--pipeline-windows", "2", "--mtp", "/some/dir/rt-x", "--native",
+                    "/some/dir/model.gguf"], "draft_vocab": "en", "env": {"STRATA_PIPELINE_PENALTIES": "1", "OTHER_KEY": KEY}}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, "d", "stats.jsonl")
+
+    def start(self, engine=SlowEngine, log=True):
+        tok = ByteTokenizer()
+        self.engine = engine(tok)
+        self.svc = Service(self.engine, tok, ChatTemplate(Path(__file__).with_name("chat_template.jinja")))
+        if log:
+            self.svc.draft_stats = draft_stats.DraftStatsLog(self.path, draft_stats.describe(self.CFG))
+        httpd = serve(self.svc, port=0)
+        self.port = httpd.server_address[1]
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+
+    def post(self, path, body):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json", "anthropic-version": "2023-06-01",
+                                      "Authorization": "Bearer " + KEY})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read().decode()
+
+    def body(self, path, **kw):
+        if path == "/v1/responses":
+            return {"model": "m", "input": SECRET, "max_output_tokens": 400, **kw}
+        return {"model": "m", "messages": [{"role": "user", "content": SECRET}], "max_tokens": 400, **kw}
+
+    def flushed(self):
+        self.assertTrue(self.svc.draft_stats.flush(5))
+        return rows(self.path)
+
+
+class Routes(Base):
+    def test_every_route_streamed_or_not_gives_the_timings_it_answered(self):
+        self.start()
+        want = []
+        for path in ("/v1/chat/completions", "/v1/messages", "/v1/responses"):
+            for stream in (False, True):
+                raw = self.post(path, self.body(path, stream=stream))
+                objs = [json.loads(x[6:]) for x in raw.splitlines() if x.startswith("data: {")] if stream else [json.loads(raw)]
+                t = [o.get("timings") or (o.get("response") or {}).get("timings") for o in objs]
+                t = [x for x in t if x]
+                self.assertTrue(t, (path, stream))
+                want.append((path, t[-1]))
+                self.engine.attempts = 0
+        got = self.flushed()
+        self.assertEqual(len(got), 6)
+        for (path, t), r in zip(want, got):
+            self.assertEqual(r["route"], path)
+            self.assertEqual((r["draft_n"], r["draft_n_accepted"]), (t["draft_n"], t["draft_n_accepted"]))
+            self.assertEqual((r["draft_n"], r["draft_n_accepted"]), (18, 8))
+            for k, v in r["timings"].items():
+                self.assertEqual(v, t[k], k)
+            self.assertEqual(r["output_tokens"], t["predicted_n"])
+            self.assertEqual(r["cached_tokens"], 5)
+            self.assertEqual(r["finish"], "stop")
+            self.assertEqual(r["draft_scope"], "reply")
+            self.assertEqual(r["dropped_before"], 0)
+        self.assertEqual(len({r["id"] for r in got}), 6)
+
+    def test_a_budget_continuation_is_one_line_with_both_passes_drafts(self):
+        self.start()
+        path = "/v1/chat/completions"
+        t = json.loads(self.post(path, self.body(path, reasoning_budget_tokens=20)))["timings"]
+        r, = self.flushed()
+        self.assertEqual((r["passes"], r["draft_n"], r["draft_n_accepted"]), (2, 29, 15))
+        self.assertEqual((t["draft_n"], t["draft_n_accepted"]), (29, 15))
+
+    def test_the_hash_joins_the_raw_ids_log_line(self):
+        self.start()
+        with mock.patch.dict(os.environ, {"STRATA_DEBUG": "1"}), mock.patch("builtins.print") as p:
+            path = "/v1/chat/completions"
+            self.post(path, self.body(path))
+            r, = self.flushed()
+        line = next(c.args[0] for c in p.call_args_list if c.args and str(c.args[0]).startswith("[strata] raw ids: "))
+        text = line.split("raw ids: ", 1)[1]
+        self.assertEqual(r["ids_sha256"], __import__("hashlib").sha256(text.encode()).hexdigest())
+        self.assertEqual(r["ids_n"], len(json.loads(text)))
+
+    def test_no_text_no_keys_no_paths(self):
+        self.start()
+        for path in ("/v1/chat/completions", "/v1/messages", "/v1/responses"):
+            self.post(path, self.body(path, temperature=0.5, stop=["STOP-" + SECRET], seed=7))
+            self.engine.attempts = 0
+        got = self.flushed()
+        raw = Path(self.path).read_text()
+        for bad in (SECRET, KEY, "/some/dir", "step by step", "answer is", "PROMPT", "stop\": [", "logit_bias"):
+            self.assertNotIn(bad, raw)
+        self.assertEqual(got[0]["sampling"]["temperature"], 0.5)
+        self.assertEqual(got[0]["drafter"], {"spec": "4", "spec_min_p": "0.5", "pipeline_windows": "2", "mtp": "rt-x",
+                                             "draft_vocab": "en", "STRATA_PIPELINE_PENALTIES": "1"})
+
+    def test_a_client_that_leaves_still_gets_its_line(self):
+        self.start()
+        self.engine.delay = 0.02
+        for stream in (True, False):
+            self.engine.attempts = 0
+            s = socket.create_connection(("127.0.0.1", self.port))
+            b = json.dumps(self.body("/v1/chat/completions", stream=stream)).encode()
+            s.sendall(b"POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: "
+                      + str(len(b)).encode() + b"\r\n\r\n" + b)
+            time.sleep(0.8)
+            s.close()
+            end = time.time() + 15
+            while time.time() < end and len(self.engine.done) < (1 if stream else 2):
+                time.sleep(0.05)
+            time.sleep(0.3)
+        got = self.flushed()
+        self.assertEqual(len(got), 2)
+        for r in got:
+            self.assertIn(r["finish"], ("cancel", "disconnect"))
+            self.assertEqual((r["draft_n"], r["draft_n_accepted"]), (18, 8))
+            self.assertGreater(r["output_tokens"], 0)
+            self.assertLess(r["output_tokens"], 100)
+
+    def test_an_engine_that_dies_without_figures_logs_no_invented_drafts(self):
+        class Dies(ClockedThinkingEngine):
+            def generate(self, *a, **k):
+                yield 65
+                raise EngineDied("gone")
+        self.start(Dies)
+        with self.assertRaises(Exception):
+            self.post("/v1/chat/completions", self.body("/v1/chat/completions"))
+        r, = self.flushed()
+        self.assertEqual((r["finish"], r["draft_n"], r["draft_scope"], r["timings"]), ("error", None, None, None))
+
+    def test_off_by_default(self):
+        self.assertIsNone(draft_stats.from_env({}))
+        self.start(log=False)
+        path = "/v1/chat/completions"
+        self.post(path, self.body(path))
+        self.assertFalse(os.path.exists(self.path))
+
+
+class NeverInTheWay(Base):
+    def reply_ok(self):
+        path = "/v1/chat/completions"
+        self.engine.attempts = 0
+        self.assertIn("timings", json.loads(self.post(path, self.body(path))))
+
+    def test_disk_full(self):
+        self.start()
+        with mock.patch.object(draft_stats.os, "write", side_effect=OSError(errno.ENOSPC, "no space")):
+            self.reply_ok()
+            self.svc.draft_stats.flush(5)
+        self.reply_ok()
+        r, = self.flushed()
+        self.assertEqual(r["dropped_before"], 1)
+
+    def test_a_half_written_line_is_taken_back(self):
+        self.start()
+        real = os.write
+        with mock.patch.object(draft_stats.os, "write", side_effect=lambda fd, b: real(fd, b[:10])):
+            self.reply_ok()
+            self.svc.draft_stats.flush(5)
+        self.reply_ok()
+        self.assertEqual(len(self.flushed()), 1)
+
+    @unittest.skipUnless(os.path.exists("/dev/full"), "no /dev/full")
+    def test_a_device_or_a_fifo_is_refused(self):
+        os.makedirs(os.path.dirname(self.path))
+        os.mkfifo(self.path)
+        for p in (self.path, "/dev/full"):
+            with mock.patch.object(draft_stats.DraftStatsLog, "_lock_file", return_value=None):
+                log = draft_stats.DraftStatsLog(p)
+                log.put({"id": "a"})
+                self.assertTrue(log.flush(5))
+                self.assertEqual(log.dropped, 1)
+
+    def test_unwritable_paths(self):
+        blocker = os.path.join(self.tmp.name, "file")
+        Path(blocker).write_text("x")
+        for bad in (os.path.join(blocker, "x.jsonl"), self.tmp.name, "/proc/nope/x.jsonl"):
+            self.path = bad
+            self.start()
+            self.reply_ok()
+            self.assertTrue(self.svc.draft_stats.flush(5))
+            self.assertEqual(self.svc.draft_stats.dropped, 1, bad)
+
+    def test_a_stalled_disk_does_not_hold_replies_and_the_queue_is_bounded(self):
+        self.start()
+        go = threading.Event()
+        self.addCleanup(go.set)
+        with mock.patch.object(draft_stats.DraftStatsLog, "_write", lambda *a: go.wait(20)):
+            t0 = time.monotonic()
+            self.reply_ok()
+            self.reply_ok()
+            for i in range(draft_stats.QUEUE_MAX + 50):
+                self.svc.draft_stats.put({"id": i})
+            self.assertLess(time.monotonic() - t0, 5)
+            self.assertGreater(self.svc.draft_stats.dropped, 40)
+            self.assertLessEqual(self.svc.draft_stats.q.qsize(), draft_stats.QUEUE_MAX)
+            go.set()
+            self.svc.draft_stats.flush(5)
+
+    def test_put_that_fails_never_fails_the_reply(self):
+        self.start()
+        self.svc.draft_stats.put = mock.Mock(side_effect=RuntimeError("x"))
+        self.reply_ok()
+        self.svc.draft_stats.put.assert_called_once()
+
+    def test_no_thread_can_be_started(self):
+        log = draft_stats.DraftStatsLog(self.path)
+        with mock.patch.object(draft_stats.threading, "Thread", side_effect=RuntimeError("can't start new thread")):
+            log.put({"id": 1})
+        self.assertEqual(log.dropped, 1)
+
+    def test_a_record_that_cannot_be_built_is_dropped_and_the_next_one_written(self):
+        log = draft_stats.DraftStatsLog(self.path)
+        log.put({"id": object()})
+        log.put({"id": "ok", "stats": {"drafts_offered": 3, "drafts_accepted": 2}})
+        self.assertTrue(log.flush(5))
+        self.assertEqual([r["id"] for r in rows(self.path)], ["ok"])
+
+
+class File(Base):
+    def test_two_logs_many_threads_whole_lines_only(self):
+        logs = [draft_stats.DraftStatsLog(self.path), draft_stats.DraftStatsLog(self.path)]
+
+        def work(k):
+            for i in range(50):
+                logs[k % 2].put({"id": f"{k}-{i}", "ids": list(range(500))})
+                time.sleep(0.005)
+        ts = [threading.Thread(target=work, args=(k,)) for k in range(8)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertTrue(all(x.flush(20) for x in logs))
+        self.assertEqual(sum(x.dropped for x in logs), 0)
+        self.assertEqual(len({r["id"] for r in rows(self.path)}), 400)
+
+    def test_rotation_loses_nothing_up_to_keep(self):
+        log = draft_stats.DraftStatsLog(self.path, max_bytes=2500, keep=3)
+        for i in range(12):
+            log.put({"id": i})
+        self.assertTrue(log.flush(5))
+        files = sorted(Path(self.path).parent.glob("stats.jsonl*"))
+        data = [f for f in files if not f.name.endswith(".lock")]
+        self.assertLessEqual(len(data), 4)
+        self.assertTrue(all(f.stat().st_size <= 2500 for f in data))
+        self.assertEqual(max(r["id"] for r in rows(self.path)), 11)
+        ids = [r["id"] for f in data for r in rows(f)]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(os.path.exists(self.path + ".1"))
+
+    def test_a_line_cut_by_a_crash_does_not_spoil_the_next(self):
+        os.makedirs(os.path.dirname(self.path))
+        Path(self.path).write_text('{"id": "cut')
+        log = draft_stats.DraftStatsLog(self.path)
+        log.put({"id": "next"})
+        self.assertTrue(log.flush(5))
+        self.assertEqual(json.loads(Path(self.path).read_text().splitlines()[1])["id"], "next")
+
+    @unittest.skipIf(os.name == "nt", "file modes")
+    def test_the_file_is_private(self):
+        log = draft_stats.DraftStatsLog(self.path)
+        log.put({"id": 1})
+        log.flush(5)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
+
+    def test_config_env_turns_it_on(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop(draft_stats.ENV, None)
+            log = draft_stats.from_env({"env": {draft_stats.ENV: self.path}})
+        self.assertEqual(log.path, self.path)
+
+    def test_the_engine_file_is_named_and_hashed(self):
+        exe = os.path.join(self.tmp.name, "ed", "strata")
+        os.makedirs(os.path.dirname(exe))
+        Path(exe).write_bytes(b"engine")
+        log = draft_stats.DraftStatsLog(self.path, draft_stats.describe({"exe": exe}))
+        log.put({"id": 1})
+        log.flush(5)
+        e = rows(self.path)[0]["engine"]
+        self.assertEqual((e["name"], e["sha256"][:8]), ("ed/strata", __import__("hashlib").sha256(b"engine").hexdigest()[:8]))
+
+    def test_batch_slots_are_marked(self):
+        log = draft_stats.DraftStatsLog(self.path)
+        log.put({"id": 1, "batch": True, "stats": {"drafts_offered": 0, "drafts_accepted": 0}})
+        log.flush(5)
+        self.assertEqual(rows(self.path)[0]["draft_scope"], "admission_only")
+
+
+class DoneLine(unittest.TestCase):
+    BASE = "DONE 30 100 10.0 500.0 stop 12 20 60 5 9 1 2 0.5 40 3"
+
+    def parse(self, line):
+        e = StrataEngine.__new__(StrataEngine)
+        e._parse_done(line)
+        return e.last
+
+    def test_without_lookup_chain(self):
+        d = self.parse(self.BASE + " chunk=16 experts_streamed=4")
+        self.assertEqual((d["drafts_accepted"], d["drafts_offered"], d["chunk"]), (12, 20, 16))
+        self.assertNotIn("windows", d)
+
+    def test_with_lookup_chain_the_counts_by_source(self):
+        d = self.parse(self.BASE + " 2 3 4 6 18 chunk=16 experts_streamed=4")
+        self.assertEqual([d[k] for k in ("lookup_accepted", "lookup_offered", "suffix_accepted", "suffix_offered", "windows")],
+                         [2, 3, 4, 6, 18])
+        self.assertEqual(request_stats([d, d])["windows"], 36)
+        self.assertEqual(request_timings(100, 30, d)["draft_n"], 20)
+
+
+if __name__ == "__main__":
+    unittest.main()

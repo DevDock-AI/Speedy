@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- serve: STRATA_DRAFT_STATS_LOG=<file> (off by default) writes one JSON line per finished or cancelled reply: token counts, speeds, drafts offered and accepted, sampling and drafter settings, and a sha256 of the output token ids. No prompt or output text. The file rotates at STRATA_DRAFT_STATS_MAX_MIB (64), keeping STRATA_DRAFT_STATS_KEEP (8) old files; a file that cannot be written never affects a reply.
+- serve: STRATA_CHAT_LOG_DIR=<dir> (off by default, separate) keeps full chats in local files: the request, prompt token ids, output text with thinking, and output ids, joined to the draft stats by id. The directory must be mode 0700. Pictures are left out. Known key and token forms are redacted on a best-effort basis, so a secret pasted into a chat may remain. STRATA_CHAT_LOG_MAX_GIB (8) caps the total; nothing is written below STRATA_CHAT_LOG_FREE_GIB (30) of free disk.
+
 ## Speedy 0.6.5 (2026-12-02)
 - serve: the tool-call parser stays fast on very large streamed arguments; string values of enum parameters stay strings; malformed messages get a 400 instead of failing later.
 - serve: with `tool_choice: "none"` the request's tools now stay in the prompt, so compaction and summary turns reuse the cached prompt and start much faster. No tool call is read from the reply. STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS=0 restores the old behaviour.
