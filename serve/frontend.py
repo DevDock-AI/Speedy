@@ -1806,6 +1806,7 @@ class OutputParser:
         self.aliases.folded = {k: next(iter(v)) for k, v in folded.items() if len(v) == 1}
         self.unread = 0              # #3441: `<tool_call>` blocks that opened like a call and were returned as text
         self.unread_names: list[str] = []   # the names (first few) of those that named a tool the request did not declare
+        self.lost: list[dict] = []   # calls announced while written ("tool_start") that the output ended inside (_lost_call)
         # stream_tools: a tool call is also reported while it is being written - "tool_start" (its name and id) as
         # soon as the name is known, then "tool_args" pieces of its JSON arguments (string parameters character by
         # character; other types whole, once complete) - before the final "tool_call".  Without it, a client sees
@@ -2836,6 +2837,8 @@ class OutputParser:
                 out.append(Event("tool_call", call=call))
             elif self.ss == "function_done":
                 out.append(Event("content", self._track(CALL_START + self.buf)))
+            else:
+                out += self._lost_call(reason)
             self.buf = ""
             self._reset_scan()
             return out
@@ -2851,6 +2854,34 @@ class OutputParser:
             self.buf = ""
         self.bare = False
         return out
+
+    def _lost_call(self, reason: str | None) -> list[Event]:
+        """The output ended inside an announced call (its arguments cannot be read to their end).  It never vanishes:
+        a call the model itself closed, whose arguments lack a required parameter, is delivered as it stands - the
+        client refuses it, nothing runs, and the model gets the error and writes it again.  Any other one might run
+        with wrong arguments: the answer says it was not run.  A turn that was cut off ("length", a cancel) says so
+        by its finish reason; nothing is added to it."""
+        call = self.scall
+        entry = {"name": call.name, "outcome": "cut", "raw": CALL_START + self.buf}
+        self.lost.append(entry)
+        if reason not in (None, "stop"):
+            return []
+        need = ((self.schemas.get(call.name) or {}).get("parameters") or {}).get("required")
+        if isinstance(need, list) and self.buf.rstrip().endswith((FUNC_END, CALL_END)):
+            sent = "".join(self.sjson)              # what the client has (all of it, or up to what is held)
+            sent = sent if self.shold_at < 0 else sent[:self.shold_at]
+            closing = self._close_scan()
+            try:
+                args = json.loads(sent + "".join(e.text for e in closing))
+            except ValueError:
+                args = None
+            if isinstance(args, dict) and any(k not in args for k in need if isinstance(k, str)):
+                call.arguments = args
+                entry["outcome"] = "delivered"
+                return closing + [Event("tool_call", call=call)]
+        entry["outcome"] = "reported"
+        return [Event("content", self._track(f"[The call of the tool \"{call.name}\" was malformed (the model's output "
+                                             "ended inside it) and was NOT run. Write the call again.]"))]
 
     def _finish_call(self, body: str) -> list[Event]:
         """A whole call body in the template's form -> its tool_call event.  With recover, one that still does not

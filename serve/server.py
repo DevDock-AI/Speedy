@@ -7505,6 +7505,17 @@ class Service:
             if ink_on:      # Inkling: the calls refused in the reply as returned (not those a repair retry replaced)
                 rejected = [{"name": r["name"], "reason": r["reason"]}
                             for r in (parser.native_rejected if ink_orig is not None and not parser.accepted else ink_left_over)]
+        lost = getattr(parser, "lost", None) or []
+        if lost:
+            # announced while written, and the output ended inside it: never without a trace
+            print(f"[strata] {len(lost)} tool call(s) the output ended inside ({finish}): "
+                  + ", ".join(f"{c['name']} ({c['outcome']})" for c in lost)
+                  + "; the response carries them as strata_rejected_tool_calls, /metrics counts them", flush=True)
+            with self.status_lock:
+                self.totals["tool_calls_unread"] = self.totals.get("tool_calls_unread", 0) + len(lost)
+            for c in lost:                      # the log gets the call's end: that is where it broke
+                self._toolcall_failed("unfinished-" + c["outcome"], 0, c["raw"][-300:], parser, ids, n, cancel)
+            rejected = rejected + [{"name": c["name"], "reason": "unfinished"} for c in lost if c["outcome"] != "delivered"]
         if stops is not None and stops.hit is None and stops.held:
             yield "event", Event("content", stops.flush())     # the held tail was not a stop string after all
         done = {"finish": finish, "completion_tokens": n, "reused": (timings or {}).get("cache_n", 0),
