@@ -15,7 +15,7 @@ from io import StringIO
 from pathlib import Path
 from unittest import mock
 
-from serve.frontend import ChatTemplate, OutputParser
+from serve.frontend import ChatTemplate, InklingOutputParser, OutputParser
 from serve.server import MockEngine, Service, serve
 from serve.test_toolcall_repair import CallTokenizer
 
@@ -82,6 +82,67 @@ class Parser(unittest.TestCase):
         for p, calls, content, _ in self.each(GOOD):
             self.assertEqual(calls[0].arguments, {"path": "a.js", "content": BODY})
             self.assertEqual((content, p.lost), ("", []))
+
+
+READ = {"name": "read", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}
+READ_CALL = "\n<tool_call>\n<function=read>\n<parameter=path>\nb\n</parameter>\n</function>\n</tool_call>"
+
+
+class Review(unittest.TestCase):
+    each = Parser.each
+
+    def test_a_command_with_the_broken_end_is_never_delivered(self):
+        # a client that ignores `required` would run it; what is missing is only a description
+        bash = {"name": "bash", "parameters": {"type": "object", "required": ["command", "description"], "properties": {
+            "command": {"type": "string"}, "description": {"type": "string"}}}}
+        for p, calls, content, args in self.each("<tool_call>\n<function=bash>\n<parameter=command>\nrm x" + GARBLED, tools=[bash]):
+            self.assertEqual((calls, p.lost[0]["outcome"]), ([], "reported"))
+            self.assertIn("NOT run", content)
+
+    def test_a_missing_description_or_default_is_not_a_refusal(self):
+        for name, spec in (("description", {"type": "string"}), ("mode", {"type": "string", "default": "w"}),
+                           ("replace_all", {"type": "boolean"})):
+            tool = {"name": "write", "parameters": {"type": "object", "required": ["content", name],
+                                                    "properties": {"content": {"type": "string"}, name: spec}}}
+            for p, calls, content, _ in self.each(LIVE, tools=[tool]):
+                self.assertEqual(calls, [])
+                self.assertIn("NOT run", content)
+
+    def test_a_broken_write_never_takes_the_next_call_into_its_file(self):
+        for text in (WHOLE, LIVE):
+            for p, calls, content, _ in self.each(text + READ_CALL, tools=[TOOL, READ]):
+                self.assertEqual([(c.name, c.arguments) for c in calls], [("read", {"path": "b"})])
+                self.assertIn('"write"', content)
+                self.assertEqual([x["outcome"] for x in p.lost], ["reported"])
+
+    def test_a_whole_quoted_broken_call_stays_text(self):
+        doc = "Sample:\n" + WHOLE + READ_CALL + "\nEnd."
+        text = OPEN + "<parameter=path>\nd.md\n</parameter>\n<parameter=content>\n" + doc + "\n</parameter>\n</function>\n</tool_call>"
+        for p, calls, content, _ in self.each(text, tools=[TOOL, READ]):
+            self.assertEqual([(c.name, c.arguments) for c in calls], [("write", {"path": "d.md", "content": doc})])
+            self.assertEqual(p.lost, [])
+
+    def test_a_doubled_function_close_still_ends_the_call(self):
+        # live: `</parameter>\n</function>\n</function>\n</tool_call>` vanished the same way
+        twice = READ_CALL.replace("</function>", "</function>\n</function>")
+        for text, want in ((twice, 1), (twice + READ_CALL, 2), (READ_CALL + twice, 2)):
+            for p, calls, content, args in self.each(text, tools=[READ]):
+                self.assertEqual([c.arguments for c in calls], [{"path": "b"}] * want)
+                self.assertEqual((content.strip(), p.lost), ("", []))
+                self.assertEqual(args, '{"path":"b"}' * want)
+
+    def test_prose_that_names_the_format_is_text(self):
+        for text in ("The form is <tool_call>\n<function=write> and then the parameters. That is all.",
+                     "Use <tool_call><function=write>...</function> for it.",
+                     "Use <tool_call><function=nothere> here.", "Write `<tool_call>\n<function=write>` first."):
+            for p, calls, content, _ in self.each(text):
+                self.assertEqual((calls, content, p.lost), ([], text, []))
+
+    def test_inkling_undeclared_name_gets_no_note(self):
+        p = InklingOutputParser(thinking=False, tools=[TOOL], stream_tools=True)
+        ev = p.feed("See <tool_call>\n<function=other>\n<parameter=a>\nx") + p.finish("stop")
+        self.assertNotIn("NOT run", "".join(e.text or "" for e in ev))
+        self.assertFalse([e for e in ev if e.kind == "tool_call"])
 
 
 class Script(MockEngine):

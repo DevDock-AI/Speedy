@@ -1062,6 +1062,13 @@ def _close_verdict(after: str, final: bool) -> str:
     call, or prose with no closing tag after it.  "end": the value ends here; "continue": it goes on to the next `</parameter>`; "hold": not
     decidable yet (streaming): wait for more text.  Bounded: the end of the turn (`final`), a new `<tool_call>`, or CLOSE_LOOKAHEAD_CHARS of
     text decide, so a call is never held longer than that."""
+    twice = re.match(r"</function>\s*(?:</function>\s*)+", after)
+    if twice:                                              # the model wrote its `</function>` twice: once counts
+        tail = after[twice.end():]
+        if not final and (FUNC_END.startswith(tail) or CALL_END.startswith(tail)):
+            return "hold"
+        if tail.startswith(CALL_END) or final and not tail:
+            after = FUNC_END + tail
     m = re.match(r"(?:</function>)?\s*</tool_call>", after)
     if not m:
         tail = after[len(FUNC_END):].lstrip() if after.startswith(FUNC_END) else after
@@ -1093,6 +1100,26 @@ def _close_verdict(after: str, final: bool) -> str:
         return "end"
     return "hold"
 
+
+
+# what a broken call ends with, and the opener of the next call (_swallowed_call)
+_TORN_END = re.compile(r"</parameter>\s*(?:<<parameter[^\n]*\n\s*)?(?:</invoke>\s*)?</function>\s*</tool_call>\s*(?=<tool_call>\s*<function=)")
+# parameters that act (what a client runs or where it writes), and ones a call works without
+_RUNS = re.compile(r"(?i)command|cmd|script|code|sql|query|path|file|url|dir|^input$|^name$")
+_OPTIONAL_TEXT = re.compile(r"(?i)descr|explan|reason|justif|summary|title|thought|comment|note|message")
+
+
+def _swallowed_call(body: str) -> int:
+    """Where the next call's `<tool_call>` is in `body` when the call before it ended broken (`</parameter>` and then
+    `<<parameter name>path>` or `</invoke>` before its closers), so that its value took the next call in; else -1.
+    A call quoted whole in a value (its opener is in the value too) is text, and so is every other close."""
+    for m in _TORN_END.finditer(body):
+        if "<<parameter" not in m.group() and "</invoke>" not in m.group():
+            continue
+        head = body[:m.end()]
+        if len(_QUOTED_OPEN.findall(head)) < head.count(FUNC_END) + 1:    # the call's own opener is one of them
+            return m.end()
+    return -1
 
 
 def param_end(text: str, final: bool = False, name: str | None = None, hold: bool = True,
@@ -2761,6 +2788,16 @@ class OutputParser:
                             i, drop, self.batch = f, 0, True
                 if self.stream_tools:
                     if i >= 0:
+                        torn = _swallowed_call(self.buf[:i])
+                        if torn >= 0:               # a broken end, and the next call read as part of this one's value
+                            rest, self.buf = self.buf[torn:], self.buf[:torn]
+                            self._scan_name()
+                            if self.scall is not None:
+                                out += self._lost_call("stop", run=False)
+                                self._reset_scan()
+                                self.buf, self.state, self.bare, self.lead = rest, "content", False, True
+                                continue
+                            self.buf += rest
                         whole, self.buf = self.buf, self.buf[:i]     # scan only the body
                         final, self._final = self._final, True      # the structural walk confirmed this body's boundary
                         try:
@@ -2855,27 +2892,51 @@ class OutputParser:
         self.bare = False
         return out
 
-    def _lost_call(self, reason: str | None) -> list[Event]:
+    def _scan_name(self) -> None:
+        """The call's name, if the output so far arrived at once (nothing scanned yet): no events, it is not announced."""
+        if self.scall is None:
+            m = re.match(r"\s*<function=\s*([^<>\s]+)\s*>", self.buf)
+            if m:
+                self.scall = ToolCall(name=self.aliases.get(m.group(1), m.group(1)), arguments={})
+
+    def _deliverable(self, args: dict, need: list, state: str) -> bool:
+        """Whether a broken call may go to the client to be refused.  A client that does not check its tools' schemas
+        must not run it either: a command or a path with the broken end in it is never sent, and what is missing must
+        be a real argument (no default, not a description)."""
+        if state != "between" and _RUNS.search(self.spname or ""):
+            return False
+        for k in need:
+            if isinstance(k, str) and k not in args and not _OPTIONAL_TEXT.search(k):
+                spec = self.sprops.get(k)
+                if isinstance(spec, dict) and "default" not in spec and _declared_type(spec) == "string":
+                    return True
+        return False
+
+    def _lost_call(self, reason: str | None, run: bool = True) -> list[Event]:
         """The output ended inside an announced call (its arguments cannot be read to their end).  It never vanishes:
         a call the model itself closed, whose arguments lack a required parameter, is delivered as it stands - the
         client refuses it, nothing runs, and the model gets the error and writes it again.  Any other one might run
         with wrong arguments: the answer says it was not run.  A turn that was cut off ("length", a cancel) says so
         by its finish reason; nothing is added to it."""
         call = self.scall
+        rest = self.buf[self.sp:].lstrip()
+        if self.ss == "between" and self.sfirst and rest and not rest.startswith("<") and reason in (None, "stop"):
+            return [Event("content", self._track(CALL_START + self.buf))]   # prose that names the format: the text it is
         entry = {"name": call.name, "outcome": "cut", "raw": CALL_START + self.buf}
         self.lost.append(entry)
         if reason not in (None, "stop"):
             return []
         need = ((self.schemas.get(call.name) or {}).get("parameters") or {}).get("required")
-        if isinstance(need, list) and self.buf.rstrip().endswith((FUNC_END, CALL_END)):
+        if run and isinstance(need, list) and self.buf.rstrip().endswith((FUNC_END, CALL_END)):
             sent = "".join(self.sjson)              # what the client has (all of it, or up to what is held)
             sent = sent if self.shold_at < 0 else sent[:self.shold_at]
+            state = self.ss                         # _close_scan changes it
             closing = self._close_scan()
             try:
                 args = json.loads(sent + "".join(e.text for e in closing))
             except ValueError:
                 args = None
-            if isinstance(args, dict) and any(k not in args for k in need if isinstance(k, str)):
+            if isinstance(args, dict) and self._deliverable(args, need, state):
                 call.arguments = args
                 entry["outcome"] = "delivered"
                 return closing + [Event("tool_call", call=call)]
@@ -3069,6 +3130,12 @@ class InklingOutputParser(OutputParser):
 
     def feed(self, delta: str) -> list[Event]:
         return self._dispatch(self._dialect.feed_channels(delta))
+
+    def _lost_call(self, reason: str | None, run: bool = True) -> list[Event]:
+        if not self._declared(self.scall.name):         # never announced to the client: refused like any undeclared name
+            self._reject(self.scall.name, None, self.buf, "undeclared", "text")
+            return []
+        return super()._lost_call(reason, run)
 
     def feed_token(self, piece: str, *, is_special: bool) -> list[Event]:
         return self._dispatch(self._dialect.feed_token(piece, is_special=is_special))

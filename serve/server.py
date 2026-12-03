@@ -7505,7 +7505,7 @@ class Service:
             if ink_on:      # Inkling: the calls refused in the reply as returned (not those a repair retry replaced)
                 rejected = [{"name": r["name"], "reason": r["reason"]}
                             for r in (parser.native_rejected if ink_orig is not None and not parser.accepted else ink_left_over)]
-        lost = getattr(parser, "lost", None) or []
+        lost = getattr(parser, "lost", None) or [] if finish != "cancel" else []   # a cancelled reply is not a failure
         if lost:
             # announced while written, and the output ended inside it: never without a trace
             print(f"[strata] {len(lost)} tool call(s) the output ended inside ({finish}): "
