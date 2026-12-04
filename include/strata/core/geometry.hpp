@@ -152,4 +152,10 @@ inline bool is_trunk_tensor(std::string_view name, int64_t n_trunk = kCompiledGe
     return l < n_trunk;
 }
 
+/// The verify window's shape check beyond the fused HC read (verify.cpp): top-k is the compiled shape's (Flash-Next 10,
+/// Qwen4-35B 8 - a literal 10 here refused every 35B layer-split start), and the GDN state/conv the kernels are written for.
+inline bool verify_shape_ok(const ModelGeometry& g, int64_t top_k) {
+    return top_k == kCompiledGeometry.n_expert_used && g.ssm_state_size == 128 && g.ssm_d_conv == 4;
+}
+
 }  // namespace strata::core

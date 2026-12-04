@@ -51,6 +51,9 @@ int main(int argc, char** argv) {
     const std::string rg = strata::read_geometry(f, g2);
     check(rg.empty() && g2.n_layers == 40, "read_geometry: 40 trunk layers (" + rg + ", got " + std::to_string(g2.n_layers) + ")");
     check(g.n_layers == strata::core::kQwen4_35BGeometry.n_layers, "the compiled 35B shape has the same 40");
+    check(top_k == 8 && g.n_expert_used == 8, "top-k 8 from the metadata (got " + std::to_string(top_k) + ")");
+    check(strata::core::verify_shape_ok(g, top_k) == (strata::core::kCompiledGeometry.n_expert_used == 8),
+          "the verify window's shape check accepts the file's top-k in the 35B build (Qq7: 'geometry differs')");
     // the tensor directory: blk.0..40 exist; the filter keeps 0..39 only
     std::set<long> all, kept;
     size_t dropped = 0;

@@ -991,8 +991,7 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
         err = "verify: " + why + " (the verify window reproduces the default native decode path)";
         return false;
     }
-    if (!strata::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr) || ss.k != 10 || g.ssm_state_size != 128 ||
-        g.ssm_d_conv != 4) {
+    if (!strata::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr) || !strata::core::verify_shape_ok(g, ss.k)) {
         err = "verify: geometry differs from the artifact's";
         return false;
     }
