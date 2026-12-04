@@ -13,6 +13,7 @@
 
 #include "strata/core/family_layout.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -442,6 +443,67 @@ int main(int argc, char** argv) {
             }
             err.clear();
             check(strata::core::check_gguf_layout(m3, t, err, &n), "the split view passes the fused layout check " + err);
+        }
+        // llama.cpp's merged qwen4exp tensors (the Unsloth Qwen4-35B-A3B files): attn_qkv_gate, ssm_beta_alpha and
+        // hc_{attn,ffn}_down_inject are split at read along ne1, in llama.cpp's order, into the tensors the table names
+        {
+            strata::core::ModelGeometry u = t;
+            u.shexp_fused = false;
+            std::vector<Tensor> sep = tensors_of(u), merged;
+            auto take = [&](const std::string& nm) {
+                for (auto it = sep.begin(); it != sep.end(); ++it)
+                    if (it->name == nm) { Tensor x = *it; sep.erase(it); return x; }
+                throw std::runtime_error("no " + nm);
+            };
+            bool mtp_head = false;
+            for (const auto& x : sep) mtp_head = mtp_head || x.name == "blk.8.nextn.hc_head_down.weight";
+            check(mtp_head, "an HC model's MTP block has nextn.hc_head_* (no shared_head_norm)");
+            const std::vector<std::array<std::string, 3>> pairs = {{"attn_qkv", "attn_gate", "attn_qkv_gate"},
+                                                                  {"ssm_beta", "ssm_alpha", "ssm_beta_alpha"},
+                                                                  {"hc_attn_down", "hc_attn_inject", "hc_attn_down_inject"},
+                                                                  {"hc_ffn_down", "hc_ffn_inject", "hc_ffn_down_inject"}};
+            for (int64_t l = 0; l < u.n_layers + u.n_mtp_layers; ++l)
+                for (const auto& pr : pairs) {
+                    const std::string b = "blk." + std::to_string(l) + ".";
+                    bool have = false;
+                    for (const auto& x : sep) have = have || x.name == b + pr[0] + ".weight";
+                    if (!have) continue;
+                    Tensor a = take(b + pr[0] + ".weight"), c = take(b + pr[1] + ".weight");
+                    merged.push_back({b + pr[2] + ".weight", {a.shape[0], a.shape[1] + c.shape[1]}, a.type, a.seed});
+                }
+            for (auto& x : sep) merged.push_back(x);
+            const std::vector<Kv> mk = {fixture::str("general.architecture", "qwen4exp"),
+                                        fixture::u32("qwen4exp.ssm.state_size", u.ssm_state_size),
+                                        fixture::u32("qwen4exp.ssm.group_count", u.ssm_k_heads),
+                                        fixture::u32("qwen4exp.ssm.inner_size", u.ssm_value_dim),
+                                        fixture::u32("qwen4exp.hyper_connection.count", u.hc),
+                                        fixture::u32("qwen4exp.hyper_connection.low_rank", u.hc_lr)};
+            const fs::path mp = d.path / "q4-merged.gguf";
+            fixture::write(mp, mk, merged);
+            const strata::GgufFile raw(mp.string());
+            const strata::GgufModel mm({mp.string()});
+            const strata::TensorInfo* q = mm.find("blk.0.attn_qkv.weight");
+            const strata::TensorInfo* gt = mm.find("blk.0.attn_gate.weight");
+            check(raw.directory_count() == merged.size() && !mm.find("blk.0.attn_qkv_gate.weight") && q && gt &&
+                      q->shape[1] == (uint64_t) u.ssm_conv_channels && gt->shape[1] == (uint64_t) u.ssm_value_dim &&
+                      gt->offset == q->offset + strata::tensor_payload_bytes(*q),
+                  "attn_qkv_gate reads as attn_qkv (conv channels) then attn_gate (value dim), byte slices");
+            const strata::TensorInfo* dn = mm.find("blk.3.hc_ffn_down.weight");
+            const strata::TensorInfo* in = mm.find("blk.3.hc_ffn_inject.weight");
+            check(dn && in && dn->shape[1] == (uint64_t) u.hc_lr && in->shape[1] == (uint64_t) u.hc &&
+                      in->offset == dn->offset + strata::tensor_payload_bytes(*dn),
+                  "hc_ffn_down_inject reads as hc_ffn_down (low rank) then hc_ffn_inject (hc)");
+            err.clear();
+            check(strata::core::check_gguf_layout(mm, u, err, &n), "the merged file's split view passes the layout " + err);
+            // a merged width that does not match the metadata is refused, naming the tensor
+            for (auto& x : merged)
+                if (x.name == "blk.1.ssm_beta_alpha.weight") x.shape[1] += 1;
+            fixture::write(mp, mk, merged);
+            bool threw = false;
+            try { const strata::GgufFile bad(mp.string()); } catch (const std::exception& e) {
+                threw = std::string(e.what()).find("blk.1.ssm_beta_alpha") != std::string::npos;
+            }
+            check(threw, "a merged tensor of the wrong width is refused, naming it");
         }
     }
     std::printf(g_fail ? "FAILED (%d)\n" : "ALL PASSED\n", g_fail);

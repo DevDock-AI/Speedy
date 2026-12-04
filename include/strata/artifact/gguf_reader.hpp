@@ -410,6 +410,8 @@ public:
     uint64_t data_start() const { return data_start_; }
     uint64_t file_size() const { return size_; }
     uint64_t alignment() const { return alignment_; }
+    /// The tensor count the file's own directory declares (before any read-time split adds or merges views).
+    uint64_t directory_count() const { return directory_count_; }
     const std::string& path() const { return path_; }
 
     const TensorInfo* find(const std::string& name) const {
@@ -438,6 +440,18 @@ public:
     /// so every reader of `tensors()` sees an ordinary shared expert.  Runs at open for a file with the metadata;
     /// a later shard of a split model (no metadata of its own) gets it from GgufModel.  Returns the tensors split.
     size_t split_fused_shared_expert(uint64_t n_routed);
+
+    /// One merged tensor of llama.cpp's qwen4exp layout (src/models/qwen4exp.cpp create_merged): `suffix` is
+    /// split along the output dimension (ne1) into parts of `rows` each, named `blk.N.<part>`.
+    struct MergedSplit { std::string suffix; std::vector<std::pair<std::string, uint64_t>> parts; };
+    /// The merged tensors a qwen4exp file's metadata implies (empty for any other architecture):
+    /// attn_qkv_gate -> attn_qkv + attn_gate, ssm_beta_alpha -> ssm_beta + ssm_alpha,
+    /// hc_{attn,ffn}_down_inject -> hc_*_down + hc_*_inject (the Unsloth / llama.cpp Qwen4-35B-A3B files).
+    std::vector<MergedSplit> merged_splits() const;
+    /// Splits every tensor named by `specs` into its parts.  A quantized row is whole blocks along ne0, so each
+    /// part is a byte-exact slice of the source rows (same type, offset moved by the earlier parts' rows).
+    /// Signal / Flash-Next files carry no merged tensors, so nothing changes for them.  Returns the tensors split.
+    size_t split_merged(const std::vector<MergedSplit>& specs);
 
 private:
     void open() {
@@ -500,6 +514,7 @@ private:
             MetaType t = (MetaType)c.read<uint32_t>();
             meta_.emplace(std::move(key), read_value(c, t));
         }
+        directory_count_ = n_tensors;
         tensors_.reserve((size_t)n_tensors);
         // GGUF has no index to arbitrate between two tensors of one name: find() is first-match, so a
         // duplicate would silently win by position.  Refuse the file at open instead, naming both.
@@ -531,11 +546,12 @@ private:
             data_start_ = size_;
         }
         if (const uint64_t nr = fused_shared_routed_count()) split_fused_shared_expert(nr);
+        split_merged(merged_splits());
     }
 
     std::string path_;
     const uint8_t* base_ = nullptr;
-    uint64_t size_ = 0, data_start_ = 0, alignment_ = 32;
+    uint64_t size_ = 0, data_start_ = 0, alignment_ = 32, directory_count_ = 0;
     uint32_t version_ = 0;
 #ifdef _WIN32
     void* file_ = nullptr;
@@ -608,6 +624,73 @@ inline size_t GgufFile::split_fused_shared_expert(uint64_t n_routed) {
     return n;
 }
 
+inline std::vector<GgufFile::MergedSplit> GgufFile::merged_splits() const {
+    const MetaValue* arch = get("general.architecture");
+    if (!arch || arch->type != MetaType::STRING || arch->s != "qwen4exp") return {};
+    const std::string p = arch->s + ".";
+    auto num = [&](const char* k) -> uint64_t {
+        const MetaValue* v = get(p + k);
+        return v && v->is_num() && v->type != MetaType::F32 && v->type != MetaType::F64 ? v->u : 0;
+    };
+    const uint64_t state = num("ssm.state_size"), group = num("ssm.group_count"), inner = num("ssm.inner_size");
+    const uint64_t hc = num("hyper_connection.count"), lr = num("hyper_connection.low_rank");
+    std::vector<MergedSplit> out;
+    if (state && group && inner && inner % state == 0) {
+        const uint64_t qkv = 2 * state * group + inner, beta = inner / state;   // beta = alpha = the value heads
+        out.push_back({"attn_qkv_gate.weight", {{"attn_qkv.weight", qkv}, {"attn_gate.weight", inner}}});
+        out.push_back({"ssm_beta_alpha.weight", {{"ssm_beta.weight", beta}, {"ssm_alpha.weight", beta}}});
+    }
+    if (hc && lr) {
+        out.push_back({"hc_attn_down_inject.weight", {{"hc_attn_down.weight", lr}, {"hc_attn_inject.weight", hc}}});
+        out.push_back({"hc_ffn_down_inject.weight", {{"hc_ffn_down.weight", lr}, {"hc_ffn_inject.weight", hc}}});
+    }
+    return out;
+}
+
+inline size_t GgufFile::split_merged(const std::vector<MergedSplit>& specs) {
+    if (specs.empty()) return 0;
+    std::vector<TensorInfo> add;
+    std::vector<std::string> gone;
+    for (const auto& t : tensors_) {
+        if (t.name.rfind("blk.", 0) != 0 || t.shape.size() != 2) continue;
+        for (const auto& sp : specs) {
+            const std::string& suf = sp.suffix;
+            if (t.name.size() <= suf.size() || t.name.compare(t.name.size() - suf.size(), suf.size(), suf) != 0) continue;
+            uint64_t total = 0;
+            for (const auto& pr : sp.parts) total += pr.second;
+            const uint64_t bytes = tensor_payload_bytes(t);
+            if (t.shape[1] != total || bytes == 0 || bytes % total != 0)
+                throw std::runtime_error("GGUF: " + t.name + " has " + std::to_string(t.shape[1]) +
+                                         " output rows; the metadata implies " + std::to_string(total));
+            const uint64_t row = bytes / total;
+            const std::string base = t.name.substr(0, t.name.size() - suf.size());
+            uint64_t first = 0;
+            for (const auto& pr : sp.parts) {
+                TensorInfo part;
+                part.name = base + pr.first;
+                part.shape = {t.shape[0], pr.second};
+                part.type = t.type;
+                part.offset = t.offset + first * row;
+                first += pr.second;
+                add.push_back(std::move(part));
+            }
+            gone.push_back(t.name);
+            break;
+        }
+    }
+    for (const auto& a : add)
+        for (const auto& t : tensors_)
+            if (t.name == a.name)
+                throw std::runtime_error("GGUF: " + a.name + " is in the file and in a merged tensor");
+    tensors_.erase(std::remove_if(tensors_.begin(), tensors_.end(),
+                                  [&](const TensorInfo& t) {
+                                      return std::find(gone.begin(), gone.end(), t.name) != gone.end();
+                                  }),
+                   tensors_.end());
+    for (auto& a : add) tensors_.push_back(std::move(a));
+    return gone.size();
+}
+
 // The shards of one model (strata::gguf_split_paths), opened together; tensors are looked up across all of them.
 // From eddoursul/Strata 8029fa9, with the split-key validation of #255 (gopinath87607) made a property of the
 // model rather than of one loader: a split GGUF carries the model's metadata (general.architecture and the
@@ -627,6 +710,10 @@ public:
         validate_split();
         if (const uint64_t nr = shards_[0]->fused_shared_routed_count())   // shard 0 split itself at open
             for (size_t i = 1; i < shards_.size(); ++i) shards_[i]->split_fused_shared_expert(nr);
+        {   // later shards have no metadata of their own: split their merged tensors by shard 0's
+            const auto specs = shards_[0]->merged_splits();
+            for (size_t i = 1; i < shards_.size(); ++i) shards_[i]->split_merged(specs);
+        }
         for (size_t i = 0; i < shards_.size(); ++i)
             for (const auto& t : shards_[i]->tensors()) {
                 const auto ins = index_.emplace(t.name, std::make_pair(i, &t));
@@ -682,7 +769,7 @@ private:
                 throw std::runtime_error("GGUF: " + g.path() + " does not declare itself shard " + std::to_string(i + 1) +
                                          " of " + std::to_string(n) + " of this model (split.count / split.no / "
                                          "split.tensors.count)");
-            tensors += g.tensors().size();
+            tensors += g.directory_count();   // the split views of merged tensors are not in the count
         }
         if (total && tensors != total->u)
             throw std::runtime_error("GGUF: the " + std::to_string(n) + " shards hold " + std::to_string(tensors) +

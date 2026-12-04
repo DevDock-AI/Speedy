@@ -274,8 +274,18 @@ inline std::vector<TensorWant> layer_tensors(const ModelGeometry& g, int64_t lay
         // the GGUF-native MTP block: eh_proj over concat(enorm(embedding), hnorm(hidden))
         add("nextn.eh_proj.weight", {2 * N, N});
         add("nextn.enorm.weight", {N});
-        add("nextn.hnorm.weight", {N});
-        add("nextn.shared_head_norm.weight", {N});
+        if (g.has_hyper_connections()) {
+            // Qwen4-35B-A3B (from Strata #7784): the MTP block's hidden input is the HC stream (hc x N), and its
+            // head mixes the streams with its own hc_head_{norm,down,up}; there is no shared_head_norm.
+            const int64_t H = g.hc_dim();
+            add("nextn.hnorm.weight", {H});
+            add("nextn.hc_head_norm.weight", {H});
+            add("nextn.hc_head_down.weight", {H, g.hc_lr});
+            add("nextn.hc_head_up.weight", {g.hc_lr, H});
+        } else {
+            add("nextn.hnorm.weight", {N});
+            add("nextn.shared_head_norm.weight", {N});
+        }
     }
     return t;
 }
