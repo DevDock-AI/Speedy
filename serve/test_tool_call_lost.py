@@ -59,7 +59,7 @@ class Parser(unittest.TestCase):
             self.assertEqual((content, p.lost[0]["outcome"]), ("", "delivered"))
 
     def test_a_call_that_could_run_with_wrong_arguments_is_reported(self):
-        for text in (WHOLE, UNCLOSED):
+        for text in (UNCLOSED,):   # (1204: WHOLE, all values closed, is now read as its call: test_stray_closers)
             for p, calls, content, args in self.each(text):
                 self.assertEqual(calls, [])
                 self.assertIn('"write"', content)
@@ -109,7 +109,7 @@ class Review(unittest.TestCase):
                 self.assertIn("NOT run", content)
 
     def test_a_broken_write_never_takes_the_next_call_into_its_file(self):
-        for text in (WHOLE, LIVE):
+        for text in (LIVE,):
             for p, calls, content, _ in self.each(text + READ_CALL, tools=[TOOL, READ]):
                 self.assertEqual([(c.name, c.arguments) for c in calls], [("read", {"path": "b"})])
                 self.assertIn('"write"', content)
@@ -242,7 +242,7 @@ class Routes(unittest.TestCase):
             self.assertIn("write (delivered)", self.log)
 
     def test_a_reported_call_is_visible_on_every_route(self):
-        for script in (WHOLE, UNCLOSED):
+        for script in (UNCLOSED,):
             for stream in (False, True):
                 got = self.ask(script, stream)
                 for route, (text, args, fin, raw) in got.items():

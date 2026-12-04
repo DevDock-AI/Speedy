@@ -2,8 +2,7 @@
 again from that `<tool_call>` with the same tool name, so the client gets a valid call instead of a stop.  Nothing of
 the broken call is sent; what came before it (an earlier, whole call too) is sent once.
 
-Live (HW1 step 12, Qwen3.8-Flash-Next): a `write` call ended `</parameter>\\n</\\n</invoke>\\n</function>\\n</tool_call>`
-and then <|im_end|>; the parser could not read it and the reply came back as "[The call of the tool ... malformed]".
+A value that is never closed (the parser cannot end it) is the case left after test_stray_closers.
 
     python -m unittest serve.test_lost_call_retry
 """
@@ -17,7 +16,7 @@ from serve.test_toolcall_repair import CallTokenizer, MockEngine, Repair, ROOT, 
 from serve.frontend import ChatTemplate
 
 OPENW = "<tool_call>\n<function=read>\n"
-CUT = OPENW + "<parameter=path>\na.js\n</parameter>\n</\n</invoke>\n</function>\n</tool_call>"   # live shape
+CUT = OPENW + "<parameter=path>\na.js\n</\n</invoke>\n</function>\n</tool_call>"   # value never closed
 GOODTAIL = "<parameter=path>\na.js\n</parameter>\n</function>\n</tool_call>"
 
 
