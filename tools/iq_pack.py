@@ -166,6 +166,46 @@ class Model:
                 if t.name in self.where:
                     raise ValueError(f"{p.name}: duplicate tensor {t.name}")
                 self.where[t.name] = (g, t, mm, p)
+        self.split_merged(self.files[0].metadata)
+
+    def split_merged(self, meta: dict) -> int:
+        """llama.cpp's merged qwen4exp tensors (Unsloth's Qwen4-35B-A3B files) read as the tensors the engine names:
+        attn_qkv_gate -> attn_qkv + attn_gate, ssm_beta_alpha -> ssm_beta + ssm_alpha, hc_*_down_inject -> hc_*_down
+        + hc_*_inject, split along ne1 (the order of llama.cpp's create_merged).  A row is whole blocks, so every part
+        is a byte slice of the source.  The engine's GgufFile::merged_splits does the same.  Returns the tensors split."""
+        if meta.get("general.architecture") != "qwen4exp":
+            return 0
+        p = "qwen4exp."
+        state, group, inner = (int(meta.get(p + k) or 0) for k in ("ssm.state_size", "ssm.group_count", "ssm.inner_size"))
+        hc, lr = (int(meta.get(p + k) or 0) for k in ("hyper_connection.count", "hyper_connection.low_rank"))
+        specs = {}
+        if state and group and inner:
+            specs["attn_qkv_gate.weight"] = [("attn_qkv.weight", 2 * state * group + inner), ("attn_gate.weight", inner)]
+            specs["ssm_beta_alpha.weight"] = [("ssm_beta.weight", inner // state), ("ssm_alpha.weight", inner // state)]
+        if hc and lr:
+            for k in ("attn", "ffn"):
+                specs["hc_%s_down_inject.weight" % k] = [("hc_%s_down.weight" % k, lr), ("hc_%s_inject.weight" % k, hc)]
+        n = 0
+        for name in [x for x in self.where if x.startswith("blk.")]:
+            suffix = name.split(".", 2)[2]
+            if suffix not in specs:
+                continue
+            g, t, mm, path = self.where[name]
+            parts = specs[suffix]
+            total = sum(r for _, r in parts)
+            size = t.expected_bytes()
+            if len(t.shape) != 2 or t.shape[1] != total or not size or size % total:
+                raise ValueError(f"{name}: {t.shape} does not split into {parts}")
+            row, first, prefix = size // total, 0, name[: -len(suffix)]
+            del self.where[name]
+            for part, rows in parts:
+                if prefix + part in self.where:
+                    raise ValueError(f"{prefix + part} is in the file and in the merged {name}")
+                self.where[prefix + part] = (g, G.TensorInfo(prefix + part, [t.shape[0], rows], t.type_id, t.type_name,
+                                                             t.offset + first * row), mm, path)
+                first += rows
+            n += 1
+        return n
 
     def bytes(self, name) -> np.ndarray:
         g, t, mm, _ = self.where[name]
