@@ -1,5 +1,9 @@
 # Changelog
 
+## Speedy 0.6.7: Windows Qwen4 zips (2026-12-05)
+- The Qwen4 installer's tests compare paths the way the platform writes them, so the Windows Qwen4 zips build. No change to
+  what runs.
+
 ## Speedy 0.6.6: Qwen4 builds fixed (2026-12-04)
 - The Qwen4 release zips now build: the Turing-only up kernel (written for Flash-Next's low rank 320) is left out of the
   Qwen4 shape, where newer nvcc checked its geometry at the definition and stopped the build. No change to what runs.
