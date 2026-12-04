@@ -191,6 +191,13 @@ constexpr int64_t C = strata::core::kCompiledGeometry.ssm_conv_channels, ZV = st
 #else
 #define STRATA_PF_SHAPE_STR "2560 x 640"
 #endif
+// the full-attention query: QH heads of QD, QW values a token; attn_q's output row is QF = 2 QW ([query | gate] a head).
+// Flash-Next 24 x 256 = 6144 / 12288, Qwen4-35B 16 x 256 = 4096 / 8192 (literal 24 / 6144 / 12288 overran its rows).
+constexpr int64_t QH = strata::core::kCompiledGeometry.n_head, QD = strata::core::kCompiledGeometry.head_dim, QW = QH * QD,
+                  QF = 2 * QW;
+static_assert(QW == ZV, "the prompt path's q / attn rows are laid out ZV wide: n_head * head_dim must equal ssm_value_dim");
+static_assert(QD == 256 && strata::core::kCompiledGeometry.n_head_kv * QD == 512,
+              "the prompt path's K/V rows (2 x 256) and the 256-point rotation are fixed");
 constexpr int64_t FF = strata::core::kCompiledGeometry.n_ff, GU2 = 2 * FF;   // the expert FFN width and its gate+up rows: 640 / 1280
 // plan v0.3 P6: staging holds the largest blob of the pack (a native pack's blobs differ per layer)
 inline int64_t MAXBLOB() { return (int64_t) strata::kernels::cpu::expert_layout().max_blob; }
@@ -1560,7 +1567,7 @@ int64_t pf_sel_batch(int64_t max_blocks) {
 uint64_t qsa_set_bytes(size_t T, int64_t cap, int64_t max_blocks, int64_t sel_batch, int64_t attn_batch,
                        const strata::kernels::QsaShapes& s) {
     Alloc a; a.count_only = true; bool ok = true;
-    a.take<float>(T * 512, ok); a.take<float>(T * 512, ok); a.take<float>(T * 12288, ok); a.take<float>(T * ZV, ok);
+    a.take<float>(T * 512, ok); a.take<float>(T * 512, ok); a.take<float>(T * QF, ok); a.take<float>(T * ZV, ok);
     a.take<float>(T * 128, ok); a.take<float>(T * 512, ok); a.take<float>(T * ZV, ok);
     a.take<uint16_t>(T * (ZV + (pf_pad() ? ZV_PAD : 0)), ok);
     a.take<int32_t>(T * (size_t) cap, ok);
@@ -2177,7 +2184,7 @@ bool Prefill::carve(size_t T, void* alloc) {
         m.y = a.take<float>(T * ZV, ok); m.y_h = a.take<uint16_t>(T * (ZV + (pf_pad() ? ZV_PAD : 0)), ok);
         Alloc b;
         b.base = base; b.cap = region; b.owned = &m.owned;
-        m.Kc = b.take<float>(T * 512, ok); m.Vc = b.take<float>(T * 512, ok); m.Qf = b.take<float>(T * 12288, ok);
+        m.Kc = b.take<float>(T * 512, ok); m.Vc = b.take<float>(T * 512, ok); m.Qf = b.take<float>(T * QF, ok);
         m.q = b.take<float>(T * ZV, ok); m.idx_raw = b.take<float>(T * 128, ok); m.q_idx = b.take<float>(T * 512, ok);
         m.attn = b.take<float>(T * ZV, ok); m.attn_h = b.take<uint16_t>(T * (ZV + (pf_pad() ? ZV_PAD : 0)), ok);
         m.sel_ids = b.take<int32_t>(T * (size_t) m.cap, ok);
@@ -5243,12 +5250,12 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         !tp_post(l, kXQkv, err))
                         return false;
                     pt.mark(kPfQsaQ, cs);
-                    if (!native_proj(m.gemm, wq, mixedh_o, m.Qf + o0 * 12288, To, v.name("attn_q.weight"), err)) return false;
+                    if (!native_proj(m.gemm, wq, mixedh_o, m.Qf + o0 * QF, To, v.name("attn_q.weight"), err)) return false;
                     if (!bf16_proj(m.gemm, wiq, mixedbf_o, m.q_idx + o0 * 512, To, v.name("indexer.q_proj.weight"), err, 0, mixedbflo_o)) return false;
-                    split_q(m.Qf + o0 * 12288, m.q + o0 * ZV, To, m.cs);
-                    rms_rows(m.q + o0 * ZV, (const float*) wqn->data, To * 24, 256, 256, EPS, m.cs);
-                    rope(m.q + o0 * ZV, To, 24, 256, 6144, p0 + o0, strata::kernels::rope_scaling(), m.cs);
-                    if (st.kv_rot) strata::kernels::fwht256_inplace_cuda(m.q + o0 * ZV, To * 24, m.cs);
+                    split_q(m.Qf + o0 * QF, m.q + o0 * ZV, To, m.cs);
+                    rms_rows(m.q + o0 * ZV, (const float*) wqn->data, To * QH, QD, QD, EPS, m.cs);
+                    rope(m.q + o0 * ZV, To, QH, QD, QW, p0 + o0, strata::kernels::rope_scaling(), m.cs);
+                    if (st.kv_rot) strata::kernels::fwht256_inplace_cuda(m.q + o0 * ZV, To * QH, m.cs);
                     rms_rows(m.q_idx + o0 * 512, (const float*) wiqn->data, To * 4, 128, 128, EPS, m.cs);
                     rope(m.q_idx + o0 * 512, To, 4, 128, 512, p0 + o0, strata::kernels::rope_scaling(), m.cs);
                     if (!tp_take(l, kXQkv, m.cs, err)) return false;
@@ -5373,11 +5380,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                                                    m.steps_dev + t0 * strata::kernels::kStepCount, m.cap,
                                                                    s, m.attn_scratch, m.attn + t0 * ZV, nb, m.cs);
                         }
-                    if (st.kv_rot || st.kv_hybrid) strata::kernels::fwht256_inplace_cuda(m.attn + o0 * ZV, To * 24, m.cs);
+                    if (st.kv_rot || st.kv_hybrid) strata::kernels::fwht256_inplace_cuda(m.attn + o0 * ZV, To * QH, m.cs);
                     pt.mark(kPfQsaOut, cs);
                     const int64_t ld_a = pf_pad() && T >= std::max<int64_t>(pf_switch_min_t(), 64) ? ZV + ZV_PAD : 0;
                     const int64_t la = ld_a > 0 ? ld_a : ZV;
-                    gate_attn(m.attn + o0 * ZV, m.Qf + o0 * 12288, m.attn_h + o0 * la, To, m.cs, ld_a);
+                    gate_attn(m.attn + o0 * ZV, m.Qf + o0 * QF, m.attn_h + o0 * la, To, m.cs, ld_a);
                     if (!native_proj(m.gemm, wo, m.attn_h + o0 * la, m.bo + o0 * N, To, v.name("attn_output.weight"), err, 0, ld_a)) return false;
                     ++qsa_index;
                     if (!kv_prefetch_after(l + 1, qsa_index)) return false;
@@ -5451,9 +5458,9 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                     }
                     if (staged) pf_step("reading the prompt (batched, step sync): the K/V append at layer", l);
                     split_q(m.Qf, m.q, T, m.cs);
-                    rms_rows(m.q, (const float*) wqn->data, T * 24, 256, 256, EPS, m.cs);
-                    rope(m.q, T, 24, 256, 6144, p0, strata::kernels::rope_scaling(), m.cs);
-                    if (st.kv_rot) strata::kernels::fwht256_inplace_cuda(m.q, T * 24, m.cs);
+                    rms_rows(m.q, (const float*) wqn->data, T * QH, QD, QD, EPS, m.cs);
+                    rope(m.q, T, QH, QD, QW, p0, strata::kernels::rope_scaling(), m.cs);
+                    if (st.kv_rot) strata::kernels::fwht256_inplace_cuda(m.q, T * QH, m.cs);
                     rms_rows(m.q_idx, (const float*) wiqn->data, T * 4, 128, 128, EPS, m.cs);
                     rope(m.q_idx, T, 4, 128, 512, p0, strata::kernels::rope_scaling(), m.cs);
                     // the indexer appends, token by token; then scores + selection for many queries at once:
@@ -5695,7 +5702,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                                                    m.steps_dev + t0 * strata::kernels::kStepCount, m.cap,
                                                                    s, m.attn_scratch, m.attn + t0 * ZV, nb, m.cs);
                         }
-                    if (st.kv_rot || st.kv_hybrid) strata::kernels::fwht256_inplace_cuda(m.attn, T * 24, m.cs);
+                    if (st.kv_rot || st.kv_hybrid) strata::kernels::fwht256_inplace_cuda(m.attn, T * QH, m.cs);
                     pt.mark(kPfQsa, cs);
                     const int64_t ld_a = pf_pad() && T >= std::max<int64_t>(pf_switch_min_t(), 64) ? ZV + ZV_PAD : 0;
                     gate_attn(m.attn, m.Qf, m.attn_h, T, m.cs, ld_a);
@@ -9075,9 +9082,9 @@ bool Prefill::run_layer_major(const int64_t* tokens, int64_t n, int64_t pos0, st
                                                                     (p0 + T + s.page_size - 1) / s.page_size, s, cs);
                         }
                         split_q(m.Qf, m.q, T, cs);
-                        rms_rows(m.q, (const float*) wqn->data, T * 24, 256, 256, EPS, cs);
-                        rope(m.q, T, 24, 256, 6144, p0, strata::kernels::rope_scaling(), cs);
-                        if (st.kv_rot) strata::kernels::fwht256_inplace_cuda(m.q, T * 24, cs);
+                        rms_rows(m.q, (const float*) wqn->data, T * QH, QD, QD, EPS, cs);
+                        rope(m.q, T, QH, QD, QW, p0, strata::kernels::rope_scaling(), cs);
+                        if (st.kv_rot) strata::kernels::fwht256_inplace_cuda(m.q, T * QH, cs);
                         rms_rows(m.q_idx, (const float*) wiqn->data, T * 4, 128, 128, EPS, cs);
                         rope(m.q_idx, T, 4, 128, 512, p0, strata::kernels::rope_scaling(), cs);
                         const strata::kernels::QsaIndexerBuffers ib{st.idx_tail, st.idx_dead, st.idx_pooled, st.idx_block_pos};
@@ -9123,7 +9130,7 @@ bool Prefill::run_layer_major(const int64_t* tokens, int64_t n, int64_t pos0, st
                                                                        m.steps_dev + q0 * strata::kernels::kStepCount, m.cap,
                                                                        s, m.attn_scratch, m.attn + q0 * ZV, nb, cs);
                             }
-                        if (st.kv_rot || st.kv_hybrid) strata::kernels::fwht256_inplace_cuda(m.attn, T * 24, cs);
+                        if (st.kv_rot || st.kv_hybrid) strata::kernels::fwht256_inplace_cuda(m.attn, T * QH, cs);
                         pt.mark(kPfQsa, cs);
                         gate_attn(m.attn, m.Qf, m.attn_h, T, cs);
                         if (!native_proj(m.gemm, wo, m.attn_h, m.bo, T, v.name("attn_output.weight"), err)) return false;

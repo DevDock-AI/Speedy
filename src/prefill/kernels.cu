@@ -2331,10 +2331,10 @@ __global__ void moe_combine_kernel(const float* __restrict__ Dm, const int32_t* 
     const int64_t t = i / N, d = i % N;
     float s = 0.0f;
 #pragma unroll
-    for (int k = 0; k < 10; ++k) {
-        const int64_t r = slot[t * 10 + k];
+    for (int k = 0; k < TOPK; ++k) {
+        const int64_t r = slot[t * TOPK + k];
         const float v = row_sd ? Dm[r * N + d] * row_sd[r] : Dm[r * N + d];   // the product scale_down_rows stored
-        s = fmaf(w[t * 10 + k], v, s);
+        s = fmaf(w[t * TOPK + k], v, s);
     }
     bo[i] = s + shared[i] * sigm(sg[t]);
 }
@@ -2349,12 +2349,12 @@ __global__ void moe_combine4_kernel(const float* __restrict__ Dm, const int32_t*
     if (i >= T * (N / 4)) return;
     const int64_t t = i / (N / 4), d = (i % (N / 4)) * 4;
     float4 s = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
-    float4 v[10];
-    float ww[10];
+    float4 v[TOPK];
+    float ww[TOPK];
 #pragma unroll
-    for (int k = 0; k < 10; ++k) {
-        ww[k] = w[t * 10 + k];
-        const int64_t r = slot[t * 10 + k];
+    for (int k = 0; k < TOPK; ++k) {
+        ww[k] = w[t * TOPK + k];
+        const int64_t r = slot[t * TOPK + k];
         v[k] = *reinterpret_cast<const float4*>(Dm + r * N + d);
         if (row_sd) {   // NVFP4 in MMQ: the row's s_down, as moe_combine_kernel applies it
             const float sd = row_sd[r];
@@ -2362,7 +2362,7 @@ __global__ void moe_combine4_kernel(const float* __restrict__ Dm, const int32_t*
         }
     }
 #pragma unroll
-    for (int k = 0; k < 10; ++k) {
+    for (int k = 0; k < TOPK; ++k) {
         s.x = fmaf(ww[k], v[k].x, s.x); s.y = fmaf(ww[k], v[k].y, s.y);
         s.z = fmaf(ww[k], v[k].z, s.z); s.w = fmaf(ww[k], v[k].w, s.w);
     }
@@ -2423,18 +2423,21 @@ __global__ void rope_kernel(float* __restrict__ x, int64_t heads, int64_t dim, i
     p[pair] = a * c - b * s;
     p[pair + 32] = a * s + b * c;
 }
+// The full-attention query: QH heads of QD values, each head's row of attn_q's output is [query QD | gate QD]
+// (Flash-Next 24 x 256; Qwen4-35B 16 x 256: a literal 24 read and wrote past its 16-head rows)
+constexpr int QH = (int) strata::core::kCompiledGeometry.n_head, QD = (int) strata::core::kCompiledGeometry.head_dim;
 __global__ void split_q_kernel(const float* __restrict__ qf, float* __restrict__ q, int64_t T) {
     const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= T * 24 * 256) return;
-    const int64_t t = i / (24 * 256), h = (i / 256) % 24, d = i % 256;
-    q[i] = qf[t * 24 * 512 + h * 512 + d];
+    if (i >= T * QH * QD) return;
+    const int64_t t = i / (QH * QD), h = (i / QD) % QH, d = i % QD;
+    q[i] = qf[t * QH * 2 * QD + h * 2 * QD + d];
 }
 __global__ void gate_attn_kernel(const float* __restrict__ a, const float* __restrict__ qf, uint16_t* __restrict__ o16,
                                  int64_t T, int64_t ld16) {
     const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= T * 24 * 256) return;
-    const int64_t t = i / (24 * 256), h = (i / 256) % 24, d = i % 256;
-    o16[t * ld16 + h * 256 + d] = hf(a[i] * (1.0f / (1.0f + expf(-qf[t * 24 * 512 + h * 512 + 256 + d]))));
+    if (i >= T * QH * QD) return;
+    const int64_t t = i / (QH * QD), h = (i / QD) % QH, d = i % QD;
+    o16[t * ld16 + h * QD + d] = hf(a[i] * (1.0f / (1.0f + expf(-qf[t * QH * 2 * QD + h * 2 * QD + QD + d]))));
 }
 
 // one block per (token, kv head, 64-value group); 64 threads. KV streaming: the pool page only if the block is
@@ -4126,9 +4129,9 @@ __global__ void moe_combine_peer_kernel(const float* __restrict__ Dm, const int3
     const int64_t t = i / N, d = i % N;
     float s = 0.0f;
 #pragma unroll
-    for (int k = 0; k < 10; ++k) {
-        const int32_t r = slot[t * 10 + k];
-        if (r < rows_local) s = fmaf(w[t * 10 + k], Dm[(int64_t) r * N + d], s);
+    for (int k = 0; k < TOPK; ++k) {
+        const int32_t r = slot[t * TOPK + k];
+        if (r < rows_local) s = fmaf(w[t * TOPK + k], Dm[(int64_t) r * N + d], s);
     }
     bo[i] = (s + peer[i]) + shared[i] * sigm(sg[t]);
 }
@@ -4150,9 +4153,9 @@ __global__ void moe_combine_peer16_kernel(const float* __restrict__ Dm, const in
     const int64_t t = i / N, d = i % N;
     float s = 0.0f;
 #pragma unroll
-    for (int k = 0; k < 10; ++k) {
-        const int32_t r = slot[t * 10 + k];
-        if (r < rows_local) s = fmaf(w[t * 10 + k], Dm[(int64_t) r * N + d], s);
+    for (int k = 0; k < TOPK; ++k) {
+        const int32_t r = slot[t * TOPK + k];
+        if (r < rows_local) s = fmaf(w[t * TOPK + k], Dm[(int64_t) r * N + d], s);
     }
     bo[i] = (s + __half2float(__ushort_as_half(peer16[i]))) + shared[i] * sigm(sg[t]);
 }
@@ -4200,8 +4203,8 @@ __global__ void help_sum16_kernel(const float* __restrict__ Dm, const int32_t* _
     const int64_t t = i / N, d = i % N;
     float s = 0.0f;
 #pragma unroll
-    for (int k = 0; k < 10; ++k)
-        if (ids_r[t * 10 + k] != ne) s = fmaf(w[t * 10 + k], Dm[(int64_t) slot[t * 10 + k] * N + d], s);
+    for (int k = 0; k < TOPK; ++k)
+        if (ids_r[t * TOPK + k] != ne) s = fmaf(w[t * TOPK + k], Dm[(int64_t) slot[t * TOPK + k] * N + d], s);
     out[i] = hf_sat(s);
 }
 __global__ void moe_combine_help16_kernel(const float* __restrict__ Dm, const int32_t* __restrict__ slot,
@@ -4213,8 +4216,8 @@ __global__ void moe_combine_help16_kernel(const float* __restrict__ Dm, const in
     const int64_t t = i / N, d = i % N;
     float s = 0.0f;
 #pragma unroll
-    for (int k = 0; k < 10; ++k)
-        if (ids_r[t * 10 + k] != ne) s = fmaf(w[t * 10 + k], Dm[(int64_t) slot[t * 10 + k] * N + d], s);
+    for (int k = 0; k < TOPK; ++k)
+        if (ids_r[t * TOPK + k] != ne) s = fmaf(w[t * TOPK + k], Dm[(int64_t) slot[t * TOPK + k] * N + d], s);
     bo[i] = (s + __half2float(__ushort_as_half(peer16[i]))) + shared[i] * sigm(sg[t]);
 }
 }  // namespace
@@ -4322,7 +4325,7 @@ void rope(float* x, int64_t T, int64_t heads, int64_t dim, int64_t ld, int64_t p
     check("rope");
 }
 void split_q(const float* q_full, float* q, int64_t T, void* stream) {
-    split_q_kernel<<<blocks_for(T * 24 * 256), 256, 0, (cudaStream_t) stream>>>(q_full, q, T);
+    split_q_kernel<<<blocks_for(T * QH * QD), 256, 0, (cudaStream_t) stream>>>(q_full, q, T);
     check("split_q");
 }
 // TP prefill: a GDN head half's y16 columns (24 local heads x 128) of `rows` rows <-> a dense [rows][3072] block,
@@ -4375,8 +4378,8 @@ void tp_gdn_merge(float* dst, const float* src, int64_t layers, int64_t per_laye
     check("tp_gdn_merge");
 }
 void gate_attn(const float* attn, const float* q_full, uint16_t* out16, int64_t T, void* stream, int64_t ld16) {
-    gate_attn_kernel<<<blocks_for(T * 24 * 256), 256, 0, (cudaStream_t) stream>>>(attn, q_full, out16, T,
-                                                                                ld16 > 0 ? ld16 : 24 * 256);
+    gate_attn_kernel<<<blocks_for(T * QH * QD), 256, 0, (cudaStream_t) stream>>>(attn, q_full, out16, T,
+                                                                                ld16 > 0 ? ld16 : QH * QD);
     check("gate_attn");
 }
 
