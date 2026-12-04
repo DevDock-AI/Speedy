@@ -63,7 +63,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))   # run as a script (run-<model>.bat) as well as a module
 from serve.frontend import (CALL_START, THINK_END, ChatTemplate, Event, OutputParser, anthropic_to_messages, anthropic_tools,  # noqa: E402
                             forced_call, images_of, literal_tags, mark_think_literals, openai_to_messages, require_messages,
-                            tool_choice_of, unmark_think_literals, _qwen4_template_kwargs)
+                            tool_choice_of, unmark_think_literals, _qwen4_template_kwargs, _qwen4_thinking_enabled)
 from serve.frontend import _STEP_ID  # noqa: E402  (the form of the tool call ids this server gives out)
 from serve.mcp import McpCancelled, hub_from_config  # noqa: E402
 from serve import runconfig  # noqa: E402
@@ -5524,6 +5524,13 @@ class Service:
                 "ram": {"used_gib": scaled(hw.get("ram_used"), 2 ** 30, 1),
                         "total_gib": scaled(hw.get("ram_total"), 2 ** 30, 1)} if hw.get("ram_total") else None}}
 
+    def _thinking_enabled(self, kwargs: dict) -> bool:
+        """Whether the rendered prompt opens a thinking block.  Qwen4: from the normalized effort (Strata #7782,
+        411887d78); every other template: `enable_thinking` as before."""
+        if getattr(self.template, "_is_qwen4", False):
+            return _qwen4_thinking_enabled(kwargs, strict_effort=getattr(self.template, "_qwen4_strict_effort", True))
+        return kwargs.get("enable_thinking", True) is not False
+
     def render_prompt(self, messages, tools, kwargs) -> str:
         """The template rendered.  #458: with `effort_end`, a request with a non-default effort (low, medium or no
         thinking) is rendered as a default one up to the answer - the same prompt start, so the conversation cache
@@ -5550,7 +5557,7 @@ class Service:
         if is_qwen4:
             qkw = _qwen4_template_kwargs(kwargs, strict_effort=getattr(self.template, "_qwen4_strict_effort", True))
             q_effort = qkw.get("reasoning_effort")
-            off = q_effort == "off"
+            off = not self._thinking_enabled(kwargs)
             if not self.effort_end or (not off and q_effort in (None, "", "high")):
                 return self.template.render(messages, tools=tools, **kwargs)
             base = {k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking", "thinking_mode")}
@@ -5696,7 +5703,7 @@ class Service:
         ids = encoded_ids = self.encode_prompt(messages, tools, kwargs)
         if chars > 1000:
             self._tok_per_char = min(1.0, max(0.1, len(ids) / chars))
-        if force and (kwargs.get("enable_thinking", True) is False or self.inkling):   # Inkling: the call opens the reply
+        if force and (not self._thinking_enabled(kwargs) or self.inkling):   # Inkling: the call opens the reply
             ids = ids + self.tok.encode(force, parse_special=True)
         self.embeddings.path = None
         self.embeddings.keys = None
@@ -5812,7 +5819,7 @@ class Service:
             if isinstance(req, dict):
                 req["strata_effort"] = word      # (the default budget of this level: reasoning_budget)
             return ids, level > 0.0 and not force, max_new
-        return ids, kwargs.get("enable_thinking", True) is not False, max_new
+        return ids, self._thinking_enabled(kwargs), max_new
 
     @staticmethod
     def deepseek_shared_start(messages) -> int:
@@ -5870,7 +5877,7 @@ class Service:
             off = kwargs.get("enable_thinking") is False        # render_prompt's rule for #458's effort_end
             if getattr(self.template, "_is_qwen4", False):
                 q_effort = _qwen4_template_kwargs(kwargs, strict_effort=getattr(self.template, "_qwen4_strict_effort", True)).get("reasoning_effort")
-                off = q_effort == "off"
+                off = not self._thinking_enabled(kwargs)
                 kw = ({k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking", "thinking_mode")}
                       if self.effort_end and (off or q_effort not in (None, "", "high")) else dict(kwargs))
             else:

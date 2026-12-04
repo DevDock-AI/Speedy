@@ -283,10 +283,10 @@ _QWEN4_EFFORT_MAP = {
 
 
 def _qwen4_prepare_messages(messages: list[dict]) -> list[dict]:
-    """Coerce JSON-string `tool_calls[].function.arguments` into dicts without mutating the caller's list."""
+    """Coerce non-dict `tool_calls[].function.arguments` into dicts without mutating the caller's list."""
     out = []
     for m in messages:
-        if not isinstance(m, dict) or not m.get("tool_calls"):
+        if not isinstance(m, dict) or not isinstance(m.get("tool_calls"), list):
             out.append(m)
             continue
         new_calls = []
@@ -296,10 +296,10 @@ def _qwen4_prepare_messages(messages: list[dict]) -> list[dict]:
                 new_calls.append(tc)
                 continue
             fn = tc.get("function")
-            if isinstance(fn, dict) and isinstance(fn.get("arguments"), str):
+            if isinstance(fn, dict) and "arguments" in fn and not isinstance(fn["arguments"], dict):
                 changed = True
                 new_calls.append({**tc, "function": {**fn, "arguments": tool_arguments(fn["arguments"])}})
-            elif not isinstance(fn, dict) and isinstance(tc.get("arguments"), str):
+            elif not isinstance(fn, dict) and "arguments" in tc and not isinstance(tc["arguments"], dict):
                 changed = True
                 new_calls.append({**tc, "arguments": tool_arguments(tc["arguments"])})
             else:
@@ -332,11 +332,20 @@ def _qwen4_template_kwargs(kwargs: dict, *, strict_effort: bool = True) -> dict:
     if key in _QWEN4_EFFORT_MAP:
         mapped = _QWEN4_EFFORT_MAP[key]
         out["reasoning_effort"] = mapped
-        if mapped == "off":
+        if mapped == "off" and out.get("enable_thinking") is not True:
             out["enable_thinking"] = False
     elif strict_effort and key in ("medium", "med", "auto", "default"):
         out["reasoning_effort"] = "high"
     return out
+
+
+def _qwen4_thinking_enabled(kwargs: dict, *, strict_effort: bool = True) -> bool:
+    """Match Qwen4's rendered generation prefix (`<think></think>` vs `<think>`) using the normalized kwargs."""
+    qkw = _qwen4_template_kwargs(kwargs, strict_effort=strict_effort)
+    if qkw.get("enable_thinking") is False:
+        return False
+    eff = qkw.get("reasoning_effort")
+    return not (isinstance(eff, str) and eff.strip().lower() == "off")
 
 
 

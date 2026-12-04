@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from serve.frontend import ChatTemplate, OutputParser, _qwen4_template_kwargs  # noqa: E402
+from serve.frontend import ChatTemplate, OutputParser, _qwen4_template_kwargs, _qwen4_thinking_enabled  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 Q4 = ROOT / "serve" / "fixtures" / "qwen4_chat_template.jinja"
@@ -50,6 +50,22 @@ class Effort(unittest.TestCase):
         self.assertIn("Reasoning effort is set to off.", out)
         self.assertTrue(out.endswith("<|im_start|>assistant\n<think></think>"))
         self.assertEqual(_qwen4_template_kwargs({"enable_thinking": False})["reasoning_effort"], "off")
+
+
+class ThinkState(unittest.TestCase):
+    """411887d78: the think state comes from the normalized settings; effort "off" never overrides enable_thinking=True."""
+
+    def test_state(self):
+        self.assertTrue(_qwen4_thinking_enabled({}))
+        self.assertFalse(_qwen4_thinking_enabled({"reasoning_effort": "none"}))
+        self.assertFalse(_qwen4_thinking_enabled({"enable_thinking": False}))
+        self.assertTrue(_qwen4_thinking_enabled({"reasoning_effort": "low"}))
+        self.assertIsNot(_qwen4_template_kwargs({"enable_thinking": True, "reasoning_effort": "off"}).get("enable_thinking"), False)
+
+    def test_non_dict_arguments(self):
+        from serve.frontend import _qwen4_prepare_messages
+        m = [{"role": "assistant", "tool_calls": [{"function": {"name": "f", "arguments": None}}]}]
+        self.assertIsInstance(_qwen4_prepare_messages(m)[0]["tool_calls"][0]["function"]["arguments"], dict)
 
 
 class Tools(unittest.TestCase):
