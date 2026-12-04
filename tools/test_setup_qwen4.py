@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+M = str(Path("/m"))   # "/m" on Linux, "\\m" on Windows: the setup writes the platform's own path
 sys.path.insert(0, str(ROOT / "tools"))
 import setup_qwen4 as sq  # noqa: E402
 
@@ -43,12 +44,12 @@ class Qwen4Setup(unittest.TestCase):
         self.assertEqual(sq.pack_name("Q2_K_XL"), "pack-ud-q2kxl")
         cfg = sq.fill_preset(self.preset(), Path("/s"), Path("/m"), Path("/l"), ["a", "b"], True, quant="Q3_K_XL")
         a = cfg["args"]
-        self.assertEqual(a[a.index("--native") + 1], "/m/qwen4-35b-a3b/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf")
-        self.assertEqual(a[a.index("--ple-gguf") + 1], "/m/qwen4-35b-a3b/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00002-of-00002.gguf")
-        self.assertEqual(a[a.index("--pack") + 1], "/m/qwen4-35b-a3b/pack-ud-q3kxl")
-        self.assertEqual(cfg["tokenizer"], "/m/qwen4-35b-a3b/pack-ud-q3kxl/tokenizer")
+        self.assertEqual(a[a.index("--native") + 1], M + "/qwen4-35b-a3b/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf")
+        self.assertEqual(a[a.index("--ple-gguf") + 1], M + "/qwen4-35b-a3b/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00002-of-00002.gguf")
+        self.assertEqual(a[a.index("--pack") + 1], M + "/qwen4-35b-a3b/pack-ud-q3kxl")
+        self.assertEqual(cfg["tokenizer"], M + "/qwen4-35b-a3b/pack-ud-q3kxl/tokenizer")
         self.assertEqual(cfg["vision"]["model"], a[a.index("--native") + 1])
-        self.assertIn("/m/qwen4-35b-a3b/mtp-rt-q8", a)                       # drafter and profile do not depend on the quant
+        self.assertIn(M + "/qwen4-35b-a3b/mtp-rt-q8", a)                       # drafter and profile do not depend on the quant
         self.assertNotIn("Q4_K_XL", json.dumps(cfg))
 
     def test_ple_link(self):
@@ -72,8 +73,8 @@ class Qwen4Setup(unittest.TestCase):
         s = json.dumps(cfg)
         self.assertNotIn("<", s)
         self.assertEqual(cfg["env"]["CUDA_VISIBLE_DEVICES"], "GPU-a,GPU-b")
-        self.assertIn("/m/qwen4-35b-a3b/mtp-rt-q8", cfg["args"])
-        self.assertEqual(cfg["vision"]["mmproj"], "/m/qwen4-35b-a3b/mmproj/mmproj-F16.gguf")
+        self.assertIn(M + "/qwen4-35b-a3b/mtp-rt-q8", cfg["args"])
+        self.assertEqual(cfg["vision"]["mmproj"], M + "/qwen4-35b-a3b/mmproj/mmproj-F16.gguf")
 
     def test_fill_no_vision(self):
         cfg = sq.fill_preset(self.preset(), Path("/s"), Path("/m"), Path("/l"), ["a", "b"], False)
