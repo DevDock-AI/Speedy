@@ -124,6 +124,16 @@ class Qwen4Setup(unittest.TestCase):
         self.assertNotIn("UD-Q4_K_XL", out)
 
 
+class WindowsPaths(unittest.TestCase):
+    def test_fill_keeps_backslash_paths(self):
+        preset = json.loads(sq.PRESET_512K.read_text(encoding="utf-8"))
+        cfg = sq.fill_preset(preset, Path("C:\\Speedy"), Path("D:\\models"), Path("C:\\Speedy\\logs"),
+                             ["a", "b"], True)
+        text = json.dumps(cfg)
+        self.assertNotIn("<MODELS_DIR>", text)
+        self.assertTrue(any("D:\\models" in str(v) for v in cfg.get("args", [])))
+
+
 class SetupMenu(unittest.TestCase):
     def test_default_where_measured_setup_fits(self):
         sys.path.insert(0, str(ROOT))
