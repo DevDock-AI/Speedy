@@ -6481,6 +6481,39 @@ class PrepareCancelled(unittest.TestCase):
 
 
 
+class Qwen4ImagePlaceholders(unittest.TestCase):
+    """Qwen4-35B-A3B pictures: the model's own template and tokenizer put each picture's rows between
+    <|vision_start|> (248053) and <|vision_end|> (248054) as <|image_pad|> (248056), the id the engine's vision path
+    (generate.cpp kImagePad, also qwen4exp.ple.image_token_id) replaces and positions as mtmd does."""
+    TOK = Path(os.environ.get("STRATA_QWEN4_TOKENIZER", "/srv/models/qwen4-35b-a3b/pack-ud-q4kxl/tokenizer"))
+
+    def test_image_runs_use_the_engine_ids(self):
+        if not (self.TOK / "vocab.json").exists() or not (self.TOK / "chat_template.jinja").exists():
+            self.skipTest("the Qwen4 tokenizer is not on this PC")
+        sys.path.insert(0, str(ROOT / "tools"))
+        import strata_tokenizer as ST
+        vocab = json.loads((self.TOK / "vocab.json").read_text(encoding="utf-8"))
+        tokens = [None] * len(vocab)
+        for t, i in vocab.items():
+            tokens[i] = t
+        tcfg = json.loads((self.TOK / "tokenizer.json").read_text(encoding="utf-8"))
+        tok = ST.Tokenizer(tokens, (self.TOK / "merges.txt").read_text(encoding="utf-8").split("\n"),
+                           json.loads((self.TOK / "token_type.json").read_text()), tcfg.get("pre") or "qwen35",
+                           tcfg.get("special_ids") or None)
+        with tempfile.TemporaryDirectory() as d:
+            v = ImageMarkers.FakeVision(d)
+            svc = Service(MockEngine(tok, "ok", max_context=CTX), tok, ChatTemplate(self.TOK / "chat_template.jinja"), vision=v)
+            msgs = [{"role": "user", "content": [{"type": "image", "source": "a.png"}, {"type": "text", "text": "and"},
+                                                 {"type": "image", "source": "b.png"}]}]
+            ids, _, _ = svc.prepare(msgs, None, {})
+            svc.embeddings.path.unlink(missing_ok=True)
+        self.assertEqual(ids.count(248056), 6)
+        runs = [j for j, t in enumerate(ids) if t == 248053]
+        self.assertEqual(len(runs), 2)
+        for j in runs:
+            self.assertEqual(ids[j:j + 5], [248053, 248056, 248056, 248056, 248054])
+
+
 class ToolCallParameterCoercionAndDedup(unittest.TestCase):
     """Repeated non-string parameters (the model rewrites an array/object parameter in the same call), Python booleans
     (`True`/`False`), and empty/`null`/`None` non-string parameters produce identical valid JSON in both whole and
