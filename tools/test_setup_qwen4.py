@@ -41,14 +41,31 @@ class Qwen4Setup(unittest.TestCase):
         self.assertNotIn("vision", cfg)
         self.assertNotIn("--vision", cfg["args"])
 
-    def test_one_card_refused(self):
+    def test_two_card_preset_needs_two(self):
         with self.assertRaises(SystemExit):
             sq.fill_preset(self.preset(), Path("/s"), Path("/m"), Path("/l"), ["a"], True)
+
+    def test_pick_preset(self):
+        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)]), (sq.PRESET, [("a", 19.6), ("b", 9.7)]))
+        self.assertEqual(sq.pick_preset([("a", 23.6)])[0], sq.PRESET_1X)
+        self.assertEqual(sq.pick_preset([("a", 9.7), ("b", 9.7)])[0], None)
+        self.assertEqual(sq.pick_preset([("a", 15.6)])[0], None)
+
+    def test_one_card_preset(self):
+        p = json.loads(sq.PRESET_1X.read_text(encoding="utf-8"))
+        self.assertNotIn("--layer-split", p["args"])
+        self.assertNotIn("--trim-stage-weights", p["args"])
+        two = self.preset()
+        self.assertEqual(p["sampling"], two["sampling"])
+        self.assertIn("--mtp", p["args"])
+        cfg = sq.fill_preset(p, Path("/s"), Path("/m"), Path("/l"), ["GPU-a", "GPU-b"], True)
+        self.assertEqual(cfg["env"]["CUDA_VISIBLE_DEVICES"], "GPU-a")
+        self.assertIn("vision", cfg)
 
     def test_dry_run(self):
         buf = io.StringIO()
         with redirect_stdout(buf):
-            self.assertEqual(sq.main(["--dry-run", "--build", "--gpus", "a,b", "--models-dir", "/nonexistent-models"]), 0)
+            self.assertEqual(sq.main(["--dry-run", "--build", "--gpus", "a", "--models-dir", "/nonexistent-models"]), 0)
         out = buf.getvalue()
         for want in ("iq_pack.py", "--compat-bf16", "--n-layer 40", "mtp_qwen4_rt.py", "STRATA_SHAPE=qwen4_35b",
                      "strata-vision"):
@@ -60,11 +77,11 @@ class SetupMenu(unittest.TestCase):
         sys.path.insert(0, str(ROOT))
         import setup
         self.assertIn("qwen4", setup.QWEN4_FAMILY)
-        cards = [{"vram_gb": 20.0}, {"vram_gb": 10.0}]
-        self.assertEqual(setup.qwen4_recommended(False, cards), not setup.WIN)
-        self.assertFalse(setup.qwen4_recommended(True, cards))          # AMD: not built for HIP
-        self.assertFalse(setup.qwen4_recommended(False, [{"vram_gb": 10.0}]))
-        self.assertFalse(setup.qwen4_recommended(False, [{"vram_gb": 32.0}]))    # one card: not the measured setup
+        self.assertTrue(setup.qwen4_recommended(False, [{"vram_gb": 20.0}, {"vram_gb": 10.0}]))
+        self.assertTrue(setup.qwen4_recommended(False, [{"vram_gb": 24.0}]))           # one 20 GB+ card
+        self.assertFalse(setup.qwen4_recommended(True, [{"vram_gb": 24.0}]))           # AMD: not built for HIP
+        self.assertFalse(setup.qwen4_recommended(False, [{"vram_gb": 10.0}, {"vram_gb": 10.0}]))
+        self.assertFalse(setup.qwen4_recommended(False, [{"vram_gb": 16.0}]))
 
 
 if __name__ == "__main__":

@@ -679,16 +679,18 @@ PREVIEW_FAMILIES = OWN_PATH_FAMILIES             # the earlier name (tools and t
 # it (files, engine, pack, profile, MTP drafter, picture reader, the measured 20 GB + 10 GB config).  First in the menu.
 QWEN4_FAMILY = {
     "qwen4": {"title": "Qwen4-35B-A3B", "by": "Qwen; UD-Q4_K_XL by Unsloth",
-              "about": "new in 0.6.5: MTP drafter, pictures, 512K context (NVIDIA, Linux, 20 GB + 10 GB measured)"},
+              "about": "new in 0.6.5: MTP drafter, pictures, 512K context (NVIDIA: one 20 GB card, or 20 GB + 10 GB)"},
 }
-QWEN4_MIN_VRAM_GB = 28                           # the measured pair: 20 GB + 10 GB
 
 
 def qwen4_recommended(hip: bool, cards: list) -> bool:
-    """Qwen4 is the menu's default on NVIDIA under Linux with two or more cards and about 30 GB of VRAM over them (the
-    measured setup: 20 GB + 10 GB)."""
-    return (not hip and not WIN and len(cards) >= 2
-            and sum(float(g.get("vram_gb") or 0) for g in cards) >= QWEN4_MIN_VRAM_GB)
+    """Qwen4 is the menu's default on NVIDIA (Linux and Windows) when one of its presets fits: one card of 20 GB or
+    more, or two cards with about 30 GB together (the measured 20 GB + 10 GB).  Two 10 GB cards (20 GB in all) do not
+    fit the 2-card preset's split, so they keep the old default."""
+    if hip:
+        return False
+    v = sorted((float(g.get("vram_gb") or 0) for g in cards), reverse=True)
+    return bool(v) and (v[0] >= 19.5 or (len(v) >= 2 and v[0] + v[1] >= 28))
 
 
 def install_qwen4(a) -> int:
@@ -9284,7 +9286,7 @@ def main() -> int:
         return mac_setup(sys.argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--family", choices=list(QWEN4_FAMILY) + list(FAMILIES) + list(PREVIEW_FAMILIES) + list(MULTI_FILE_FAMILIES),
-                    help="qwen4 = Qwen4-35B-A3B (NVIDIA, Linux, two cards; tools/setup_qwen4.py, docs/QWEN4.md), qwen = Qwen3.8-Flash-Next, swift = Swift 1.5, qwen36 = Qwen3.6-35B-A3B (pictures with --vision, "
+                    help="qwen4 = Qwen4-35B-A3B (NVIDIA, one 20 GB card or 20 GB + 10 GB; tools/setup_qwen4.py, docs/QWEN4.md), qwen = Qwen3.8-Flash-Next, swift = Swift 1.5, qwen36 = Qwen3.6-35B-A3B (pictures with --vision, "
                          "several requests at once with --parallel; docs/QWEN36.md), deepseek41 = DeepSeek-V4.1-Flash "
                          "(the official 1.75 / 2.00 / 2.25 bpw versions, 239 / 257 / 274 GB; docs/DEEPSEEK41.md)")
     ap.add_argument("--model", choices=list(dict.fromkeys([*MODELS, *(m for f in PREVIEW_FAMILIES.values()
@@ -9831,7 +9833,9 @@ def main() -> int:
         q4 = QWEN4_FAMILY["qwen4"]                     # 0.6.5: listed as 0, the default where the measured setup fits
         say(f"  0) {q4['title']:20s} {q4['by']} - {q4['about']}   [new]")
         allf = fams + list(OWN_PATH_FAMILIES) + list(MULTI_FILE_FAMILIES)
-        if not a.model and not adopted and qwen4_recommended(hip, locals().get("chosen") or [gpu]):
+        # the interactive default; --yes without --family (scripts) keeps the earlier pick, so an unattended run never
+        # switches to a different 39 GB download
+        if not a.yes and not a.model and not adopted and qwen4_recommended(hip, locals().get("chosen") or [gpu]):
             rec_fam = "qwen4"
         if upgrade:
             say("  " + upgrade[2])

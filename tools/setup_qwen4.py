@@ -1,4 +1,4 @@
-"""tools/setup_qwen4.py - install Qwen4-35B-A3B on Speedy (NVIDIA, Linux): files, engine, pack, drafter, config.
+"""tools/setup_qwen4.py - install Qwen4-35B-A3B on Speedy (NVIDIA; Linux and Windows): files, engine, pack, drafter, config.
 
     ./setup.sh --family qwen4            (setup.py hands over to this script)
     python3 tools/setup_qwen4.py [--models-dir DIR] [--gpus UUID1,UUID2] [--no-vision] [--dry-run] [--yes]
@@ -14,9 +14,11 @@ The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.
   4. the pack (tools/iq_pack.py --compat-bf16), the expert profile (tools/make_profile.py --no-base --n-layer 40
      --n-expert 256) and the MTP drafter runtime (tools/mtp_qwen4_rt.py)
   5. strata-vision against that llama.cpp (CPU encoder, as measured) into build-vision-qwen4/, unless --no-vision
-  6. configs/mine/strata-qwen4-35b-a3b-512k-20g10-vision.json from the ready-made preset with your paths and cards
+  6. configs/mine/<preset> from the ready-made preset with your paths and cards: two cards (the bigger one first)
+     -> the 20 GB + 10 GB preset; one card of 20 GB or more -> the one-card preset
 
-Only the 20 GB + 10 GB two-card preset was measured. Other cards: start from it and see docs/QWEN4.md.
+Linux and Windows (Windows: the release zip, or Visual Studio + the CUDA toolkit to compile).  The 20 GB + 10 GB
+preset was measured; the one-card preset is not measured yet.  Other cards: see docs/QWEN4.md.
 """
 from __future__ import annotations
 
@@ -41,14 +43,21 @@ FILES = {
         (24719106144, "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"),
     "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf":
         (11520258240, "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"),
-    "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf": (2006805984, None),
-    "mmproj-F16.gguf": (899283200, None),
+    "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf":
+        (2006805984, "397b01d27efe1fc0f3f53bafb33f9d4f065cb1c22d7e4b5d042823e03b571f89"),
+    "mmproj-F16.gguf": (899283200, "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"),
 }
 VISION_FILE = "mmproj-F16.gguf"
 # upstream llama.cpp after "model: qwen4" (#33626): the qwen4 pre-tokenizer the picture reader's vocabulary load needs
 QWEN4_LLAMA_CPP_COMMIT = "73fea302f79394ea56cf0a2d057fdd13f663f571"
-PRESET = ROOT / "configs" / "cards" / "rtx3080-20gb" / "2x" / "strata-qwen4-35b-a3b-512k-20g10-vision.json"
-RELEASE_URL = "https://github.com/DevDock-AI/Speedy/releases/download/v{version}/strata-linux-x64-{fam}-qwen4.zip"
+WIN = os.name == "nt"
+EXE = ".exe" if WIN else ""
+CARDS = ROOT / "configs" / "cards" / "rtx3080-20gb"
+PRESET = CARDS / "2x" / "strata-qwen4-35b-a3b-512k-20g10-vision.json"        # two cards, 20 GB + 10 GB (measured)
+PRESET_1X = CARDS / "1x" / "strata-qwen4-35b-a3b-512k-vision.json"          # one card of 20 GB or more (GPU test pending)
+MIN_VRAM_GB = 19.5                               # one 20 GB card, or the measured pair
+RELEASE_URL = ("https://github.com/DevDock-AI/Speedy/releases/download/v{version}/strata-"
+               + ("windows" if WIN else "linux") + "-x64-{fam}-qwen4.zip")
 FAMILY_OF_ARCH = {"75": "rtx20", "86": "rtx30", "89": "rtx40", "120": "rtx50"}
 ENGINE_FLAGS = ["-DCMAKE_BUILD_TYPE=Release", "-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_MMQ_KQUANTS=ON",
                 "-DSTRATA_MMQ_TQ_OVERLAY=ON", "-DSTRATA_NATIVE_EXPERTS=ON", "-DSTRATA_Q6K_EXPERTS=ON",
@@ -132,13 +141,13 @@ def prebuilt(arch: str, dry: bool) -> bool:
         say(f"  not available ({e}): compiling instead")
         return False
     with zipfile.ZipFile(z) as f:
-        f.extract("strata-qwen4", z.parent)
-        f.extract("strata-vision-qwen4", z.parent)
-    (z.parent / "strata-qwen4").replace(z.parent / "strata")
+        f.extract("strata-qwen4" + EXE, z.parent)
+        f.extract("strata-vision-qwen4" + EXE, z.parent)
+    (z.parent / ("strata-qwen4" + EXE)).replace(z.parent / ("strata" + EXE))
     vbin = ROOT / "build-vision-qwen4" / "bin"
     vbin.mkdir(parents=True, exist_ok=True)
-    (z.parent / "strata-vision-qwen4").replace(vbin / "strata-vision")
-    for p in (z.parent / "strata", vbin / "strata-vision"):
+    (z.parent / ("strata-vision-qwen4" + EXE)).replace(vbin / ("strata-vision" + EXE))
+    for p in (z.parent / ("strata" + EXE), vbin / ("strata-vision" + EXE)):
         p.chmod(0o755)
     return True
 
@@ -152,15 +161,26 @@ def cuda_arch() -> str:
         return "86"
 
 
-def gpu_uuids() -> list:
+def gpu_list() -> list:
+    """(uuid, VRAM GiB) of every NVIDIA card, the biggest first (it takes the larger layer share)."""
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=uuid,memory.total", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return []
     rows = [line.split(",") for line in out.strip().splitlines() if "," in line]
-    rows.sort(key=lambda r: -float(r[1]))            # the bigger card first: it takes the larger layer share
-    return [r[0].strip() for r in rows]
+    rows = [(r[0].strip(), float(r[1]) / 1024) for r in rows]
+    return sorted(rows, key=lambda r: -r[1])
+
+
+def pick_preset(cards: list) -> tuple:
+    """(preset, cards used) for [(uuid, GiB)]: two cards -> the measured 20 GB + 10 GB preset, else one card of 20 GB
+    or more -> the one-card preset.  None when nothing fits."""
+    if len(cards) >= 2 and cards[0][1] + cards[1][1] >= 28:
+        return PRESET, cards[:2]
+    if cards and cards[0][1] >= MIN_VRAM_GB:
+        return PRESET_1X, cards[:1]
+    return None, []
 
 
 def fill_preset(preset: dict, speedy_dir: Path, models_dir: Path, log_dir: Path, gpus: list,
@@ -172,10 +192,10 @@ def fill_preset(preset: dict, speedy_dir: Path, models_dir: Path, log_dir: Path,
     cfg = json.loads(text)
     if engine is not None:
         cfg["exe"] = str(engine)
-    if len(gpus) >= 2:
-        cfg["env"]["CUDA_VISIBLE_DEVICES"] = ",".join(gpus[:2])
-    else:
-        raise SystemExit("the Qwen4 preset is for two cards (20 GB + 10 GB measured); pass --gpus UUID1,UUID2")
+    want = 2 if "--layer-split" in cfg["args"] else 1
+    if len(gpus) < want:
+        raise SystemExit(f"this Qwen4 preset is for {want} cards; pass --gpus with {want} UUIDs")
+    cfg["env"]["CUDA_VISIBLE_DEVICES"] = ",".join(gpus[:want])
     if not vision:
         cfg.pop("vision", None)
         cfg["args"] = [x for x in cfg["args"] if x != "--vision"]
@@ -188,15 +208,14 @@ def fill_preset(preset: dict, speedy_dir: Path, models_dir: Path, log_dir: Path,
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--models-dir", default=str(ROOT / "models"), help="where the files go (needs ~40 GB)")
-    ap.add_argument("--gpus", help="two CUDA GPU UUIDs, the bigger card first (default: from nvidia-smi)")
+    ap.add_argument("--gpus", help="one or two CUDA GPU UUIDs, the bigger card first (default: from nvidia-smi)")
+    ap.add_argument("--vram-gb", type=float, help="with --gpus: the VRAM in GiB, for the preset choice")
     ap.add_argument("--engine", help="an engine already built for the Qwen4 shape")
     ap.add_argument("--build", action="store_true", help="compile the engine even when a ready-made one fits")
     ap.add_argument("--no-vision", action="store_true", help="no picture reader")
     ap.add_argument("--dry-run", action="store_true", help="print the steps only")
     ap.add_argument("--yes", action="store_true", help="no questions")
     a = ap.parse_args(argv)
-    if os.name == "nt":
-        raise SystemExit("the Qwen4 installer is Linux-only for now; on Windows use the preset by hand (docs/QWEN4.md)")
     dry, vision = a.dry_run, not a.no_vision
     mdir = Path(a.models_dir).resolve() / "qwen4-35b-a3b"
     py = sys.executable
@@ -213,7 +232,7 @@ def main(argv=None) -> int:
     env = {**os.environ, "STRATA_GGUF_PY": str(llama / "gguf-py")}
 
     say("3. engine (Qwen4 shape)")
-    engine = Path(a.engine) if a.engine else ROOT / "build-qwen4" / "strata"
+    engine = Path(a.engine) if a.engine else ROOT / "build-qwen4" / ("strata" + EXE)
     if not engine.exists() and (a.build or not prebuilt(cuda_arch(), dry)):
         run(["cmake", "-S", ROOT, "-B", ROOT / "build-qwen4", "-G", "Ninja", *ENGINE_FLAGS,
              f"-DCMAKE_CUDA_ARCHITECTURES={cuda_arch()}"], dry)
@@ -232,23 +251,31 @@ def main(argv=None) -> int:
 
     if vision:
         say("5. picture reader (strata-vision, CPU)")
-        vexe = ROOT / "build-vision-qwen4" / "bin" / "strata-vision"
+        vexe = ROOT / "build-vision-qwen4" / "bin" / ("strata-vision" + EXE)
         if not vexe.exists():
             run(["cmake", "-S", ROOT / "tools" / "vision", "-B", ROOT / "build-vision-qwen4", "-G", "Ninja",
                  "-DCMAKE_BUILD_TYPE=Release", f"-DLLAMA_DIR={llama}", "-DSTRATA_PORTABLE=OFF"], dry)
             run(["cmake", "--build", ROOT / "build-vision-qwen4", "--target", "strata-vision", "-j"], dry)
 
     say("6. config")
-    gpus = a.gpus.split(",") if a.gpus else gpu_uuids()
-    cfg = fill_preset(json.loads(PRESET.read_text(encoding="utf-8")), ROOT, Path(a.models_dir).resolve(),
-                      ROOT / "logs", gpus, vision, engine)
-    out = ROOT / "configs" / "mine" / PRESET.name
+    if a.gpus:
+        uuids = a.gpus.split(",")
+        cards = [(u, a.vram_gb or (30.0 if len(uuids) >= 2 else 20.0)) for u in uuids]
+    else:
+        cards = gpu_list()
+    preset, used = pick_preset(cards)
+    if preset is None:
+        raise SystemExit("Qwen4-35B-A3B needs one NVIDIA card of 20 GB or more, or two cards with about 30 GB together")
+    say(f"  preset: {preset.relative_to(ROOT)}" + ("" if preset == PRESET else "   (one card: not measured yet)"))
+    cfg = fill_preset(json.loads(preset.read_text(encoding="utf-8")), ROOT, Path(a.models_dir).resolve(),
+                      ROOT / "logs", [u for u, _ in used], vision, engine)
+    out = ROOT / "configs" / "mine" / preset.name
     if not dry:
         out.parent.mkdir(parents=True, exist_ok=True)
         (ROOT / "logs").mkdir(exist_ok=True)
         out.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    say(f"  wrote {out}\n\nStart it:\n  ulimit -l unlimited\n"
-        f"  .venv/bin/python serve/server.py --engine strata --config {out} --port 8080")
+    py_run = r".venv\Scripts\python" if WIN else "ulimit -l unlimited\n  .venv/bin/python"
+    say(f"  wrote {out}\n\nStart it:\n  {py_run} serve/server.py --engine strata --config {out} --port 8080")
     return 0
 
 
