@@ -39,8 +39,13 @@ Unsloth's UD-Q4_K_XL file, one stream, with the model's MTP drafter. llama.cpp r
 | after 128K tokens | **~140** | 91 | +54% |
 | after ~442K tokens | **~130** <sub>(128-134)</sub> | 58 | **2.2x** |
 
+In a real coding session (building a web game with OpenCode, temperature 1.0, tools, 20K-50K+ context): median
+**169** tokens/s, top 10% 211+, peak 247 (232 requests).
+
 Same answers: top-1 agreement with llama.cpp 0.983, long-prompt recall 3 of 3. MTP drafter, pictures, 512K context,
-tool calls and Qwen4's effort levels (off / low / high / xhigh) included. Details and install: [docs/QWEN4.md](docs/QWEN4.md).
+tool calls and Qwen4's effort levels (off / low / high / xhigh) included. **One 20 GB card** (RTX 3080 20 GB, 3090,
+4090 class) works too, with a ready-made preset; measured numbers coming. Linux and Windows.
+Details and install: [docs/QWEN4.md](docs/QWEN4.md).
 
 ### Qwen3.8-Flash-Next (125B)
 
@@ -82,10 +87,10 @@ number was measured, the presets and the switches: [docs/INKLING.md](docs/INKLIN
 
 1. Clone the repository, or download and extract a [release](https://github.com/DevDock-AI/Speedy/releases/latest).
 2. Run `START-HERE.bat` (in PowerShell: `.\START-HERE.bat`).
-3. Pick the model and the file size. On an RTX 20, 30, 40 or 50 card setup downloads a ready-made engine; on other
+3. Pick the model (Qwen4-35B-A3B is the default on one 20 GB card or 20 GB + 10 GB) and the file size. On an RTX 20, 30, 40 or 50 card setup downloads a ready-made engine; on other
    cards it compiles from source ([docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md#from-source-windows)).
 
-**Linux, Qwen4-35B-A3B** (NVIDIA, two cards with about 30 GB together; 20 GB + 10 GB measured)
+**Linux, Qwen4-35B-A3B** (NVIDIA: one card of 20 GB or more, or two with about 30 GB together; 20 GB + 10 GB measured)
 
 ```bash
 git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
@@ -113,8 +118,8 @@ Full steps: [docs/BUILD-LINUX.md](docs/BUILD-LINUX.md). Windows reads prompts so
 work by setting the base URL ([docs/CODING_AGENTS.md](docs/CODING_AGENTS.md)). Set an API key before you listen on
 anything other than `127.0.0.1` ([SECURITY.md](SECURITY.md)).
 
-**What you need:** NVIDIA RTX 20-50 cards. Qwen4-35B-A3B: about 30 GB of VRAM over two cards and RAM for its
-11.5 GB word table. Qwen3.8-Flash-Next: a lot of system RAM, because the part that does not fit on the card stays in
+**What you need:** NVIDIA RTX 20-50 cards. Qwen4-35B-A3B: one card of 20 GB or more (or two with about 30 GB
+together) and RAM for its 11.5 GB word table. Qwen3.8-Flash-Next: a lot of system RAM, because the part that does not fit on the card stays in
 RAM; plan for about 128 GB with the 4-bit files; smaller files and models need less ([docs/MODELS.md](docs/MODELS.md)).
 
 **Inkling 2 Mini** is a separate engine, `strata-inkling`: the release zips include it (Linux and Windows, RTX 20 to 50),
@@ -154,7 +159,7 @@ ulimit -l unlimited
 
 | Folder | Contents |
 |---|---|
-| [`rtx3080-20gb/1x/`](configs/cards/rtx3080-20gb/1x/) | one RTX 3080 20 GB: every model file size at 229K and at 1M context |
+| [`rtx3080-20gb/1x/`](configs/cards/rtx3080-20gb/1x/) | one RTX 3080 20 GB: Qwen4-35B-A3B (512K, pictures; numbers coming), and every Qwen3.8-Flash-Next file size at 229K and at 1M context |
 | [`rtx3080-20gb/2x/`](configs/cards/rtx3080-20gb/2x/) | RTX 3080 20 GB + RTX 3080 10 GB: Qwen4-35B-A3B (512K, pictures), and Qwen3.8-Flash-Next UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS with the current defaults, plus a `llama-swap.yaml` to switch between them |
 | [`rtx3080-10gb/1x/`](configs/cards/rtx3080-10gb/1x/), [`2x/`](configs/cards/rtx3080-10gb/2x/) | one and two RTX 3080 10 GB, plus `llama-swap.yaml` |
 

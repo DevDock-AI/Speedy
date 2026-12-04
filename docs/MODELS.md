@@ -12,9 +12,9 @@ New in 0.6.5: **Qwen4-35B-A3B** ([below](#qwen4-35b-a3b-new-in-065), details in 
 
 ## Qwen4-35B-A3B (new in 0.6.5)
 
-Unsloth's UD-Q4_K_XL (36 GB in two files) with its MTP drafter and picture encoder, on two NVIDIA cards with about 30 GB
-of VRAM together (RTX 3080 20 GB + 10 GB measured: ~174 tokens/s on a short prompt, 512K context). Linux:
-`./setup.sh --family qwen4`. Speed, install and limits: [QWEN4.md](QWEN4.md).
+Unsloth's UD-Q4_K_XL (36 GB in two files) with its MTP drafter and picture encoder, on one NVIDIA card of 20 GB or more or two with about
+30 GB together (RTX 3080 20 GB + 10 GB measured: ~174 tokens/s on a short prompt, 512K context; one-card numbers coming).
+Linux and Windows: `./setup.sh --family qwen4` / `SETUP.bat --family qwen4`. Speed, install and limits: [QWEN4.md](QWEN4.md).
 
 ## Quick start
 

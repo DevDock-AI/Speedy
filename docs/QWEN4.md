@@ -1,7 +1,8 @@
 # Qwen4-35B-A3B on Speedy
 
-**Short version:** Speedy 0.6.5 runs Qwen4-35B-A3B with its MTP drafter, pictures and up to 512K context. Measured on
-one PC with **RTX 3080 20 GB + RTX 3080 10 GB** and Unsloth's **UD-Q4_K_XL** file.
+**Short version:** Speedy 0.6.5 runs Qwen4-35B-A3B with its MTP drafter, pictures and up to 512K context, on Linux and
+Windows, on two cards (20 GB + 10 GB) or one card of 20 GB or more. Measured on one PC with **RTX 3080 20 GB + RTX 3080
+10 GB** and Unsloth's **UD-Q4_K_XL** file; one-card numbers are coming.
 
 ## Speed
 
@@ -13,6 +14,9 @@ and file.
 | short | **173-183** (~174 typical) | 110 | +59% |
 | 128K tokens | **~140** | 91 | +54% |
 | ~442K tokens | **~128-134** | 58 | 2.2x |
+
+In a real coding session (building a web game with OpenCode, temperature 1.0, tools, 20K-50K+ context): median 169
+tokens/s, top 10% 211+, peak 247 (232 requests), same two cards.
 
 Quality checks from the same work: the engine's top predicted token matches llama.cpp's at 98.3% of positions (top-1
 agreement 0.983), and a fact hidden in a long prompt was found 3 times of 3.
@@ -29,15 +33,16 @@ agreement 0.983), and a fact hidden in a long prompt was found 3 times of 3.
 
 ## Install
 
-Linux, NVIDIA:
+NVIDIA, Linux or Windows:
 
 ```bash
-./setup.sh --family qwen4          # or: python3 tools/setup_qwen4.py --gpus <GPU1_UUID>,<GPU2_UUID>
+./setup.sh --family qwen4          # Windows: SETUP.bat --family qwen4 (or START-HERE.bat and pick Qwen4)
+                                   # direct: python3 tools/setup_qwen4.py [--gpus <GPU1_UUID>[,<GPU2_UUID>]]
 ```
 
 It downloads the two UD-Q4_K_XL shards, the MTP sidecar and the picture encoder from `unsloth/Qwen4-35B-A3B-GGUF`
 at a fixed commit (about 39 GB; sizes and checksums are checked), takes the ready-made engine from the release
-(or compiles one with `--build`), then makes:
+(`strata-<linux|windows>-x64-<family>-qwen4.zip`; or compiles one with `--build`), then makes:
 
 | File | Made with |
 |:---|:---|
@@ -47,17 +52,25 @@ at a fixed commit (about 39 GB; sizes and checksums are checked), takes the read
 | `strata` (Qwen4 shape) | `cmake -DSTRATA_SHAPE=qwen4_35b` plus the usual flags (README) |
 | `strata-vision` | `tools/vision` against llama.cpp `73fea302f793` (upstream, after Qwen4 support was added) |
 
-and writes `configs/mine/strata-qwen4-35b-a3b-512k-20g10-vision.json` from the measured preset
-[`configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json).
+and writes a config into `configs/mine/` from one of two presets:
+
+| Cards | Preset | Status |
+|:---|:---|:---|
+| two, 20 GB + 10 GB | [`rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json) | measured (numbers above) |
+| one, 20 GB or more | [`rtx3080-20gb/1x/strata-qwen4-35b-a3b-512k-vision.json`](../configs/cards/rtx3080-20gb/1x/strata-qwen4-35b-a3b-512k-vision.json) | ready, measured numbers coming |
+
+The one-card preset is the two-card one without the layer split: all 40 layers on the card, the experts that do not fit
+in its expert cache computed from RAM, the K/V beyond the first 20,480 positions streamed from RAM (as on two cards),
+MTP drafter and pictures kept.
 The tools need llama.cpp's gguf-py; the installer points `STRATA_GGUF_PY` at that llama.cpp.
 
 Each engine build is compiled for one model shape, so Qwen4 has its own engine (`build-qwen4/strata`, or
-`strata-qwen4` in the release zip `strata-linux-x64-<family>-qwen4.zip`). The Qwen3.8-Flash-Next engine is unchanged.
+`strata-qwen4` in the release zip `strata-<linux|windows>-x64-<family>-qwen4.zip`). The Qwen3.8-Flash-Next engine is unchanged.
 
 ## Limits
 
-- Only the 20 GB + 10 GB two-card setup was measured. On other cards start from the preset and tune
+- Only the 20 GB + 10 GB two-card setup is measured so far. On other cards start from the closest preset and tune
   `--layer-split`, `--kv-resident` and `--max-context`.
-- The installer is Linux only. On Windows, build the Qwen4 engine yourself and use the preset by hand.
+- Windows reads prompts somewhat slower than Linux (as for every model).
 - The picture encoder runs on the CPU, as measured.
 - AMD (HIP) builds of the Qwen4 shape are untested.
