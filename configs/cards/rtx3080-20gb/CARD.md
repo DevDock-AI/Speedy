@@ -19,8 +19,8 @@
 
 | Folder | Contents |
 |:---|:---|
-| [`1x/`](1x/) | one 20 GB card: Qwen4-35B-A3B (`strata-qwen4-35b-a3b-512k-vision.json`, not measured yet); Qwen3.8-Flash-Next Q2_0, IQ3_S, UD-IQ3_XXS, UD-IQ4_XS, UD-Q4_K_XL at 229K (`strata-<quant>.json`) and at 1M (`strata-<quant>-1m.json`) |
-| [`2x/`](2x/) | 20 GB (main, `<GPU1_UUID>`) + 10 GB (`<GPU2_UUID>`), layer split: Qwen4-35B-A3B 512K with pictures (`strata-qwen4-35b-a3b-512k-20g10-vision.json`, measured); Qwen3.8-Flash-Next UD-Q4_K_XL at 229K (`-20g10-pw2`) and 1M (`-1m-20g10`), UD-IQ4_XS and UD-IQ3_XXS from 0 to 1M (`-20g10-pw2`), `llama-swap.yaml` |
+| [`1x/`](1x/) | one 20 GB card: Qwen4-35B-A3B (`strata-qwen4-35b-a3b-512k-vision.json`, 512K, measured); Qwen3.8-Flash-Next Q2_0, IQ3_S, UD-IQ3_XXS, UD-IQ4_XS, UD-Q4_K_XL at 229K (`strata-<quant>.json`) and at 1M (`strata-<quant>-1m.json`) |
+| [`2x/`](2x/) | 20 GB (main, `<GPU1_UUID>`) + 10 GB (`<GPU2_UUID>`), layer split: Qwen4-35B-A3B 1M and 512K with pictures (`strata-qwen4-35b-a3b-1m-20g10-vision.json`, `strata-qwen4-35b-a3b-512k-20g10-vision.json`, measured); Qwen3.8-Flash-Next UD-Q4_K_XL at 229K (`-20g10-pw2`) and 1M (`-1m-20g10`), UD-IQ4_XS and UD-IQ3_XXS from 0 to 1M (`-20g10-pw2`), `llama-swap.yaml` |
 
 All presets use Speedy 0.5 defaults: `reasoning_budget_tokens` 32768 (written out so it is visible; the server default is
 the same), and the tuned MTP drafter `<STRATA_DATA>/mtp/rt-tuned`, which `setup.py` writes next to the stock `mtp/rt`.

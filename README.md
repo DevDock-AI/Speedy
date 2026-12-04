@@ -4,7 +4,7 @@
 
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
-**New in 0.6.5: Qwen4-35B-A3B ready.** 174 tokens/s on two gaming cards, 59% faster than llama.cpp, 2.2x at 442K context.
+**New in 0.6.5: Qwen4-35B-A3B ready.** 173 tok/s on two gaming cards, 57% faster than llama.cpp, 1M context, pictures.
 Also runs **Qwen3.8-Flash-Next** and **Inkling 2 Mini**.
 Built for coding agents: no infinite loops, no broken tool calls, no answers cut off.
 
@@ -33,18 +33,23 @@ Numbers are tokens per second; decode is how fast the answer is written, prefill
 
 Unsloth's UD-Q4_K_XL file, one stream, with the model's MTP drafter. llama.cpp ran in the same test on the same PC and file.
 
-| Decode | Speedy | llama.cpp | |
-|:---|---:|---:|:---|
-| short prompt | **~174** <sub>(173-183)</sub> | 110 | **+59%** |
-| after 128K tokens | **~140** | 91 | +54% |
-| after ~442K tokens | **~130** <sub>(128-134)</sub> | 58 | **2.2x** |
+| Decode, tok/s | Speedy 20 GB + 10 GB | Speedy one 20 GB card | llama.cpp 20 GB + 10 GB |
+|:---|---:|---:|---:|
+| short prompt | **~173** | ~150 | 110 |
+| after ~113K tokens | **142** | 99 | 91 |
+| after ~442K tokens | **133** | 111 | 58 |
+| after ~700K tokens (1M preset) | **121** | | |
+| after ~950K tokens (1M preset) | **111** | | |
 
-In a real coding session (building a web game with OpenCode, temperature 1.0, tools, 20K-50K+ context): median
-**169** tokens/s, top 10% 211+, peak 247 (232 requests).
+A fact hidden in the prompt was found 3 of 3 times at every length, up to 950K tokens. Top-1 agreement with llama.cpp 0.983.
 
-Same answers: top-1 agreement with llama.cpp 0.983, long-prompt recall 3 of 3. MTP drafter, pictures, 512K context,
-tool calls and Qwen4's effort levels (off / low / high / xhigh) included. **One 20 GB card** (RTX 3080 20 GB, 3090,
-4090 class) works too, with a ready-made preset; measured numbers coming. Linux and Windows.
+Smaller files, same two cards: UD-Q3_K_XL ~190 short, 165 at ~113K, 131 at ~442K; UD-Q2_K_XL ~190, 148, 146 tok/s.
+
+In a real coding session (OpenCode, temperature 1.0, tools, 64K-256K context): median **164** tok/s over 1,797
+requests, peak 267.
+
+MTP drafter, pictures, 1M context on two cards (512K on one), tool calls and Qwen4's effort levels
+(off / low / high / xhigh) included. Linux and Windows.
 Details and install: [docs/QWEN4.md](docs/QWEN4.md).
 
 ### Qwen3.8-Flash-Next (125B)
@@ -90,12 +95,13 @@ number was measured, the presets and the switches: [docs/INKLING.md](docs/INKLIN
 3. Pick the model (Qwen4-35B-A3B is the default on one 20 GB card or 20 GB + 10 GB) and the file size. On an RTX 20, 30, 40 or 50 card setup downloads a ready-made engine; on other
    cards it compiles from source ([docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md#from-source-windows)).
 
-**Linux, Qwen4-35B-A3B** (NVIDIA: one card of 20 GB or more, or two with about 30 GB together; 20 GB + 10 GB measured)
+**Linux, Qwen4-35B-A3B** (NVIDIA: one card of 20 GB or more, or two with about 30 GB together; both measured)
 
 ```bash
 git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ./setup.sh --family qwen4   # downloads the model (~39 GB), gets the Qwen4 engine, prepares the drafter, writes the config
+# smaller download: python3 tools/setup_qwen4.py --quant Q3_K_XL   (or Q2_K_XL)
 ```
 
 **Linux, other models**
@@ -139,7 +145,7 @@ The license allows AI-assisted changes for personal use.
 - ⚡ **Fast on cards you can afford.** Every speed change is adopted only after a back-to-back comparison and a quality check. A follow-up turn in a long conversation is read from cache.
 - 📚 **Long context.** 229K tokens as Qwen3.8-Flash-Next ships, growing to 1M in the same config.
 - 🔌 **Drop-in API.** OpenAI- and Anthropic-compatible, images in chat included.
-- 🆕 **Qwen4-35B-A3B.** MTP drafter, pictures, 512K context, tool calls and Qwen4's off / low / high / xhigh effort levels ([docs/QWEN4.md](docs/QWEN4.md)).
+- 🆕 **Qwen4-35B-A3B.** MTP drafter, pictures, 1M context, tool calls and Qwen4's off / low / high / xhigh effort levels ([docs/QWEN4.md](docs/QWEN4.md)).
 
 Every default can be turned off, and a request's own settings always win
 ([docs/SPEEDY_DEFAULTS.md](docs/SPEEDY_DEFAULTS.md)). The benchmark scores are single runs on our own task subset;
@@ -159,8 +165,8 @@ ulimit -l unlimited
 
 | Folder | Contents |
 |---|---|
-| [`rtx3080-20gb/1x/`](configs/cards/rtx3080-20gb/1x/) | one RTX 3080 20 GB: Qwen4-35B-A3B (512K, pictures; numbers coming), and every Qwen3.8-Flash-Next file size at 229K and at 1M context |
-| [`rtx3080-20gb/2x/`](configs/cards/rtx3080-20gb/2x/) | RTX 3080 20 GB + RTX 3080 10 GB: Qwen4-35B-A3B (512K, pictures), and Qwen3.8-Flash-Next UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS with the current defaults, plus a `llama-swap.yaml` to switch between them |
+| [`rtx3080-20gb/1x/`](configs/cards/rtx3080-20gb/1x/) | one RTX 3080 20 GB: Qwen4-35B-A3B (512K, pictures), and every Qwen3.8-Flash-Next file size at 229K and at 1M context |
+| [`rtx3080-20gb/2x/`](configs/cards/rtx3080-20gb/2x/) | RTX 3080 20 GB + RTX 3080 10 GB: Qwen4-35B-A3B (1M and 512K, pictures), and Qwen3.8-Flash-Next UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS with the current defaults, plus a `llama-swap.yaml` to switch between them |
 | [`rtx3080-10gb/1x/`](configs/cards/rtx3080-10gb/1x/), [`2x/`](configs/cards/rtx3080-10gb/2x/) | one and two RTX 3080 10 GB, plus `llama-swap.yaml` |
 
 Got a different card? Copy [`configs/cards/_template/`](configs/cards/_template/) ([how](configs/README.md#add-a-card)),

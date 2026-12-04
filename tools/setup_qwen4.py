@@ -1,11 +1,13 @@
 """tools/setup_qwen4.py - install Qwen4-35B-A3B on Speedy (NVIDIA; Linux and Windows): files, engine, pack, drafter, config.
 
     ./setup.sh --family qwen4            (setup.py hands over to this script)
-    python3 tools/setup_qwen4.py [--models-dir DIR] [--gpus UUID1,UUID2] [--no-vision] [--dry-run] [--yes]
+    python3 tools/setup_qwen4.py [--quant Q4_K_XL|Q3_K_XL|Q2_K_XL] [--context 1m|512k] [--models-dir DIR]
+                                 [--gpus UUID1,UUID2] [--no-vision] [--dry-run] [--yes]
 
 The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.md):
 
-  1. download Unsloth's UD-Q4_K_XL GGUF (2 shards), the MTP sidecar and the picture encoder (mmproj-F16) from
+  1. download Unsloth's UD-Q4_K_XL GGUF (or --quant UD-Q3_K_XL / UD-Q2_K_XL; 2 shards, shard 2 is the same
+     per-layer embedding file for all three and sits next to shard 1), the MTP sidecar and the picture encoder (mmproj-F16) from
      unsloth/Qwen4-35B-A3B-GGUF at a fixed commit; sizes and SHA-256 are checked
   2. llama.cpp at QWEN4_LLAMA_CPP_COMMIT (the first upstream commits that know Qwen4): its gguf-py for the tools
      below and its mtmd library for the picture reader
@@ -15,10 +17,11 @@ The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.
      --n-expert 256) and the MTP drafter runtime (tools/mtp_qwen4_rt.py)
   5. strata-vision against that llama.cpp (CPU encoder, as measured) into build-vision-qwen4/, unless --no-vision
   6. configs/mine/<preset> from the ready-made preset with your paths and cards: two cards (the bigger one first)
-     -> the 20 GB + 10 GB preset; one card of 20 GB or more -> the one-card preset
+     -> the 20 GB + 10 GB preset (1M context; --context 512k for the 512K one); one card of 20 GB or more -> the
+     one-card preset (512K)
 
-Linux and Windows (Windows: the release zip, or Visual Studio + the CUDA toolkit to compile).  The 20 GB + 10 GB
-preset was measured; the one-card preset is not measured yet.  Other cards: see docs/QWEN4.md.
+Linux and Windows (Windows: the release zip, or Visual Studio + the CUDA toolkit to compile).  Both presets were
+measured (20 GB + 10 GB and one 20 GB card).  Other cards: see docs/QWEN4.md.
 """
 from __future__ import annotations
 
@@ -38,11 +41,17 @@ ROOT = Path(__file__).resolve().parent.parent
 HF_REPO = "unsloth/Qwen4-35B-A3B-GGUF"
 HF_REV = "85a51187d937d87d799be9a10fa30732ee31432c"
 # path in the repository -> (size, sha256 or None)
+# shard 1 of each quant (the experts and the rest of the model)
+QUANTS = {
+    "Q4_K_XL": (24719106144, "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"),
+    "Q3_K_XL": (19360743520, "3ecae346a732f093669d01389afa4f2c3a2cf5cc0642a4fc58e4cc2733050967"),
+    "Q2_K_XL": (16161538144, "3f2281d1735242bfc7d44d28f151e54a3b3d963c2796b320a2621eca7ef0f75a"),
+}
+# shard 2 = the per-layer embeddings (PLE): the same file in every quant.  It must sit next to shard 1 under the same
+# quant's name (llama.cpp and the picture reader look for it there; a shard 2 of another name gives
+# "duplicate split shard number")
+PLE_SHARD = (11520258240, "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4")
 FILES = {
-    "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf":
-        (24719106144, "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"),
-    "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf":
-        (11520258240, "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"),
     "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf":
         (2006805984, "397b01d27efe1fc0f3f53bafb33f9d4f065cb1c22d7e4b5d042823e03b571f89"),
     "mmproj-F16.gguf": (899283200, "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"),
@@ -53,8 +62,9 @@ QWEN4_LLAMA_CPP_COMMIT = "73fea302f79394ea56cf0a2d057fdd13f663f571"
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
 CARDS = ROOT / "configs" / "cards" / "rtx3080-20gb"
-PRESET = CARDS / "2x" / "strata-qwen4-35b-a3b-512k-20g10-vision.json"        # two cards, 20 GB + 10 GB (measured)
-PRESET_1X = CARDS / "1x" / "strata-qwen4-35b-a3b-512k-vision.json"          # one card of 20 GB or more (GPU test pending)
+PRESET = CARDS / "2x" / "strata-qwen4-35b-a3b-1m-20g10-vision.json"          # two cards, 20 GB + 10 GB, 1M (measured)
+PRESET_512K = CARDS / "2x" / "strata-qwen4-35b-a3b-512k-20g10-vision.json"   # two cards, 512K (measured)
+PRESET_1X = CARDS / "1x" / "strata-qwen4-35b-a3b-512k-vision.json"          # one card of 20 GB or more, 512K (measured)
 MIN_VRAM_GB = 19.5                               # one 20 GB card, or the measured pair
 RELEASE_URL = ("https://github.com/DevDock-AI/Speedy/releases/download/v{version}/strata-"
                + ("windows" if WIN else "linux") + "-x64-{fam}-qwen4.zip")
@@ -76,6 +86,43 @@ def run(cmd: list, dry: bool, env: dict | None = None) -> None:
 
 def hf_url(path: str) -> str:
     return f"https://huggingface.co/{HF_REPO}/resolve/{HF_REV}/{path}"
+
+
+def shard(quant: str, n: int) -> str:
+    """Path in the repository (and under the models dir) of shard n of a quant."""
+    return f"UD-{quant}/Qwen4-35B-A3B-UD-{quant}-0000{n}-of-00002.gguf"
+
+
+def pack_name(quant: str) -> str:
+    return "pack-ud-" + quant.lower().replace("_", "")          # Q4_K_XL -> pack-ud-q4kxl
+
+
+def get_ple(mdir: Path, quant: str, dry: bool) -> None:
+    """Shard 2 next to this quant's shard 1: a link to one already downloaded for another quant, else a download."""
+    dst = mdir / shard(quant, 2)
+    done = dst.with_name(dst.name + ".done")
+    if not (done.exists() and dst.exists()):
+        for q in QUANTS:
+            src = mdir / shard(q, 2)
+            if q == quant or not (src.exists() and src.with_name(src.name + ".done").exists()):
+                continue
+            if src.stat().st_size != PLE_SHARD[0]:
+                continue
+            say(f"  link {dst.name} -> {src}")
+            if dry:
+                return
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.unlink(missing_ok=True)
+            try:
+                os.link(src, dst)
+            except OSError:
+                try:
+                    os.symlink(src, dst)
+                except OSError:
+                    break
+            done.write_text("ok\n")
+            return
+    download(hf_url(shard(quant, 2)), dst, *PLE_SHARD, dry)
 
 
 def sha256(p: Path) -> str:
@@ -173,20 +220,22 @@ def gpu_list() -> list:
     return sorted(rows, key=lambda r: -r[1])
 
 
-def pick_preset(cards: list) -> tuple:
-    """(preset, cards used) for [(uuid, GiB)]: two cards -> the measured 20 GB + 10 GB preset, else one card of 20 GB
-    or more -> the one-card preset.  None when nothing fits."""
+def pick_preset(cards: list, context: str = "1m") -> tuple:
+    """(preset, cards used) for [(uuid, GiB)]: two cards -> the measured 20 GB + 10 GB preset (1M, or 512K), else one
+    card of 20 GB or more -> the one-card preset (512K).  None when nothing fits."""
     if len(cards) >= 2 and cards[0][1] + cards[1][1] >= 28:
-        return PRESET, cards[:2]
+        return (PRESET_512K if context == "512k" else PRESET), cards[:2]
     if cards and cards[0][1] >= MIN_VRAM_GB:
         return PRESET_1X, cards[:1]
     return None, []
 
 
 def fill_preset(preset: dict, speedy_dir: Path, models_dir: Path, log_dir: Path, gpus: list,
-                vision: bool, engine: Path | None = None) -> dict:
-    """The ready-made preset with this PC's paths and cards (no placeholder left)."""
+                vision: bool, engine: Path | None = None, quant: str = "Q4_K_XL") -> dict:
+    """The ready-made preset with this PC's paths, cards and quant (no placeholder left)."""
     text = json.dumps(preset)
+    if quant != "Q4_K_XL":
+        text = text.replace("UD-Q4_K_XL", "UD-" + quant).replace(pack_name("Q4_K_XL"), pack_name(quant))
     text = (text.replace("<SPEEDY_DIR>", str(speedy_dir)).replace("<MODELS_DIR>", str(models_dir))
                 .replace("<LOG_DIR>", str(log_dir)))
     cfg = json.loads(text)
@@ -207,7 +256,11 @@ def fill_preset(preset: dict, speedy_dir: Path, models_dir: Path, log_dir: Path,
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--models-dir", default=str(ROOT / "models"), help="where the files go (needs ~40 GB)")
+    ap.add_argument("--quant", choices=list(QUANTS), default="Q4_K_XL",
+                    help="Unsloth UD quant: Q4_K_XL (default, best answers), Q3_K_XL or Q2_K_XL (smaller download, a bit faster)")
+    ap.add_argument("--context", choices=["1m", "512k"], default="1m",
+                    help="two cards: 1M (default) or 512K tokens; one card is always 512K")
+    ap.add_argument("--models-dir", default=str(ROOT / "models"), help="where the files go (needs ~30-40 GB)")
     ap.add_argument("--gpus", help="one or two CUDA GPU UUIDs, the bigger card first (default: from nvidia-smi)")
     ap.add_argument("--vram-gb", type=float, help="with --gpus: the VRAM in GiB, for the preset choice")
     ap.add_argument("--engine", help="an engine already built for the Qwen4 shape")
@@ -220,7 +273,10 @@ def main(argv=None) -> int:
     mdir = Path(a.models_dir).resolve() / "qwen4-35b-a3b"
     py = sys.executable
 
-    say("1. files")
+    q = a.quant
+    say(f"1. files (UD-{q})")
+    download(hf_url(shard(q, 1)), mdir / shard(q, 1), *QUANTS[q], dry)
+    get_ple(mdir, q, dry)
     for path, (size, digest) in FILES.items():
         if path == VISION_FILE and not vision:
             continue
@@ -239,9 +295,9 @@ def main(argv=None) -> int:
         run(["cmake", "--build", ROOT / "build-qwen4", "--target", "strata", "-j"], dry)
 
     say("4. pack, expert profile, MTP drafter")
-    shard1 = mdir / "UD-Q4_K_XL" / "Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
-    if not (mdir / "pack-ud-q4kxl" / "native_experts.txt").exists():
-        run([py, ROOT / "tools" / "iq_pack.py", "--gguf", shard1, "--compat-bf16", "--out", mdir / "pack-ud-q4kxl"], dry, env)
+    shard1, pack = mdir / shard(q, 1), mdir / pack_name(q)
+    if not (pack / "native_experts.txt").exists():
+        run([py, ROOT / "tools" / "iq_pack.py", "--gguf", shard1, "--compat-bf16", "--out", pack], dry, env)
     if not (mdir / "expert-profile-40x256.bin").exists():
         run([py, ROOT / "tools" / "make_profile.py", "--no-base", "--n-layer", "40", "--n-expert", "256",
              "--out", mdir / "expert-profile-40x256.bin"], dry, env)
@@ -263,13 +319,14 @@ def main(argv=None) -> int:
         cards = [(u, a.vram_gb or (30.0 if len(uuids) >= 2 else 20.0)) for u in uuids]
     else:
         cards = gpu_list()
-    preset, used = pick_preset(cards)
+    preset, used = pick_preset(cards, a.context)
     if preset is None:
         raise SystemExit("Qwen4-35B-A3B needs one NVIDIA card of 20 GB or more, or two cards with about 30 GB together")
-    say(f"  preset: {preset.relative_to(ROOT)}" + ("" if preset == PRESET else "   (one card: not measured yet)"))
+    say(f"  preset: {preset.relative_to(ROOT)}  (UD-{q})")
     cfg = fill_preset(json.loads(preset.read_text(encoding="utf-8")), ROOT, Path(a.models_dir).resolve(),
-                      ROOT / "logs", [u for u, _ in used], vision, engine)
-    out = ROOT / "configs" / "mine" / preset.name
+                      ROOT / "logs", [u for u, _ in used], vision, engine, q)
+    name = preset.name if q == "Q4_K_XL" else preset.name.replace("qwen4-35b-a3b-", f"qwen4-35b-a3b-{q.lower()}-")
+    out = ROOT / "configs" / "mine" / name
     if not dry:
         out.parent.mkdir(parents=True, exist_ok=True)
         (ROOT / "logs").mkdir(exist_ok=True)

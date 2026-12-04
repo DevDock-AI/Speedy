@@ -86,6 +86,9 @@ jobs:
           ref: ${{ env.TAG }}
       - name: The pin matches tools/setup_qwen4.py
         run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
+      - name: The Qwen4 installer's tests (quants, 1M/512K cards, dry run)
+        shell: bash
+        run: python3 -m unittest tools.test_setup_qwen4
       - run: cmake -S . -B build-qwen4 -G Ninja $FLAGS -DSTRATA_SHAPE=qwen4_35b "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS"
       - run: cmake --build build-qwen4 --target strata -j 4
       - run: |
@@ -156,6 +159,9 @@ jobs:
       - name: The pin matches tools/setup_qwen4.py
         shell: bash
         run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
+      - name: The Qwen4 installer's tests (quants, 1M/512K cards, dry run)
+        shell: bash
+        run: python -m unittest tools.test_setup_qwen4
       - uses: Jimver/cuda-toolkit@v0.2.36
         with:
           cuda: "13.0.3"
