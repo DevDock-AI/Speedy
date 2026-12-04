@@ -89,6 +89,9 @@ O200K_PATTERN = (
     r"|\s+"
 )
 O200K_PRES = ("o200k", "o200k_base", "gpt-4o", "inkling", "inkling2")
+# Qwen4 (`tokenizer.ggml.pre` = "qwen4"): the qwen35 splitting rule with ignore_merges (llama.cpp src/llama-vocab.cpp;
+# Strata #7784).
+IGNORE_MERGES_PRES = O200K_PRES + ("qwen4",)
 
 
 def _sequence_findall(patterns, text: str) -> list[str]:
@@ -132,7 +135,7 @@ class Tokenizer:
             if parts[0] not in self.ids or parts[1] not in self.ids:
                 raise ValueError("merge %d names a token outside the vocabulary: %r" % (i, m))
             self.ranks[(parts[0], parts[1])] = i
-        self.ignore_merges = pre in O200K_PRES      # Inkling-2-Mini (o200k): a piece that is one vocabulary entry is that id
+        self.ignore_merges = pre in IGNORE_MERGES_PRES   # Inkling-2-Mini (o200k): a piece that is one vocabulary entry is that id
         if str(pre).startswith("deepseek"):
             seq = [regex.compile(x) for x in DEEPSEEK3_PATTERNS]
             self._split = lambda text: _sequence_findall(seq, text)

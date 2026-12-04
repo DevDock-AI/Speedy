@@ -72,6 +72,18 @@ int main() {
         in.later = true;
         check(reserve_mib(in) == 1496, "the workaround reserve: 1400 + 96");
     }
+    // a bigger native MTP pack books its own size (Strata #6582; Qwen4-35B-A3B's Q8_0 sidecar)
+    {
+        Inputs in;
+        in.base_reserve_mib = 1800;
+        in.later = true;
+        in.drafter = true;
+        check(reserve_mib(in) == 1800 + 96 + 1000, "the default drafter_mib is kDrafterMib");
+        in.drafter_mib = 2200;
+        check(reserve_mib(in) == 1800 + 96 + 2200, "a custom drafter_mib applies with the drafter");
+        in.drafter = false;
+        check(reserve_mib(in) == 1800 + 96, "drafter_mib is ignored without the drafter");
+    }
     // the proposal: the window term grows with the number of window sizes (--spec 4 -> windows of 1..6 tokens)
     check(proposed_window_mib(1) == 96 + 48, "proposal: one window size = the arena and the burst");
     check(proposed_window_mib(6) == 96 + 5 * 6 + 48, "proposal: six sizes = 174 MiB");

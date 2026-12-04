@@ -675,6 +675,28 @@ OWN_PATH_FAMILIES = {
                "vision": True, "state_gb": 0.07}
 }
 PREVIEW_FAMILIES = OWN_PATH_FAMILIES             # the earlier name (tools and tests that import it)
+# 0.6.5: Qwen4-35B-A3B, an engine compiled for its own shape (-DSTRATA_SHAPE=qwen4_35b); tools/setup_qwen4.py installs
+# it (files, engine, pack, profile, MTP drafter, picture reader, the measured 20 GB + 10 GB config).  First in the menu.
+QWEN4_FAMILY = {
+    "qwen4": {"title": "Qwen4-35B-A3B", "by": "Qwen; UD-Q4_K_XL by Unsloth",
+              "about": "new in 0.6.5: MTP drafter, pictures, 512K context (NVIDIA: one 20 GB card, or 20 GB + 10 GB)"},
+}
+
+
+def qwen4_recommended(hip: bool, cards: list) -> bool:
+    """Qwen4 is the menu's default on NVIDIA (Linux and Windows) when one of its presets fits: one card of 20 GB or
+    more, or two cards with about 30 GB together (the measured 20 GB + 10 GB).  Two 10 GB cards (20 GB in all) do not
+    fit the 2-card preset's split, so they keep the old default."""
+    if hip:
+        return False
+    v = sorted((float(g.get("vram_gb") or 0) for g in cards), reverse=True)
+    return bool(v) and (v[0] >= 19.5 or (len(v) >= 2 and v[0] + v[1] >= 28))
+
+
+def install_qwen4(a) -> int:
+    """Hand over to tools/setup_qwen4.py."""
+    cmd = [sys.executable, str(ROOT / "tools" / "setup_qwen4.py")] + (["--yes"] if a.yes else [])
+    return subprocess.run(cmd).returncode
 
 # DeepSeek-V4.1-Flash (GGUF architecture deepseek41), Unsloth's UD-Q8_K_XL at the revision the port was checked against: a
 # family with an engine of its own (strata-dsv41, src/dsv41, ported from Project Maya's maya-ds4, MIT) that is not a
@@ -9263,8 +9285,8 @@ def main() -> int:
     if sys.platform == "darwin" and not CONTROL:       # a Mac: metal/setup_mac.py (the Metal engine); the app (Control mode) goes on below
         return mac_setup(sys.argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--family", choices=list(FAMILIES) + list(PREVIEW_FAMILIES) + list(MULTI_FILE_FAMILIES),
-                    help="qwen = Qwen3.8-Flash-Next, swift = Swift 1.5, qwen36 = Qwen3.6-35B-A3B (pictures with --vision, "
+    ap.add_argument("--family", choices=list(QWEN4_FAMILY) + list(FAMILIES) + list(PREVIEW_FAMILIES) + list(MULTI_FILE_FAMILIES),
+                    help="qwen4 = Qwen4-35B-A3B (NVIDIA, one 20 GB card or 20 GB + 10 GB; tools/setup_qwen4.py, docs/QWEN4.md), qwen = Qwen3.8-Flash-Next, swift = Swift 1.5, qwen36 = Qwen3.6-35B-A3B (pictures with --vision, "
                          "several requests at once with --parallel; docs/QWEN36.md), deepseek41 = DeepSeek-V4.1-Flash "
                          "(the official 1.75 / 2.00 / 2.25 bpw versions, 239 / 257 / 274 GB; docs/DEEPSEEK41.md)")
     ap.add_argument("--model", choices=list(dict.fromkeys([*MODELS, *(m for f in PREVIEW_FAMILIES.values()
@@ -9808,13 +9830,22 @@ def main() -> int:
         for j, f in enumerate([*OWN_PATH_FAMILIES, *MULTI_FILE_FAMILIES], len(fams) + 1):   # families with an engine path of their own
             d = {**OWN_PATH_FAMILIES, **MULTI_FILE_FAMILIES}[f]
             say(f"  {j}) {d['title']:20s} {d['by']} - {d['about']}   [new]")
+        q4 = QWEN4_FAMILY["qwen4"]                     # 0.6.5: listed as 0, the default where the measured setup fits
+        say(f"  0) {q4['title']:20s} {q4['by']} - {q4['about']}   [new]")
         allf = fams + list(OWN_PATH_FAMILIES) + list(MULTI_FILE_FAMILIES)
+        # the interactive default; --yes without --family (scripts) keeps the earlier pick, so an unattended run never
+        # switches to a different 39 GB download
+        if not a.yes and not a.model and not adopted and qwen4_recommended(hip, locals().get("chosen") or [gpu]):
+            rec_fam = "qwen4"
         if upgrade:
             say("  " + upgrade[2])
         if tier_note(ram, low_ram_vram(gpu)) and rec_fam == "swift":
             say("  " + tier_note(ram, low_ram_vram(gpu)))
-        family = allf[int(ask("Which model?", [str(i) for i in range(1, len(allf) + 1)],
-                              str(allf.index(rec_fam) + 1), a.yes)) - 1]
+        pick = int(ask("Which model?", [str(i) for i in range(0, len(allf) + 1)],
+                       "0" if rec_fam == "qwen4" else str(allf.index(rec_fam) + 1), a.yes))
+        family = "qwen4" if pick == 0 else allf[pick - 1]
+    if family in QWEN4_FAMILY:                         # Qwen4-35B-A3B: its own installer
+        return install_qwen4(a)
     if family in OWN_PATH_FAMILIES:                    # Qwen3.6: its own engine path, its own steps 2-7
         return install_own_path(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopted)
     if family in MULTI_FILE_FAMILIES:                  # DeepSeek-V4.1-Flash: nine shards, its own engine, several cards

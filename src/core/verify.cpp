@@ -991,8 +991,7 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
         err = "verify: " + why + " (the verify window reproduces the default native decode path)";
         return false;
     }
-    if (!strata::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr) || ss.k != 10 || g.ssm_state_size != 128 ||
-        g.ssm_d_conv != 4) {
+    if (!strata::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr) || !strata::core::verify_shape_ok(g, ss.k)) {
         err = "verify: geometry differs from the artifact's";
         return false;
     }
@@ -2547,10 +2546,10 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
         const int32_t* route_res = hits_.d_route_res != nullptr ? hits_.d_route_res : hits_.d_res;   // R17 P1: the union, not the slots
         // STRATA_RP_SNAPSHOT: the bias reads a residency snapshot taken at a fixed point (hits_.d_rp), not the live table
         // the tier's swaps land in at timing-dependent moments; the plan below still reads the live table (d_res)
-        if (route_prior > 0.0f && NE == 512 && K == 10 && route_res != nullptr)
+        if (route_prior > 0.0f && NE == strata::core::kCompiledGeometry.n_expert && K == strata::core::kCompiledGeometry.n_expert_used && route_res != nullptr)
             route_prior_top10(logits_ + tb * NE, (hits_.d_rp != nullptr ? hits_.d_rp : route_res) + l * g.n_expert,
                               route_prior, ids_ + tb * K, w_ + tb * K, n, cs);
-        if (route_resident_cfg().margin > 0.0f && NE == 512 && K == 10 && route_res != nullptr) {
+        if (route_resident_cfg().margin > 0.0f && NE == strata::core::kCompiledGeometry.n_expert && K == strata::core::kCompiledGeometry.n_expert_used && route_res != nullptr) {
             // STRATA_ROUTE_RESIDENT: after the router, before the plan/doorbell read ids_/w_ (opt-in, changes the output)
             try {
                 native_route_resident(logits_ + tb * NE, ids_ + tb * K, w_ + tb * K, route_res + l * g.n_expert, n,

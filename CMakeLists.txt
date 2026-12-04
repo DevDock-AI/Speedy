@@ -355,6 +355,11 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(batch_read_test PRIVATE include)
   add_test(NAME batch_read_test COMMAND batch_read_test)
   # the model's geometry from its metadata, and the check against the kernels' compiled shape (synthetic)
+  # Qwen4-35B-A3B: 40 trunk layers everywhere (geometry readers, the native-dense/tp trunk filter, the pack); real files via args
+  add_executable(qwen4_trunk_test tests/core/qwen4_trunk_test.cpp)
+  target_link_libraries(qwen4_trunk_test PRIVATE strata_artifact)
+  add_test(NAME qwen4_trunk_test COMMAND qwen4_trunk_test)
+  set_tests_properties(qwen4_trunk_test PROPERTIES SKIP_RETURN_CODE 77)
   add_executable(gguf_geometry_test tests/core/gguf_geometry_test.cpp)
   target_link_libraries(gguf_geometry_test PRIVATE strata_artifact)
   add_test(NAME gguf_geometry_test COMMAND gguf_geometry_test)
@@ -805,6 +810,11 @@ endif()
   if(STRATA_BUILD_TESTS AND STRATA_NATIVE_EXPERTS)
     # native_experts.txt v2-v4 (the real packs' copies and the per-role shard column) and the arena filled from
     # synthetic GGUF shards at the real expert dimensions
+    # Qwen4-35B-A3B: the pack's table is the 40-layer trunk (the in-file MTP block left out), read with the compiled shape
+    add_executable(native_layout_qwen4_test tests/core/native_layout_qwen4_test.cpp)
+    target_link_libraries(native_layout_qwen4_test PRIVATE strata_engine)
+    add_test(NAME native_layout_qwen4_test COMMAND native_layout_qwen4_test)
+    set_tests_properties(native_layout_qwen4_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
     add_executable(expert_layout_test tests/core/expert_layout_test.cpp)
     target_link_libraries(expert_layout_test PRIVATE strata_engine)
     add_test(NAME expert_layout_test COMMAND expert_layout_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/native_experts)

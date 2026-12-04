@@ -66,6 +66,50 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  # Qwen4-35B-A3B (0.6.5): the engine for its own compiled shape and the picture reader built against the first upstream
+  # llama.cpp that knows Qwen4 (QWEN4_LLAMA_CPP_COMMIT in tools/setup_qwen4.py); a zip of its own (Linux here, Windows below)
+  linux-qwen4:
+    name: Linux engine, Qwen4-35B-A3B
+    if: inputs.os != 'windows'
+    runs-on: ubuntu-24.04
+    container: nvidia/cuda:13.0.3-devel-ubuntu22.04
+    timeout-minutes: 340
+    env:
+      QWEN4_LLAMA: 73fea302f79394ea56cf0a2d057fdd13f663f571
+    steps:
+      - run: apt-get update && apt-get install -y ninja-build git python3 python3-pip zip unzip curl && pip3 install cmake==3.31.6
+      - run: |
+          curl -fsSL https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz | tar xz
+          cp gh_*/bin/gh /usr/local/bin/
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: The pin matches tools/setup_qwen4.py
+        run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
+      - name: The Qwen4 installer's tests (quants, 1M/512K cards, dry run)
+        shell: bash
+        run: python3 -m unittest tools.test_setup_qwen4
+      - run: cmake -S . -B build-qwen4 -G Ninja $FLAGS -DSTRATA_SHAPE=qwen4_35b "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS"
+      - run: cmake --build build-qwen4 --target strata -j 4
+      - run: |
+          curl -fsSL -o llama.zip https://github.com/ggml-org/llama.cpp/archive/$QWEN4_LLAMA.zip
+          unzip -q llama.zip && mv llama.cpp-$QWEN4_LLAMA llama-qwen4
+      - run: cmake -S tools/vision -B build-vision-qwen4 -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_DIR=$PWD/llama-qwen4
+      - run: cmake --build build-vision-qwen4 --target strata-vision -j 4
+      - name: Package
+        run: |
+          mkdir pkg && cp build-qwen4/strata pkg/strata-qwen4 && cp build-vision-qwen4/bin/strata-vision pkg/strata-vision-qwen4
+          python3 - <<'PY'
+          import json, os
+          json.dump({"version": os.environ["TAG"].lstrip("v"), "backend": "cuda", "toolkit": 13, "archs": [int(os.environ["ARCHS"])],
+                     "ptx": False, "source": "release", "isa_floor": "avx2", "shape": "qwen4_35b", "vision": "cpu",
+                     "vision_llama_cpp": os.environ["QWEN4_LLAMA"]}, open("pkg/BUILD.json", "w"), indent=1)
+          PY
+          cd pkg && zip -9 ../strata-linux-x64-$FAM-qwen4.zip strata-qwen4 strata-vision-qwen4 BUILD.json
+      - run: gh release upload "$TAG" strata-linux-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   windows:
     name: Windows engine
     if: inputs.os != 'linux'
@@ -97,5 +141,53 @@ jobs:
           cd pkg && 7z a -tzip -mx=9 ../strata-windows-x64-$FAM.zip strata.exe BUILD.json strata-inkling.exe
       - shell: bash
         run: gh release upload "$TAG" strata-windows-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Qwen4-35B-A3B on Windows: the windows job's toolchain and flags, the Qwen4 shape, and strata-vision (static runtime)
+  windows-qwen4:
+    name: Windows engine, Qwen4-35B-A3B
+    if: inputs.os != 'linux'
+    runs-on: windows-2022
+    timeout-minutes: 340
+    env:
+      QWEN4_LLAMA: 73fea302f79394ea56cf0a2d057fdd13f663f571
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: The pin matches tools/setup_qwen4.py
+        shell: bash
+        run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
+      - name: The Qwen4 installer's tests (quants, 1M/512K cards, dry run)
+        shell: bash
+        run: python -m unittest tools.test_setup_qwen4
+      - uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: "13.0.3"
+          method: local
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: cmake -S . -B build-qwen4 -G Ninja ${{ env.FLAGS }} -DSTRATA_SHAPE=qwen4_35b "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
+      - run: cmake --build build-qwen4 --target strata -j 4
+      - name: llama.cpp for the picture reader
+        shell: bash
+        run: |
+          curl -fsSL -o llama.zip https://github.com/ggml-org/llama.cpp/archive/$QWEN4_LLAMA.zip
+          7z x -y llama.zip > /dev/null && mv llama.cpp-$QWEN4_LLAMA llama-qwen4
+      - run: cmake -S tools/vision -B build-vision-qwen4 -G Ninja -DCMAKE_BUILD_TYPE=Release "-DLLAMA_DIR=${{ github.workspace }}/llama-qwen4"
+      - run: cmake --build build-vision-qwen4 --target strata-vision -j 4
+      - name: Package
+        shell: bash
+        run: |
+          mkdir pkg && cp build-qwen4/strata.exe pkg/strata-qwen4.exe && cp build-vision-qwen4/bin/strata-vision.exe pkg/strata-vision-qwen4.exe
+          python - <<'PY'
+          import json, os
+          json.dump({"version": os.environ["TAG"].lstrip("v"), "backend": "cuda", "toolkit": 13, "archs": [int(os.environ["ARCHS"])],
+                     "ptx": False, "source": "release", "isa_floor": "avx2", "shape": "qwen4_35b", "vision": "cpu",
+                     "vision_llama_cpp": os.environ["QWEN4_LLAMA"]}, open("pkg/BUILD.json", "w"), indent=1)
+          PY
+          cd pkg && 7z a -tzip -mx=9 ../strata-windows-x64-$FAM-qwen4.zip strata-qwen4.exe strata-vision-qwen4.exe BUILD.json
+      - shell: bash
+        run: gh release upload "$TAG" strata-windows-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}

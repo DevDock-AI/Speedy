@@ -1,4 +1,5 @@
 #include "strata/core/native_dense.hpp"
+#include "strata/core/geometry.hpp"
 #include "strata/kernels/fused_gr.hpp"
 #include <cstdlib>
 #include "strata/core/weights.hpp"
@@ -166,6 +167,9 @@ std::vector<uint8_t> q8_0_of_bf16(const uint16_t* x, uint64_t n) {
 bool eligible(const strata::TensorInfo& tensor, bool include_ple_key) {
     const auto& name = tensor.name;
     if (name.rfind("blk.", 0) != 0) return false;
+    // an in-file MTP block (Qwen4-35B-A3B: blk.40, nextn_predict_layers 1) is not a trunk layer: the drafter reads its
+    // own runtime (tools/mtp_qwen4_rt.py), and the canonical table holds the trunk only
+    if (!strata::core::is_trunk_tensor(name)) return false;
     // Match the native PLE kernel: Q2_0, IQ3_XXS, IQ4_XS and Q8_0 (UD-Q4_K_XL). Other keys retain the packed BF16
     // fallback.
     if (name == "blk.1.ple_key.weight")

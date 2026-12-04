@@ -166,6 +166,46 @@ class Model:
                 if t.name in self.where:
                     raise ValueError(f"{p.name}: duplicate tensor {t.name}")
                 self.where[t.name] = (g, t, mm, p)
+        self.split_merged(self.files[0].metadata)
+
+    def split_merged(self, meta: dict) -> int:
+        """llama.cpp's merged qwen4exp tensors (Unsloth's Qwen4-35B-A3B files) read as the tensors the engine names:
+        attn_qkv_gate -> attn_qkv + attn_gate, ssm_beta_alpha -> ssm_beta + ssm_alpha, hc_*_down_inject -> hc_*_down
+        + hc_*_inject, split along ne1 (the order of llama.cpp's create_merged).  A row is whole blocks, so every part
+        is a byte slice of the source.  The engine's GgufFile::merged_splits does the same.  Returns the tensors split."""
+        if meta.get("general.architecture") != "qwen4exp":
+            return 0
+        p = "qwen4exp."
+        state, group, inner = (int(meta.get(p + k) or 0) for k in ("ssm.state_size", "ssm.group_count", "ssm.inner_size"))
+        hc, lr = (int(meta.get(p + k) or 0) for k in ("hyper_connection.count", "hyper_connection.low_rank"))
+        specs = {}
+        if state and group and inner:
+            specs["attn_qkv_gate.weight"] = [("attn_qkv.weight", 2 * state * group + inner), ("attn_gate.weight", inner)]
+            specs["ssm_beta_alpha.weight"] = [("ssm_beta.weight", inner // state), ("ssm_alpha.weight", inner // state)]
+        if hc and lr:
+            for k in ("attn", "ffn"):
+                specs["hc_%s_down_inject.weight" % k] = [("hc_%s_down.weight" % k, lr), ("hc_%s_inject.weight" % k, hc)]
+        n = 0
+        for name in [x for x in self.where if x.startswith("blk.")]:
+            suffix = name.split(".", 2)[2]
+            if suffix not in specs:
+                continue
+            g, t, mm, path = self.where[name]
+            parts = specs[suffix]
+            total = sum(r for _, r in parts)
+            size = t.expected_bytes()
+            if len(t.shape) != 2 or t.shape[1] != total or not size or size % total:
+                raise ValueError(f"{name}: {t.shape} does not split into {parts}")
+            row, first, prefix = size // total, 0, name[: -len(suffix)]
+            del self.where[name]
+            for part, rows in parts:
+                if prefix + part in self.where:
+                    raise ValueError(f"{prefix + part} is in the file and in the merged {name}")
+                self.where[prefix + part] = (g, G.TensorInfo(prefix + part, [t.shape[0], rows], t.type_id, t.type_name,
+                                                             t.offset + first * row), mm, path)
+                first += rows
+            n += 1
+        return n
 
     def bytes(self, name) -> np.ndarray:
         g, t, mm, _ = self.where[name]
@@ -276,8 +316,15 @@ def index_standalone(src, out, model: Model, compat_bf16: bool = False) -> int:
     """Every non-expert tensor of the model: the floats the engine reads from the pack into dense.bin in the form it
     reads them (FORM; converted when stored otherwise, see above), quantized ones served natively from the GGUF."""
     todo, problems = [], []
+    # the in-file MTP block (Qwen4-35B-A3B: blk.40, nextn_predict_layers 1) is the drafter's (tools/mtp_qwen4_rt.py),
+    # not the trunk's: a pack row for it is a tensor the trunk loader cannot serve (upstream packs a 40-block trunk view)
+    meta = model.files[0].metadata
+    n_mtp = int(meta.get("qwen4exp.nextn_predict_layers", 0) or 0)
+    trunk = int(meta["qwen4exp.block_count"]) - n_mtp if n_mtp > 0 else None
     for name, (g, t, mm, p) in model.where.items():
         if is_expert(t.name) or t.name in NOT_IN_PACK:
+            continue
+        if trunk is not None and t.name.startswith("blk.") and int(t.name.split(".")[1]) >= trunk:
             continue
         if len(t.shape) > 2:
             print("tensor %s has %d dimensions; the index holds two" % (t.name, len(t.shape)))
@@ -451,6 +498,13 @@ def expert_layout(model: Model, src: pathlib.Path):
     another's (per-role data_start as in #255, gopinath87607)."""
     T = {n: w[1] for n, w in model.where.items()}
     exps = [n for n in T if n.startswith("blk.") and n.endswith("_exps.weight")]
+    # An in-file MTP block is not a routing layer of the trunk: the engine's table has exactly n_layers entries
+    # (Qwen4-35B-A3B: block_count 41, nextn_predict_layers 1 -> 40).  Its experts come from the drafter (Strata 89561aaaf).
+    meta = model.files[0].metadata
+    n_mtp = int(meta.get("qwen4exp.nextn_predict_layers", 0) or 0)
+    if n_mtp > 0:
+        trunk = int(meta["qwen4exp.block_count"]) - n_mtp
+        exps = [n for n in exps if int(n.split(".")[1]) < trunk]
     if not exps:
         return "the model has no expert tensors (blk.N.ffn_{gate,up,down}_exps.weight)"
     n_layers = 1 + max(int(n.split(".")[1]) for n in exps)

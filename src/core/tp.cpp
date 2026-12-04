@@ -1,4 +1,5 @@
 // src/core/tp.cpp - tensor-parallel decode: the half geometry, the exchange pages, the sliced weights (tp.hpp).
+#include "strata/core/geometry.hpp"
 #include "strata/core/tp.hpp"
 
 #include "strata/artifact/gguf_reader.hpp"
@@ -343,7 +344,7 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
         for (const auto& path : shards) {
             strata::GgufFile gguf(path);
             for (const auto& t : gguf.tensors()) {
-                if (t.name.rfind("blk.", 0) != 0 || t.shape.size() != 2) continue;
+                if (t.name.rfind("blk.", 0) != 0 || t.shape.size() != 2 || !strata::core::is_trunk_tensor(t.name)) continue;
                 int kind = -1;
                 for (const Want& w : wants) if (t.name.ends_with(w.suffix)) kind = w.kind;
                 if (kind < 0) continue;

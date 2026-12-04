@@ -14,6 +14,7 @@
 #include "strata/artifact/model_family.hpp"
 
 #include <cstdint>
+#include <string_view>
 
 namespace strata::core {
 
@@ -137,6 +138,24 @@ inline const char* other_shape_hint(const ModelGeometry& g) {
 /// = 4` and an explicit `attention.compress_ratios` array - and `read_geometry` checks that the two agree.
 inline bool is_qsa_layer(const ModelGeometry& g, int64_t layer) {
     return layer % g.qsa_interval == g.qsa_interval - 1;
+}
+
+/// Whether a GGUF tensor name belongs to the trunk this build runs: a `blk.<l>.` tensor with l past the compiled shape's
+/// layers is an in-file MTP block (Qwen4-35B-A3B's blk.40), which the drafter loads from its own runtime instead.
+/// Names without the `blk.` prefix (token_embd, output, per_layer_token_embd) are always the trunk's.
+inline bool is_trunk_tensor(std::string_view name, int64_t n_trunk = kCompiledGeometry.n_layers) {
+    if (name.substr(0, 4) != "blk.") return true;
+    int64_t l = 0;
+    size_t i = 4;
+    if (i >= name.size() || name[i] < '0' || name[i] > '9') return true;
+    for (; i < name.size() && name[i] >= '0' && name[i] <= '9'; ++i) l = l * 10 + (name[i] - '0');
+    return l < n_trunk;
+}
+
+/// The verify window's shape check beyond the fused HC read (verify.cpp): top-k is the compiled shape's (Flash-Next 10,
+/// Qwen4-35B 8 - a literal 10 here refused every 35B layer-split start), and the GDN state/conv the kernels are written for.
+inline bool verify_shape_ok(const ModelGeometry& g, int64_t top_k) {
+    return top_k == kCompiledGeometry.n_expert_used && g.ssm_state_size == 128 && g.ssm_d_conv == 4;
 }
 
 }  // namespace strata::core
