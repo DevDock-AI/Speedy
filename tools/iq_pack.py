@@ -316,8 +316,15 @@ def index_standalone(src, out, model: Model, compat_bf16: bool = False) -> int:
     """Every non-expert tensor of the model: the floats the engine reads from the pack into dense.bin in the form it
     reads them (FORM; converted when stored otherwise, see above), quantized ones served natively from the GGUF."""
     todo, problems = [], []
+    # the in-file MTP block (Qwen4-35B-A3B: blk.40, nextn_predict_layers 1) is the drafter's (tools/mtp_qwen4_rt.py),
+    # not the trunk's: a pack row for it is a tensor the trunk loader cannot serve (upstream packs a 40-block trunk view)
+    meta = model.files[0].metadata
+    n_mtp = int(meta.get("qwen4exp.nextn_predict_layers", 0) or 0)
+    trunk = int(meta["qwen4exp.block_count"]) - n_mtp if n_mtp > 0 else None
     for name, (g, t, mm, p) in model.where.items():
         if is_expert(t.name) or t.name in NOT_IN_PACK:
+            continue
+        if trunk is not None and t.name.startswith("blk.") and int(t.name.split(".")[1]) >= trunk:
             continue
         if len(t.shape) > 2:
             print("tensor %s has %d dimensions; the index holds two" % (t.name, len(t.shape)))
