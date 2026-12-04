@@ -9,6 +9,7 @@
 #include "strata/kernels/cpu/expert_layout.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -25,7 +26,9 @@ static void check(bool ok, const char* what) {
 }
 
 int main(int argc, char** argv) {
-    const std::string pack = argc > 1 ? argv[1] : "/srv/models/qwen4-35b-a3b/pack-ud-q4kxl";
+    const char* env = std::getenv("STRATA_QWEN4_PACK");     // the pack tools/setup_qwen4.py makes (pack-ud-q4kxl)
+    const std::string pack = argc > 1 ? argv[1] : env ? env : "";
+    if (pack.empty()) { std::printf("skip: pass the Qwen4 pack folder or set STRATA_QWEN4_PACK\n"); return 77; }
     std::ifstream in(pack + "/native_experts.txt");
     if (!in) { std::printf("skip: no %s/native_experts.txt\n", pack.c_str()); return 77; }
     std::stringstream body;

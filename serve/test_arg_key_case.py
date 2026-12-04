@@ -69,8 +69,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class ReplayOwnerSession(unittest.TestCase):
-    """Replay of the owner-session case (session ses_df2086ce..., 2026-11-24): the model
+class ReplaySession(unittest.TestCase):
+    """Replay of a logged session (2026-11-24): the model
     meant tabId (its reasoning says "call preview_snapshot with tabId") but wrote tabID
     for the declared preview_snapshot({tabId?: string}).  The logged raw call was an
     `execute` JS body, so the raw text here is rebuilt faithfully as a direct call."""

@@ -6485,7 +6485,7 @@ class Qwen4ImagePlaceholders(unittest.TestCase):
     """Qwen4-35B-A3B pictures: the model's own template and tokenizer put each picture's rows between
     <|vision_start|> (248053) and <|vision_end|> (248054) as <|image_pad|> (248056), the id the engine's vision path
     (generate.cpp kImagePad, also qwen4exp.ple.image_token_id) replaces and positions as mtmd does."""
-    TOK = Path(os.environ.get("STRATA_QWEN4_TOKENIZER", "/srv/models/qwen4-35b-a3b/pack-ud-q4kxl/tokenizer"))
+    TOK = Path(os.environ.get("STRATA_QWEN4_TOKENIZER", "models/qwen4-35b-a3b/pack-ud-q4kxl/tokenizer"))
 
     def test_image_runs_use_the_engine_ids(self):
         if not (self.TOK / "vocab.json").exists() or not (self.TOK / "chat_template.jinja").exists():
