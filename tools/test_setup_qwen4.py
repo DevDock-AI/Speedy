@@ -85,8 +85,8 @@ class Qwen4Setup(unittest.TestCase):
             sq.fill_preset(self.preset(), Path("/s"), Path("/m"), Path("/l"), ["a"], True)
 
     def test_pick_preset(self):
-        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)]), (sq.PRESET, [("a", 19.6), ("b", 9.7)]))
-        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)], "512k")[0], sq.PRESET_512K)
+        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)]), (sq.PRESET_512K, [("a", 19.6), ("b", 9.7)]))
+        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)], "1m")[0], sq.PRESET)
         self.assertEqual(sq.pick_preset([("a", 23.6)], "1m")[0], sq.PRESET_1X)
         self.assertEqual(sq.pick_preset([("a", 23.6)])[0], sq.PRESET_1X)
         self.assertEqual(sq.pick_preset([("a", 9.7), ("b", 9.7)])[0], None)
@@ -119,7 +119,7 @@ class Qwen4Setup(unittest.TestCase):
                                       "--models-dir", "/nonexistent-models"]), 0)
         out = buf.getvalue()
         for want in ("Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf", "Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
-                     "pack-ud-q2kxl", "strata-qwen4-35b-a3b-q2_k_xl-1m-20g10-vision.json"):
+                     "pack-ud-q2kxl", "strata-qwen4-35b-a3b-q2_k_xl-512k-20g10-vision.json"):
             self.assertIn(want, out)
         self.assertNotIn("UD-Q4_K_XL", out)
 

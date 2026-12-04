@@ -498,9 +498,11 @@ int main(int argc, char** argv) {
             // a merged width that does not match the metadata is refused, naming the tensor
             for (auto& x : merged)
                 if (x.name == "blk.1.ssm_beta_alpha.weight") x.shape[1] += 1;
-            fixture::write(mp, mk, merged);
+            // a new file: Windows cannot rewrite a file that raw / mm still map
+            const fs::path bp = d.path / "q4-merged-bad.gguf";
+            fixture::write(bp, mk, merged);
             bool threw = false;
-            try { const strata::GgufFile bad(mp.string()); } catch (const std::exception& e) {
+            try { const strata::GgufFile bad(bp.string()); } catch (const std::exception& e) {
                 threw = std::string(e.what()).find("blk.1.ssm_beta_alpha") != std::string::npos;
             }
             check(threw, "a merged tensor of the wrong width is refused, naming it");
