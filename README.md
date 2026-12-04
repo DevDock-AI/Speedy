@@ -4,7 +4,7 @@
 
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
-**New in 0.6.5: Qwen4-35B-A3B ready.** 173 tok/s on two gaming cards, 57% faster than llama.cpp, 1M context, pictures.
+**New in 0.6.5: Qwen4-35B-A3B ready.** Up to **267 tok/s** on two RTX 3080 cards (20 GB + 10 GB) in a real coding session (260 at 64K-256K context), 57% faster than llama.cpp, 1M context, pictures.
 Also runs **Qwen3.8-Flash-Next** and **Inkling 2 Mini**.
 Built for coding agents: no infinite loops, no broken tool calls, no answers cut off.
 
@@ -33,7 +33,7 @@ Numbers are tokens per second; decode is how fast the answer is written, prefill
 
 Unsloth's UD-Q4_K_XL file, one stream, with the model's MTP drafter. llama.cpp ran in the same test on the same PC and file.
 
-| Decode, tok/s | Speedy 20 GB + 10 GB | Speedy one 20 GB card | llama.cpp 20 GB + 10 GB |
+| Decode, tok/s | Speedy, 2x RTX 3080 (20 GB + 10 GB) | Speedy, 1x RTX 3080 20 GB | llama.cpp, 2x RTX 3080 |
 |:---|---:|---:|---:|
 | short prompt | **~173** | ~150 | 110 |
 | after ~113K tokens | **142** | 99 | 91 |
@@ -43,10 +43,15 @@ Unsloth's UD-Q4_K_XL file, one stream, with the model's MTP drafter. llama.cpp r
 
 A fact hidden in the prompt was found 3 of 3 times at every length, up to 950K tokens. Top-1 agreement with llama.cpp 0.983.
 
-Smaller files, same two cards: UD-Q3_K_XL ~190 short, 165 at ~113K, 131 at ~442K; UD-Q2_K_XL ~190, 148, 146 tok/s.
+Smaller files, same two RTX 3080 cards: UD-Q3_K_XL ~190 short, 165 at ~113K, 131 at ~442K; UD-Q2_K_XL ~190, 148, 146 tok/s.
 
-In a real coding session (OpenCode, temperature 1.0, tools, 64K-256K context): median **164** tok/s over 1,797
-requests, peak 267.
+Real coding session (OpenCode building a 3D game, temperature 1.0, tools), 1,797 requests on two RTX 3080 cards (20 GB + 10 GB):
+
+| Context in the request | Peak tok/s | Median tok/s |
+|:---|---:|---:|
+| under 64K | **267** | 173 |
+| 64K-256K | **260** | 164 |
+| 256K-512K | **238** | 156 |
 
 MTP drafter, pictures, 1M context on two cards (512K on one), tool calls and Qwen4's effort levels
 (off / low / high / xhigh) included. Linux and Windows.
