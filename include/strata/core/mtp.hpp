@@ -22,6 +22,7 @@
 #include "strata/core/layer.hpp"
 #include "strata/core/pinned_ring.hpp"
 #include "strata/core/session.hpp"
+#include "strata/kernels/iq_kernels.hpp"
 #include "strata/kernels/sampler.hpp"
 
 #include <cuda_runtime.h>
@@ -47,6 +48,10 @@ public:
     /// Call before the VRAM expert tier is sized: this takes ~0.9 GB.
     bool load(const std::string& rt_dir, const ModelGeometry& g, SessionState& ss, int max_t, std::string& err,
               int64_t window = 32768, const MtpDrafter* shared = nullptr);
+    /// Estimated VRAM (MiB) of the drafter before load(): `base_mib` for the legacy Q2_0 S2 pack, plus the extra
+    /// expert bytes of a native GGUF pack (rt_dir/experts.txt, e.g. Qwen4-35B-A3B's Q8_0 experts) (Strata #6582).
+    static int64_t reserve_mib(const std::string& rt_dir, int64_t base_mib = 1000);
+    bool native_experts() const { return native_experts_; }
     /// The prompt's length: prefill() skips the cells the attention window can never reach again.
     void set_prompt_len(int64_t n) { prompt_len_ = n; }
     /// STRATA_ROUTE_RESIDENT_MTP=1 (EXPERIMENTAL, opt-in, changes the output): the draft layer's router is biased like
@@ -295,6 +300,10 @@ private:
     std::vector<Tensor> tensors_;
     uint8_t* dense_ = nullptr;
     uint8_t* experts_ = nullptr;
+    // native GGUF experts (rt_dir/experts.txt "format native"): [gate | up | down] raw blocks, expert_blob_bytes_ each
+    bool native_experts_ = false;
+    strata::kernels::NativeExpertLayout expert_layout_{};
+    uint64_t expert_blob_bytes_ = 0;   // set by load()
     // Slot drafters borrow immutable weights and head; each still owns its state and scratch.
     bool owns_weights_ = true;
     bool owns_draft_head_ = true;
