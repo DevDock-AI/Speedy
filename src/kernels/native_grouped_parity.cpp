@@ -358,10 +358,14 @@ int main(int argc, char** argv) {
                    14,
 #endif
                    8})        // STRATA_GU_FMTS
-        for (int dt : {20, 23, 42, 7, 8}) check(gu, dt, 512, 256, s, rng);   // STRATA_D_FMTS; IQ4_XS: n_ff % 256
+        for (int dt : {20, 21, 23, 42, 12, 7, 8}) check(gu, dt, 512, 256, s, rng);   // STRATA_D_FMTS; IQ4_XS: n_ff % 256
     check(42, 42, 2560, 640, s, rng);
     check(21, 20, 2560, 640, s, rng);                                   // a model's shapes
     check(21, 23, 2560, 768, s, rng);
+    // Qwen4-35B-A3B (2048 x 512) GGUFs with gate/up and down of different types, one check per layer combo seen:
+    // UD-Q3_K_XL IQ3_S/Q4_K, IQ4_XS/Q4_K, Q4_K/Q4_K; UD-Q2_K_XL IQ3_XXS/IQ3_S, IQ3_XXS/IQ4_XS; Mix IQ4_XS/Q4_K, Q4_K/Q5_K, Q5_K/Q5_K
+    for (const auto& c : std::vector<std::pair<int, int>>{{21, 12}, {23, 12}, {12, 12}, {18, 21}, {18, 23}, {12, 13}, {13, 13}})
+        check(c.first, c.second, 2048, 512, s, rng);
     if (do_bench) bench(s, rng);
     std::printf("native_grouped_parity: %d failures\n", g_fail);
     cudaStreamDestroy(s);
