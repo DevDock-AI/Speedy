@@ -236,8 +236,9 @@ def fill_preset(preset: dict, speedy_dir: Path, models_dir: Path, log_dir: Path,
     text = json.dumps(preset)
     if quant != "Q4_K_XL":
         text = text.replace("UD-Q4_K_XL", "UD-" + quant).replace(pack_name("Q4_K_XL"), pack_name(quant))
-    text = (text.replace("<SPEEDY_DIR>", str(speedy_dir)).replace("<MODELS_DIR>", str(models_dir))
-                .replace("<LOG_DIR>", str(log_dir)))
+    esc = lambda p: json.dumps(str(p))[1:-1]   # a JSON string body: Windows paths keep their backslashes
+    text = (text.replace("<SPEEDY_DIR>", esc(speedy_dir)).replace("<MODELS_DIR>", esc(models_dir))
+                .replace("<LOG_DIR>", esc(log_dir)))
     cfg = json.loads(text)
     if engine is not None:
         cfg["exe"] = str(engine)

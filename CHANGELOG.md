@@ -1,5 +1,10 @@
 # Changelog
 
+## Speedy 0.6.6: Qwen4 builds fixed (2026-12-04)
+- The Qwen4 release zips now build: the Turing-only up kernel (written for Flash-Next's low rank 320) is left out of the
+  Qwen4 shape, where newer nvcc checked its geometry at the definition and stopped the build. No change to what runs.
+- Windows Qwen4 setup: paths with backslashes are written correctly into the preset (they broke the JSON); new test.
+
 ## Speedy 0.6.5: Qwen4 ready (2026-12-04)
 - **Qwen4-35B-A3B runs on Speedy**, with its MTP drafter, pictures and 512K context (1M on two cards is experimental). On RTX 3080 20 GB + RTX 3080 10 GB with Unsloth's UD-Q4_K_XL file, one stream decodes at ~173 tok/s on a short prompt (llama.cpp in the same test: 110, +57%), 142 after ~113K tokens (llama.cpp: 91), 133 after ~442K (llama.cpp: 58), and with the 1M preset 121 after ~700K and 111 after ~950K; recall 3 of 3 at every length. One 20 GB card (512K): ~150 short, 99 at ~113K, 111 at ~442K. UD-Q3_K_XL: ~190 / 165 / 131; UD-Q2_K_XL: ~190 / 148 / 146 tok/s. Top-1 agreement with llama.cpp 0.983. In a real coding session (OpenCode, tools, 64K-256K context): median 164 tok/s over 1,797 requests, peak 267. See [docs/QWEN4.md](docs/QWEN4.md).
 - Engine: llama.cpp's merged Qwen4 tensors are split at read; the in-file MTP block is left out of the trunk and the pack; every path that had Flash-Next's top-k / head counts written in takes the compiled shape. The Qwen4 engine is its own build (`-DSTRATA_SHAPE=qwen4_35b`); **Qwen3.8-Flash-Next output is unchanged** (bit-identical on GPU).
