@@ -1,50 +1,63 @@
-# Qwen4-35B-A3B: status
+# Qwen4-35B-A3B on Speedy
 
-**Short version:** Speedy 0.6.1 is prepared for the Qwen4-35B-A3B architecture and the preparation is verified on
-test models. No Qwen4-35B model runs yet. Full support comes when the official weights are released.
+**Short version:** Speedy 0.6.5 runs Qwen4-35B-A3B with its MTP drafter, pictures and up to 512K context. Measured on
+one PC with **RTX 3080 20 GB + RTX 3080 10 GB** and Unsloth's **UD-Q4_K_XL** file.
 
-## What is done
+## Speed
 
-- A second compiled shape. Each build of the engine is compiled for one model shape. The default is
-  Qwen3.8-Flash-Next; `-DSTRATA_SHAPE=qwen4_35b` builds the Qwen4-35B-A3B edition:
+Decode in tokens per second, one stream, MTP drafter on. llama.cpp was measured in the same test, on the same PC
+and file.
 
-  ```sh
-  cmake -S . -B build-qwen4 -DSTRATA_SHAPE=qwen4_35b   # plus your usual CUDA options
-  cmake --build build-qwen4 --target strata
-  ```
+| Prompt | Speedy | llama.cpp | |
+|:---|---:|---:|:---|
+| short | **173-183** (~174 typical) | 110 | +59% |
+| 128K tokens | **~140** | 91 | +54% |
+| ~442K tokens | **~128-134** | 58 | 2.2x |
 
-- Shape used: hidden 2048, 40 layers (3 GDN + 1 QSA per group) plus one MTP block, QSA 16 query / 2 key-value heads
-  of 256, hyper-connections 4 x low rank 256, 256 routed experts with top-8, expert FFN 512, PLE 16 heads x 128.
-- Loader and layout: the `qwen4exp`, `qwen4moe` and `qwen4` architecture names, a shared expert stored as expert
-  N+1 of the routed tensors (split at read), the PLE layer and its constants read from the file, and an in-file MTP
-  block in the layout.
-- Kernels: every kernel that had Flash-Next sizes written in now takes them from the compiled shape (decode,
-  prefill, hyper-connections, QSA attention, PLE, expert paths).
-- A build refuses a file of the other shape and names the build that runs it.
+Quality checks from the same work: the engine's top predicted token matches llama.cpp's at 98.3% of positions (top-1
+agreement 0.983), and a fact hidden in a long prompt was found 3 times of 3.
 
-## What is verified
+## What you get
 
-- Synthetic random-weight GGUF files at the 35B shapes (`tools/qwen4_synth.py`, plain and fused shared expert):
-  loader, layout and geometry checks pass in both builds (`model_family_test`, `gguf_geometry_test`).
-- GPU kernel parity at the 35B shape on RTX 3080 cards: 8 parity tests pass against host references (`gr_parity`,
-  `gr_multi_parity`, `hc_persist_parity`, `qsa_parity`, `qsa_prompt_attn_parity`, `qsa_slots_parity`,
-  `dequant_s2_parity`, `pf_shape_parity`).
-- The 35B edition of `strata` compiles for RTX 20 and RTX 30 class targets (sm_75, sm_86).
-- Qwen3.8-Flash-Next is unchanged: same output text bit for bit (2 of 2 runs, six prompts up to 200K tokens) and
-  the same speed within noise against the build before this work.
+- **MTP drafter**: Unsloth's MTP sidecar, converted to the engine's drafter form (`tools/mtp_qwen4_rt.py`).
+- **Pictures**: the model's own encoder (`mmproj-F16.gguf`) through `strata-vision`.
+- **512K context** with an 8-bit KV cache in the two-card preset.
+- **Tool calls** with the same checks and repairs as Qwen3.8-Flash-Next.
+- **Qwen4's effort levels**: `off`, `low`, `high` (the model's default), `xhigh`. `none`/`minimal` map to `off`,
+  `max` to `xhigh`.
+- Sampling as Qwen recommends: temperature 1.0, top-p 0.95, top-k 20.
 
-## What is not verified
+## Install
 
-- **No real model.** The shape numbers come from pre-release information and are unconfirmed; the GDN head counts
-  (16 key / 32 value) are an assumption taken from Qwen3.5-35B. If the released model differs, the shape set changes.
-- **No end-to-end run.** Random weights test shapes and memory layout, not output quality. There is no reference
-  comparison of a full layer yet.
-- **In-file MTP drafter: not wired.** The layout accepts the MTP block, but the drafter still loads from a separate
-  MTP file, and the tensor names inside a Qwen4-35B file are not known.
-- `ple_parity` needs the Flash-Next PLE file and is not a Qwen4 check.
-- No presets, no setup menu entry, no release binaries for this shape. Speed is unknown.
+Linux, NVIDIA:
 
-## When the weights land
+```bash
+./setup.sh --family qwen4          # or: python3 tools/setup_qwen4.py --gpus <GPU1_UUID>,<GPU2_UUID>
+```
 
-Confirm the shape and tensor names against the real file, wire the in-file MTP drafter, compare against a
-reference implementation, then measure and add presets. Until then Speedy does not claim that Qwen4 runs.
+It downloads the two UD-Q4_K_XL shards, the MTP sidecar and the picture encoder from `unsloth/Qwen4-35B-A3B-GGUF`
+at a fixed commit (about 39 GB; sizes and checksums are checked), takes the ready-made engine from the release
+(or compiles one with `--build`), then makes:
+
+| File | Made with |
+|:---|:---|
+| `pack-ud-q4kxl/` | `tools/iq_pack.py --gguf <shard 1> --compat-bf16 --out pack-ud-q4kxl` |
+| `expert-profile-40x256.bin` | `tools/make_profile.py --no-base --n-layer 40 --n-expert 256` |
+| `mtp-rt-q8/` | `tools/mtp_qwen4_rt.py --gguf MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf --out mtp-rt-q8` |
+| `strata` (Qwen4 shape) | `cmake -DSTRATA_SHAPE=qwen4_35b` plus the usual flags (README) |
+| `strata-vision` | `tools/vision` against llama.cpp `73fea302f793` (upstream, after Qwen4 support was added) |
+
+and writes `configs/mine/strata-qwen4-35b-a3b-512k-20g10-vision.json` from the measured preset
+[`configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json).
+The tools need llama.cpp's gguf-py; the installer points `STRATA_GGUF_PY` at that llama.cpp.
+
+Each engine build is compiled for one model shape, so Qwen4 has its own engine (`build-qwen4/strata`, or
+`strata-qwen4` in the release zip `strata-linux-x64-<family>-qwen4.zip`). The Qwen3.8-Flash-Next engine is unchanged.
+
+## Limits
+
+- Only the 20 GB + 10 GB two-card setup was measured. On other cards start from the preset and tune
+  `--layer-split`, `--kv-resident` and `--max-context`.
+- The installer is Linux only. On Windows, build the Qwen4 engine yourself and use the preset by hand.
+- The picture encoder runs on the CPU, as measured.
+- AMD (HIP) builds of the Qwen4 shape are untested.

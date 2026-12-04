@@ -4,7 +4,8 @@
 
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
-Run big open models locally on gaming cards: **Qwen3.8-Flash-Next** and, new, **Inkling 2 Mini**, with **Qwen4-35B architecture ready** (verified on test models; full support when the official weights land).
+**New in 0.6.5: Qwen4-35B-A3B ready.** 174 tokens/s on two gaming cards, 59% faster than llama.cpp, 2.2x at 442K context.
+Also runs **Qwen3.8-Flash-Next** and **Inkling 2 Mini**.
 Built for coding agents: no infinite loops, no broken tool calls, no answers cut off.
 
 [![License: Personal & Non-Commercial](https://img.shields.io/badge/License-Personal%20%26%20Non--Commercial-orange.svg)](LICENSE)
@@ -28,7 +29,20 @@ calls that don't parse, thinking that runs out before the answer. Speedy fixes t
 Everything here was measured on one desktop PC with two used gaming cards: **RTX 3080 20 GB + RTX 3080 10 GB**.
 Numbers are tokens per second; decode is how fast the answer is written, prefill how fast a prompt is read.
 
-### Qwen3.8-Flash-Next (125B, the main model)
+### Qwen4-35B-A3B (new in 0.6.5)
+
+Unsloth's UD-Q4_K_XL file, one stream, with the model's MTP drafter. llama.cpp ran in the same test on the same PC and file.
+
+| Decode | Speedy | llama.cpp | |
+|:---|---:|---:|:---|
+| short prompt | **~174** <sub>(173-183)</sub> | 110 | **+59%** |
+| after 128K tokens | **~140** | 91 | +54% |
+| after ~442K tokens | **~130** <sub>(128-134)</sub> | 58 | **2.2x** |
+
+Same answers: top-1 agreement with llama.cpp 0.983, long-prompt recall 3 of 3. MTP drafter, pictures, 512K context,
+tool calls and Qwen4's effort levels (off / low / high / xhigh) included. Details and install: [docs/QWEN4.md](docs/QWEN4.md).
+
+### Qwen3.8-Flash-Next (125B)
 
 Our top speed: one stream, the [Signal](docs/BENCHMARKS.md) fine-tune of Qwen3.8-Flash-Next with our fine-tuned draft
 head ([free on Hugging Face](https://huggingface.co/DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP), no login needed). The draft head guesses ahead and the main model checks every guessed token.
@@ -71,7 +85,15 @@ number was measured, the presets and the switches: [docs/INKLING.md](docs/INKLIN
 3. Pick the model and the file size. On an RTX 20, 30, 40 or 50 card setup downloads a ready-made engine; on other
    cards it compiles from source ([docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md#from-source-windows)).
 
-**Linux**
+**Linux, Qwen4-35B-A3B** (NVIDIA, two cards with about 30 GB together; 20 GB + 10 GB measured)
+
+```bash
+git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+./setup.sh --family qwen4   # downloads the model (~39 GB), gets the Qwen4 engine, prepares the drafter, writes the config
+```
+
+**Linux, other models**
 
 ```bash
 git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
@@ -91,9 +113,9 @@ Full steps: [docs/BUILD-LINUX.md](docs/BUILD-LINUX.md). Windows reads prompts so
 work by setting the base URL ([docs/CODING_AGENTS.md](docs/CODING_AGENTS.md)). Set an API key before you listen on
 anything other than `127.0.0.1` ([SECURITY.md](SECURITY.md)).
 
-**What you need:** an NVIDIA RTX 20-50 card and a lot of system RAM, because the part of Qwen3.8-Flash-Next that does
-not fit on the card stays in RAM. Plan for about 128 GB with the 4-bit files; smaller files and models need less
-([docs/MODELS.md](docs/MODELS.md)).
+**What you need:** NVIDIA RTX 20-50 cards. Qwen4-35B-A3B: about 30 GB of VRAM over two cards and RAM for its
+11.5 GB word table. Qwen3.8-Flash-Next: a lot of system RAM, because the part that does not fit on the card stays in
+RAM; plan for about 128 GB with the 4-bit files; smaller files and models need less ([docs/MODELS.md](docs/MODELS.md)).
 
 **Inkling 2 Mini** is a separate engine, `strata-inkling`: the release zips include it (Linux and Windows, RTX 20 to 50),
 or build it with two commands; then a ready-made preset ([docs/INKLING.md](docs/INKLING.md)).
@@ -112,6 +134,7 @@ The license allows AI-assisted changes for personal use.
 - ⚡ **Fast on cards you can afford.** Every speed change is adopted only after a back-to-back comparison and a quality check. A follow-up turn in a long conversation is read from cache.
 - 📚 **Long context.** 229K tokens as Qwen3.8-Flash-Next ships, growing to 1M in the same config.
 - 🔌 **Drop-in API.** OpenAI- and Anthropic-compatible, images in chat included.
+- 🆕 **Qwen4-35B-A3B.** MTP drafter, pictures, 512K context, tool calls and Qwen4's off / low / high / xhigh effort levels ([docs/QWEN4.md](docs/QWEN4.md)).
 
 Every default can be turned off, and a request's own settings always win
 ([docs/SPEEDY_DEFAULTS.md](docs/SPEEDY_DEFAULTS.md)). The benchmark scores are single runs on our own task subset;
@@ -132,7 +155,7 @@ ulimit -l unlimited
 | Folder | Contents |
 |---|---|
 | [`rtx3080-20gb/1x/`](configs/cards/rtx3080-20gb/1x/) | one RTX 3080 20 GB: every model file size at 229K and at 1M context |
-| [`rtx3080-20gb/2x/`](configs/cards/rtx3080-20gb/2x/) | RTX 3080 20 GB + RTX 3080 10 GB: UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS with the current defaults, plus a `llama-swap.yaml` to switch between them |
+| [`rtx3080-20gb/2x/`](configs/cards/rtx3080-20gb/2x/) | RTX 3080 20 GB + RTX 3080 10 GB: Qwen4-35B-A3B (512K, pictures), and Qwen3.8-Flash-Next UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS with the current defaults, plus a `llama-swap.yaml` to switch between them |
 | [`rtx3080-10gb/1x/`](configs/cards/rtx3080-10gb/1x/), [`2x/`](configs/cards/rtx3080-10gb/2x/) | one and two RTX 3080 10 GB, plus `llama-swap.yaml` |
 
 Got a different card? Copy [`configs/cards/_template/`](configs/cards/_template/) ([how](configs/README.md#add-a-card)),
@@ -150,6 +173,7 @@ The server checks GitHub for a newer release in the background (anonymous, never
 | Document | Contents |
 |---|---|
 | [docs/BUILD-LINUX.md](docs/BUILD-LINUX.md), [docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md) | build and install, Linux and Windows |
+| [docs/QWEN4.md](docs/QWEN4.md) | Qwen4-35B-A3B: speed vs llama.cpp, install, preset, limits |
 | [docs/SPEEDY_DEFAULTS.md](docs/SPEEDY_DEFAULTS.md), [docs/CONFIGS.md](docs/CONFIGS.md) | the built-in defaults and every flag |
 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | full speed tables, coding-agent and quality results, method, noise floor |
 | [docs/INKLING.md](docs/INKLING.md) | Inkling 2 Mini: build, presets, numbers, switches |

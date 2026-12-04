@@ -1,15 +1,20 @@
 ﻿# Which model? Sizes, versions and what fits
 
 This page helps you choose a model and check that your computer can run it. It covers DeepSeek V4.1-Flash,
-Qwen3.8-Flash-Next (and its variants) and Qwen3.6-35B-A3B. For installing, see [INSTALL.md](INSTALL.md).
+Qwen4-35B-A3B, Qwen3.8-Flash-Next (and its variants) and Qwen3.6-35B-A3B. For installing, see [INSTALL.md](INSTALL.md).
 
-Qwen4-35B-A3B is not a model you can pick yet: the engine is prepared for its architecture and waits for the
-official weights. Status: [QWEN4.md](QWEN4.md).
+New in 0.6.5: **Qwen4-35B-A3B** ([below](#qwen4-35b-a3b-new-in-065), details in [QWEN4.md](QWEN4.md)).
 
 > **On this page:** [Quick start](#quick-start) · [Pick by memory](#pick-by-memory) ·
 > [DeepSeek V4.1-Flash](#deepseek-v41-flash) · [Qwen3.8-Flash-Next](#qwen38-flash-next) ·
 > [Qwen3.6-35B-A3B](#qwen36-35b-a3b) · [Adding or switching models](#adding-or-switching-models) ·
 > [History](#history--older-measurements)
+
+## Qwen4-35B-A3B (new in 0.6.5)
+
+Unsloth's UD-Q4_K_XL (36 GB in two files) with its MTP drafter and picture encoder, on two NVIDIA cards with about 30 GB
+of VRAM together (RTX 3080 20 GB + 10 GB measured: ~174 tokens/s on a short prompt, 512K context). Linux:
+`./setup.sh --family qwen4`. Speed, install and limits: [QWEN4.md](QWEN4.md).
 
 ## Quick start
 
