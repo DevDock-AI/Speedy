@@ -5,6 +5,7 @@
 // the router's (softmax over the 512 unbiased logits), renormalised over the 10 picked like the native router.  Fewer
 // missed experts to copy over PCIe or compute on the CPU.  Unlike STRATA_ROUTE_RESIDENT (a missed tail expert swapped
 // for the best resident one within a logit margin), every rank can move, by an amount the logits decide.
+#include "strata/core/geometry.hpp"
 #include "strata/kernels/route_prior.hpp"
 
 #include <cuda_runtime.h>
@@ -26,21 +27,25 @@ __device__ __forceinline__ float wsum(float v) {
     return v;
 }
 
+// the compiled routing shape: Flash-Next 512 experts top-10 (16 values a lane), Qwen4-35B 256 top-8 (8 a lane)
+constexpr int RP_NE = (int) strata::core::kCompiledGeometry.n_expert, RP_K = (int) strata::core::kCompiledGeometry.n_expert_used,
+              RP_PL = RP_NE / 32;
+static_assert(RP_NE % 32 == 0 && RP_K <= 32, "route_prior: a warp per token, whole lanes of experts, a lane per rank");
 // one warp per token; 512 experts = 16 values per lane (as the native router)
 __global__ void route_prior_k(const float* __restrict__ logits, const int32_t* __restrict__ res, float lambda,
                                   int32_t* __restrict__ ids, float* __restrict__ weights) {
-    const float* lg = logits + (size_t) blockIdx.x * 512;
-    int32_t* id = ids + (size_t) blockIdx.x * 10;
-    float* w = weights + (size_t) blockIdx.x * 10;
+    const float* lg = logits + (size_t) blockIdx.x * RP_NE;
+    int32_t* id = ids + (size_t) blockIdx.x * RP_K;
+    float* w = weights + (size_t) blockIdx.x * RP_K;
     const int lane = threadIdx.x;
-    float p[16], s[16];
+    float p[RP_PL], s[RP_PL];
     float mx = -INFINITY;
 #pragma unroll
-    for (int i = 0; i < 16; ++i) { p[i] = lg[lane + 32 * i]; mx = fmaxf(mx, p[i]); }
+    for (int i = 0; i < RP_PL; ++i) { p[i] = lg[lane + 32 * i]; mx = fmaxf(mx, p[i]); }
     mx = wmax(mx);
     float sum = 0.0f;
 #pragma unroll
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < RP_PL; ++i) {
         const int e = lane + 32 * i;
         // a NaN / -inf logit row (degenerate) must still pick 10 real ids: fmaxf maps NaN to the floor (Strata #5655)
         s[i] = fmaxf(p[i], -1e30f) + (res[e] >= 0 ? lambda : 0.0f);      // the selection score
@@ -49,11 +54,11 @@ __global__ void route_prior_k(const float* __restrict__ logits, const int32_t* _
     }
     (void) wsum(sum);
     float sel_p = 0.0f, sel_sum = 0.0f;
-    for (int rank = 0; rank < 10; ++rank) {
+    for (int rank = 0; rank < RP_K; ++rank) {
         float best = -FLT_MAX, bp = 0.0f;
         int be = 1 << 30;
 #pragma unroll
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < RP_PL; ++i)
             if (s[i] > best) { best = s[i]; be = lane + 32 * i; bp = p[i]; }
 #pragma unroll
         for (int m = 16; m; m >>= 1) {
@@ -66,15 +71,15 @@ __global__ void route_prior_k(const float* __restrict__ logits, const int32_t* _
         // lane: be >> 5 would index far past s[16], and writing the sentinel into ids kills the request on the
         // host's range check.  Keep the router's own pick instead - a token the prior cannot read is unrouted
         // by it, which is exactly what "prior not applied" means.
-        if (be < 512 && (be & 31) == lane) s[be >> 5] = -FLT_MAX;
+        if (be < RP_NE && (be & 31) == lane) s[be >> 5] = -FLT_MAX;
         if (lane == rank) {
             const int prev = id[rank];
-            id[rank] = be < 512 ? be : prev;
+            id[rank] = be < RP_NE ? be : prev;
             sel_p = bp;
         }
         sel_sum += bp;                                      // the same on every lane
     }
-    if (lane < 10) w[lane] = isfinite(sel_sum) && sel_sum > 0.0f ? sel_p / sel_sum : 0.1f;   // degenerate row: equal weights
+    if (lane < RP_K) w[lane] = isfinite(sel_sum) && sel_sum > 0.0f ? sel_p / sel_sum : 1.0f / RP_K;   // degenerate row: equal weights
 }
 
 }  // namespace

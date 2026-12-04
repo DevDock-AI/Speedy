@@ -20,6 +20,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+#include "strata/core/geometry.hpp"
 #include "strata/kernels/native_router.hpp"
 #include <cuda_runtime.h>
 #include <atomic>
@@ -373,29 +374,31 @@ void native_router_topk(const float* logits, int32_t* ids, float* weights, int n
 // (a swap changes the set already picked), but the scan is coalesced (lane j reads f = j, j + 32, ...) and reduced
 // within the warp.  The bits are unchanged: a strictly greater logit wins, the smallest expert index breaks ties,
 // and the softmax is the same expression.
+// the compiled routing shape (Flash-Next 512 experts top-10, Qwen4-35B 256 top-8): ids / weights rows are RR_K wide
+constexpr int RR_NE = (int) strata::core::kCompiledGeometry.n_expert, RR_K = (int) strata::core::kCompiledGeometry.n_expert_used;
 __global__ void route_resident_k(const float* __restrict__ logits, int32_t* __restrict__ ids, float* __restrict__ weights,
                                  const int32_t* __restrict__ res, int n_tok, float margin, int lo, int hi,
                                  unsigned long long* __restrict__ stats) {
     const int t = blockIdx.x;
     if (t >= n_tok) return;
     const int lane = (int) threadIdx.x;
-    const float* l = logits + (size_t) t * 512;
-    int32_t* id = ids + (size_t) t * 10;
-    int32_t my[10];
-    for (int r = 0; r < 10; ++r) my[r] = id[r];
+    const float* l = logits + (size_t) t * RR_NE;
+    int32_t* id = ids + (size_t) t * RR_K;
+    int32_t my[RR_K];
+    for (int r = 0; r < RR_K; ++r) my[r] = id[r];
     int swaps = 0, tail = 0, before = 0;
     if (lane == 0)
-        for (int r = 0; r < 10; ++r) before += res[my[r]] < 0;
-    for (int r = lo; r <= hi && r < 10; ++r) {
+        for (int r = 0; r < RR_K; ++r) before += res[my[r]] < 0;
+    for (int r = lo; r <= hi && r < RR_K; ++r) {
         const int e = my[r];
         if (res[e] >= 0) continue;                      // already resident: uniform across the warp
         if (lane == 0) ++tail;
         float bv = -INFINITY;
         int bi = -1;
-        for (int f = lane; f < 512; f += 32) {
+        for (int f = lane; f < RR_NE; f += 32) {
             if (res[f] < 0) continue;
             bool used = false;
-            for (int q = 0; q < 10; ++q) used |= my[q] == f;
+            for (int q = 0; q < RR_K; ++q) used |= my[q] == f;
             if (used) continue;
             if (l[f] > bv) { bv = l[f]; bi = f; }
         }
@@ -410,17 +413,17 @@ __global__ void route_resident_k(const float* __restrict__ logits, int32_t* __re
     }
     int after = 0;
     if (lane == 0)
-        for (int r = 0; r < 10; ++r) after += res[my[r]] < 0;
+        for (int r = 0; r < RR_K; ++r) after += res[my[r]] < 0;
     const int sw = __shfl_sync(0xffffffffu, swaps, 0);
     if (sw) {
         float m = -INFINITY;
-        for (int r = 0; r < 10; ++r) m = fmaxf(m, l[my[r]]);
-        float ex[10], sum = 0.0f;
-        for (int r = 0; r < 10; ++r) { ex[r] = expf(l[my[r]] - m); sum += ex[r]; }
-        for (int r = 0; r < 10; ++r) weights[(size_t) t * 10 + r] = ex[r] / sum;
+        for (int r = 0; r < RR_K; ++r) m = fmaxf(m, l[my[r]]);
+        float ex[RR_K], sum = 0.0f;
+        for (int r = 0; r < RR_K; ++r) { ex[r] = expf(l[my[r]] - m); sum += ex[r]; }
+        for (int r = 0; r < RR_K; ++r) weights[(size_t) t * RR_K + r] = ex[r] / sum;
     }
     if (lane == 0) {
-        for (int r = 0; r < 10; ++r) id[r] = my[r];
+        for (int r = 0; r < RR_K; ++r) id[r] = my[r];
         if (stats) {
             atomicAdd(stats + 0, (unsigned long long) tail);
             atomicAdd(stats + 1, (unsigned long long) sw);
