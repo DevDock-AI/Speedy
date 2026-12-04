@@ -405,5 +405,17 @@ class Qwen4Pre(unittest.TestCase):
         self.assertEqual(q4.encode("ab"), [2])
         self.assertEqual(q35.encode("ab"), [0, 1])
 
+    def test_shortcut_precedes_merges_and_falls_back_to_bpe(self):   # from Strata #7790's tests
+        t = ST.Tokenizer(["a", "b", "ab"], ["a b"], [1, 1, 1], "qwen4")
+        self.assertEqual(t.encode("ab"), [2])
+        self.assertEqual(t.encode("ba"), [1, 0])
+        self.assertEqual(t.encode("ab"), [2])          # warm piece cache gives the same ids
+
+    def test_roundtrip_mixed_probe(self):
+        tokens = ["a", "b", "c", "ab", "abc", "\u0120", "x", "y"]
+        t = ST.Tokenizer(tokens, ["a b", "ab c"], [1] * len(tokens), "qwen4")
+        probe = "abc ab ba x y"
+        self.assertEqual(t.decode(t.encode(probe)), probe)
+
 if __name__ == "__main__":
     unittest.main()
