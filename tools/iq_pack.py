@@ -491,6 +491,13 @@ def expert_layout(model: Model, src: pathlib.Path):
     another's (per-role data_start as in #255, gopinath87607)."""
     T = {n: w[1] for n, w in model.where.items()}
     exps = [n for n in T if n.startswith("blk.") and n.endswith("_exps.weight")]
+    # An in-file MTP block is not a routing layer of the trunk: the engine's table has exactly n_layers entries
+    # (Qwen4-35B-A3B: block_count 41, nextn_predict_layers 1 -> 40).  Its experts come from the drafter (Strata 89561aaaf).
+    meta = model.files[0].metadata
+    n_mtp = int(meta.get("qwen4exp.nextn_predict_layers", 0) or 0)
+    if n_mtp > 0:
+        trunk = int(meta["qwen4exp.block_count"]) - n_mtp
+        exps = [n for n in exps if int(n.split(".")[1]) < trunk]
     if not exps:
         return "the model has no expert tensors (blk.N.ffn_{gate,up,down}_exps.weight)"
     n_layers = 1 + max(int(n.split(".")[1]) for n in exps)
