@@ -391,5 +391,19 @@ class ByteCache(unittest.TestCase):
             self.assertEqual(list(pool.map(decode, texts)), texts)
 
 
+
+class Qwen4Pre(unittest.TestCase):
+    """`pre` = "qwen4": the qwen35 split with ignore_merges (a piece that is one vocabulary entry is that id);
+    "qwen35" is unchanged."""
+
+    def test_qwen4_ignores_merges_qwen35_does_not(self):
+        tokens, merges, types = ["a", "b", "ab"], [], [1, 1, 1]
+        q4 = ST.Tokenizer(tokens, merges, types, "qwen4")
+        q35 = ST.Tokenizer(tokens, merges, types, "qwen35")
+        self.assertTrue(q4.ignore_merges)
+        self.assertFalse(q35.ignore_merges)
+        self.assertEqual(q4.encode("ab"), [2])
+        self.assertEqual(q35.encode("ab"), [0, 1])
+
 if __name__ == "__main__":
     unittest.main()

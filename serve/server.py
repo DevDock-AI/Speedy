@@ -63,7 +63,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))   # run as a script (run-<model>.bat) as well as a module
 from serve.frontend import (CALL_START, THINK_END, ChatTemplate, Event, OutputParser, anthropic_to_messages, anthropic_tools,  # noqa: E402
                             forced_call, images_of, literal_tags, mark_think_literals, openai_to_messages, require_messages,
-                            tool_choice_of, unmark_think_literals)
+                            tool_choice_of, unmark_think_literals, _qwen4_template_kwargs)
 from serve.frontend import _STEP_ID  # noqa: E402  (the form of the tool call ids this server gives out)
 from serve.mcp import McpCancelled, hub_from_config  # noqa: E402
 from serve import runconfig  # noqa: E402
@@ -5546,6 +5546,21 @@ class Service:
             return inkling_dialect.finish_prompt(rendered + tail, has_tools=bool(tools), thinking=on)
         effort = kwargs.get("reasoning_effort")
         off = kwargs.get("enable_thinking") is False
+        is_qwen4 = getattr(self.template, "_is_qwen4", False)
+        if is_qwen4:
+            qkw = _qwen4_template_kwargs(kwargs, strict_effort=getattr(self.template, "_qwen4_strict_effort", True))
+            q_effort = qkw.get("reasoning_effort")
+            off = q_effort == "off"
+            if not self.effort_end or (not off and q_effort in (None, "", "high")):
+                return self.template.render(messages, tools=tools, **kwargs)
+            base = {k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking", "thinking_mode")}
+            history = self.template.render(messages, tools=tools, add_generation_prompt=False, **base)
+            full = self.template.render(messages, tools=tools, add_generation_prompt=True, **kwargs)
+            mine = self.template.render(messages, tools=tools, add_generation_prompt=False, **kwargs)
+            if not full.startswith(mine):
+                return full
+            tail = "" if off else EFFORT_TURN.format(f"Reasoning effort is set to {q_effort}.")
+            return history + tail + full[len(mine):]
         if not self.effort_end or (not off and effort in (None, "", "xhigh", "high")):
             return self.template.render(messages, tools=tools, **kwargs)
         base = {k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking")}
@@ -5853,8 +5868,14 @@ class Service:
                 msgs, Service._tools_to_render(self, tools), self.literals)
             effort = kwargs.get("reasoning_effort")
             off = kwargs.get("enable_thinking") is False        # render_prompt's rule for #458's effort_end
-            kw = ({k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking")}
-                  if self.effort_end and (off or effort not in (None, "", "xhigh", "high")) else dict(kwargs))
+            if getattr(self.template, "_is_qwen4", False):
+                q_effort = _qwen4_template_kwargs(kwargs, strict_effort=getattr(self.template, "_qwen4_strict_effort", True)).get("reasoning_effort")
+                off = q_effort == "off"
+                kw = ({k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking", "thinking_mode")}
+                      if self.effort_end and (off or q_effort not in (None, "", "high")) else dict(kwargs))
+            else:
+                kw = ({k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking")}
+                      if self.effort_end and (off or effort not in (None, "", "xhigh", "high")) else dict(kwargs))
             kw["add_generation_prompt"] = False
             if self.inkling:                                    # Inkling: its history always at the constant level
                 kw = inkling_dialect.template_kwargs({k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking")}
@@ -7332,7 +7353,8 @@ class Service:
                             # #1053: the model wrote its reasoning and stopped before </think>: the client would get
                             # an empty answer.  Close the thinking once and let it answer.
                             close_retried = True
-                            extra = self.tok.encode(REASONING_CLOSE, parse_special=True)
+                            extra = self.tok.encode(THINK_END if getattr(self.template, "_is_qwen4", False) else REASONING_CLOSE,
+                                                    parse_special=True)
                             if max_new - n - len(extra) >= 1:
                                 print("[strata] the reply ended inside its thinking with no answer: closing the "
                                       "thinking once and continuing (reasoning_close_retry)", flush=True)
@@ -7388,7 +7410,11 @@ class Service:
                                     opener = INKLING_ANSWER_OPENER
                             else:
                                 budget = st["thinking_budget"] = None
-                            text = (getattr(parser, "wrap_up", None) or REASONING_WRAP_UP) + opener + (force or "")
+                            wrap_up = getattr(parser, "wrap_up", None)
+                            if wrap_up is None:      # Qwen4's compact template: no blank line after </think>
+                                wrap_up = (REASONING_WRAP_UP.replace("</think>\n\n", THINK_END)
+                                           if getattr(self.template, "_is_qwen4", False) else REASONING_WRAP_UP)
+                            text = wrap_up + opener + (force or "")
                         else:
                             text = "\n" * (2 - (len(tail) - len(tail.rstrip("\n")))) + force
                         if not nudge:
