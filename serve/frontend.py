@@ -1122,6 +1122,11 @@ def _swallowed_call(body: str) -> int:
     return -1
 
 
+# 1204 (HW1 step 12): lines a model sometimes writes after its last `</parameter>` and before `</function>`: a bare `</`,
+# `</>`, `</invoke>` or a doubled `</parameter>`, each on a line of its own.  They end the value like `</function>` would.
+_STRAY_CLOSERS = re.compile(r"(?:</(?:invoke|parameter)?>?[ \t]*\n\s*)+")
+
+
 def param_end(text: str, final: bool = False, name: str | None = None, hold: bool = True,
               allow_reopen: bool = False, held_ok: bool = True) -> int:
     """Where a parameter value in `text` ends: the first PARAM_END followed (after whitespace) by the next
@@ -1139,6 +1144,15 @@ def param_end(text: str, final: bool = False, name: str | None = None, hold: boo
     while at >= 0:
         if bisect.bisect_left(opens, at) <= bisect.bisect_left(closes, at):
             after = text[at + len(PARAM_END):].lstrip()
+            stray = _STRAY_CLOSERS.match(after)
+            if stray:      # 1204: stray closing lines (`</`, `</invoke>`) between the last value and `</function>`
+                tail = after[stray.end():]
+                if tail.startswith((FUNC_END, CALL_END)):
+                    after = tail
+                elif not final and any(x.startswith(tail) for x in (FUNC_END, CALL_END, "</invoke>")):
+                    return -2
+            elif not final and after and "</invoke>".startswith(after):
+                return -2                                         # a stray `</invoke>` may be arriving: hold
             if after.startswith(PARAM_START):
                 gt = after.find(">")
                 if gt < 0:

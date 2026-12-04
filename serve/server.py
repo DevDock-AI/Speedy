@@ -312,6 +312,16 @@ def inkling_repair_tries(value) -> int:
     return 0 if str(value if value is not None else "").strip() == "0" else 1
 
 
+def env_on(name: str, environ=None) -> bool:
+    """A 1/true/yes/on switch in the (serve) process environment; anything else, or unset, is off."""
+    return str((os.environ if environ is None else environ).get(name, "")).strip().lower() in ("1", "true", "yes", "on")
+
+
+def lost_retry_tries(value) -> int:
+    """STRATA_TOOLCALL_LOST_RETRY: 0 (unset, off) or the retries per reply, at most 2, of a tool call the model ended inside."""
+    return toolcall_repair_tries(value)
+
+
 def toolcall_repair_tries(value) -> int:
     """STRATA_TOOLCALL_REPAIR: 0 (unset, off) or the retries per reply, at most 2."""
     try:
@@ -4467,6 +4477,9 @@ class Service:
         self.answer_room = True                       # 0.1.45: see ANSWER_ROOM_MIN_CAP (the config's "answer_room": false turns it off)
         self.reasoning_close_retry = False            # #1053 (opt-in): close the thinking once when a reply ends inside it
         self.toolcall_repair = toolcall_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR"))   # retries (0: off)
+        self.toolcall_lost_retry = lost_retry_tries(os.environ.get("STRATA_TOOLCALL_LOST_RETRY"))   # retries (0: off)
+        self.reuse_sent_thinking = env_on("STRATA_REUSE_SENT_THINKING")    # 1204 A/B, off by default
+        self.tools_wrapped = env_on("STRATA_TOOLS_WRAPPED")                # 1204 A/B, off by default
         self.inkling_repair = inkling_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR"))     # Inkling: on unless 0
         self.draft_stats = None                       # draft_stats.DraftStatsLog (STRATA_DRAFT_STATS_LOG): set in main
         self.configure_toolguard(None)                # 0.4.6: STRATA_TOOLCALL_CONSTRAIN / DROP_THINKING_ABOVE / REPEAT_WARN
@@ -5544,14 +5557,23 @@ class Service:
         tail = "" if off else EFFORT_TURN.format(EFFORT_TEXT.get(effort, EFFORT_TEXT["medium"]))
         return history + tail + full[len(mine):]
 
+    def _tools_to_render(self, tools):
+        """The tools as the template gets them: canonical order (config "canonical_tools"), and with
+        STRATA_TOOLS_WRAPPED=1 (1204 A/B, off by default) each in the official {"type": "function", "function": ...}
+        wrapper, as llama.cpp and OpenAI-style callers render them.  Rendering only: the parser keeps the request's tools."""
+        if getattr(self, "canonical_tools", False):
+            tools = canonical_tools(tools)
+        if getattr(self, "tools_wrapped", False) and not getattr(self, "inkling", False):
+            tools = wrap_tools(tools)
+        return tools
+
     def encode_prompt(self, messages, tools, kwargs, store: bool = True) -> list[int]:
         """The request's prompt: the template rendered and tokenized.  #537: a <think> / </think> written inside a
         message's text is encoded as the text it is, not as the model's reasoning markers (the template's own are).
         A control token's text (<|im_start|>, <|im_end|>, <|endoftext|>, ...) inside a message is text as well: only
         the control tokens the template writes are control tokens.  `store=False` (a token count) reuses the kept
         prompts without adding or replacing one."""
-        if getattr(self, "canonical_tools", False):
-            tools = canonical_tools(tools)
+        tools = Service._tools_to_render(self, tools)
         marked, marked_tools, changed = mark_think_literals(messages, tools, self.literals)
         prompt = self.render_prompt(marked, marked_tools, kwargs)
         plain = ()
@@ -5828,7 +5850,7 @@ class Service:
         def head_ids(msgs):
             """The ids the rendered `msgs` start with (a message's trailing marker cut at PREFIX_END when it is there)."""
             marked, marked_tools, changed = mark_think_literals(
-                msgs, canonical_tools(tools) if getattr(self, "canonical_tools", False) else tools, self.literals)
+                msgs, Service._tools_to_render(self, tools), self.literals)
             effort = kwargs.get("reasoning_effort")
             off = kwargs.get("enable_thinking") is False        # render_prompt's rule for #458's effort_end
             kw = ({k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking")}
@@ -6396,8 +6418,23 @@ class Service:
     def _restore_reasoning_locked(self, messages, log):
         if not self.recent_reasoning and not getattr(self, "reasoning_by_call", None):
             return
+        reuse_sent = getattr(self, "reuse_sent_thinking", False)
         for i, m in enumerate(messages):
-            if m.get("role") != "assistant" or (m.get("reasoning_content") or "").strip():
+            if m.get("role") != "assistant":
+                continue
+            sent = m.get("reasoning_content")
+            if isinstance(sent, str) and sent.strip():
+                # 1204 A/B (STRATA_REUSE_SENT_THINKING=1, off by default): a turn sent back WITH thinking that equals
+                # (trimmed) what this server wrote gets the remembered copy, so _splice_restored can reuse the exact
+                # ids the model wrote instead of a fresh encode that may differ (the whole reply read again)
+                if reuse_sent and not isinstance(sent, _Written):
+                    r, _ = self._reasoning_by_id(m)
+                    if not r:
+                        key = self._answer_key(m.get("content"), m.get("tool_calls"))
+                        r = self._reasoning_for(self.recent_reasoning.get(key), messages[i - 1] if i else None,
+                                                self._turn_call_ids(m))
+                    if r and str(r).strip() == sent.strip():
+                        m["reasoning_content"] = r
                 continue
             r, why = self._reasoning_by_id(m)
             if r:
@@ -6622,6 +6659,13 @@ class Service:
         # (the template's tool-result turn), so the model can call a declared tool or answer; see InklingOutputParser._native_call
         ink_on = bool(self.inkling and hasattr(parser, "native_rejected"))
         ink_left = getattr(self, "inkling_repair", 1) if ink_on else 0
+        # 1204 lost call retry (STRATA_TOOLCALL_LOST_RETRY, off by default): every event from a `<tool_call>` on is held
+        # until the call is complete; a reply that ends ("stop") inside it is written again from that `<tool_call>`
+        # with the same tool name, at most N times.  Nothing of the broken call reaches the client, and what came
+        # before it (earlier calls included) is kept, so nothing is sent or run twice.
+        lost_left = getattr(self, "toolcall_lost_retry", 0) if (type(parser) is OutputParser and parser.schemas
+                                                                and stops is None and not force and not ink_on) else 0
+        lost_snap, lost_held, lost_tries = None, None, 0
         ink_from, ink_orig, gen_ids_ok = 0, None, True   # native_rejected[ink_from:] are this attempt's; the first attempt's
         # 0.4.6 constrained tool-call opening (STRATA_TOOLCALL_CONSTRAIN): the same conditions as the repair, a text
         # prompt, and an engine that takes a per-request logit bias (not with --batch)
@@ -6877,6 +6921,7 @@ class Service:
                                         "base": prompt + seg[:-1], "lead": piece[:piece.index(CALL_START)],
                                         "n": n - 1, "raw": len(raw_ids) - 1, "tail": tail, "answered": answered}
                                     repair_held = []
+                                lost_open = bool(lost_left and piece.endswith(CALL_START) and parser.state in ("content", "call"))
                                 if (cto_ok and parser.state == "content" and piece.endswith(CALL_START)
                                         and max_new - n >= 64):
                                     if cto_eager:
@@ -6920,7 +6965,29 @@ class Service:
                                         repair_held = repair_snap = None
                                     if ev.kind == "content" and parser.schemas:
                                         answer_parts.append(ev.text or "")
+                                    if lost_held is not None:       # held until the call is complete
+                                        lost_held.append(ev)
+                                        if ev.kind == "tool_call":
+                                            if lost_tries:
+                                                print(f"[strata] lost tool call retry: {ev.call.name} came out whole "
+                                                      f"(try {lost_tries})", flush=True)
+                                                with self.status_lock:
+                                                    self.totals["tool_calls_lost_retried"] = \
+                                                        self.totals.get("tool_calls_lost_retried", 0) + 1
+                                            for held in lost_held:
+                                                yield "event", held
+                                            lost_held = lost_snap = None
+                                        continue
                                     yield "event", ev
+                                if (lost_open and lost_held is None and parser.state == "content"
+                                        and parser.buf.endswith(CALL_START)):
+                                    # the state right after this `<tool_call>` (what came before it is sent): a
+                                    # retry starts here, so nothing before it is sent or run twice
+                                    lost_snap = {
+                                        "parser": copy.deepcopy(parser.__dict__), "detok": _detok_state(detok),
+                                        "base": prompt + seg, "n": n, "raw": len(raw_ids), "tail": tail,
+                                        "answered": answered, "parts": len(answer_parts)}
+                                    lost_held = []
                                 if evs:
                                     last_out = time.perf_counter()
                                 elif time.perf_counter() - last_out >= KEEPALIVE_S:
@@ -7132,6 +7199,43 @@ class Service:
                                     answer_parts.append(held.text or "")
                                 yield "event", held
                             repair_held = repair_snap = None
+                        if lost_held is not None:
+                            peek_l, peek_le = None, []
+                            if (finish == "stop" and not nonfinite and not repeated and not looped
+                                    and recover_prompt is None and not cancel.is_set()):
+                                peek_l = copy.copy(parser)
+                                peek_l.__dict__ = copy.deepcopy(parser.__dict__)
+                                peek_le = peek_l.finish(finish)
+                            broken = (peek_l is not None and len(peek_l.lost) > len(parser.lost)
+                                      and peek_l.lost[-1]["outcome"] != "delivered"
+                                      and not any(e.kind == "tool_call" for e in peek_le))
+                            if broken and lost_left:
+                                snap = lost_snap
+                                again = "\n<function=" + peek_l.lost[-1]["name"] + ">\n"
+                                extra = self.tok.encode(again, parse_special=True)
+                                if max_new - snap["n"] - len(extra) >= 64:
+                                    lost_left -= 1
+                                    lost_tries += 1
+                                    parser.__dict__.clear()
+                                    parser.__dict__.update(copy.deepcopy(snap["parser"]))
+                                    _detok_restore(detok, snap["detok"])
+                                    n, tail, answered = snap["n"], snap["tail"], snap["answered"]
+                                    del raw_ids[snap["raw"]:]
+                                    del answer_parts[snap["parts"]:]
+                                    run_tok, run_len, finish = None, 0, "length"
+                                    for t in extra:
+                                        n += 1
+                                        raw_ids.append(t)
+                                    lost_held = [e for e in parser.feed(again)]
+                                    print(f"[strata] the output ended inside the tool call {peek_l.lost[-1]['name']}: "
+                                          f"writing it again (lost call retry, try {lost_tries})", flush=True)
+                                    prompt = snap["base"] + extra
+                                    continue
+                            for held in lost_held:      # no retry (left): the reply as written, reported as before
+                                if broken and held.kind in ("tool_start", "tool_args"):
+                                    continue            # never a part of the broken call: the report says it was not run
+                                yield "event", held
+                            lost_held = lost_snap = None
                         if nonfinite and not cancel.is_set():
                             # #879: the engine emitted none of the poisoned window's tokens and reads its next prompt
                             # from token 0.  Nothing sent yet: the same request once more, unseen by the client
@@ -10818,6 +10922,35 @@ def canonical_tools(tools):
     return [_sorted_keys(t) for t in sorted(tools, key=name)]
 
 
+def wrap_tools(tools):
+    """Flat tools ({"name": ...}) in the official {"type": "function", "function": {...}} wrapper; a tool that already has
+    it, or is not a mapping, is kept as it is."""
+    if not tools:
+        return tools
+    return [t if not isinstance(t, dict) or (t.get("type") == "function" and isinstance(t.get("function"), dict))
+            else {"type": "function", "function": t} for t in tools]
+
+
+CONFIG_ENV_SKIP = ("STRATA_OWNER_ATTEST_KEY", "STRATA_API_KEY", "STRATA_TELEMETRY_KEY")
+
+
+def apply_config_env(cfg: dict, environ=None) -> list:
+    """Copy the config's `env` STRATA_* keys into this (serve) process environment, so every serve-side setting that reads
+    os.environ sees the preset (STRATA_UNDECLARED_TOOL_CALLS, STRATA_CANONICAL_TOOLS, ...).  Before this, the `env` block only
+    reached the engine child (engine_env).  The process environment still wins; keys and secrets serve must not take from a
+    file (CONFIG_ENV_SKIP) are left out.  Returns the keys set."""
+    environ = os.environ if environ is None else environ
+    env = cfg.get("env") if isinstance(cfg, dict) and isinstance(cfg.get("env"), dict) else {}
+    done = []
+    for k, v in env.items():
+        k = str(k)
+        if not k.startswith("STRATA_") or k in CONFIG_ENV_SKIP or k in environ or v is None:
+            continue
+        environ[k] = str(v)
+        done.append(k)
+    return done
+
+
 def canonical_tools_setting(cfg: dict) -> bool:
     """The config's "canonical_tools" (true/false); without it, the environment's STRATA_CANONICAL_TOOLS=1."""
     if "canonical_tools" in cfg:
@@ -11016,6 +11149,10 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
         cfg = apply_saved_tuning(cfg)
     limit_malloc_arenas(cfg)
     attestation_key = os.environ.pop("STRATA_OWNER_ATTEST_KEY", None)
+    applied_env = apply_config_env(cfg)                 # the preset's `env` reaches serve's own settings too
+    if applied_env:
+        print(f"[strata] config env for serve: {len(applied_env)} key(s) set"
+              + (" (STRATA_UNDECLARED_TOOL_CALLS)" if "STRATA_UNDECLARED_TOOL_CALLS" in applied_env else ""), flush=True)
     launch_attestation = None
     if a.owner_fd is not None:
         if attestation_key is None or not re.fullmatch(r"[0-9a-f]{64}", attestation_key):
@@ -11279,6 +11416,12 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
     # tool call repair (TOOLCALL_REPAIR_OPEN): the process environment or the config's `env` (the engine ignores it)
     svc.toolcall_repair = toolcall_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR")
                                                 or (cfg.get("env") or {}).get("STRATA_TOOLCALL_REPAIR"))
+    svc.toolcall_lost_retry = lost_retry_tries(os.environ.get("STRATA_TOOLCALL_LOST_RETRY"))   # (apply_config_env)
+    for on, what in ((svc.toolcall_lost_retry, f"lost tool call retry on ({svc.toolcall_lost_retry} tries)"),
+                     (svc.reuse_sent_thinking, "sent thinking reuses the remembered ids (STRATA_REUSE_SENT_THINKING)"),
+                     (svc.tools_wrapped, "tools rendered in the type/function wrapper (STRATA_TOOLS_WRAPPED)")):
+        if on:
+            print(f"[strata] {what}", flush=True)
     svc.inkling_repair = inkling_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR")
                                               or (cfg.get("env") or {}).get("STRATA_TOOLCALL_REPAIR"))
     svc.configure_toolguard(cfg.get("env"))            # 0.4.6 guards: the process environment or the config's `env`
