@@ -62,6 +62,7 @@
     "presence_penalty": 0.0
   },
   "env": {
+    "STRATA_ROUTE_PRIOR": "0",
     "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
     "CUDA_VISIBLE_DEVICES": "<GPU1_UUID>",
     "STRATA_UNDECLARED_TOOL_CALLS": "call",

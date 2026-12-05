@@ -1,5 +1,15 @@
 # Changelog
 
+## Speedy 0.6.8: Qwen4 closer to llama.cpp, 1M by default (2026-12-05)
+- Qwen4 presets turn the route prior off (`STRATA_ROUTE_PRIOR=0`). Answers match llama.cpp more closely: top-1 agreement
+  0.887 -> 0.966 in a teacher-forced test, perplexity 12.32 -> 11.43 (llama.cpp 11.31). Speed on RTX 3080 20 GB + RTX 3080
+  10 GB: short prompt -2.9%, ~113K -1.4%, ~442K +8.1%.
+- Two cards get the 1M preset by default again, no longer experimental: agreement 0.971 (512K: 0.972), hidden fact found
+  3 of 3 at ~700K and ~950K, 120 and 113 tok/s there. `--context 512k` still picks the 512K one.
+- Tests: GPU tests written for one model shape are turned off in the other shape's build; the spill check allows the
+  48-byte stack frames nvcc makes for sm_86 in the Qwen4 build.
+- serve/version.py -> 0.6.8.
+
 ## Speedy 0.6.7: Windows Qwen4 zips (2026-12-05)
 - The Qwen4 installer's tests compare paths the way the platform writes them, so the Windows Qwen4 zips build. No change to
   what runs.

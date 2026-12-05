@@ -1,7 +1,7 @@
 """tools/setup_qwen4.py - install Qwen4-35B-A3B on Speedy (NVIDIA; Linux and Windows): files, engine, pack, drafter, config.
 
     ./setup.sh --family qwen4            (setup.py hands over to this script)
-    python3 tools/setup_qwen4.py [--quant Q4_K_XL|Q3_K_XL|Q2_K_XL] [--context 512k|1m] [--models-dir DIR]
+    python3 tools/setup_qwen4.py [--quant Q4_K_XL|Q3_K_XL|Q2_K_XL] [--context 1m|512k] [--models-dir DIR]
                                  [--gpus UUID1,UUID2] [--no-vision] [--dry-run] [--yes]
 
 The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.md):
@@ -17,7 +17,7 @@ The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.
      --n-expert 256) and the MTP drafter runtime (tools/mtp_qwen4_rt.py)
   5. strata-vision against that llama.cpp (CPU encoder, as measured) into build-vision-qwen4/, unless --no-vision
   6. configs/mine/<preset> from the ready-made preset with your paths and cards: two cards (the bigger one first)
-     -> the 20 GB + 10 GB preset (512K context; --context 1m for the experimental 1M one); one card of 20 GB or more -> the
+     -> the 20 GB + 10 GB preset (1M context; --context 512k for the 512K one); one card of 20 GB or more -> the
      one-card preset (512K)
 
 Linux and Windows (Windows: the release zip, or Visual Studio + the CUDA toolkit to compile).  Both presets were
@@ -62,7 +62,7 @@ QWEN4_LLAMA_CPP_COMMIT = "73fea302f79394ea56cf0a2d057fdd13f663f571"
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
 CARDS = ROOT / "configs" / "cards" / "rtx3080-20gb"
-PRESET = CARDS / "2x" / "strata-qwen4-35b-a3b-1m-20g10-vision.json"          # two cards, 20 GB + 10 GB, 1M (experimental: lower top-1 agreement at short prompts)
+PRESET = CARDS / "2x" / "strata-qwen4-35b-a3b-1m-20g10-vision.json"          # two cards, 20 GB + 10 GB, 1M (default, measured)
 PRESET_512K = CARDS / "2x" / "strata-qwen4-35b-a3b-512k-20g10-vision.json"   # two cards, 512K (measured)
 PRESET_1X = CARDS / "1x" / "strata-qwen4-35b-a3b-512k-vision.json"          # one card of 20 GB or more, 512K (measured)
 MIN_VRAM_GB = 19.5                               # one 20 GB card, or the measured pair
@@ -220,11 +220,11 @@ def gpu_list() -> list:
     return sorted(rows, key=lambda r: -r[1])
 
 
-def pick_preset(cards: list, context: str = "512k") -> tuple:
-    """(preset, cards used) for [(uuid, GiB)]: two cards -> the measured 20 GB + 10 GB preset (512K, or the experimental 1M), else one
+def pick_preset(cards: list, context: str = "1m") -> tuple:
+    """(preset, cards used) for [(uuid, GiB)]: two cards -> the measured 20 GB + 10 GB preset (1M, or 512K), else one
     card of 20 GB or more -> the one-card preset (512K).  None when nothing fits."""
     if len(cards) >= 2 and cards[0][1] + cards[1][1] >= 28:
-        return (PRESET if context == "1m" else PRESET_512K), cards[:2]
+        return (PRESET_512K if context == "512k" else PRESET), cards[:2]
     if cards and cards[0][1] >= MIN_VRAM_GB:
         return PRESET_1X, cards[:1]
     return None, []
@@ -259,8 +259,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quant", choices=list(QUANTS), default="Q4_K_XL",
                     help="Unsloth UD quant: Q4_K_XL (default, best answers), Q3_K_XL or Q2_K_XL (smaller download, a bit faster)")
-    ap.add_argument("--context", choices=["512k", "1m"], default="512k",
-                    help="two cards: 512K (default) or 1M tokens (experimental); one card is always 512K")
+    ap.add_argument("--context", choices=["1m", "512k"], default="1m",
+                    help="two cards: 1M (default) or 512K tokens; one card is always 512K")
     ap.add_argument("--models-dir", default=str(ROOT / "models"), help="where the files go (needs ~30-40 GB)")
     ap.add_argument("--gpus", help="one or two CUDA GPU UUIDs, the bigger card first (default: from nvidia-smi)")
     ap.add_argument("--vram-gb", type=float, help="with --gpus: the VRAM in GiB, for the preset choice")

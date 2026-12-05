@@ -1,7 +1,7 @@
 # Qwen4-35B-A3B on Speedy
 
-**Short version:** Speedy 0.6.5 runs Qwen4-35B-A3B with its MTP drafter, pictures and 512K context (1M experimental), on Linux and
-Windows, on two cards (20 GB + 10 GB, 512K; 1M experimental) or one card of 20 GB or more (512K). Measured on one PC with **RTX 3080
+**Short version:** Speedy 0.6.8 runs Qwen4-35B-A3B with its MTP drafter, pictures and up to 1M context, on Linux and
+Windows, on two cards (20 GB + 10 GB, 1M by default; 512K too) or one card of 20 GB or more (512K). Measured on one PC with **RTX 3080
 20 GB + RTX 3080 10 GB**, and on the 20 GB card alone, with Unsloth's **UD-Q4_K_XL** file (Q3_K_XL and Q2_K_XL too).
 
 ## Speed
@@ -13,8 +13,10 @@ Decode in tok/s, one stream, MTP drafter on. llama.cpp was measured in the same 
 | short | **~173** | ~150 | 110 |
 | ~113K tokens | **142** | 99 | 91 |
 | ~442K tokens | **133** | 111 | 58 |
-| ~700K tokens (1M preset, experimental) | **121** | | |
-| ~950K tokens (1M preset, experimental) | **111** | | |
+| ~700K tokens (1M preset) | **120** | | |
+| ~950K tokens (1M preset) | **113** | | |
+
+0.6.8 turns the route prior off in the Qwen4 presets (`STRATA_ROUTE_PRIOR=0`): answers match llama.cpp more closely (top-1 agreement 0.887 -> 0.966 in a teacher-forced test, perplexity 12.32 -> 11.43, llama.cpp 11.31). Speed on two cards: short prompt -2.9%, ~113K -1.4%, ~442K +8.1%. The table above was measured before that change; the 1M rows were measured with it (120 and 113 tok/s).
 
 Smaller files on the same two cards (512K preset):
 
@@ -34,7 +36,7 @@ Q3_K_XL 0.988 and Q2_K_XL 0.992 against llama.cpp on the same file), and a fact 
 
 - **MTP drafter**: Unsloth's MTP sidecar, converted to the engine's drafter form (`tools/mtp_qwen4_rt.py`).
 - **Pictures**: the model's own encoder (`mmproj-F16.gguf`) through `strata-vision`.
-- **512K context** on two cards or one, with an 8-bit KV cache. 1M on two cards is experimental: recall holds to 950K, but short-prompt agreement with llama.cpp is lower (top-1 0.90-0.95 vs 0.97-0.99 at 512K); a fix is planned.
+- **1M context** on two cards (the default), 512K on one card, with an 8-bit KV cache. With the route prior off, the 1M preset matches llama.cpp as well as the 512K one (top-1 agreement 0.971 vs 0.972) and finds a hidden fact 3 of 3 times at ~700K and ~950K.
 - **Tool calls** with the same checks and repairs as Qwen3.8-Flash-Next.
 - **Qwen4's effort levels**: `off`, `low`, `high` (the model's default), `xhigh`. `none`/`minimal` map to `off`,
   `max` to `xhigh`.
@@ -71,8 +73,8 @@ It writes a config into `configs/mine/` from one of these presets (all measured,
 
 | Cards | Preset |
 |:---|:---|
-| two, 20 GB + 10 GB, 1M (experimental, `--context 1m`) | [`rtx3080-20gb/2x/strata-qwen4-35b-a3b-1m-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-1m-20g10-vision.json) |
-| two, 20 GB + 10 GB, 512K (default) | [`rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json) |
+| two, 20 GB + 10 GB, 1M (default) | [`rtx3080-20gb/2x/strata-qwen4-35b-a3b-1m-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-1m-20g10-vision.json) |
+| two, 20 GB + 10 GB, 512K (`--context 512k`) | [`rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json) |
 | one, 20 GB or more, 512K | [`rtx3080-20gb/1x/strata-qwen4-35b-a3b-512k-vision.json`](../configs/cards/rtx3080-20gb/1x/strata-qwen4-35b-a3b-512k-vision.json) |
 
 The 1M preset is the 512K one with `--max-context 1048576` and `STRATA_PREFILL_MAX=4096`: at 1M the prompt buffers no

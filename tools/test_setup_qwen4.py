@@ -26,7 +26,7 @@ class Qwen4Setup(unittest.TestCase):
         self.assertEqual(p["env"]["STRATA_PREFILL_MAX"], "4096")      # keeps the prompt buffers off the expert slots at 1M
         self.assertEqual(a[a.index("--vram-reserve-later-mib") + 1], "919")
         self.assertEqual(a[a.index("--spec") + 1], "2")
-        self.assertNotIn("STRATA_ROUTE_PRIOR", p["env"])          # the engine default, as measured
+        self.assertEqual(p["env"].get("STRATA_ROUTE_PRIOR"), "0")  # off: closer to llama.cpp (0.6.8)
         self.assertEqual(p["sampling"], {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0,
                                          "presence_penalty": 0.0})
 
@@ -85,8 +85,13 @@ class Qwen4Setup(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sq.fill_preset(self.preset(), Path("/s"), Path("/m"), Path("/l"), ["a"], True)
 
+    def test_qwen4_cards_turn_route_prior_off(self):
+        for f in sorted(sq.CARDS.glob("*/strata-qwen4-*.json")):
+            self.assertEqual(json.loads(f.read_text())["env"].get("STRATA_ROUTE_PRIOR"), "0", f.name)
+
     def test_pick_preset(self):
-        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)]), (sq.PRESET_512K, [("a", 19.6), ("b", 9.7)]))
+        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)]), (sq.PRESET, [("a", 19.6), ("b", 9.7)]))
+        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)], "512k")[0], sq.PRESET_512K)
         self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)], "1m")[0], sq.PRESET)
         self.assertEqual(sq.pick_preset([("a", 23.6)], "1m")[0], sq.PRESET_1X)
         self.assertEqual(sq.pick_preset([("a", 23.6)])[0], sq.PRESET_1X)
@@ -120,7 +125,7 @@ class Qwen4Setup(unittest.TestCase):
                                       "--models-dir", "/nonexistent-models"]), 0)
         out = buf.getvalue()
         for want in ("Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf", "Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
-                     "pack-ud-q2kxl", "strata-qwen4-35b-a3b-q2_k_xl-512k-20g10-vision.json"):
+                     "pack-ud-q2kxl", "strata-qwen4-35b-a3b-q2_k_xl-1m-20g10-vision.json"):
             self.assertIn(want, out)
         self.assertNotIn("UD-Q4_K_XL", out)
 
