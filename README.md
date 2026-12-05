@@ -4,7 +4,7 @@
 
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
-**New in 0.6.8: Qwen4-35B-A3B closer to llama.cpp, 1M context by default on two cards.** Up to **267 tok/s** on two RTX 3080 cards (20 GB + 10 GB) in a real coding session (260 at 64K-256K context), 57% faster than llama.cpp, pictures.
+**New in 0.6.9: Qwen4-35B-A3B on any NVIDIA card(s).** The installer writes a generated preset for setups we did not measure (one card or several, any VRAM). Up to **267 tok/s** on two RTX 3080 cards (20 GB + 10 GB) in a real coding session (260 at 64K-256K context), 57% faster than llama.cpp, pictures.
 Also runs **Qwen3.8-Flash-Next** and **Inkling 2 Mini**.
 Built for coding agents: no infinite loops, no broken tool calls, no answers cut off.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Speedy 0.6.9: Qwen4 on any NVIDIA card(s)
 - Qwen4 runs on any NVIDIA card(s): one or several (up to 8), any VRAM. The setup no longer refuses cards under 20 GB
   (#38). Measured on RTX 3080 20 GB + 10 GB and on the 20 GB card alone; those presets are unchanged. Other setups get
   a preset generated from the measured one: layers split by VRAM, expert cache sized by the engine, context and K/V
