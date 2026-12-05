@@ -2,6 +2,7 @@
 #include "strata/core/memory_pressure.hpp"
 #include "ggml.h"
 #include "strata/core/logit_bias.hpp"
+#include "strata/core/lora.hpp"
 #include "strata/core/tool_name_constraint.hpp"
 // src/program/generate.cpp - P2.S6: `strata generate`.
 //
@@ -1034,6 +1035,8 @@ struct Options {
     int cvec_first = -1, cvec_last = -1;   ///< llama.cpp's defaults: 1 .. the last layer
     int cvec_mode = 1;                     ///< 0 = project, 1 = add (llama.cpp's default)
     int cvec_single = -1;                  ///< --cvec-dir single:L (project mode): layer L's direction everywhere
+    /// Load-time GGUF LoRA adapters (`--lora PATH`, `--lora-scaled PATH SCALE`), merged into weights at startup.
+    std::vector<strata::core::LoraSpec> loras;
 };
 
 void usage() {
@@ -1188,6 +1191,8 @@ void usage() {
                  "  --mtp-draft-vocab FILE  opt-in: the draft head's token subset (default <mtp>/draft_vocab.bin)\n"
                  "  --draft mtp|dflash2  the draft source (default mtp); dflash2 needs --draft-model PACK (tools/dflash2_pack.py)\n"
                  "                       and keeps the MTP layer loaded as the fallback (opt-in, Flash-Next, CUDA / HIP)\n"
+                 "  --lora PATH          apply a llama.cpp-format GGUF LoRA adapter at load time (scale 1.0, repeatable)\n"
+                 "  --lora-scaled PATH SCALE  apply a GGUF LoRA adapter at load time with explicit scale (repeatable)\n"
                  "  --draft-conf P       with --draft dflash2: end the window where the product of the selector's probabilities falls below P (default 0 = --spec-min-p)\n"
                  "  --draft-cap N        the widest verify window with --draft dflash2 (default by card: 5 on Strix Halo / iGPU, --spec as given elsewhere)\n"
                  "  --control-vector-scaled FILE:SCALE[,...]  a control vector GGUF on the residual stream (llama.cpp's\n"
@@ -3445,6 +3450,18 @@ int main(int argc, char** argv) {
         else if (a == "--draft-conf") o.draft_conf = std::clamp(std::atof(next("--draft-conf")), 0.0, 1.0);
         else if (a == "--draft-cap") o.draft_cap = std::max(0, std::atoi(next("--draft-cap")));
         else if (a == "--control-vector") o.cvec_files.push_back({next("--control-vector"), 1.0f});
+        else if (a == "--lora") o.loras.push_back({next("--lora"), 1.0f});
+        else if (a == "--lora-scaled") {
+            const std::string path = next("--lora-scaled");
+            const char* sstr = next("--lora-scaled");
+            char* end = nullptr;
+            const float sc = std::strtof(sstr, &end);
+            if (end == sstr || *end != '\0' || !std::isfinite(sc)) {
+                std::fprintf(stderr, "strata generate: --lora-scaled expects PATH SCALE (finite float), got '%s'\n", sstr);
+                return 2;
+            }
+            o.loras.push_back({path, sc});
+        }
         else if (a == "--control-vector-scaled") {
             // FILE:SCALE, comma-separated; the LAST colon splits, so a Windows path (C:\...) keeps its drive
             std::stringstream list(next("--control-vector-scaled"));
@@ -4628,6 +4645,21 @@ int main(int argc, char** argv) {
                              rope_cfg.type == RST::YaRN ? "YaRN" : "--yarn-attn-factor", rope_cfg.mscale());
         }
     }
+    strata::core::LoraSet lora;
+    strata::core::LoraSet* lora_ptr = nullptr;
+    if (!o.loras.empty()) {
+        if (!lora.load(o.loras, g, err)) {
+            std::fprintf(stderr, "strata generate: %s\n", err.c_str());
+            return 2;
+        }
+        lora_ptr = &lora;
+        std::fprintf(stderr, "strata lora: %s\n", lora.summary().c_str());
+        if (o.mmap_experts && lora.has_nonzero_experts()) {
+            std::fprintf(stderr, "strata generate: 3D MoE expert LoRA adapters require the resident RAM expert arena "
+                                 "(remove --mmap-experts)\n");
+            return 2;
+        }
+    }
     strata::core::NativeEmbed native_embed;
     if (native_pack) {
         if (o.native_preset.empty() || o.spec < 2 || o.keep_canonical ||
@@ -4638,7 +4670,7 @@ int main(int argc, char** argv) {
         }
         const auto embed_t0 = std::chrono::steady_clock::now();
         if (!native_embed.load(o.embd_gguf.empty() ? o.native_shards : std::vector<std::string>{o.embd_gguf}, g.n_embd,
-                               g.n_vocab, err, !o.layer_split.empty())) {
+                               g.n_vocab, err, !o.layer_split.empty(), lora_ptr)) {
             std::fprintf(stderr, "strata generate: %s\n", err.c_str());
             return 1;
         }
@@ -4809,13 +4841,13 @@ int main(int argc, char** argv) {
         return s;
     };
     strata::core::WeightTable wt;
-    if (!wt.load(o.pack, arena, pool_bytes, err, skip.empty() ? nullptr : &skip)) {
+    if (!wt.load(o.pack, arena, pool_bytes, err, skip.empty() ? nullptr : &skip, lora_ptr)) {
         std::fprintf(stderr, "strata generate: %s\n", err.c_str());
         return 1;
     }
     if (hc_q8) {
         uint64_t qb = 0;
-        if (!wt.load_hc_q8(o.pack, qb, err)) { std::fprintf(stderr, "strata generate: %s\n", err.c_str()); return 1; }
+        if (!wt.load_hc_q8(o.pack, qb, err, lora_ptr)) { std::fprintf(stderr, "strata generate: %s\n", err.c_str()); return 1; }
         std::fprintf(stderr, "strata generate: STRATA_HC_REQ8: hyper-connection projections as int8 + fp32/32 scales, "
                              "%llu MiB\n", (unsigned long long) (qb >> 20));
     }
@@ -4826,7 +4858,7 @@ int main(int argc, char** argv) {
 
     strata::core::NativeDense native_dense;
     if (!o.native_dense_gguf.empty()) {
-        if (!native_dense.load(o.native_dense_gguf, wt, err, o.native_ple_key)) {
+        if (!native_dense.load(o.native_dense_gguf, wt, err, o.native_ple_key, 0, -1, lora_ptr)) {
             std::fprintf(stderr, "strata generate: native dense projections: %s\n", err.c_str());
             return 1;
         }
@@ -5327,7 +5359,7 @@ int main(int argc, char** argv) {
         }
         void* arena_s = nullptr;
         if (cudaMalloc(&arena_s, pool_s) != cudaSuccess ||
-            !st.wt.load(o.pack, arena_s, pool_s, err, skip_s.empty() ? nullptr : &skip_s)) {
+            !st.wt.load(o.pack, arena_s, pool_s, err, skip_s.empty() ? nullptr : &skip_s, lora_ptr)) {
             cudaGetLastError();
             size_t free_b = 0, total_b = 0;   // #486: what that card had free
             cudaMemGetInfo(&free_b, &total_b);
@@ -5347,7 +5379,7 @@ int main(int argc, char** argv) {
         }
         st.arena = arena_s;
         st.arena_bytes = pool_bytes;
-        if (!o.native_dense_gguf.empty() && !st.dense.load(o.native_dense_gguf, st.wt, err, o.native_ple_key)) {
+        if (!o.native_dense_gguf.empty() && !st.dense.load(o.native_dense_gguf, st.wt, err, o.native_ple_key, 0, -1, lora_ptr)) {
             std::fprintf(stderr, "strata generate: layer split, CUDA%d native dense projections: %s\n", st.dev,
                          err.c_str());
             return false;
@@ -5568,7 +5600,7 @@ int main(int argc, char** argv) {
         }
         if (!o.native_dense_gguf.empty()) {
             uint64_t dense = 0;
-            if (!strata::core::NativeDense::weight_bytes_for(o.native_dense_gguf, wt, o.native_ple_key, lb, le, dense, err)) {
+            if (!strata::core::NativeDense::weight_bytes_for(o.native_dense_gguf, wt, o.native_ple_key, lb, le, dense, err, lora_ptr)) {
                 carve_ok = false;
                 return 0;
             }
@@ -6240,9 +6272,9 @@ int main(int argc, char** argv) {
                 return false;
             }
             base_bytes = bytes;
-            return table.load(o.pack, base, bytes, err, &sk) &&
+            return table.load(o.pack, base, bytes, err, &sk, lora_ptr) &&
                    (o.native_dense_gguf.empty() ||
-                    dense.load(o.native_dense_gguf, table, err, o.native_ple_key, lo, hi));
+                    dense.load(o.native_dense_gguf, table, err, o.native_ple_key, lo, hi, lora_ptr));
         };
         const int64_t before = trim_prefix[(size_t) g.n_layers];
         std::string kept;
@@ -6441,7 +6473,7 @@ int main(int argc, char** argv) {
         const bool last = i + 1 == stages.size();
         const strata::core::WeightRef* wo_s = st.wt.find("output.weight");
         if (wo_s == nullptr ||
-            (last && !o.native_head_gguf.empty() && !st.head.load(o.native_head_shards, g.n_embd, wo_s->ne1, err))) {
+            (last && !o.native_head_gguf.empty() && !st.head.load(o.native_head_shards, g.n_embd, wo_s->ne1, err, lora_ptr))) {
             std::fprintf(stderr, "strata generate: layer split, CUDA%d head: %s%s\n", st.dev,
                          wo_s == nullptr ? "output.weight is missing" : err.c_str(),
                          wo_s == nullptr ? "" : vram_free_note().c_str());
@@ -6580,7 +6612,7 @@ int main(int argc, char** argv) {
         const strata::core::OnDevice on(tp_dev[0]);
         const int64_t V = stages[0]->head.rows();
         const int64_t row0 = V / 2 / 256 * 256;
-        if (!tp_head_half.load_rows(o.native_head_shards, g.n_embd, V, row0, V, err)) {
+        if (!tp_head_half.load_rows(o.native_head_shards, g.n_embd, V, row0, V, err, lora_ptr)) {
             std::fprintf(stderr, "strata generate: --tensor-parallel: CUDA%d's half of the head: %s%s\n", tp_dev[0], err.c_str(),
                          vram_free_note().c_str());
             return 1;
@@ -7071,7 +7103,7 @@ int main(int argc, char** argv) {
     strata::core::NativeHead native_head;
     if (!o.native_head_gguf.empty() && !multi_gpu) {   // a layer split's head is on its last stage
         const auto head_t0 = std::chrono::steady_clock::now();
-        if (!native_head.load(o.native_head_shards, g.n_embd, n_vocab, err)) {
+        if (!native_head.load(o.native_head_shards, g.n_embd, n_vocab, err, lora_ptr)) {
             std::fprintf(stderr, "strata generate: %s%s\n", err.c_str(), vram_free_note().c_str());
             return 1;
         }
@@ -7326,6 +7358,7 @@ int main(int argc, char** argv) {
         srcp = &src;
     } else {
         arena_src.set_gguf(o.native_preset);   // plan v0.3 P6: a native pack may take its experts from shard 1
+        arena_src.set_lora(lora_ptr);
         // Under WDDM (Windows, WSL2), a multi-GPU run (a layer split, or remote experts) starts with at most 8 GiB of
         // mapped host pages: pinning all of it into two contexts leaves WDDM refusing every later allocation -
         // measured on the 5080 + 3090 rig: cudaMemGetInfo and the next cudaMalloc fail.  Unregistered layers remain
@@ -7478,6 +7511,15 @@ int main(int argc, char** argv) {
         }
 #endif
         srcp = &arena_src;
+    }
+    if (lora_ptr != nullptr) {
+        if (!lora.verify_all_applied(err)) {
+            std::fprintf(stderr, "strata generate: %s\n", err.c_str());
+            return 1;
+        }
+        lora.release_weights(/*keep_output_head=*/o.prefill_head_alias);
+        std::fprintf(stderr, "strata lora: all %zu dense + %zu expert targets merged into model weights\n",
+                     lora.stats().dense_targets, lora.stats().expert_targets);
     }
     // the share of expert bytes the arena could pin (sizes the prompt path's streamed ring and its lend cap).
     // J01: set here, as soon as the expert source is final, so the layer-split startability probe (LAYER 2 below) reads
@@ -18080,7 +18122,7 @@ int main(int argc, char** argv) {
             if (o.prefill_head_alias) {
                 sp.reset();
                 const auto head_t0 = Clock::now();
-                if (!native_head.load(o.native_head_shards, g.n_embd, n_vocab, err)) {
+                if (!native_head.load(o.native_head_shards, g.n_embd, n_vocab, err, lora_ptr)) {
                     std::printf("ERR restoring the native output head failed: %s\n", err.c_str());
                     return 1;
                 }

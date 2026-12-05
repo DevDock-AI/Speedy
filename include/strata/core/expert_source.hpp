@@ -51,6 +51,7 @@ struct ExpertLayout;
 
 namespace strata::core {
 class ArenaShm;   // arena_shm.hpp
+class LoraSet;    // lora.hpp
 
 class PeerExperts;   // multi-GPU: the second GPU's expert tier (peer_experts.hpp)
 class RemoteExperts;
@@ -1327,6 +1328,8 @@ public:
     /// Plan v0.3 P6: a native pack without experts.bin takes its experts from the model's GGUF: `native` is the
     /// --native shard, and native_experts.txt names the other shards beside it (per layer, or per role in v4).
     void set_gguf(const std::string& native) { gguf_ = native; }
+    /// Load-time 3D MoE routed expert LoRA adapters merged in-place into the private RAM arena after load.
+    void set_lora(LoraSet* lora) { lora_ = lora; }
     void close();
 
     bool mapped() const { return base_ != nullptr; }
@@ -1411,6 +1414,7 @@ private:
     /// index of the registered range holding [off, off + len), or -1
     int64_t pin_range_of(uint64_t off, uint64_t len) const;
     std::string gguf_;
+    LoraSet* lora_ = nullptr;
 };
 
 /// Plan v0.3 P6: checks native_experts.txt's GGUF spans against the files, before anything is read: each layer's

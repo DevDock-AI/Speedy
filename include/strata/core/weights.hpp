@@ -35,6 +35,8 @@
 
 namespace strata::core {
 
+class LoraSet;
+
 /// What the loader had to DO for a tensor, decided by `tools/pack_index.py` and written into the index
 /// rather than inferred here.  The four cases are distinguishable in the manifest only by combining
 /// `source_type` with `values_fp16`, and getting that combination wrong yields a plausible tensor.
@@ -141,17 +143,18 @@ public:
     /// With `skip`, the named tensors are not read: their rows keep their metadata with `data == nullptr` and
     /// `resident == false`, and the other tensors are packed into the compacted arena `pool_bytes` sized.
     bool load(const std::string& pack_dir, void* arena_base, uint64_t arena_bytes, std::string& err,
-              const std::set<std::string>* skip = nullptr);
+              const std::set<std::string>* skip = nullptr, LoraSet* lora = nullptr);
 
     /// A SKIPPED bf16 tensor's values read back from the pack file (the promoted-f32 and the raw 16-bit forms), for
     /// the host-side Q8_0 quantizer of STRATA_HC_Q8 (the tensor then has no copy in the arena).
-    bool read_bf16_host(const std::string& name, std::vector<uint16_t>& out, std::string& err) const;
+    bool read_bf16_host(const std::string& name, std::vector<uint16_t>& out, std::string& err,
+                        LoraSet* lora = nullptr) const;
 
     const WeightRef* find(const std::string& name) const;
     /// STRATA_HC_Q8: the hyper-connection projections (`blk.*.hc_{attn,ffn}_{down,up}.weight`) the loader SKIPPED
     /// are read from the pack, quantized to int8 + one fp32 scale per 32 values, and uploaded to their own device
     /// allocation (`q8_scale` set).  Returns the bytes uploaded in `bytes`.
-    bool load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::string& err);
+    bool load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::string& err, LoraSet* lora = nullptr);
     /// The tensor names `load_hc_q8` converts, for the loader's skip set.
     static void hc_q8_names(int64_t n_layers, std::set<std::string>& out);
     const std::map<std::string, WeightRef>& all() const { return table_; }

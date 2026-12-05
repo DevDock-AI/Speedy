@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Load-time GGUF LoRA adapters (`--lora PATH`, `--lora-scaled PATH SCALE`):** Apply standard `llama.cpp`-format GGUF LoRA adapters at model load time (off by default, zero decode overhead). Supports dense projections, fused Qwen4 tensor splits (`attn_qkv_gate`, `ssm_beta_alpha`, `hc_*_down_inject`), `output.weight` / `token_embd.weight`, 3D MoE routed experts in the RAM arena, additive multi-adapter stacking, server CLI/config `"lora"`, and `/v1/models` `meta.loras` reporting. See [docs/LORA.md](docs/LORA.md).
+
 ## Speedy 0.6.9: Qwen4 on any NVIDIA card(s)
 - Qwen4 runs on any NVIDIA card(s): one or several (up to 8), any VRAM. The setup no longer refuses cards under 20 GB
   (#38). Measured on RTX 3080 20 GB + 10 GB and on the 20 GB card alone; those presets are unchanged. Other setups get

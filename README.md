@@ -206,6 +206,7 @@ The server checks GitHub for a newer release in the background (anonymous, never
 |---|---|
 | [docs/BUILD-LINUX.md](docs/BUILD-LINUX.md), [docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md) | build and install, Linux and Windows |
 | [docs/QWEN4.md](docs/QWEN4.md) | Qwen4-35B-A3B: speed vs llama.cpp, install, preset, limits |
+| [docs/LORA.md](docs/LORA.md) | load-time GGUF LoRA adapters (`--lora`, `--lora-scaled`, config `"lora"`) |
 | [docs/SPEEDY_DEFAULTS.md](docs/SPEEDY_DEFAULTS.md), [docs/CONFIGS.md](docs/CONFIGS.md) | the built-in defaults and every flag |
 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | full speed tables, coding-agent and quality results, method, noise floor |
 | [docs/INKLING.md](docs/INKLING.md) | Inkling 2 Mini: build, presets, numbers, switches |

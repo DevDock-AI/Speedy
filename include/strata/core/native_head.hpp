@@ -7,6 +7,8 @@
 
 namespace strata::core {
 
+class LoraSet;
+
 /// Opt-in native output projection. Uploads unchanged GGUF blocks once at startup and owns its
 /// activation scratch. The normal canonical head remains available for numerical A/B comparisons.
 /// Plan v0.3 P6: any type the native MMVQ takes (Q5_K in the Q2_0 / IQ3_XXS files, IQ4_XS in IQ2_XS).
@@ -19,10 +21,11 @@ public:
     NativeHead(const NativeHead&) = delete;
     NativeHead& operator=(const NativeHead&) = delete;
 
-    bool load(const std::vector<std::string>& shards, int64_t n_in, int64_t n_out, std::string& err);
+    bool load(const std::vector<std::string>& shards, int64_t n_in, int64_t n_out, std::string& err,
+              LoraSet* lora = nullptr);
     /// Vocabulary rows [row0, row1) only (the TP head split's other card); n_out is the full vocabulary.
     bool load_rows(const std::vector<std::string>& shards, int64_t n_in, int64_t n_out, int64_t row0, int64_t row1,
-                   std::string& err);
+                   std::string& err, LoraSet* lora = nullptr);
     /// The rows this head holds start at this vocabulary id (load_rows), 0 otherwise; rows() of them.
     int64_t row0() const { return row0_; }
     int rows() const { return n_out_; }
@@ -61,7 +64,7 @@ public:
     // `layer_split`: the table is gathered from every stage's card (the draft layer runs on the last one), so
     // STRATA_EMBED_VRAM=1 (one card's VRAM) is ignored and the table stays in mapped host memory
     bool load(const std::vector<std::string>& shards, int64_t n_embd, int64_t n_vocab, std::string& err,
-              bool layer_split = false);
+              bool layer_split = false, LoraSet* lora = nullptr);
     /// Rows for device token ids.
     void gather_dev(const int32_t* tokens, int64_t n_tok, float* out, void* stream) const;
     /// One row for a host token id.
