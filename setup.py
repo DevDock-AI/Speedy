@@ -1812,13 +1812,17 @@ def check_gpus(sel, found, what="", yes=False, named=False) -> None:
         p = "not found on this PC" if g is None else gpu_problem(g, together)
         if p is None:
             continue
-        if named and g is not None and gpu_problem(g) is None:     # it runs Strata; only its VRAM is small
-            confirm_risk(f"GPU {i} ({g['name']}) has {g['vram_gb']:.0f} GB of VRAM: a card sharing the model needs "
-                         f"{SPLIT_MIN_VRAM_GB} GB or more (it holds the dense weights of its layers and its own prompt "
-                         "buffers), so the model may not start, or run slower than without it", True, yes,
-                         f"GPU {i} ({g['name']}) {what}is not used together with other GPUs: {p}",
-                         "leave it out of --gpus, or answer y to use it anyway", "  Use it anyway?")
-            warn(f"GPU {i} ({g['name']}) is used together with the others, as you chose")
+        if g is not None and gpu_problem(g) is None:     # it runs Strata; only its VRAM is small: a warning, never a stop
+            if named:
+                confirm_risk(f"GPU {i} ({g['name']}) has {g['vram_gb']:.0f} GB of VRAM: a card sharing the model "
+                             f"works best with {SPLIT_MIN_VRAM_GB} GB or more (it holds the dense weights of its layers "
+                             "and its own prompt buffers), so it may run slower than without it", True, yes,
+                             f"GPU {i} ({g['name']}) {what}is small for sharing the model: {p}",
+                             "leave it out of --gpus, or answer y to use it anyway", "  Use it anyway?")
+                warn(f"GPU {i} ({g['name']}) is used together with the others, as you chose")
+            else:
+                warn(f"GPU {i} ({g['name']}, {g['vram_gb']:.0f} GB) is used together with the others: small for a "
+                     f"share of the model ({SPLIT_MIN_VRAM_GB} GB or more works best), untested")
             continue
         say()
         gpu_table(found)

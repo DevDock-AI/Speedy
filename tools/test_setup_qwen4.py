@@ -180,14 +180,17 @@ class Qwen4Setup(unittest.TestCase):
         self.assertEqual(a[a.index("--native") + 1],
                          str(Path("/m")) + "/qwen4-35b-a3b/Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf")
         self.assertEqual(a[a.index("--pack") + 1], str(Path("/m")) + "/qwen4-35b-a3b/pack-q80")
-        with redirect_stdout(io.StringIO()):
-            with self.assertRaises(SystemExit):
-                sq.main(["--dry-run", "--quant", "Q6_K", "--gpus", "a", "--models-dir", "/nonexistent-models"])
+        buf = io.StringIO()
+        with redirect_stdout(buf):                      # one card: a generated preset, no longer a refusal
+            self.assertEqual(sq.main(["--dry-run", "--build", "--quant", "Q6_K", "--gpus", "a", "--vram-gb", "24",
+                                      "--models-dir", "/nonexistent-models"]), 0)
+        self.assertIn("generated preset", buf.getvalue())
 
-    def test_orca_needs_two_cards_and_1m(self):
-        with redirect_stdout(io.StringIO()):
-            with self.assertRaises(SystemExit):
-                sq.main(["--dry-run", "--quant", "orca", "--gpus", "a", "--models-dir", "/nonexistent-models"])
+    def test_orca_one_card_is_generated_and_1m_only(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(sq.main(["--dry-run", "--build", "--quant", "orca", "--gpus", "a", "--vram-gb", "24",
+                                      "--models-dir", "/nonexistent-models"]), 0)
             with self.assertRaises(SystemExit):
                 sq.main(["--dry-run", "--quant", "orca", "--context", "512k", "--gpus", "a,b",
                          "--models-dir", "/nonexistent-models"])
@@ -233,6 +236,168 @@ class SetupMenu(unittest.TestCase):
         self.assertFalse(setup.qwen4_recommended(True, [{"vram_gb": 24.0}]))           # AMD: not built for HIP
         self.assertFalse(setup.qwen4_recommended(False, [{"vram_gb": 10.0}, {"vram_gb": 10.0}]))
         self.assertFalse(setup.qwen4_recommended(False, [{"vram_gb": 16.0}]))
+
+
+class AnyHardware(unittest.TestCase):
+    """Any NVIDIA card(s), any VRAM: the measured presets where they fit, else a generated one; never a VRAM refusal."""
+
+    def plan(self, sizes, ram=64.0, quant="Q4_K_XL", context="1m"):
+        return sq.plan_any([(f"GPU-{i}", v) for i, v in enumerate(sizes)], quant, context, ram)
+
+    def config(self, sizes, ram=64.0, quant="Q4_K_XL", models=Path("/m")):
+        p = self.plan(sizes, ram, quant)
+        base = json.loads(sq.base_preset(quant, "1m").read_text(encoding="utf-8"))
+        cfg = sq.fill_preset(sq.generate_preset(base, p), Path("/s"), models, Path("/l"),
+                             [u for u, _ in p["cards"]], True, quant=quant)
+        return p, cfg
+
+    def arg(self, cfg, flag):
+        a = cfg["args"]
+        return a[a.index(flag) + 1] if flag in a else None
+
+    def test_measured_cases_unchanged(self):
+        self.assertEqual(sq.pick_preset([("a", 20.0), ("b", 10.0)])[0], sq.PRESET)
+        self.assertEqual(sq.pick_preset([("a", 20.0)])[0], sq.PRESET_1X)
+        self.assertEqual(sq.pick_preset([("a", 24.0), ("b", 24.0)])[0], sq.PRESET)
+        self.assertEqual(sq.pick_preset([("a", 32.0)])[0], sq.PRESET_1X)
+        self.assertEqual(sq.pick_preset([("a", 24.0)])[0], sq.PRESET_1X)
+        for small in ([("a", 12.0), ("b", 12.0)], [("a", 12.0)], [("a", 16.0)], [("a", 8.0)], [("a", 8.0), ("b", 8.0)]):
+            self.assertIsNone(sq.pick_preset(small)[0], small)
+
+    def test_generated_20_10_matches_the_measured_split(self):
+        p, cfg = self.config([20.0, 10.0])
+        self.assertEqual(p["split"], [26])
+        measured = json.loads(sq.PRESET.read_text(encoding="utf-8"))["args"]
+        for flag in ("--layer-split", "--vram-reserve-mib", "--vram-reserve-later-mib", "--kv-resident", "--max-context"):
+            self.assertEqual(self.arg(cfg, flag), measured[measured.index(flag) + 1], flag)
+
+    def test_two_12gb_cards_issue_38(self):
+        p, cfg = self.config([12.0, 12.0])
+        self.assertEqual(p["split"], [20])
+        self.assertEqual(self.arg(cfg, "--layer-split"), "20")
+        self.assertEqual(cfg["env"]["CUDA_VISIBLE_DEVICES"], "GPU-0,GPU-1")
+        self.assertEqual(self.arg(cfg, "--expert-cache"), "auto")
+        self.assertIn("--mtp", cfg["args"])
+        self.assertTrue(all(r >= sq.MIN_CACHE_GIB for r in p["room_gib"]))
+        self.assertIn("generated", cfg)
+
+    def test_one_card_sizes(self):
+        for v, ctx_max in ((12.0, 524288), (16.0, 1048576), (24.0, 1048576), (32.0, 1048576)):
+            p, cfg = self.config([v])
+            self.assertEqual(p["split"], [])
+            self.assertNotIn("--layer-split", cfg["args"])
+            self.assertNotIn("--trim-stage-weights", cfg["args"])
+            self.assertLessEqual(p["context"], ctx_max)
+            self.assertEqual(cfg["env"]["CUDA_VISIBLE_DEVICES"], "GPU-0")
+
+    def test_8gb_card_starts_small(self):
+        p, cfg = self.config([8.0], ram=32.0)
+        self.assertFalse(p["mtp"])                       # the draft layer does not fit: off, said
+        self.assertNotIn("--mtp", cfg["args"])
+        self.assertNotIn("--spec", cfg["args"])
+        self.assertIsNone(self.arg(cfg, "--vram-reserve-mib"))   # the engine lowers its own reserve (#496)
+        self.assertLessEqual(p["kv_resident"], 8192)
+        self.assertLessEqual(p["context"], 262144)
+        self.assertTrue(any("MTP" in n for n in p["notes"]))
+
+    def test_8gb_little_ram_warns_never_refuses(self):
+        p = self.plan([8.0], ram=24.0)
+        self.assertEqual(p["ple_io"], "mmap")
+        self.assertEqual(p["context"], sq.CONTEXTS[-1])
+        self.assertTrue(any("RAM" in n for n in p["notes"]))
+
+    def test_only_refuses_when_nothing_holds_it(self):
+        with self.assertRaises(SystemExit):
+            self.plan([6.0], ram=8.0)
+
+    def test_two_8gb_cards(self):
+        p, cfg = self.config([8.0, 8.0], ram=32.0)
+        self.assertEqual(p["split"], [20])
+        self.assertEqual(p["ple_io"], "mmap")
+
+    def test_three_and_four_cards(self):
+        p, cfg = self.config([8.0, 12.0, 24.0])
+        self.assertEqual([v for _, v in p["cards"]], [24.0, 12.0, 8.0])
+        self.assertEqual(len(p["split"]), 2)
+        self.assertEqual(self.arg(cfg, "--layer-split"), ",".join(map(str, p["split"])))
+        self.assertEqual(cfg["env"]["CUDA_VISIBLE_DEVICES"].count(","), 2)
+        p = self.plan([12.0] * 4)
+        self.assertEqual(p["split"], [10, 20, 30])
+
+    def test_more_than_eight_cards(self):
+        p = self.plan([24.0] * 10, ram=256)
+        self.assertEqual(len(p["cards"]), sq.MAX_CARDS)
+        self.assertEqual(len(p["split"]), sq.MAX_CARDS - 1)
+
+    def test_split_points_rise(self):
+        for sizes in ([20, 10], [12, 12], [48, 4], [4, 48], [8, 8, 8, 8, 8, 8, 8, 8]):
+            ks = sq.split_points([float(v) for v in sizes])
+            self.assertEqual(len(ks), len(sizes) - 1)
+            self.assertTrue(all(b > a for a, b in zip(ks, ks[1:])))
+            self.assertGreaterEqual(ks[0], 2)
+            self.assertLess(ks[-1], sq.N_LAYER)
+
+    def test_q6_q8_orca_generated(self):
+        for q in ("Q6_K", "Q8_0", "orca"):
+            p, cfg = self.config([12.0, 12.0], ram=96.0, quant=q)
+            self.assertEqual(p["split"], [20])
+            if q == "orca":
+                self.assertIn("pack-orca", self.arg(cfg, "--pack"))
+            else:
+                self.assertIn(sq.pack_name(q), self.arg(cfg, "--pack"))
+
+    def test_windows_paths(self):
+        p, cfg = self.config([12.0, 12.0], models=Path("D:\\models"))
+        self.assertTrue(any("D:\\models" in str(v) for v in cfg["args"]))
+        self.assertNotIn("<", json.dumps(cfg["env"]))
+
+    def test_dry_run_two_12gb(self):
+        from unittest import mock
+        buf = io.StringIO()
+        with mock.patch.object(sq, "ram_gib", lambda: 64.0), redirect_stdout(buf):
+            self.assertEqual(sq.main(["--dry-run", "--build", "--gpus", "a,b", "--vram-gb", "12,12",
+                                      "--models-dir", "/nonexistent-models"]), 0)
+        out = buf.getvalue()
+        self.assertIn("untested hardware, generated preset", out)
+        self.assertIn("layer split 20", out)
+        self.assertIn("strata-qwen4-35b-a3b-generated-2gpu-vision.json", out)
+
+    def test_generate_flag_uses_all_cards(self):
+        from unittest import mock
+        buf = io.StringIO()
+        with mock.patch.object(sq, "ram_gib", lambda: 64.0), redirect_stdout(buf):
+            sq.main(["--dry-run", "--build", "--gpus", "a,b,c", "--vram-gb", "24,12,8", "--models-dir", "/x"])
+        self.assertIn("measured preset on 2 of your 3 cards", buf.getvalue())
+        buf = io.StringIO()
+        with mock.patch.object(sq, "ram_gib", lambda: 64.0), redirect_stdout(buf):
+            sq.main(["--dry-run", "--build", "--generate", "--gpus", "a,b,c", "--vram-gb", "24,12,8", "--models-dir", "/x"])
+        self.assertIn("generated-3gpu", buf.getvalue())
+
+
+class ModelsDirReuse(unittest.TestCase):
+    def test_existing_gguf_is_linked_not_downloaded(self):
+        import hashlib
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            other = Path(d, "lmstudio", "unsloth", "Qwen4-35B-A3B-GGUF")
+            other.mkdir(parents=True)
+            data = b"gguf-bytes" * 100
+            (other / "x.gguf").write_bytes(data)
+            dst = Path(d, "qwen4-35b-a3b", "UD-Q4_K_XL", "x.gguf")
+            with mock.patch.object(sq, "SEARCH_DIRS", [Path(d)]), \
+                    mock.patch.object(sq.urllib.request, "urlopen", side_effect=AssertionError("downloaded")), \
+                    redirect_stdout(io.StringIO()):
+                sq.download("https://huggingface.co/x", dst, len(data), hashlib.sha256(data).hexdigest(), False)
+            self.assertEqual(dst.read_bytes(), data)
+            self.assertTrue(dst.with_name("x.gguf.done").exists())
+
+    def test_wrong_sha_is_not_reused(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "x.gguf").write_bytes(b"abc")
+            with redirect_stdout(io.StringIO()):
+                self.assertIsNone(sq.find_existing("x.gguf", 3, "0" * 64, Path(d, "y", "x.gguf"), [Path(d)]))
 
 
 if __name__ == "__main__":
