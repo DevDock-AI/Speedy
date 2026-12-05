@@ -13,6 +13,10 @@
 - Serve: a Qwen4 tool call written right after a literal end-of-thinking marker is recovered (port of upstream #8073).
 - Serve: two warning lines, no behaviour change: a config whose `--layer-split` asks for more GPUs than are visible, and
   `--mtp` set but no drafts offered after 3 requests.
+- Qwen4 setup: a second `./setup.sh` run starts the installed Qwen4 model; GPU numbers (`--gpus 0,1`) reach the
+  Qwen4 installer; the downloaded engine zip and llama.cpp zip are checked by SHA-256; a driver older than 580 stops
+  with a clear message.
+- Tests: the pre-existing failing tools/tests checks fixed.
 
 ## Speedy 0.6.8: Qwen4 closer to llama.cpp, 1M by default (2026-12-05)
 - Qwen4 presets turn the route prior off (`STRATA_ROUTE_PRIOR=0`). Answers match llama.cpp more closely: top-1 agreement

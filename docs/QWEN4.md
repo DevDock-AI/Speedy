@@ -48,12 +48,12 @@ Q3_K_XL 0.988 and Q2_K_XL 0.992 against llama.cpp on the same file), and a fact 
 
 ## Install
 
-NVIDIA, Linux or Windows:
+NVIDIA, Linux or Windows, driver 580 or newer. Run `./setup.sh` again later and it starts the installed model.
 
 ```bash
 ./setup.sh --family qwen4          # Windows: SETUP.bat --family qwen4 (or START-HERE.bat and pick Qwen4)
                                    # direct: python3 tools/setup_qwen4.py [--quant Q4_K_XL|Q3_K_XL|Q2_K_XL|Q6_K|Q8_0|orca]
-                                   #           [--context 1m|512k] [--gpus <GPU1_UUID>[,<GPU2_UUID>]]
+                                   #           [--context 1m|512k] [--gpus 0,1 | <GPU1_UUID>[,<GPU2_UUID>]]
 ```
 
 It downloads the two shards of the chosen file (UD-Q4_K_XL by default; `--quant Q3_K_XL` or `Q2_K_XL` for a smaller
