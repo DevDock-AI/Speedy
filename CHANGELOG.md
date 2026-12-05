@@ -8,6 +8,7 @@
   preset"). `--generate` makes one even where a measured preset fits. Q6_K, Q8_0 and orca now work on one card too.
 - `--models-dir`: GGUF files another tool already downloaded (under that folder or in the Hugging Face cache) are linked
   instead of downloaded again when name, size and SHA-256 match.
+- README and docs/TUNING.md: how to let an AI coding agent tune Speedy for your cards and quant.
 - Flash-Next / Inkling setup: a small card in a multi-GPU split is now a warning, not a stop.
 - Serve: a Qwen4 tool call written right after a literal end-of-thinking marker is recovered (port of upstream #8073).
 - Serve: two warning lines, no behaviour change: a config whose `--layer-split` asks for more GPUs than are visible, and
