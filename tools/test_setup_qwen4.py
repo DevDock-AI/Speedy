@@ -294,7 +294,7 @@ class AnyHardware(unittest.TestCase):
         p, cfg = self.config([8.0], ram=32.0)
         self.assertFalse(p["mtp"])                       # the draft layer does not fit: off, said
         self.assertNotIn("--mtp", cfg["args"])
-        self.assertNotIn("--spec", cfg["args"])
+        self.assertGreaterEqual(int(self.arg(cfg, "--spec")), 2)   # a native pack refuses less (engine exit 2)
         self.assertIsNone(self.arg(cfg, "--vram-reserve-mib"))   # the engine lowers its own reserve (#496)
         self.assertLessEqual(p["kv_resident"], 8192)
         self.assertLessEqual(p["context"], 262144)

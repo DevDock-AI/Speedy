@@ -519,9 +519,7 @@ def generate_preset(base: dict, p: dict) -> dict:
     _set(a, "--prefill", f"auto:{p['prefill_max']}")
     _set(a, "--expert-cache", "auto")
     if not p["mtp"]:
-        _set(a, "--mtp", None)
-        _set(a, "--spec", None)
-        _set(a, "--spec-min-p", None)
+        _set(a, "--mtp", None)          # --spec stays: a native pack needs --spec 2 or more (the engine exits 2 without)
     cfg["env"]["STRATA_PREFILL_MAX"] = str(p["prefill_max"])
     cfg["env"]["CUDA_VISIBLE_DEVICES"] = ",".join(f"<GPU{i + 1}_UUID>" for i in range(n))
     cfg["log"] = re.sub(r"[^/\\]*\.log$", "strata-qwen4-35b-a3b-generated.log", cfg["log"])
