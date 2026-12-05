@@ -297,7 +297,7 @@ class AnyHardware(unittest.TestCase):
         self.assertIsNone(self.arg(cfg, "--vram-reserve-mib"))   # the engine lowers its own reserve (#496)
         self.assertLessEqual(p["kv_resident"], 4096)
         self.assertLessEqual(p["context"], 131072)
-        self.assertTrue(any("tight" in n for n in p["notes"]))
+        self.assertTrue(any("small card" in n for n in p["notes"]))
 
     def test_every_generated_preset_keeps_what_a_native_pack_needs(self):
         for sizes in ([8.0], [6.0], [10.0], [12.0], [16.0], [24.0], [8.0, 8.0], [12.0, 12.0], [24.0, 12.0, 8.0], [12.0] * 4):

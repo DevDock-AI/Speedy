@@ -445,8 +445,8 @@ def plan_any(cards: list, quant: str = "Q4_K_XL", context: str = "1m", ram: floa
     mtp = True              # kept on every card: a native pack needs --spec 2+ (the engine exits 2 without), and the
     room = rooms(mtp)       # drafter is what makes it fast; a tight card gives up K/V residency and context instead
     if min(room) < MIN_CACHE_GIB:
-        notes.append(f"VRAM is very tight ({min(room):.1f} GiB for the expert cache): the engine may need a smaller "
-                     "--max-context, or close other programs that use the GPU")
+        notes.append("small card: a shorter context and less K/V in VRAM leave the engine room for its expert cache "
+                     "(it sizes the cache itself and lowers its own reserve if needed)")
     small = min(vram)
     kv_res = 20480 if small >= 9.0 else 8192 if small >= 7.0 else 4096
     if min(room) < MIN_CACHE_GIB:
