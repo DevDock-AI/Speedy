@@ -719,7 +719,11 @@ def start_qwen4(cfg: Path, port=None) -> int:
 
 
 def install_qwen4(a) -> int:
-    """Hand over to tools/setup_qwen4.py."""
+    """Hand over to tools/setup_qwen4.py (a source checkout: the packaged Terminal does not carry the Qwen4 installer)."""
+    if not (ROOT / "tools" / "setup_qwen4.py").exists():
+        fail("Qwen4-35B-A3B is installed from a source checkout of Speedy",
+             "git clone https://github.com/DevDock-AI/Speedy.git && ./setup.sh --family qwen4 (Windows: SETUP.bat "
+             "--family qwen4); docs/QWEN4.md")
     return subprocess.run(qwen4_cmd(a)).returncode
 
 

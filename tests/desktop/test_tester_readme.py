@@ -9,6 +9,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "apps" / "desktop" / "scripts" / "make-tester-readme.sh"
 TEMPLATES = ROOT / "apps" / "desktop" / "tester"
+# the version the README names: the one apps/desktop/src-tauri/Cargo.toml has (what the script reads), not a fixed one
+APP_VERSION = next(line.split('"')[1] for line in (ROOT / "apps" / "desktop" / "src-tauri" / "Cargo.toml").read_text().splitlines()
+                   if line.startswith("version = "))
 NOTICE = "Strata opened in your browser because the app window couldn't start on this computer."
 
 
@@ -39,7 +42,7 @@ class TesterReadmeTests(unittest.TestCase):
         text = self.out.read_text()
         self.assertIn(sha(app), text)
         self.assertNotIn("@APPIMAGE@", text)
-        for needle in ("libfuse2t64", "Ubuntu 26.04", "--browser", "--quit", "--save-logs", "Strata 0.2.3", NOTICE):
+        for needle in ("libfuse2t64", "Ubuntu 26.04", "--browser", "--quit", "--save-logs", f"Strata {APP_VERSION}", NOTICE):
             self.assertIn(needle, text)
         run("--verify", self.out, "--files-dir", self.files)
 
