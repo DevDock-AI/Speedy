@@ -101,10 +101,10 @@ number was measured, the presets and the switches: [docs/INKLING.md](docs/INKLIN
 
 1. Clone the repository, or download and extract a [release](https://github.com/DevDock-AI/Speedy/releases/latest).
 2. Run `START-HERE.bat` (in PowerShell: `.\START-HERE.bat`).
-3. Pick the model (Qwen4-35B-A3B is the default on one 20 GB card or 20 GB + 10 GB) and the file size. On an RTX 20, 30, 40 or 50 card setup downloads a ready-made engine; on other
+3. Pick the model (Qwen4-35B-A3B is the default on one 20 GB card or 20 GB + 10 GB, and can be picked on any NVIDIA card) and the file size. On an RTX 20, 30, 40 or 50 card setup downloads a ready-made engine; on other
    cards it compiles from source ([docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md#from-source-windows)).
 
-**Linux, Qwen4-35B-A3B** (NVIDIA: one card of 20 GB or more, or two with about 30 GB together; both measured)
+**Linux, Qwen4-35B-A3B** (runs on any NVIDIA card(s); measured on RTX 3080 20 GB + 10 GB and on the 20 GB card alone; other setups get a generated preset)
 
 ```bash
 git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
@@ -134,8 +134,9 @@ Full steps: [docs/BUILD-LINUX.md](docs/BUILD-LINUX.md). Windows reads prompts so
 work by setting the base URL ([docs/CODING_AGENTS.md](docs/CODING_AGENTS.md)). Set an API key before you listen on
 anything other than `127.0.0.1` ([SECURITY.md](SECURITY.md)).
 
-**What you need:** NVIDIA RTX 20-50 cards. Qwen4-35B-A3B: one card of 20 GB or more (or two with about 30 GB
-together) and RAM for its 11.5 GB word table. Qwen3.8-Flash-Next: a lot of system RAM, because the part that does not fit on the card stays in
+**What you need:** NVIDIA RTX 20-50 cards. Qwen4-35B-A3B: any NVIDIA card(s), one or several, any VRAM (measured
+on 20 GB + 10 GB and on one 20 GB card; other setups get a generated preset), and RAM for its experts (~20 GB) and
+11.5 GB word table. Qwen3.8-Flash-Next: a lot of system RAM, because the part that does not fit on the card stays in
 RAM; plan for about 128 GB with the 4-bit files; smaller files and models need less ([docs/MODELS.md](docs/MODELS.md)).
 
 **Inkling 2 Mini** is a separate engine, `strata-inkling`: the release zips include it (Linux and Windows, RTX 20 to 50),

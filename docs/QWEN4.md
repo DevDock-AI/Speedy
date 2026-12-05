@@ -1,7 +1,8 @@
 # Qwen4-35B-A3B on Speedy
 
 **Short version:** Speedy 0.6.8 runs Qwen4-35B-A3B with its MTP drafter, pictures and up to 1M context, on Linux and
-Windows, on two cards (20 GB + 10 GB, 1M by default; 512K too) or one card of 20 GB or more (512K). Measured on one PC with **RTX 3080
+Windows, on any NVIDIA card(s). Measured presets for two cards (20 GB + 10 GB, 1M by default; 512K too) and one card of 20 GB
+or more (512K); other setups get a generated preset (below). Measured on one PC with **RTX 3080
 20 GB + RTX 3080 10 GB**, and on the 20 GB card alone, with Unsloth's **UD-Q4_K_XL** file (Q3_K_XL and Q2_K_XL too).
 
 ## Speed
@@ -117,10 +118,34 @@ Measured on RTX 3080 20 GB + RTX 3080 10 GB: ~174 tok/s on a short prompt with t
 tokens (measured with the 512K preset, route prior on); a fact hidden at ~113K found 3 of 3 times; top-1 agreement with
 llama.cpp on the same file 0.976; pictures work.
 
+## Other cards: a generated preset
+
+Any NVIDIA setup works: one card or several (up to 8, the engine's limit), any VRAM. Where a measured preset fits
+(20 GB + 10 GB or bigger, or one card of 20 GB or more) it is used unchanged. Otherwise the installer prints
+"untested hardware, generated preset" and writes `configs/mine/strata-qwen4-35b-a3b-generated-<N>gpu-vision.json` from
+the measured 20 GB + 10 GB preset:
+
+- the 40 layers split in proportion to each card's VRAM (20 + 10 gives 26, the measured split; 12 + 12 gives 20);
+- the expert cache on `auto`: the engine fills what is free after weights, session and reserve; experts that do not
+  fit stay in system RAM;
+- reserves 444 / 919 MiB on several cards (as measured); one small card leaves the reserve to the engine, which lowers
+  it itself when the card is tight;
+- context and K/V kept in VRAM scaled down on small cards (it says which), and the RAM checked: a smaller
+  conversation cache, the word table read from the file cache, then a smaller context;
+- the MTP drafter is turned off only when its draft layer cannot fit (an 8 GB card).
+
+It only refuses when VRAM and RAM together cannot hold the model. `--generate` makes a generated preset even where a
+measured one fits (to use every card). Pass cards by hand with `--gpus UUID1,UUID2 --vram-gb 12,12`.
+
+## Files you already have
+
+`--models-dir DIR`: GGUF files already downloaded by another tool (LM Studio, llama.cpp, the Hugging Face cache) are
+found by file name under `DIR` and in the Hugging Face cache; when size and SHA-256 match they are linked into place,
+not downloaded again.
+
 ## Limits
 
-- Measured on 20 GB + 10 GB and on one 20 GB card. On other cards start from the closest preset and tune
-  `--layer-split`, `--kv-resident` and `--max-context`.
+- Measured on 20 GB + 10 GB and on one 20 GB card. Other setups use a generated preset (above), not measured yet.
 - Windows reads prompts somewhat slower than Linux (as for every model).
 - The picture encoder runs on the CPU, as measured.
 - AMD (HIP) builds of the Qwen4 shape are untested.

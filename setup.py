@@ -679,7 +679,7 @@ PREVIEW_FAMILIES = OWN_PATH_FAMILIES             # the earlier name (tools and t
 # it (files, engine, pack, profile, MTP drafter, picture reader, the measured 20 GB + 10 GB config).  First in the menu.
 QWEN4_FAMILY = {
     "qwen4": {"title": "Qwen4-35B-A3B", "by": "Qwen; UD-Q4_K_XL by Unsloth",
-              "about": "new in 0.6.5: MTP drafter, pictures, 512K context (NVIDIA: one 20 GB card, or 20 GB + 10 GB)"},
+              "about": "MTP drafter, pictures, up to 1M context (NVIDIA, any card(s); measured on 20 GB + 10 GB)"},
 }
 
 
@@ -9290,7 +9290,7 @@ def main() -> int:
         return mac_setup(sys.argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--family", choices=list(QWEN4_FAMILY) + list(FAMILIES) + list(PREVIEW_FAMILIES) + list(MULTI_FILE_FAMILIES),
-                    help="qwen4 = Qwen4-35B-A3B (NVIDIA, one 20 GB card or 20 GB + 10 GB; tools/setup_qwen4.py, docs/QWEN4.md), qwen = Qwen3.8-Flash-Next, swift = Swift 1.5, qwen36 = Qwen3.6-35B-A3B (pictures with --vision, "
+                    help="qwen4 = Qwen4-35B-A3B (NVIDIA, any card(s); measured on 20 GB + 10 GB; tools/setup_qwen4.py, docs/QWEN4.md), qwen = Qwen3.8-Flash-Next, swift = Swift 1.5, qwen36 = Qwen3.6-35B-A3B (pictures with --vision, "
                          "several requests at once with --parallel; docs/QWEN36.md), deepseek41 = DeepSeek-V4.1-Flash "
                          "(the official 1.75 / 2.00 / 2.25 bpw versions, 239 / 257 / 274 GB; docs/DEEPSEEK41.md)")
     ap.add_argument("--model", choices=list(dict.fromkeys([*MODELS, *(m for f in PREVIEW_FAMILIES.values()

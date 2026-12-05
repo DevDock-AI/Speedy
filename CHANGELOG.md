@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+- Qwen4 runs on any NVIDIA card(s): one or several (up to 8), any VRAM. The setup no longer refuses cards under 20 GB
+  (#38). Measured on RTX 3080 20 GB + 10 GB and on the 20 GB card alone; those presets are unchanged. Other setups get
+  a preset generated from the measured one: layers split by VRAM, expert cache sized by the engine, context and K/V
+  fitted to the cards and the RAM, the MTP drafter off only if it cannot fit. It says so ("untested hardware, generated
+  preset"). `--generate` makes one even where a measured preset fits. Q6_K, Q8_0 and orca now work on one card too.
+- `--models-dir`: GGUF files another tool already downloaded (under that folder or in the Hugging Face cache) are linked
+  instead of downloaded again when name, size and SHA-256 match.
+- Flash-Next / Inkling setup: a small card in a multi-GPU split is now a warning, not a stop.
+- Serve: a Qwen4 tool call written right after a literal end-of-thinking marker is recovered (port of upstream #8073).
+- Serve: two warning lines, no behaviour change: a config whose `--layer-split` asks for more GPUs than are visible, and
+  `--mtp` set but no drafts offered after 3 requests.
+
 ## Speedy 0.6.8: Qwen4 closer to llama.cpp, 1M by default (2026-12-05)
 - Qwen4 presets turn the route prior off (`STRATA_ROUTE_PRIOR=0`). Answers match llama.cpp more closely: top-1 agreement
   0.887 -> 0.966 in a teacher-forced test, perplexity 12.32 -> 11.43 (llama.cpp 11.31). Speed on RTX 3080 20 GB + RTX 3080
