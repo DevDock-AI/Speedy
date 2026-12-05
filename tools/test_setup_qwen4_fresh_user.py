@@ -1,0 +1,123 @@
+"""QA 12-05: the Qwen4 installer on hardware and input a new user may have - clear messages, never a traceback or a
+silently wrong config.  python -m unittest tools.test_setup_qwen4_fresh_user"""
+import argparse
+import io
+import subprocess
+import sys
+import unittest
+import urllib.error
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT))
+import setup_qwen4 as sq  # noqa: E402
+
+
+def quiet(fn, *a, **k):
+    with redirect_stdout(io.StringIO()) as out:
+        r = fn(*a, **k)
+    return r, out.getvalue()
+
+
+class Cards(unittest.TestCase):
+    def test_biggest_card_first_whatever_the_order_typed(self):
+        # 12 GB typed first used to get the 20 GB card's role in the measured 2-card preset
+        self.assertEqual(sq.parse_cards("A,B", "12,20"), [("B", 20.0), ("A", 12.0)])
+        preset, used = sq.pick_preset(sq.parse_cards("A,B", "12,20"))
+        self.assertEqual(used[0], ("B", 20.0))
+
+    def test_bad_vram_is_a_message(self):
+        for bad in ("abc", "0", "-4", "12,x"):
+            with self.assertRaises(SystemExit) as e:
+                sq.parse_cards("A,B", bad)
+            self.assertIn("--vram-gb", str(e.exception))
+
+    def test_count_mismatch_is_refused(self):
+        with self.assertRaises(SystemExit) as e:
+            sq.parse_cards("A,B,C", "20,10")   # used to drop card C silently
+        self.assertIn("3 cards", str(e.exception))
+
+    def test_vram_without_gpus_is_refused(self):
+        with self.assertRaises(SystemExit):
+            sq.parse_cards(None, "12")
+        self.assertIsNone(sq.parse_cards(None, None))
+
+    def test_one_value_for_all(self):
+        self.assertEqual(sq.parse_cards("A,B", "8"), [("A", 8.0), ("B", 8.0)])
+
+
+class Main(unittest.TestCase):
+    def test_no_gpu_stops_before_any_download(self):
+        with mock.patch.object(sq, "gpu_list", return_value=[]), mock.patch.object(sq, "download") as dl:
+            with self.assertRaises(SystemExit) as e:
+                quiet(sq.main, ["--yes", "--models-dir", "/nonexistent-models"])
+        self.assertIn("no NVIDIA card", str(e.exception))
+        dl.assert_not_called()
+
+    def test_small_disk_stops_before_any_download(self):
+        du = mock.Mock(free=5e9)
+        with mock.patch.object(sq, "gpu_list", return_value=[("G", 24.0)]), \
+                mock.patch.object(sq.shutil, "disk_usage", return_value=du), mock.patch.object(sq, "download") as dl:
+            with self.assertRaises(SystemExit) as e:
+                quiet(sq.main, ["--yes", "--models-dir", "/nonexistent-models"])
+        self.assertIn("not enough disk space", str(e.exception))
+        dl.assert_not_called()
+
+    def test_low_ram_gets_a_generated_preset_not_the_measured_one(self):
+        with mock.patch.object(sq, "ram_gib", return_value=32.0):
+            _, out = quiet(sq.main, ["--dry-run", "--yes", "--gpus", "G", "--vram-gb", "24", "--models-dir", "/m"])
+        self.assertIn("generated", out)
+        self.assertIn("less than the measured preset needs", out)
+        with mock.patch.object(sq, "ram_gib", return_value=128.0):
+            _, out = quiet(sq.main, ["--dry-run", "--yes", "--gpus", "G", "--vram-gb", "24", "--models-dir", "/m"])
+        self.assertNotIn("generated", out)
+
+    def test_start_command_quotes_a_path_with_spaces(self):
+        self.assertEqual(sq.quote_path("/home/a user/x.json"), '"/home/a user/x.json"')
+        if not sq.WIN:
+            self.assertEqual(sq.quote_path("/home/u/x.json"), "/home/u/x.json")
+
+    def test_network_errors_are_messages(self):
+        with mock.patch.object(sq, "main", side_effect=urllib.error.URLError("Name or service not known")):
+            with self.assertRaises(SystemExit) as e:
+                sq._entry([])
+        self.assertIn("network problem", str(e.exception))
+        err = urllib.error.HTTPError("https://huggingface.co/x", 404, "nf", {}, None)
+        with mock.patch.object(sq, "main", side_effect=err):
+            with self.assertRaises(SystemExit) as e:
+                sq._entry([])
+        self.assertIn("HTTP 404", str(e.exception))
+
+    def test_missing_tool_and_failed_step_are_messages(self):
+        with mock.patch.object(sq.subprocess, "run", side_effect=FileNotFoundError()):
+            with self.assertRaises(SystemExit) as e:
+                quiet(sq.run, ["cmake", "-S", "."], False)
+        self.assertIn("CMake", str(e.exception))
+        with mock.patch.object(sq.subprocess, "run", side_effect=subprocess.CalledProcessError(2, "cmake")):
+            with self.assertRaises(SystemExit) as e:
+                quiet(sq.run, ["cmake", "--build", "b"], False)
+        self.assertIn("exit 2", str(e.exception))
+
+
+class SetupHandOver(unittest.TestCase):
+    def test_models_dir_and_build_are_handed_on(self):
+        import setup
+        a = argparse.Namespace(yes=True, models_dir="/big disk/models", build=True, gpus=None, gpu=None)
+        cmd = setup.qwen4_cmd(a)
+        self.assertEqual(cmd[cmd.index("--models-dir") + 1], "/big disk/models")
+        self.assertIn("--build", cmd)
+        cmd, _ = quiet(setup.qwen4_cmd, argparse.Namespace(yes=False, models_dir=None, build=False, gpus="0,1", gpu=None))
+        self.assertNotIn("--gpus", cmd)
+
+    def test_check_names_qwen4(self):
+        import setup
+        self.assertIn("measured preset", setup.qwen4_check_line([{"vram_gb": 24}]))
+        self.assertIn("generated", setup.qwen4_check_line([{"vram_gb": 8}]))
+        self.assertIn("needs an NVIDIA card", setup.qwen4_check_line([]))
+
+
+if __name__ == "__main__":
+    unittest.main()

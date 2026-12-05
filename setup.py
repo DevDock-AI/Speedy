@@ -693,10 +693,33 @@ def qwen4_recommended(hip: bool, cards: list) -> bool:
     return bool(v) and (v[0] >= 19.5 or (len(v) >= 2 and v[0] + v[1] >= 28))
 
 
+def qwen4_check_line(cards: list) -> str:
+    """--check's Qwen4-35B-A3B line: a measured preset fits, or a generated one (any NVIDIA card), or no card."""
+    if not cards:
+        return "Qwen4-35B-A3B: needs an NVIDIA card"
+    how = ("a measured preset fits" if qwen4_recommended(False, cards)
+           else "fits with a generated preset (untested hardware; tune it, docs/TUNING.md)")
+    return f"Qwen4-35B-A3B: a ~39 GB download (UD-Q4_K_XL), {how}   (--family qwen4)"
+
+
 def install_qwen4(a) -> int:
     """Hand over to tools/setup_qwen4.py."""
+    return subprocess.run(qwen4_cmd(a)).returncode
+
+
+def qwen4_cmd(a) -> list:
+    """The setup_qwen4.py command for these options: --yes, --models-dir and --build are handed on (they used to be
+    dropped, so the 39 GB went to ./models whatever --models-dir said); --gpus is setup.py's nvidia-smi numbers and
+    setup_qwen4.py wants UUIDs, so it is said, not passed."""
     cmd = [sys.executable, str(ROOT / "tools" / "setup_qwen4.py")] + (["--yes"] if a.yes else [])
-    return subprocess.run(cmd).returncode
+    if getattr(a, "models_dir", None):
+        cmd += ["--models-dir", str(a.models_dir)]
+    if getattr(a, "build", False):
+        cmd.append("--build")
+    if getattr(a, "gpus", None) or getattr(a, "gpu", None) is not None:
+        say("  note: Qwen4 uses every NVIDIA card nvidia-smi lists; to pick cards run "
+            "python3 tools/setup_qwen4.py --gpus UUID[,UUID..] (UUIDs from nvidia-smi -L)")
+    return cmd
 
 # DeepSeek-V4.1-Flash (GGUF architecture deepseek41), Unsloth's UD-Q8_K_XL at the revision the port was checked against: a
 # family with an engine of its own (strata-dsv41, src/dsv41, ported from Project Maya's maya-ds4, MIT) that is not a
@@ -9794,6 +9817,8 @@ def main() -> int:
             else:
                 any_fits = any_fits or (not verdict.startswith("does not fit") and not d.get("mem_total"))
             say(f"  {m:8s} needs ~{d['ram_gb']} GB {'of VRAM + RAM' if d.get('mem_total') else 'RAM'}: {verdict}")
+        if not hip:                                    # QA 12-05: --check named every family but the menu's default
+            say("  " + qwen4_check_line([g for g in found if gpu_problem(g) is None]))
         try:                                           # DeepSeek-V4.1-Flash: a line, from the real numbers (strata_control/dsv41_fit.py)
             from strata_control import dsv41_fit
             cards_ok = amd_ok if hip else [g for g in found if gpu_problem(g) is None]

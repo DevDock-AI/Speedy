@@ -6,7 +6,7 @@
 
 The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.md):
 
-  1. download Unsloth's UD-Q4_K_XL GGUF (or --quant UD-Q3_K_XL / UD-Q2_K_XL; 2 shards, shard 2 is the same
+  1. download Unsloth's UD-Q4_K_XL GGUF (or --quant Q3_K_XL / Q2_K_XL; 2 shards, shard 2 is the same
      per-layer embedding file for all three and sits next to shard 1), the MTP sidecar and the picture encoder (mmproj-F16) from
      unsloth/Qwen4-35B-A3B-GGUF at a fixed commit; sizes and SHA-256 are checked
   2. llama.cpp at QWEN4_LLAMA_CPP_COMMIT (the first upstream commits that know Qwen4): its gguf-py for the tools
@@ -101,9 +101,66 @@ def say(msg: str) -> None:
 
 
 def run(cmd: list, dry: bool, env: dict | None = None) -> None:
+    """One step; a missing tool or a failed step stops with what to do, not a traceback."""
     say("  $ " + " ".join(str(c) for c in cmd))
-    if not dry:
+    if dry:
+        return
+    try:
         subprocess.run([str(c) for c in cmd], check=True, env=env)
+    except FileNotFoundError as e:
+        hint = {"cmake": "install CMake 3.24+ (and Ninja, a C++ compiler and the CUDA toolkit) - docs/BUILD-LINUX.md",
+                "ninja": "install Ninja - docs/BUILD-LINUX.md"}.get(Path(str(cmd[0])).stem.lower(), "install it")
+        raise SystemExit(f"{cmd[0]} was not found: {hint}; then run this again (finished steps are skipped)") from e
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(f"this step failed (exit {e.returncode}): {' '.join(str(c) for c in cmd)}\n"
+                         "the lines above say why; fix that and run this again (finished steps are skipped)") from e
+
+
+def quote_path(p) -> str:
+    """A path for a command line to copy: quoted when it has a space (or always on Windows), so it stays one argument."""
+    return f'"{p}"' if (" " in str(p) or WIN) else str(p)
+
+
+def parse_cards(gpus: str | None, vram_gb: str | None) -> list | None:
+    """--gpus / --vram-gb -> [(uuid, GiB)], the biggest card first like gpu_list() (it takes the bigger share; the
+    order typed does not matter).  None without --gpus.  Bad input stops with a clear message."""
+    if not gpus:
+        if vram_gb:
+            raise SystemExit("--vram-gb needs --gpus UUID[,UUID..] (the cards it describes); without --gpus every card "
+                             "nvidia-smi lists is used with its real VRAM")
+        return None
+    uuids = [u.strip() for u in gpus.split(",") if u.strip()]
+    if not uuids:
+        raise SystemExit("--gpus is empty: give CUDA GPU UUIDs (nvidia-smi -L), comma-separated")
+    sizes = []
+    for x in (vram_gb.split(",") if vram_gb else []):
+        try:
+            v = float(x)
+        except ValueError:
+            raise SystemExit(f"--vram-gb: {x.strip()!r} is not a number of GiB (example: --vram-gb 12 or 20,10)") from None
+        if not 0 < v < 1024:
+            raise SystemExit(f"--vram-gb: {x.strip()} GiB is not a card's VRAM")
+        sizes.append(v)
+    if len(sizes) == 1:
+        sizes *= len(uuids)
+    if not sizes:
+        sizes = [20.0, 10.0] + [10.0] * (len(uuids) - 2) if len(uuids) >= 2 else [20.0]
+    if len(sizes) != len(uuids):
+        raise SystemExit(f"--vram-gb has {len(sizes)} values for {len(uuids)} cards in --gpus: give one per card, or one for all")
+    return sorted(zip(uuids, sizes), key=lambda c: -c[1])
+
+
+def need_disk_gb(quant: str, orca: bool, vision: bool, have: Path) -> float:
+    """GB the files still to download and the pack (about 0.8 GB for UD-Q4_K_XL) need under --models-dir."""
+    files = [(have / "orca" / ORCA_FILE[0], ORCA_FILE[1])] if orca else \
+        [(have / shard(quant, 1), QUANTS[quant][0]), (have / shard(quant, 2), ple(quant)[0])]
+    files += [(have / ("mmproj/" + k if k == VISION_FILE else k), v[0]) for k, v in FILES.items()
+              if (vision or k != VISION_FILE) and not (orca and k != VISION_FILE)]
+    todo = sum(size - (f.stat().st_size if f.exists() else 0) for f, size in files)
+    pack = have / ("pack-orca" if orca else pack_name(quant))
+    if not (pack / "native_experts.txt").exists():
+        todo += 1.5e9
+    return max(todo, 0) / 1e9
 
 
 def hf_url(path: str, repo: str = HF_REPO, rev: str = HF_REV) -> str:
@@ -237,7 +294,7 @@ def download(url: str, dst: Path, size: int | None, digest: str | None, dry: boo
             headers["Authorization"] = f"Bearer {tok}"
         req = urllib.request.Request(url, headers=headers)
         try:
-            r = urllib.request.urlopen(req)
+            r = urllib.request.urlopen(req, timeout=120)
         except urllib.error.HTTPError as e:
             if e.code in (401, 403) and url.startswith("https://huggingface.co/"):
                 raise SystemExit(f"{url}: HTTP {e.code}. A gated file: accept the terms on its Hugging Face page and set "
@@ -388,6 +445,12 @@ def ram_gib() -> float:
     except (OSError, ValueError, AttributeError):
         pass
     return 0.0
+
+
+def measured_ram_gib(quant: str) -> float:
+    """System RAM the measured presets were set up with in mind: the experts, the locked per-layer embeddings, the
+    conversation cache and the OS (plan_any's need() with --ple-io ram, before the K/V)."""
+    return experts_gib(quant) + ple_gib(quant) + CONV_CACHE_MIB / 1024 + OS_RAM_GIB
 
 
 def split_points(vram: list) -> list:
@@ -562,7 +625,7 @@ def main(argv=None) -> int:
                          "faster); Q6_K or Q8_0 (bigger, slower, two cards, 512K); orca: OrcaRouter's abliterated model (gated on Hugging Face, two cards, 1M)")
     ap.add_argument("--context", choices=["1m", "512k"], default="1m",
                     help="two cards: 1M (default) or 512K tokens; one card is always 512K")
-    ap.add_argument("--models-dir", default=str(ROOT / "models"), help="where the files go (needs ~30-40 GB)")
+    ap.add_argument("--models-dir", default=str(ROOT / "models"), help="where the files go (about 41 GB free for Q4_K_XL; 32-65 GB by --quant)")
     ap.add_argument("--gpus", help="CUDA GPU UUIDs, any number (default: every card nvidia-smi lists)")
     ap.add_argument("--vram-gb", help="with --gpus: each card's VRAM in GiB, comma-separated (or one for all)")
     ap.add_argument("--generate", action="store_true",
@@ -582,6 +645,23 @@ def main(argv=None) -> int:
     orca = q == ORCA
     if orca and a.context == "512k":
         raise SystemExit("--quant orca comes as a 1M preset only")
+    # the cards first: a PC without a usable NVIDIA card stops here, not after a 40 GB download
+    cards = parse_cards(a.gpus, a.vram_gb)
+    if cards is None:
+        cards = gpu_list()
+    if not cards:
+        raise SystemExit("no NVIDIA card found (nvidia-smi did not answer): Qwen4 on Speedy needs an NVIDIA card and its "
+                         "driver (nvidia-smi must work). To only write a config for other cards, pass --gpus UUID[,UUID..] "
+                         "--vram-gb N[,N..]")
+    if not dry:
+        mroot = Path(a.models_dir).resolve()
+        probe = next((d for d in (mroot, *mroot.parents) if d.exists()), mroot)
+        need = need_disk_gb(q, orca, vision, mdir) + 2
+        free = shutil.disk_usage(probe).free / 1e9
+        if free < need:
+            raise SystemExit(f"not enough disk space under {mroot}: {free:.0f} GB free, about {need:.0f} GB needed "
+                             "(model files and the pack). Free some space, or pass --models-dir on a bigger drive "
+                             "(or a smaller --quant)")
     label = "OrcaRouter abliterated Mix-33G" if orca else tag(q)
     say(f"1. files ({label})")
     if orca:
@@ -628,19 +708,12 @@ def main(argv=None) -> int:
             run(["cmake", "--build", ROOT / "build-vision-qwen4", "--target", "strata-vision", "-j"], dry)
 
     say("6. config")
-    if a.gpus:
-        uuids = a.gpus.split(",")
-        sizes = [float(x) for x in a.vram_gb.split(",")] if a.vram_gb else []
-        if len(sizes) == 1:
-            sizes *= len(uuids)
-        if not sizes:
-            sizes = [20.0, 10.0] + [10.0] * (len(uuids) - 2) if len(uuids) >= 2 else [20.0]
-        cards = list(zip(uuids, sizes))
-    else:
-        cards = gpu_list()
-    if not cards:
-        raise SystemExit("no NVIDIA card found (nvidia-smi did not answer); pass --gpus UUID[,UUID..] --vram-gb N[,N..]")
     preset, used = (None, []) if a.generate else pick_preset(cards, a.context)
+    ram = ram_gib()
+    if preset is not None and 0 < ram < measured_ram_gib(q):
+        say(f"  {ram:.0f} GiB RAM is less than the measured preset needs (about {measured_ram_gib(q):.0f} GiB): "
+            "a preset generated for this RAM instead")
+        preset, used = None, []
     if preset is PRESET_1X and (orca or q in HIGH):
         preset = None                            # no measured one-card preset for these files: generated below
     base, gen = None, None
@@ -656,7 +729,7 @@ def main(argv=None) -> int:
     else:
         if orca and a.context == "512k":
             raise SystemExit("--quant orca comes as a 1M preset only")
-        gen = plan_any(cards, q, a.context, ram_gib())
+        gen = plan_any(cards, q, a.context, ram)
         used = gen["cards"]
         preset = base_preset(q, a.context)
         base = generate_preset(json.loads(preset.read_text(encoding="utf-8")), gen)
@@ -679,12 +752,26 @@ def main(argv=None) -> int:
         (ROOT / "logs").mkdir(exist_ok=True)
         out.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
     py_run = r".venv\Scripts\python" if WIN else "ulimit -l unlimited\n  .venv/bin/python"
-    say(f"  wrote {out}\n\nStart it:\n  {py_run} serve/server.py --engine strata --config {out} --port 8080")
+    say(f"  wrote {out}\n\nStart it:\n  {py_run} serve/server.py --engine strata --config {quote_path(out)} --port 8080")
     if gen:
         say("\nTip: point an AI coding agent at this repository to tune this preset for your cards (README: "
             "\"Tune it for your hardware with an AI agent\", docs/TUNING.md).")
     return 0
 
 
+def _entry(argv=None) -> int:
+    """main() with the network's errors said plainly (downloads resume on the next run)."""
+    try:
+        return main(argv)
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"download failed: HTTP {e.code} for {e.url}. Run this again later; finished and partial "
+                         "downloads are kept and resume") from None
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        raise SystemExit(f"network problem ({getattr(e, 'reason', e)}): check the internet connection (or proxy) and run "
+                         "this again; finished and partial downloads are kept and resume") from None
+    except KeyboardInterrupt:
+        raise SystemExit("\nstopped; run this again to go on (finished and partial downloads are kept)") from None
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_entry())
