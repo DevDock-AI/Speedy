@@ -10,6 +10,18 @@ ROOT = Path(__file__).resolve().parents[1]
 M = str(Path("/m"))   # "/m" on Linux, "\\m" on Windows: the setup writes the platform's own path
 sys.path.insert(0, str(ROOT / "tools"))
 import setup_qwen4 as sq  # noqa: E402
+from unittest import mock as _mock  # noqa: E402
+
+# the measured presets are picked only with enough RAM (QA 12-05): pin it, so a small CI runner gets the same answers
+_RAM = _mock.patch.object(sq, "ram_gib", lambda: 128.0)
+
+
+def setUpModule():
+    _RAM.start()
+
+
+def tearDownModule():
+    _RAM.stop()
 
 
 class Qwen4Setup(unittest.TestCase):
