@@ -18,12 +18,15 @@ Decode in tok/s, one stream, MTP drafter on. llama.cpp was measured in the same 
 
 0.6.8 turns the route prior off in the Qwen4 presets (`STRATA_ROUTE_PRIOR=0`): answers match llama.cpp more closely (top-1 agreement 0.887 -> 0.966 in a teacher-forced test, perplexity 12.32 -> 11.43, llama.cpp 11.31). Speed on two cards: short prompt -2.9%, ~113K -1.4%, ~442K +8.1%. The table above was measured before that change; the 1M rows were measured with it (120 and 113 tok/s).
 
-Smaller files on the same two cards (512K preset):
+Other files on the same two cards:
 
 | File | short | ~113K | ~442K |
 |:---|---:|---:|---:|
-| UD-Q3_K_XL | ~190 | 165 | 131 |
-| UD-Q2_K_XL | ~190 | 148 | 146 |
+| UD-Q3_K_XL (512K) | ~190 | 165 | 131 |
+| UD-Q2_K_XL (512K) | ~190 | 148 | 146 |
+| UD-Q6_K (512K, smoke test) | ~160 | 147 at ~28K | |
+| Q8_0 (512K, smoke test) | ~119 | 125 at ~28K | |
+| Orca abliterated Mix-33G (1M) | ~174 | 147 | |
 
 In a real coding session (OpenCode, temperature 1.0, tools, 64K-256K context, two cards): median 164 tok/s over
 1,797 requests, peak 267.
