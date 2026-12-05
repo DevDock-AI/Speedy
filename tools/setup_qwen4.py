@@ -442,18 +442,19 @@ def plan_any(cards: list, quant: str = "Q4_K_XL", context: str = "1m", ram: floa
     rooms = lambda mtp_on: [stage_room(vram[i], bounds[i + 1] - bounds[i], i == 0, i == len(cards) - 1, quant, mtp_on,
                                        (reserve or SMALL_RESERVE_MIB) if i == 0 else (reserve_later or SMALL_RESERVE_MIB))
                             for i in range(len(cards))]
-    mtp = True
-    if min(rooms(True)) < MIN_CACHE_GIB:
-        mtp = False
-        notes.append("MTP drafter off: its draft layer does not fit beside the model on this card (slower, same answers)")
-    room = rooms(mtp)
+    mtp = True              # kept on every card: a native pack needs --spec 2+ (the engine exits 2 without), and the
+    room = rooms(mtp)       # drafter is what makes it fast; a tight card gives up K/V residency and context instead
     if min(room) < MIN_CACHE_GIB:
         notes.append(f"VRAM is very tight ({min(room):.1f} GiB for the expert cache): the engine may need a smaller "
                      "--max-context, or close other programs that use the GPU")
     small = min(vram)
     kv_res = 20480 if small >= 9.0 else 8192 if small >= 7.0 else 4096
+    if min(room) < MIN_CACHE_GIB:
+        kv_res = min(kv_res, 4096)
     first = vram[0]
     ctx_cap = 1048576 if first >= 15.5 else 524288 if first >= 11 else 262144 if first >= 7 else 131072
+    if min(room) < MIN_CACHE_GIB:
+        ctx_cap = min(ctx_cap, 131072)
     ctx = min(1048576 if context == "1m" else 524288, ctx_cap)
     prefill_max = 4096 if first >= 15.5 else 2048 if first >= 9 else 1024
     # system RAM: the experts, the per-layer embeddings (locked, --ple-io ram), the streamed K/V and the conversation cache

@@ -292,13 +292,21 @@ class AnyHardware(unittest.TestCase):
 
     def test_8gb_card_starts_small(self):
         p, cfg = self.config([8.0], ram=32.0)
-        self.assertFalse(p["mtp"])                       # the draft layer does not fit: off, said
-        self.assertNotIn("--mtp", cfg["args"])
-        self.assertGreaterEqual(int(self.arg(cfg, "--spec")), 2)   # a native pack refuses less (engine exit 2)
+        self.assertTrue(p["mtp"])                         # the drafter stays: a native pack needs --spec 2+
+        self.assertIn("--mtp", cfg["args"])
         self.assertIsNone(self.arg(cfg, "--vram-reserve-mib"))   # the engine lowers its own reserve (#496)
-        self.assertLessEqual(p["kv_resident"], 8192)
-        self.assertLessEqual(p["context"], 262144)
-        self.assertTrue(any("MTP" in n for n in p["notes"]))
+        self.assertLessEqual(p["kv_resident"], 4096)
+        self.assertLessEqual(p["context"], 131072)
+        self.assertTrue(any("tight" in n for n in p["notes"]))
+
+    def test_every_generated_preset_keeps_what_a_native_pack_needs(self):
+        for sizes in ([8.0], [6.0], [10.0], [12.0], [16.0], [24.0], [8.0, 8.0], [12.0, 12.0], [24.0, 12.0, 8.0], [12.0] * 4):
+            for q in ("Q4_K_XL", "Q2_K_XL", "Q8_0", "orca"):
+                _, cfg = self.config(sizes, ram=128.0, quant=q)
+                self.assertGreaterEqual(int(self.arg(cfg, "--spec")), 2, (sizes, q))
+                self.assertTrue(self.arg(cfg, "--prefill"), (sizes, q))
+                self.assertTrue(self.arg(cfg, "--native"), (sizes, q))
+                self.assertTrue(self.arg(cfg, "--mtp"), (sizes, q))
 
     def test_8gb_little_ram_warns_never_refuses(self):
         p = self.plan([8.0], ram=24.0)

@@ -132,7 +132,7 @@ the measured 20 GB + 10 GB preset:
   it itself when the card is tight;
 - context and K/V kept in VRAM scaled down on small cards (it says which), and the RAM checked: a smaller
   conversation cache, the word table read from the file cache, then a smaller context;
-- the MTP drafter is turned off only when its draft layer cannot fit (an 8 GB card).
+- the MTP drafter stays on everywhere; a tight card (8 GB) gives up context and K/V in VRAM instead.
 
 It only refuses when VRAM and RAM together cannot hold the model. `--generate` makes a generated preset even where a
 measured one fits (to use every card). Pass cards by hand with `--gpus UUID1,UUID2 --vram-gb 12,12`.

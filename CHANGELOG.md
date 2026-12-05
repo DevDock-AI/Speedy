@@ -4,7 +4,7 @@
 - Qwen4 runs on any NVIDIA card(s): one or several (up to 8), any VRAM. The setup no longer refuses cards under 20 GB
   (#38). Measured on RTX 3080 20 GB + 10 GB and on the 20 GB card alone; those presets are unchanged. Other setups get
   a preset generated from the measured one: layers split by VRAM, expert cache sized by the engine, context and K/V
-  fitted to the cards and the RAM, the MTP drafter off only if it cannot fit. It says so ("untested hardware, generated
+  fitted to the cards and the RAM, the MTP drafter kept on. It says so ("untested hardware, generated
   preset"). `--generate` makes one even where a measured preset fits. Q6_K, Q8_0 and orca now work on one card too.
 - `--models-dir`: GGUF files another tool already downloaded (under that folder or in the Hugging Face cache) are linked
   instead of downloaded again when name, size and SHA-256 match.
