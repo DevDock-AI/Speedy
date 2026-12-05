@@ -67,8 +67,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: strata-linux-x64-$FAM.zip
-          path: strata-linux-x64-$FAM.zip
+          name: strata-linux-x64-${{ env.FAM }}.zip
+          path: strata-linux-x64-${{ env.FAM }}.zip
 
   # Qwen4-35B-A3B (0.6.5): the engine for its own compiled shape and the picture reader built against the first upstream
   # llama.cpp that knows Qwen4 (QWEN4_LLAMA_CPP_COMMIT in tools/setup_qwen4.py); a zip of its own (Linux here, Windows below)
@@ -115,8 +115,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: strata-linux-x64-$FAM-qwen4.zip
-          path: strata-linux-x64-$FAM-qwen4.zip
+          name: strata-linux-x64-${{ env.FAM }}-qwen4.zip
+          path: strata-linux-x64-${{ env.FAM }}-qwen4.zip
 
   windows:
     name: Windows engine
@@ -153,8 +153,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: strata-windows-x64-$FAM.zip
-          path: strata-windows-x64-$FAM.zip
+          name: strata-windows-x64-${{ env.FAM }}.zip
+          path: strata-windows-x64-${{ env.FAM }}.zip
 
   # Qwen4-35B-A3B on Windows: the windows job's toolchain and flags, the Qwen4 shape, and strata-vision (static runtime)
   windows-qwen4:
@@ -205,5 +205,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: strata-windows-x64-$FAM-qwen4.zip
-          path: strata-windows-x64-$FAM-qwen4.zip
+          name: strata-windows-x64-${{ env.FAM }}-qwen4.zip
+          path: strata-windows-x64-${{ env.FAM }}-qwen4.zip
