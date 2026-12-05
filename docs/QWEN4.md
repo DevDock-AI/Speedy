@@ -48,8 +48,8 @@ NVIDIA, Linux or Windows:
 
 ```bash
 ./setup.sh --family qwen4          # Windows: SETUP.bat --family qwen4 (or START-HERE.bat and pick Qwen4)
-                                   # direct: python3 tools/setup_qwen4.py [--quant Q4_K_XL|Q3_K_XL|Q2_K_XL]
-                                   #           [--context 512k|1m] [--gpus <GPU1_UUID>[,<GPU2_UUID>]]
+                                   # direct: python3 tools/setup_qwen4.py [--quant Q4_K_XL|Q3_K_XL|Q2_K_XL|Q6_K|Q8_0|orca]
+                                   #           [--context 1m|512k] [--gpus <GPU1_UUID>[,<GPU2_UUID>]]
 ```
 
 It downloads the two shards of the chosen file (UD-Q4_K_XL by default; `--quant Q3_K_XL` or `Q2_K_XL` for a smaller
@@ -77,6 +77,8 @@ It writes a config into `configs/mine/` from one of these presets (all measured,
 | two, 20 GB + 10 GB, 512K (`--context 512k`) | [`rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-512k-20g10-vision.json) |
 | one, 20 GB or more, 512K | [`rtx3080-20gb/1x/strata-qwen4-35b-a3b-512k-vision.json`](../configs/cards/rtx3080-20gb/1x/strata-qwen4-35b-a3b-512k-vision.json) |
 
+| two, 20 GB + 10 GB, 1M, `--quant orca` | [`rtx3080-20gb/2x/strata-qwen4-35b-a3b-orca-1m-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-orca-1m-20g10-vision.json) |
+
 The 1M preset is the 512K one with `--max-context 1048576` and `STRATA_PREFILL_MAX=4096`: at 1M the prompt buffers no
 longer fit next to the expert cache on the first card, and the smaller prompt chunk keeps them from taking expert slots.
 
@@ -87,6 +89,30 @@ The tools need llama.cpp's gguf-py; the installer points `STRATA_GGUF_PY` at tha
 
 Each engine build is compiled for one model shape, so Qwen4 has its own engine (`build-qwen4/strata`, or
 `strata-qwen4` in the release zip `strata-<linux|windows>-x64-<family>-qwen4.zip`). The Qwen3.8-Flash-Next engine is unchanged.
+
+## Bigger files (`--quant Q6_K`, `--quant Q8_0`)
+
+Unsloth's UD-Q6_K (29 GB + 22 GB) and Q8_0 (38 GB + 22 GB) are smoke-tested and work on two cards (20 GB + 10 GB) with
+the 512K preset: Q6_K ~160 tok/s on a short prompt and 147 after ~28K tokens, Q8_0 ~119 and 125; a fact hidden at
+~28K found 3 of 3 times in both, the MTP drafter works. No long-context numbers yet, and no one-card preset. Their
+shard 2 is a different, bigger file (a Q8_0 table) than the one the smaller files share. Q6_K needs the Q6_K expert
+kernels (`-DSTRATA_Q6K_EXPERTS=ON`, on by default and in the release builds).
+
+## Abliterated model (`--quant orca`)
+
+`python3 tools/setup_qwen4.py --quant orca` sets up OrcaRouter's abliterated Qwen4-35B-A3B
+([`orcarouter/Qwen4-35B-A3B-abliterated-GGUF`](https://huggingface.co/orcarouter/Qwen4-35B-A3B-abliterated-GGUF),
+file `Qwen4-35B-A3B-abliterated-Mix-33G.gguf`, 33 GB, Apache-2.0). Model by OrcaRouter. The repository is gated: accept
+its terms on Hugging Face, then set `HF_TOKEN` (or run `hf auth login`) before the installer runs.
+
+It is one file with the per-layer embeddings and its own MTP block inside, so there is no shard 2 and no sidecar:
+`pack-orca/` comes from that file, and `mtp-rt-orca-q8/` from its MTP block (`tools/mtp_qwen4_rt.py` requantizes its
+Q5_K tensors to Q8_0). Pictures use the same `mmproj-F16.gguf` from Unsloth. Two cards only (20 GB + 10 GB, 1M, route
+prior off); no one-card preset yet.
+
+Measured on RTX 3080 20 GB + RTX 3080 10 GB: ~174 tok/s on a short prompt with the 1M preset; 147 tok/s after ~113K
+tokens (measured with the 512K preset, route prior on); a fact hidden at ~113K found 3 of 3 times; top-1 agreement with
+llama.cpp on the same file 0.976; pictures work.
 
 ## Limits
 

@@ -26,13 +26,13 @@ def q8(a: np.ndarray) -> np.ndarray:
     return gguf.quants.quantize(a.astype(np.float32), Q.Q8_0)
 
 
-def build(path: Path, rng: np.random.Generator) -> dict:
+def build(path: Path, rng: np.random.Generator, f32: tuple = ()) -> dict:
     w = gguf.GGUFWriter(str(path), "qwen4exp")
     t: dict = {}
 
     def add(name, arr, qt=None):
         t[name] = arr
-        if qt == Q.Q8_0:
+        if qt == Q.Q8_0 and name not in f32:
             w.add_tensor(name, q8(arr), raw_dtype=Q.Q8_0)
         else:
             w.add_tensor(name, arr.astype(np.float32))
@@ -115,6 +115,29 @@ def main() -> int:
         up = np.frombuffer(ex[e * bb + FF * gu_row:e * bb + 2 * FF * gu_row], dtype=np.uint8)
         ok &= np.allclose(gguf.quants.dequantize(up, Q.Q8_0).reshape(FF, N),
                           gguf.quants.dequantize(q8(t["blk.40.ffn_up_exps.weight"][e]), Q.Q8_0))
+        # an MTP block that is not Q8_0 (as inside a model file): requantized to Q8_0
+        other = ("token_embd.weight", "blk.40.ffn_down_exps.weight", "blk.40.ffn_gate_exps.weight")
+        t2 = build(d / "in-model.gguf", np.random.default_rng(8), other)
+        subprocess.run([sys.executable, str(HERE / "mtp_qwen4_rt.py"), "--gguf", str(d / "in-model.gguf"), "--out",
+                        str(d / "rt2")], check=True)
+        idx2 = {}
+        for line in (d / "rt2" / "dense.txt").read_text().split("\n"):
+            if line:
+                n, k, rows, cols, off, nb = line.split()
+                idx2[n] = (k, int(rows), int(cols), int(off), int(nb))
+        k, rows, cols, off, nb = idx2["token_embd.weight"]
+        raw = np.frombuffer((d / "rt2" / "dense.bin").read_bytes()[off:off + nb], dtype=np.uint8)
+        ok &= k == "q8_0" and np.allclose(gguf.quants.dequantize(raw, Q.Q8_0).reshape(rows, cols),
+                                          t2["token_embd.weight"], atol=0.05)
+        ex2 = (d / "rt2" / "experts.bin").read_bytes()
+        ok &= len(ex2) == NE * bb
+        for e in range(NE):
+            g = np.frombuffer(ex2[e * bb:e * bb + FF * gu_row], dtype=np.uint8)
+            dn = np.frombuffer(ex2[e * bb + 2 * FF * gu_row:(e + 1) * bb], dtype=np.uint8)
+            ok &= np.allclose(gguf.quants.dequantize(g, Q.Q8_0).reshape(FF, N), t2["blk.40.ffn_gate_exps.weight"][e],
+                              atol=0.05)
+            ok &= np.allclose(gguf.quants.dequantize(dn, Q.Q8_0).reshape(N, FF), t2["blk.40.ffn_down_exps.weight"][e],
+                              atol=0.05)
     print("test_mtp_qwen4_rt:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

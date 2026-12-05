@@ -15,7 +15,8 @@ are the same computation written differently:
 
 Dense tensors are Q8_0 (or F32/1-D norms, BF16 for the hyper-connection projections), matching what
 tools/mtp_rt.py writes.  The routed experts are the sidecar's Q8_0 gate/up/down, sliced per expert into the native
-`[gate rows | up rows | down rows]` blob - the engine's native expert kernels take Q8_0 unchanged.
+`[gate rows | up rows | down rows]` blob - the engine's native expert kernels take Q8_0 unchanged.  A model file that
+carries its own MTP block (`blk.40.*` in other types, e.g. Q5_K) works too: those tensors are requantized to Q8_0.
 
     python tools/mtp_qwen4_rt.py --gguf mtp-Qwen4-35B-A3B-Q8_0.gguf --out mtp/rt
 
@@ -95,6 +96,8 @@ def main() -> int:
         return vals(name).reshape(ne1, ne0)
 
     def raw_bytes(name: str) -> bytes:
+        if int(T[name].tensor_type) != int(Q.Q8_0):      # an MTP block inside a model file (e.g. Q5_K): requantize
+            return q8_0(vals(name))
         return np.ascontiguousarray(T[name].data).tobytes()
 
     def norm_values(name: str) -> np.ndarray:
@@ -170,16 +173,17 @@ def main() -> int:
 
     # ---- routed experts: Q8_0 gate/up/down per expert -> the native [gate | up | down] blob
     gt, ut, dt = T["blk.40.ffn_gate_exps.weight"], T["blk.40.ffn_up_exps.weight"], T["blk.40.ffn_down_exps.weight"]
-    for t, name in ((gt, "gate"), (ut, "up"), (dt, "down")):
-        if int(t.tensor_type) != int(Q.Q8_0):
-            raise SystemExit(f"{name} experts are {t.tensor_type}, not Q8_0")
     ne = int(gt.shape[2])
     h, ff = int(gt.shape[0]), int(gt.shape[1])
     gu_row = (h // 32) * 34
     d_row = (ff // 32) * 34
-    gbytes = np.ascontiguousarray(gt.data).reshape(ne, ff, gu_row)
-    ubytes = np.ascontiguousarray(ut.data).reshape(ne, ff, gu_row)
-    dbytes = np.ascontiguousarray(dt.data).reshape(ne, h, d_row)
+    def expert_bytes(t, rows: int, row_bytes: int) -> np.ndarray:
+        if int(t.tensor_type) == int(Q.Q8_0):
+            return np.ascontiguousarray(t.data).reshape(ne, rows, row_bytes)
+        return np.frombuffer(q8_0(vals(t.name)), dtype=np.uint8).reshape(ne, rows, row_bytes)   # other types -> Q8_0
+    gbytes = expert_bytes(gt, ff, gu_row)
+    ubytes = expert_bytes(ut, ff, gu_row)
+    dbytes = expert_bytes(dt, h, d_row)
     blob = 2 * ff * gu_row + h * d_row
     with open(out / "experts.bin", "wb") as f:
         for e in range(ne):

@@ -44,6 +44,8 @@ Unsloth's UD-Q4_K_XL file, one stream, with the model's MTP drafter. llama.cpp r
 A fact hidden in the prompt was found 3 of 3 times at every length, up to 950K tokens. Top-1 agreement with llama.cpp 0.983.
 
 Smaller files, same two RTX 3080 cards: UD-Q3_K_XL ~190 short, 165 at ~113K, 131 at ~442K; UD-Q2_K_XL ~190, 148, 146 tok/s.
+Bigger files, smoke-tested at 512K: UD-Q6_K ~160 short, Q8_0 ~119 tok/s (`--quant Q6_K` / `Q8_0`).
+OrcaRouter's abliterated Mix-33G (`--quant orca`), same cards, 1M: ~174 short, 147 at ~113K tok/s.
 
 Real coding session (OpenCode building a 3D game, temperature 1.0, tools), 1,797 requests on two RTX 3080 cards (20 GB + 10 GB):
 
@@ -107,6 +109,7 @@ git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ./setup.sh --family qwen4   # downloads the model (~39 GB), gets the Qwen4 engine, prepares the drafter, writes the config
 # smaller download: python3 tools/setup_qwen4.py --quant Q3_K_XL   (or Q2_K_XL)
+# OrcaRouter's abliterated model (gated, two cards): python3 tools/setup_qwen4.py --quant orca   (docs/QWEN4.md)
 ```
 
 **Linux, other models**
