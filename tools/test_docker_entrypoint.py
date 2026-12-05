@@ -198,7 +198,8 @@ class Entrypoint(unittest.TestCase):
         (data / "models" / "t" / "f.gguf").write_text("old")
         (data / "Strata-data" / "models" / "t").mkdir(parents=True)
         (data / "Strata-data" / "models" / "t" / "f.gguf").write_text("new")
-        p = self.start(MODEL="IQ3_XXS")
+        # the old place still holds a file: the entrypoint stops before a download unless ALLOW_DOWNLOAD=1 says go on
+        p = self.start(MODEL="IQ3_XXS", ALLOW_DOWNLOAD="1")
         self.wait_for("--show-key")
         self.stop(p)
         self.assertEqual((data / "Strata-data" / "models" / "t" / "f.gguf").read_text(), "new")   # never overwritten

@@ -384,6 +384,10 @@ class DeleteModelTests(unittest.TestCase):
         self.root = base / "install"
         self.root.mkdir()
         self.data = base / "Strata-data"
+        # this PC's own Strata settings (a data_dir elsewhere) must not decide which folders count as Strata's
+        env = mock.patch.dict(os.environ, {"STRATA_SETTINGS_FILE": str(base / "no-settings.json")})
+        env.start()
+        self.addCleanup(env.stop)
         spec = importlib.util.spec_from_file_location("strata_mcp_for_delete", ROOT / "tools" / "strata_mcp.py")
         self.mcp = importlib.util.module_from_spec(spec)
         with mock.patch.dict(os.environ, {"STRATA_CONTROL_INSTALL": "1", "STRATA_INSTALL_DIR": str(self.root)}):

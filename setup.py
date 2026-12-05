@@ -679,7 +679,7 @@ PREVIEW_FAMILIES = OWN_PATH_FAMILIES             # the earlier name (tools and t
 # it (files, engine, pack, profile, MTP drafter, picture reader, the measured 20 GB + 10 GB config).  First in the menu.
 QWEN4_FAMILY = {
     "qwen4": {"title": "Qwen4-35B-A3B", "by": "Qwen; UD-Q4_K_XL by Unsloth",
-              "about": "new in 0.6.5: MTP drafter, pictures, 512K context (NVIDIA: one 20 GB card, or 20 GB + 10 GB)"},
+              "about": "MTP drafter, pictures, up to 1M context (NVIDIA, any card(s); measured on 20 GB + 10 GB)"},
 }
 
 
@@ -693,10 +693,53 @@ def qwen4_recommended(hip: bool, cards: list) -> bool:
     return bool(v) and (v[0] >= 19.5 or (len(v) >= 2 and v[0] + v[1] >= 28))
 
 
-def install_qwen4(a) -> int:
-    """Hand over to tools/setup_qwen4.py."""
-    cmd = [sys.executable, str(ROOT / "tools" / "setup_qwen4.py")] + (["--yes"] if a.yes else [])
+def qwen4_check_line(cards: list) -> str:
+    """--check's Qwen4-35B-A3B line: a measured preset fits, or a generated one (any NVIDIA card), or no card."""
+    if not cards:
+        return "Qwen4-35B-A3B: needs an NVIDIA card"
+    how = ("a measured preset fits" if qwen4_recommended(False, cards)
+           else "fits with a generated preset (untested hardware; tune it, docs/TUNING.md)")
+    return f"Qwen4-35B-A3B: a ~39 GB download (UD-Q4_K_XL), {how}   (--family qwen4)"
+
+
+def qwen4_installed() -> list:
+    """The configs tools/setup_qwen4.py wrote (configs/mine/strata-qwen4-*.json), the newest first."""
+    mine = ROOT / "configs" / "mine"
+    found = [p for p in mine.glob("strata-qwen4-*.json") if not p.name.endswith(".shared-settings.json")]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def start_qwen4(cfg: Path, port=None) -> int:
+    """Start an installed Qwen4 config, as setup_qwen4.py prints it (the server, this config)."""
+    say(f"  Starting Qwen4-35B-A3B ({cfg.name}); ./setup.sh --setup installs or changes a model")
+    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg)]
+    if port:
+        cmd += ["--port", str(port)]
     return subprocess.run(cmd).returncode
+
+
+def install_qwen4(a) -> int:
+    """Hand over to tools/setup_qwen4.py (a source checkout: the packaged Terminal does not carry the Qwen4 installer)."""
+    if not (ROOT / "tools" / "setup_qwen4.py").exists():
+        fail("Qwen4-35B-A3B is installed from a source checkout of Speedy",
+             "git clone https://github.com/DevDock-AI/Speedy.git && ./setup.sh --family qwen4 (Windows: SETUP.bat "
+             "--family qwen4); docs/QWEN4.md")
+    return subprocess.run(qwen4_cmd(a)).returncode
+
+
+def qwen4_cmd(a) -> list:
+    """The setup_qwen4.py command for these options: --yes, --models-dir and --build are handed on (they used to be
+    dropped, so the 39 GB went to ./models whatever --models-dir said); --gpus / --gpu (nvidia-smi numbers) too:
+    setup_qwen4.py turns them into UUIDs."""
+    cmd = [sys.executable, str(ROOT / "tools" / "setup_qwen4.py")] + (["--yes"] if a.yes else [])
+    if getattr(a, "models_dir", None):
+        cmd += ["--models-dir", str(a.models_dir)]
+    if getattr(a, "build", False):
+        cmd.append("--build")
+    pick = getattr(a, "gpus", None) or (str(a.gpu) if getattr(a, "gpu", None) is not None else None)
+    if pick and str(pick).strip().lower() != "all":     # nvidia-smi numbers: setup_qwen4.py reads their UUIDs and VRAM
+        cmd += ["--gpus", str(pick)]
+    return cmd
 
 # DeepSeek-V4.1-Flash (GGUF architecture deepseek41), Unsloth's UD-Q8_K_XL at the revision the port was checked against: a
 # family with an engine of its own (strata-dsv41, src/dsv41, ported from Project Maya's maya-ds4, MIT) that is not a
@@ -1812,13 +1855,17 @@ def check_gpus(sel, found, what="", yes=False, named=False) -> None:
         p = "not found on this PC" if g is None else gpu_problem(g, together)
         if p is None:
             continue
-        if named and g is not None and gpu_problem(g) is None:     # it runs Strata; only its VRAM is small
-            confirm_risk(f"GPU {i} ({g['name']}) has {g['vram_gb']:.0f} GB of VRAM: a card sharing the model needs "
-                         f"{SPLIT_MIN_VRAM_GB} GB or more (it holds the dense weights of its layers and its own prompt "
-                         "buffers), so the model may not start, or run slower than without it", True, yes,
-                         f"GPU {i} ({g['name']}) {what}is not used together with other GPUs: {p}",
-                         "leave it out of --gpus, or answer y to use it anyway", "  Use it anyway?")
-            warn(f"GPU {i} ({g['name']}) is used together with the others, as you chose")
+        if g is not None and gpu_problem(g) is None:     # it runs Strata; only its VRAM is small: a warning, never a stop
+            if named:
+                confirm_risk(f"GPU {i} ({g['name']}) has {g['vram_gb']:.0f} GB of VRAM: a card sharing the model "
+                             f"works best with {SPLIT_MIN_VRAM_GB} GB or more (it holds the dense weights of its layers "
+                             "and its own prompt buffers), so it may run slower than without it", True, yes,
+                             f"GPU {i} ({g['name']}) {what}is small for sharing the model: {p}",
+                             "leave it out of --gpus, or answer y to use it anyway", "  Use it anyway?")
+                warn(f"GPU {i} ({g['name']}) is used together with the others, as you chose")
+            else:
+                warn(f"GPU {i} ({g['name']}, {g['vram_gb']:.0f} GB) is used together with the others: small for a "
+                     f"share of the model ({SPLIT_MIN_VRAM_GB} GB or more works best), untested")
             continue
         say()
         gpu_table(found)
@@ -9286,7 +9333,7 @@ def main() -> int:
         return mac_setup(sys.argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--family", choices=list(QWEN4_FAMILY) + list(FAMILIES) + list(PREVIEW_FAMILIES) + list(MULTI_FILE_FAMILIES),
-                    help="qwen4 = Qwen4-35B-A3B (NVIDIA, one 20 GB card or 20 GB + 10 GB; tools/setup_qwen4.py, docs/QWEN4.md), qwen = Qwen3.8-Flash-Next, swift = Swift 1.5, qwen36 = Qwen3.6-35B-A3B (pictures with --vision, "
+                    help="qwen4 = Qwen4-35B-A3B (NVIDIA, any card(s); measured on 20 GB + 10 GB; tools/setup_qwen4.py, docs/QWEN4.md), qwen = Qwen3.8-Flash-Next, swift = Swift 1.5, qwen36 = Qwen3.6-35B-A3B (pictures with --vision, "
                          "several requests at once with --parallel; docs/QWEN36.md), deepseek41 = DeepSeek-V4.1-Flash "
                          "(the official 1.75 / 2.00 / 2.25 bpw versions, 239 / 257 / 274 GB; docs/DEEPSEEK41.md)")
     ap.add_argument("--model", choices=list(dict.fromkeys([*MODELS, *(m for f in PREVIEW_FAMILIES.values()
@@ -9498,6 +9545,9 @@ def main() -> int:
     if a.update:                                       # #475: UPDATE.bat / update.sh - never starts the model
         return update_install(have, a)
     explicit = a.setup or a.model or a.family or a.check or a.no_start
+    q4 = qwen4_installed()
+    if q4 and not have and not explicit and not a.calibrate:   # tools/setup_qwen4.py's config: later runs just start it
+        return start_qwen4(q4[0], a.port)
     adopted = None                                     # #629: the earlier install this copy is set up like
     if not have and not explicit:                      # a new copy of Strata (an update unzipped elsewhere): set it
         prev = previous_config(elsewhere, load_settings())   # up like the last one, from the files already here
@@ -9790,6 +9840,8 @@ def main() -> int:
             else:
                 any_fits = any_fits or (not verdict.startswith("does not fit") and not d.get("mem_total"))
             say(f"  {m:8s} needs ~{d['ram_gb']} GB {'of VRAM + RAM' if d.get('mem_total') else 'RAM'}: {verdict}")
+        if not hip:                                    # QA 12-05: --check named every family but the menu's default
+            say("  " + qwen4_check_line([g for g in found if gpu_problem(g) is None]))
         try:                                           # DeepSeek-V4.1-Flash: a line, from the real numbers (strata_control/dsv41_fit.py)
             from strata_control import dsv41_fit
             cards_ok = amd_ok if hip else [g for g in found if gpu_problem(g) is None]

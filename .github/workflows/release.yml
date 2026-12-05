@@ -62,9 +62,13 @@ jobs:
                      "ptx": False, "source": "release", "isa_floor": "avx2", "vision": False}, open("pkg/BUILD.json", "w"), indent=1)
           PY
           cd pkg && zip -9 ../strata-linux-x64-$FAM.zip strata BUILD.json strata-inkling
-      - run: gh release upload "$TAG" strata-linux-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"
+      - run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-linux-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strata-linux-x64-${{ env.FAM }}.zip
+          path: strata-linux-x64-${{ env.FAM }}.zip
 
   # Qwen4-35B-A3B (0.6.5): the engine for its own compiled shape and the picture reader built against the first upstream
   # llama.cpp that knows Qwen4 (QWEN4_LLAMA_CPP_COMMIT in tools/setup_qwen4.py); a zip of its own (Linux here, Windows below)
@@ -106,9 +110,13 @@ jobs:
                      "vision_llama_cpp": os.environ["QWEN4_LLAMA"]}, open("pkg/BUILD.json", "w"), indent=1)
           PY
           cd pkg && zip -9 ../strata-linux-x64-$FAM-qwen4.zip strata-qwen4 strata-vision-qwen4 BUILD.json
-      - run: gh release upload "$TAG" strata-linux-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"
+      - run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-linux-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strata-linux-x64-${{ env.FAM }}-qwen4.zip
+          path: strata-linux-x64-${{ env.FAM }}-qwen4.zip
 
   windows:
     name: Windows engine
@@ -140,9 +148,13 @@ jobs:
           PY
           cd pkg && 7z a -tzip -mx=9 ../strata-windows-x64-$FAM.zip strata.exe BUILD.json strata-inkling.exe
       - shell: bash
-        run: gh release upload "$TAG" strata-windows-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"
+        run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-windows-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strata-windows-x64-${{ env.FAM }}.zip
+          path: strata-windows-x64-${{ env.FAM }}.zip
 
   # Qwen4-35B-A3B on Windows: the windows job's toolchain and flags, the Qwen4 shape, and strata-vision (static runtime)
   windows-qwen4:
@@ -188,6 +200,10 @@ jobs:
           PY
           cd pkg && 7z a -tzip -mx=9 ../strata-windows-x64-$FAM-qwen4.zip strata-qwen4.exe strata-vision-qwen4.exe BUILD.json
       - shell: bash
-        run: gh release upload "$TAG" strata-windows-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"
+        run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-windows-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strata-windows-x64-${{ env.FAM }}-qwen4.zip
+          path: strata-windows-x64-${{ env.FAM }}-qwen4.zip

@@ -22,8 +22,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "packaging"))
 import package_terminal as pt  # noqa: E402
 
-#: by-path references that are NOT part of the packaged Terminal on purpose (engine build and install code the bundle never runs). None today.
-NOT_BUNDLED: set[str] = set()
+#: by-path references that are NOT part of the packaged Terminal on purpose (engine build and install code the bundle never runs).
+#: tools/setup_qwen4.py: the Qwen4 installer runs from a source checkout (it compiles or fetches its own engine, packs, drafter);
+#: setup.py's install_qwen4 says so when the file is absent.
+NOT_BUNDLED: set[str] = {"tools/setup_qwen4.py"}
 
 
 def _flatten(node):

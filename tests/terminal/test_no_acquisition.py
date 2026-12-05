@@ -57,12 +57,16 @@ INSTALLER_IMPORT_ALLOWED = {
 }
 
 SERVING_DIRS = ("serve", "strata_cli", "strata_control")
+#: files in those folders that are commands a person runs on purpose, never imported by the server
+EXPLICIT_COMMANDS = {
+    "serve/update.py": "speedy-update: moves the install to a new release when the user runs it (git, cmake, the release zip)",
+}
 
 
 def _sources():
     for d in SERVING_DIRS:
         for p in sorted((ROOT / d).glob("*.py")):
-            if p.name.startswith("test_") or p.name == "__init__.py":
+            if p.name.startswith("test_") or p.name == "__init__.py" or p.relative_to(ROOT).as_posix() in EXPLICIT_COMMANDS:
                 continue
             yield p
     yield ROOT / "strata.py"
@@ -130,6 +134,17 @@ class ImportGraphTests(unittest.TestCase):
             importers.add("setup.py")
         importers.discard("setup.py")
         self.assertEqual(sorted(importers), [], "only strata_cli/launch/runner.py and setup.py may use the DeepSeek engine check")
+
+    def test_the_explicit_commands_are_never_imported_by_serving_code(self):
+        for cmd in EXPLICIT_COMMANDS:
+            mod = Path(cmd).stem
+            for p in _sources():
+                tree = ast.parse(p.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                        ([node.module or ""] + [f"{node.module}.{a.name}" for a in node.names]) if isinstance(node, ast.ImportFrom) else []
+                    self.assertFalse(any(n == mod or n.endswith("." + mod) or n == f"serve.{mod}" for n in names if n),
+                                     f"{p.relative_to(ROOT)} imports {cmd}")
 
     def test_no_installer_subprocess_or_network_call_on_the_serving_side(self):
         bad = []

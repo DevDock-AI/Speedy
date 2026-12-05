@@ -67,6 +67,11 @@ documented in [docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md). Those wrappers e
 released app. Do not tell an app user to find a `.bat` file.
 Source setup does not make an unsupported model or backend compatible. Strata's MCP server ([docs/MCP_SERVER.md](docs/MCP_SERVER.md)) offers the same steps as tools.
 
+## Tuning a config for the user's hardware
+
+Follow [docs/TUNING.md](docs/TUNING.md): which settings matter, how to measure speed and recall, and how to keep the
+user's working config safe.
+
 ## Working on the code
 
 - How the engine works, every measured number, the API and all settings: [docs/DETAILS.md](docs/DETAILS.md) and

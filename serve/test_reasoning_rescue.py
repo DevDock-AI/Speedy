@@ -88,6 +88,16 @@ class Gates(unittest.TestCase):
         self.check("Two steps.\n" + CALL + "\n\n" + CALL, 2)
         self.check("Two steps.\n" + CALL + "\n</think>\n\ndone", 1)
 
+    def test_a_call_after_the_written_end_marker_is_recovered(self):
+        # Qwen4 writes the end of its thinking as text and puts the call on the same line
+        THINK = "<" + "/think>"
+        self.check("Done. " + THINK + CALL, 1)
+        self.check("Done. " + THINK + CALL + CALL, 2)
+        self.check("Done. " + THINK + CALL + "\n" + CALL, 2)
+        self.check("Done. " + THINK + "\n" + CALL, 1)
+        self.check("Done. `" + THINK + "`" + CALL, 0)        # a quoted marker is not the end
+        self.check("Done. Text then" + CALL + " more prose", 0)  # negative: mid-line call followed by prose
+
     def test_recovered_call_keeps_the_text_before_it(self):
         evs = parse("Let me think.\n\n" + CALL, 3)
         self.assertEqual(reasoning(evs), "Let me think.\n\n")

@@ -4034,6 +4034,48 @@ def limit_malloc_arenas(cfg: dict) -> bool:
         return False
 
 
+def split_gpus_warning(args, env) -> str | None:
+    """A config whose --layer-split asks for N cards while CUDA_VISIBLE_DEVICES shows fewer: a warning line only (upstream
+    #8082: a 2-card preset that silently ran on one).  None when it matches, or when the environment does not say."""
+    args = [str(x) for x in (args or [])]
+    if "--layer-split" not in args or args.index("--layer-split") + 1 >= len(args):
+        return None
+    split = args[args.index("--layer-split") + 1]
+    if split == "auto":
+        return None
+    want = len([k for k in split.split(",") if k.strip()]) + 1
+    vis = (env or {}).get("CUDA_VISIBLE_DEVICES")
+    if vis is None:
+        return None
+    have = len([x for x in str(vis).split(",") if x.strip()])
+    if have >= want:
+        return None
+    return (f"[strata] WARNING: the config's --layer-split {split} asks for {want} GPUs, but CUDA_VISIBLE_DEVICES "
+            f"shows {have}: the model may run on fewer cards than the preset was made for (check the config's \"env\")")
+
+
+class MtpDraftWatch:
+    """Upstream #8020: --mtp is set but the engine offers no drafts.  After `after` finished requests of `min_tokens`+
+    generated tokens with drafts_offered == 0 (and none with drafts), one warning line; never a change."""
+
+    def __init__(self, args, after: int = 3, min_tokens: int = 32):
+        self.on = "--mtp" in [str(x) for x in (args or [])]
+        self.after, self.min_tokens, self.zero, self.warned = after, min_tokens, 0, False
+
+    def observe(self, generated, offered) -> str | None:
+        if not self.on or self.warned or offered is None or (generated or 0) < self.min_tokens:
+            return None
+        if offered > 0:
+            self.on = False                      # drafts work: nothing to watch
+            return None
+        self.zero += 1
+        if self.zero < self.after:
+            return None
+        self.warned = True
+        return (f"[strata] WARNING: --mtp is set but the engine offered 0 drafts in {self.zero} requests of "
+                f"{self.min_tokens}+ tokens: the MTP drafter is not drafting (the engine log's start lines say why)")
+
+
 def child_env(cfg: dict, *, offline: bool = False) -> dict:
     """The engine's environment: the CUDA libraries setup installed (pip's nvidia packages, or the toolkit that
     compiled it) first on the library search path."""
@@ -7515,6 +7557,12 @@ class Service:
                                 t["prompt_ms"] += last.get("prompt_ms") or 0.0
                                 t["decode_ms"] += last.get("decode_ms") or 0.0
                                 t["drafts_offered"] += last.get("drafts_offered") or 0
+                                watch = getattr(self, "mtp_watch", None)
+                                if watch is None:
+                                    watch = self.mtp_watch = MtpDraftWatch((getattr(self.engine, "spawn", None) or (None, []))[1])
+                                _w = watch.observe(last.get("generated"), last.get("drafts_offered"))
+                                if _w:
+                                    print(_w, flush=True)
                                 t["drafts_accepted"] += last.get("drafts_accepted") or 0
                                 ft0 = st.get("first_token")             # this request's own (#465: one per request)
                                 self.latencies.observe(ft0 - started if ft0 else None, n,
@@ -11302,6 +11350,9 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
         # missing shard or a plugin would break the promise the flag makes.
         env = child_env(cfg, offline=a.offline)
         configure_batch_telemetry_env(env, cfg, a.batch_telemetry)
+        _w = split_gpus_warning(cfg.get("args"), env)
+        if _w:
+            print(_w, flush=True)
         sampling_defaults, default_sampling_source = resolve_default_sampling(cfg)
         if default_sampling_source == "off":
             print("[strata] default sampling: off (fields a request leaves out are greedy)", flush=True)
