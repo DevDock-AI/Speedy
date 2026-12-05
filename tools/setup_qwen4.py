@@ -681,6 +681,9 @@ def main(argv=None) -> int:
         out.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
     py_run = r".venv\Scripts\python" if WIN else "ulimit -l unlimited\n  .venv/bin/python"
     say(f"  wrote {out}\n\nStart it:\n  {py_run} serve/server.py --engine strata --config {out} --port 8080")
+    if gen:
+        say("\nTip: point an AI coding agent at this repository to tune this preset for your cards (README: "
+            "\"Tune it for your hardware with an AI agent\", docs/TUNING.md).")
     return 0
 
 

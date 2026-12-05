@@ -142,9 +142,19 @@ RAM; plan for about 128 GB with the 4-bit files; smaller files and models need l
 **Inkling 2 Mini** is a separate engine, `strata-inkling`: the release zips include it (Linux and Windows, RTX 20 to 50),
 or build it with two commands; then a ready-made preset ([docs/INKLING.md](docs/INKLING.md)).
 
-**Different hardware?** Point an AI coding agent (Claude Code, OpenCode, Codex) at this repository and ask it to tune
-a config for your cards. The repo is written for that: [AGENTS.md](AGENTS.md), per-card tuning guides in
-[docs/cards/](docs/cards/README.md), and everything we tried in [docs/TUNING-HISTORY.md](docs/TUNING-HISTORY.md).
+### Tune it for your hardware with an AI agent
+
+Speedy is measured on our two RTX 3080s; your cards and quant get a generated preset. An AI coding agent (Claude Code,
+Codex, OpenCode, ...) pointed at this repository tunes it much faster than by hand. Paste this:
+
+```text
+Read AGENTS.md and docs/TUNING.md in this repository. Detect my GPUs and RAM, run the setup (with --generate if no
+measured preset fits), then tune context, expert cache, layer split and the MTP drafter with tools/strata_bench.py and
+tools/needle_bench.py until decode tok/s is best without losing recall. Work on a copy of the config, change one thing
+at a time, and keep a log of every run.
+```
+
+More: per-card guides in [docs/cards/](docs/cards/README.md), everything we tried in [docs/TUNING-HISTORY.md](docs/TUNING-HISTORY.md).
 The license allows AI-assisted changes for personal use.
 
 ## Why Speedy
