@@ -304,15 +304,28 @@ class AnyHardware(unittest.TestCase):
 
     def test_8gb_card_starts_small(self):
         p, cfg = self.config([8.0], ram=32.0)
-        self.assertTrue(p["mtp"])                         # the drafter stays: a native pack needs --spec 2+
+        self.assertTrue(p["mtp"])                         # measured: an "8 GB" card runs with the drafter (76-92 tok/s)
         self.assertIn("--mtp", cfg["args"])
         self.assertIsNone(self.arg(cfg, "--vram-reserve-mib"))   # the engine lowers its own reserve (#496)
-        self.assertLessEqual(p["kv_resident"], 4096)
+        self.assertEqual(p["kv_resident"], 4096)
         self.assertLessEqual(p["context"], 131072)
-        self.assertTrue(any("small card" in n for n in p["notes"]))
+
+    def test_6gb_card_drops_the_draft_layer_keeps_spec(self):
+        p, cfg = self.config([6.0], ram=32.0)
+        self.assertFalse(p["mtp"])
+        self.assertNotIn("--mtp", cfg["args"])
+        self.assertGreaterEqual(int(self.arg(cfg, "--spec")), 2)  # a native pack needs it
+        self.assertGreaterEqual(min(p["room_gib"]), sq.MIN_CACHE_GIB)
+        self.assertTrue(any("MTP" in n for n in p["notes"]))
+
+    def test_a_card_too_small_for_the_dense_weights_says_so(self):
+        for v in (4.0, 5.0):
+            with self.assertRaises(SystemExit) as e:
+                self.plan([v], ram=64.0)
+            self.assertIn("GB of VRAM", str(e.exception))
 
     def test_every_generated_preset_keeps_what_a_native_pack_needs(self):
-        for sizes in ([8.0], [6.0], [10.0], [12.0], [16.0], [24.0], [8.0, 8.0], [12.0, 12.0], [24.0, 12.0, 8.0], [12.0] * 4):
+        for sizes in ([8.0], [10.0], [12.0], [16.0], [24.0], [8.0, 8.0], [12.0, 12.0], [24.0, 12.0, 8.0], [12.0] * 4):
             for q in ("Q4_K_XL", "Q2_K_XL", "Q8_0", "orca"):
                 _, cfg = self.config(sizes, ram=128.0, quant=q)
                 self.assertGreaterEqual(int(self.arg(cfg, "--spec")), 2, (sizes, q))

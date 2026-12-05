@@ -702,6 +702,22 @@ def qwen4_check_line(cards: list) -> str:
     return f"Qwen4-35B-A3B: a ~39 GB download (UD-Q4_K_XL), {how}   (--family qwen4)"
 
 
+def qwen4_installed() -> list:
+    """The configs tools/setup_qwen4.py wrote (configs/mine/strata-qwen4-*.json), the newest first."""
+    mine = ROOT / "configs" / "mine"
+    found = [p for p in mine.glob("strata-qwen4-*.json") if not p.name.endswith(".shared-settings.json")]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def start_qwen4(cfg: Path, port=None) -> int:
+    """Start an installed Qwen4 config, as setup_qwen4.py prints it (the server, this config)."""
+    say(f"  Starting Qwen4-35B-A3B ({cfg.name}); ./setup.sh --setup installs or changes a model")
+    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg)]
+    if port:
+        cmd += ["--port", str(port)]
+    return subprocess.run(cmd).returncode
+
+
 def install_qwen4(a) -> int:
     """Hand over to tools/setup_qwen4.py."""
     return subprocess.run(qwen4_cmd(a)).returncode
@@ -709,16 +725,16 @@ def install_qwen4(a) -> int:
 
 def qwen4_cmd(a) -> list:
     """The setup_qwen4.py command for these options: --yes, --models-dir and --build are handed on (they used to be
-    dropped, so the 39 GB went to ./models whatever --models-dir said); --gpus is setup.py's nvidia-smi numbers and
-    setup_qwen4.py wants UUIDs, so it is said, not passed."""
+    dropped, so the 39 GB went to ./models whatever --models-dir said); --gpus / --gpu (nvidia-smi numbers) too:
+    setup_qwen4.py turns them into UUIDs."""
     cmd = [sys.executable, str(ROOT / "tools" / "setup_qwen4.py")] + (["--yes"] if a.yes else [])
     if getattr(a, "models_dir", None):
         cmd += ["--models-dir", str(a.models_dir)]
     if getattr(a, "build", False):
         cmd.append("--build")
-    if getattr(a, "gpus", None) or getattr(a, "gpu", None) is not None:
-        say("  note: Qwen4 uses every NVIDIA card nvidia-smi lists; to pick cards run "
-            "python3 tools/setup_qwen4.py --gpus UUID[,UUID..] (UUIDs from nvidia-smi -L)")
+    pick = getattr(a, "gpus", None) or (str(a.gpu) if getattr(a, "gpu", None) is not None else None)
+    if pick and str(pick).strip().lower() != "all":     # nvidia-smi numbers: setup_qwen4.py reads their UUIDs and VRAM
+        cmd += ["--gpus", str(pick)]
     return cmd
 
 # DeepSeek-V4.1-Flash (GGUF architecture deepseek41), Unsloth's UD-Q8_K_XL at the revision the port was checked against: a
@@ -9525,6 +9541,9 @@ def main() -> int:
     if a.update:                                       # #475: UPDATE.bat / update.sh - never starts the model
         return update_install(have, a)
     explicit = a.setup or a.model or a.family or a.check or a.no_start
+    q4 = qwen4_installed()
+    if q4 and not have and not explicit and not a.calibrate:   # tools/setup_qwen4.py's config: later runs just start it
+        return start_qwen4(q4[0], a.port)
     adopted = None                                     # #629: the earlier install this copy is set up like
     if not have and not explicit:                      # a new copy of Strata (an update unzipped elsewhere): set it
         prev = previous_config(elsewhere, load_settings())   # up like the last one, from the files already here

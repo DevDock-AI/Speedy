@@ -80,6 +80,8 @@ ORCA_REV = "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a"
 ORCA_FILE = ("Qwen4-35B-A3B-abliterated-Mix-33G.gguf", 33102024960, "3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811")
 # upstream llama.cpp after "model: qwen4" (#33626): the qwen4 pre-tokenizer the picture reader's vocabulary load needs
 QWEN4_LLAMA_CPP_COMMIT = "73fea302f79394ea56cf0a2d057fdd13f663f571"
+QWEN4_LLAMA_CPP_ZIP_SHA256 = "d8c465d3446e4286ae9dc1876bdb709c6085fd246ecbfb014762ed73e111aef3"   # GitHub's archive of it
+RELEASES_API = "https://api.github.com/repos/DevDock-AI/Speedy/releases/tags/v{version}"
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
 CARDS = ROOT / "configs" / "cards" / "rtx3080-20gb"
@@ -131,7 +133,16 @@ def parse_cards(gpus: str | None, vram_gb: str | None) -> list | None:
         return None
     uuids = [u.strip() for u in gpus.split(",") if u.strip()]
     if not uuids:
-        raise SystemExit("--gpus is empty: give CUDA GPU UUIDs (nvidia-smi -L), comma-separated")
+        raise SystemExit("--gpus is empty: give CUDA GPU UUIDs (nvidia-smi -L) or nvidia-smi numbers, comma-separated")
+    if all(u.isdigit() for u in uuids):                  # nvidia-smi numbers (setup.py's --gpus 0,1): their UUIDs and VRAM
+        known = gpu_table()
+        missing = [u for u in uuids if int(u) not in known]
+        if missing:
+            raise SystemExit(f"--gpus {gpus}: nvidia-smi lists no GPU {missing[0]} (it has: "
+                             f"{', '.join(str(i) for i in sorted(known)) or 'none'})")
+        if not vram_gb:
+            return sorted((known[int(u)] for u in uuids), key=lambda c: -c[1])
+        uuids = [known[int(u)][0] for u in uuids]
     sizes = []
     for x in (vram_gb.split(",") if vram_gb else []):
         try:
@@ -314,7 +325,8 @@ def get_llama_cpp(dry: bool) -> Path:
     if (d / "gguf-py").is_dir() or dry:
         return d
     z = d.with_suffix(".zip")
-    download(f"https://github.com/ggml-org/llama.cpp/archive/{QWEN4_LLAMA_CPP_COMMIT}.zip", z, None, None, dry)
+    download(f"https://github.com/ggml-org/llama.cpp/archive/{QWEN4_LLAMA_CPP_COMMIT}.zip", z, None,
+             QWEN4_LLAMA_CPP_ZIP_SHA256, dry)
     tmp = d.with_name(d.name + "_unpack")
     shutil.rmtree(tmp, ignore_errors=True)
     with zipfile.ZipFile(z) as f:
@@ -322,6 +334,23 @@ def get_llama_cpp(dry: bool) -> Path:
     shutil.move(str(next(tmp.iterdir())), str(d))
     shutil.rmtree(tmp, ignore_errors=True)
     return d
+
+
+def release_digest(version: str, asset: str) -> tuple | None:
+    """(size, sha256) GitHub's releases API publishes for a release asset (a different origin from the download), or
+    None when it does not say (offline, rate limit, no such release)."""
+    try:
+        req = urllib.request.Request(RELEASES_API.format(version=version),
+                                     headers={"User-Agent": "speedy-setup", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            rel = json.loads(r.read().decode("utf-8"))
+    except Exception:                                    # noqa: BLE001 - no answer: the caller says so and goes on
+        return None
+    for a in rel.get("assets") or []:
+        d = str(a.get("digest") or "")
+        if a.get("name") == asset and d.startswith("sha256:"):
+            return int(a.get("size") or 0) or None, d.split(":", 1)[1]
+    return None
 
 
 def prebuilt(arch: str, dry: bool) -> bool:
@@ -335,12 +364,21 @@ def prebuilt(arch: str, dry: bool) -> bool:
     say(f"  ready-made engine: {url}")
     if dry:
         return True
-    z = ROOT / "build-qwen4" / "release.zip"
+    z = ROOT / "build-qwen4" / f"release-{SPEEDY_VERSION}-{fam}.zip"
+    pub = release_digest(SPEEDY_VERSION, url.rsplit("/", 1)[1])
+    if pub is None:
+        say("  note: GitHub did not give this zip's SHA-256 (offline or rate-limited): installed without that check")
     try:
-        download(url, z, None, None, dry)
+        download(url, z, *(pub or (None, None)), dry)
     except OSError as e:
         say(f"  not available ({e}): compiling instead")
         return False
+    except SystemExit:
+        drop = [z, z.with_name(z.name + ".done")]
+        for f in drop:
+            f.unlink(missing_ok=True)
+        raise SystemExit(f"the ready-made engine {url.rsplit('/', 1)[1]} does not match the size / SHA-256 its release "
+                         "publishes: it was deleted, nothing was installed from it. Run again; if it repeats, use --build")
     with zipfile.ZipFile(z) as f:
         f.extract("strata-qwen4" + EXE, z.parent)
         f.extract("strata-vision-qwen4" + EXE, z.parent)
@@ -362,6 +400,30 @@ def cuda_arch() -> str:
         return "86"
 
 
+MIN_DRIVER = 580                  # CUDA 13.0, what the release's Qwen4 engines are built with (setup.py: the same)
+
+
+def driver_version() -> int | None:
+    """The NVIDIA driver's major version (580 for 580.97), None when nvidia-smi does not say."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=60).stdout.split()
+        return int(out[0].split(".")[0]) if out else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def gpu_table() -> dict:
+    """{nvidia-smi index: (uuid, VRAM GiB)} of every NVIDIA card ({} when nvidia-smi does not answer)."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=index,uuid,memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    rows = [[x.strip() for x in line.split(",")] for line in out.strip().splitlines() if line.count(",") >= 2]
+    return {int(r[0]): (r[1], float(r[2]) / 1024) for r in rows if r[0].isdigit()}
+
+
 def gpu_list() -> list:
     """(uuid, VRAM GiB) of every NVIDIA card, the biggest first (it takes the larger layer share)."""
     try:
@@ -377,7 +439,7 @@ def gpu_list() -> list:
 def pick_preset(cards: list, context: str = "1m") -> tuple:
     """(preset, cards used) for [(uuid, GiB)]: two cards -> the measured 20 GB + 10 GB preset (1M, or 512K), else one
     card of 20 GB or more -> the one-card preset (512K).  None when nothing fits."""
-    if len(cards) >= 2 and cards[0][1] + cards[1][1] >= 28:
+    if len(cards) >= 2 and cards[0][1] >= MIN_VRAM_GB and cards[1][1] >= 9.5:   # 20 GB + 10 GB, or bigger
         return (PRESET_512K if context == "512k" else PRESET), cards[:2]
     if cards and cards[0][1] >= MIN_VRAM_GB:
         return PRESET_1X, cards[:1]
@@ -396,6 +458,8 @@ DENSE_GIB_Q4 = (1155.6 + 517) / 1024    # "320 native projection matrices, 1155.
 EXPERTS_GIB_Q4 = 19.92            # "experts loaded: 19.92 GiB" (held in system RAM, the VRAM cache copies the hot ones)
 FIRST_FIXED_GIB = 2.34            # CUDA0 (26 layers): 19.70 visible - 16.30 free - 26/40 of the dense weights
 LAST_FIXED_GIB = 3.86             # CUDA1 (14 layers + head + draft layer): 9.70 - 5.27 free - 14/40 of the dense weights
+SINGLE_FIXED_GIB = 8.0 - 2.24      # one card, measured: an 8 GB card (128K, --kv-resident 4096, prompt chunk 1024, MTP on)
+                                  # had "expert cache auto: 2.24 GiB free" (12 GB: 5.76 of 12 at 512K / 20480 cells)
 MTP_GIB = 1148401664 / 2 ** 30    # the drafter's dense.bin (mtp-rt-q8), on the last card
 SLOT_MIB = 2.30 * 1e6 / 2 ** 20   # "largest blob 2.30 MB": one expert-cache slot
 MIN_CACHE_GIB = 0.5               # #496: a working cache needs the prompt path's 256-token loan + 128 slots (~400 MiB)
@@ -468,6 +532,9 @@ def split_points(vram: list) -> list:
 
 def stage_room(vis: float, layers: int, first: bool, last: bool, quant: str, mtp: bool, reserve_mib: int) -> float:
     """GiB left for one card's expert cache (the engine's sizing, with the measured fixed parts)."""
+    if first and last:                                # one card: calibrated on the one-card starts (cards in total GiB)
+        return (vis + GAP_GIB - SINGLE_FIXED_GIB - dense_gib(quant) + DENSE_GIB_Q4 + (0.0 if mtp else MTP_GIB)
+                - reserve_mib / 1024 - LATE_GIB)
     fixed = (FIRST_FIXED_GIB if first else 0.0) + (LAST_FIXED_GIB if last else 0.0)
     if not first and not last:
         fixed = FIRST_FIXED_GIB                       # a middle card: a session and buffers like the first one
@@ -505,17 +572,26 @@ def plan_any(cards: list, quant: str = "Q4_K_XL", context: str = "1m", ram: floa
     rooms = lambda mtp_on: [stage_room(vram[i], bounds[i + 1] - bounds[i], i == 0, i == len(cards) - 1, quant, mtp_on,
                                        (reserve or SMALL_RESERVE_MIB) if i == 0 else (reserve_later or SMALL_RESERVE_MIB))
                             for i in range(len(cards))]
-    mtp = True              # kept on every card: a native pack needs --spec 2+ (the engine exits 2 without), and the
-    room = rooms(mtp)       # drafter is what makes it fast; a tight card gives up K/V residency and context instead
+    mtp = True
+    room = rooms(mtp)
+    if len(cards) == 1 and min(room) < MIN_CACHE_GIB:
+        mtp = False         # --spec 2 stays (a native pack needs it; it then drafts without the MTP layer, same answers)
+        room = rooms(mtp)
+        notes.append("small card: the MTP draft layer is left out so the model fits (same answers, slower decode)")
     if min(room) < MIN_CACHE_GIB:
-        notes.append("small card: a shorter context and less K/V in VRAM leave the engine room for its expert cache "
-                     "(it sizes the cache itself and lowers its own reserve if needed)")
+        need = vram[0] + GAP_GIB + MIN_CACHE_GIB - min(room)
+        if len(cards) == 1:
+            raise SystemExit(f"Qwen4-35B-A3B needs about {need:.1f} GB of VRAM on one card (its dense weights, the session "
+                             f"and a minimal expert cache); the biggest card here has {cards[0][1]:.1f} GB. A smaller model "
+                             "fits: ./setup.sh --family qwen")
+        notes.append("small cards: a shorter context and less K/V in VRAM leave the engine room for its expert cache "
+                     "(it sizes the cache itself)")
     small = min(vram)
-    kv_res = 20480 if small >= 9.0 else 8192 if small >= 7.0 else 4096
+    kv_res = 20480 if small >= 9.0 else 4096          # under 9 GB: 4096 cells (measured on "8 GB")
     if min(room) < MIN_CACHE_GIB:
         kv_res = min(kv_res, 4096)
     first = vram[0]
-    ctx_cap = 1048576 if first >= 15.5 else 524288 if first >= 11 else 262144 if first >= 7 else 131072
+    ctx_cap = 1048576 if first >= 15.5 else 524288 if first >= 11 else 262144 if first >= 9 else 131072
     if min(room) < MIN_CACHE_GIB:
         ctx_cap = min(ctx_cap, 131072)
     ctx = min(1048576 if context == "1m" else 524288, ctx_cap)
@@ -653,6 +729,11 @@ def main(argv=None) -> int:
         raise SystemExit("no NVIDIA card found (nvidia-smi did not answer): Qwen4 on Speedy needs an NVIDIA card and its "
                          "driver (nvidia-smi must work). To only write a config for other cards, pass --gpus UUID[,UUID..] "
                          "--vram-gb N[,N..]")
+    drv = driver_version()
+    if drv is not None and drv < MIN_DRIVER and not a.engine:
+        raise SystemExit(f"the NVIDIA driver {drv} is too old for the Qwen4 engine (CUDA 13 needs driver {MIN_DRIVER} or "
+                         "newer): update it from https://www.nvidia.com/drivers (Linux: your distribution's "
+                         f"nvidia-driver-{MIN_DRIVER} package or newer), then run this again")
     if not dry:
         mroot = Path(a.models_dir).resolve()
         probe = next((d for d in (mroot, *mroot.parents) if d.exists()), mroot)

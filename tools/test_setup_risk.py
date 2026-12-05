@@ -148,6 +148,7 @@ class Context(unittest.TestCase):
             prev.write_text(json.dumps({"args": ["--max-context", "262144", "--kv", "int8"], "port": 8080}))
             started = mock.Mock(return_value=0)
             code, out, cfg, _ = install(self.RAM64, self.GPU32, [], extra=[
+                mock.patch.object(setup, "port_busy", lambda *a: False),   # this PC's own servers do not decide the test
                 mock.patch.object(setup, "previous_config", lambda *a: prev),
                 mock.patch.object(setup, "start", started)])
         self.assertEqual(code, 0, out)
@@ -168,6 +169,7 @@ class BrokenEarlierConfig(unittest.TestCase):
                 (Path(d) / name).write_text(text, encoding="utf-8")
                 os.utime(Path(d) / name, (1_700_000_000 + i, 1_700_000_000 + i))
             return install(self.RAM64, self.GPU32, [], extra=[
+                mock.patch.object(setup, "port_busy", lambda *a: False),
                 mock.patch.object(setup, "other_installs", lambda settings: [Path(d)]),
                 mock.patch.object(setup, "start", mock.Mock(return_value=0))])
 

@@ -110,13 +110,89 @@ class SetupHandOver(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--models-dir") + 1], "/big disk/models")
         self.assertIn("--build", cmd)
         cmd, _ = quiet(setup.qwen4_cmd, argparse.Namespace(yes=False, models_dir=None, build=False, gpus="0,1", gpu=None))
+        self.assertEqual(cmd[cmd.index("--gpus") + 1], "0,1")         # nvidia-smi numbers, turned into UUIDs there
+        cmd, _ = quiet(setup.qwen4_cmd, argparse.Namespace(yes=False, models_dir=None, build=False, gpus=None, gpu=1))
+        self.assertEqual(cmd[cmd.index("--gpus") + 1], "1")
+        cmd, _ = quiet(setup.qwen4_cmd, argparse.Namespace(yes=False, models_dir=None, build=False, gpus="all", gpu=None))
         self.assertNotIn("--gpus", cmd)
+
+    def test_gpu_numbers_become_uuids(self):
+        from unittest import mock
+        with mock.patch.object(sq, "gpu_table", lambda: {0: ("GPU-a", 12.0), 1: ("GPU-b", 20.0)}):
+            self.assertEqual(sq.parse_cards("0,1", None), [("GPU-b", 20.0), ("GPU-a", 12.0)])
+            self.assertEqual(sq.parse_cards("0", "8"), [("GPU-a", 8.0)])
+            with self.assertRaises(SystemExit):
+                sq.parse_cards("3", None)
+
+    def test_second_run_starts_the_qwen4_config(self):
+        import setup
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            mine = Path(d, "configs", "mine")
+            mine.mkdir(parents=True)
+            (mine / "strata-qwen4-35b-a3b-1m-20g10-vision.json").write_text("{}")
+            with mock.patch.object(setup, "ROOT", Path(d)):
+                self.assertEqual([p.name for p in setup.qwen4_installed()], ["strata-qwen4-35b-a3b-1m-20g10-vision.json"])
+                with mock.patch.object(setup.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+                    self.assertEqual(quiet(setup.start_qwen4, setup.qwen4_installed()[0], 8090)[0], 0)
+                c = run.call_args[0][0]
+                self.assertEqual(c[c.index("--config") + 1], str(mine / "strata-qwen4-35b-a3b-1m-20g10-vision.json"))
+                self.assertEqual(c[c.index("--port") + 1], "8090")
 
     def test_check_names_qwen4(self):
         import setup
         self.assertIn("measured preset", setup.qwen4_check_line([{"vram_gb": 24}]))
         self.assertIn("generated", setup.qwen4_check_line([{"vram_gb": 8}]))
         self.assertIn("needs an NVIDIA card", setup.qwen4_check_line([]))
+
+
+class Driver(unittest.TestCase):
+    def test_an_old_driver_stops_with_a_clear_message(self):
+        from unittest import mock
+        with mock.patch.object(sq, "driver_version", lambda: 550), mock.patch.object(sq, "gpu_list", lambda: [("GPU-a", 24.0)]):
+            with self.assertRaises(SystemExit) as e:
+                quiet(sq.main, ["--dry-run", "--models-dir", "/nonexistent-models"])
+        self.assertIn("driver 550 is too old", str(e.exception))
+
+    def test_driver_version_parse(self):
+        from unittest import mock
+        with mock.patch.object(sq.subprocess, "run", return_value=mock.Mock(stdout="580.97\n")):
+            self.assertEqual(sq.driver_version(), 580)
+        with mock.patch.object(sq.subprocess, "run", side_effect=OSError):
+            self.assertIsNone(sq.driver_version())
+
+
+class Hashes(unittest.TestCase):
+    def test_llama_cpp_zip_is_pinned(self):
+        self.assertRegex(sq.QWEN4_LLAMA_CPP_ZIP_SHA256, "^[0-9a-f]{64}$")
+
+    def test_release_digest_reads_the_api(self):
+        import json as _j
+        from unittest import mock
+        body = _j.dumps({"assets": [{"name": "z.zip", "size": 5, "digest": "sha256:" + "a" * 64}]}).encode()
+        resp = mock.MagicMock()
+        resp.__enter__.return_value.read.return_value = body
+        with mock.patch.object(sq.urllib.request, "urlopen", return_value=resp):
+            self.assertEqual(sq.release_digest("0.6.9", "z.zip"), (5, "a" * 64))
+            self.assertIsNone(sq.release_digest("0.6.9", "other.zip"))
+        with mock.patch.object(sq.urllib.request, "urlopen", side_effect=OSError("offline")):
+            self.assertIsNone(sq.release_digest("0.6.9", "z.zip"))
+
+    def test_a_wrong_engine_zip_is_deleted_and_stops(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            def fake_download(url, dst, size, digest, dry):
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(b"bad")
+                raise SystemExit("SHA-256 does not match")
+            with mock.patch.object(sq, "ROOT", Path(d)), mock.patch.object(sq, "release_digest", lambda v, a: (3, "0" * 64)), \
+                    mock.patch.object(sq, "download", fake_download):
+                with self.assertRaises(SystemExit) as e:
+                    quiet(sq.prebuilt, "86", False)
+                self.assertIn("deleted", str(e.exception))
+                self.assertEqual(list(Path(d, "build-qwen4").glob("*.zip")), [])
 
 
 if __name__ == "__main__":
