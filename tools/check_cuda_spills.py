@@ -151,7 +151,8 @@ ALLOWED = {
     # spill 24 / 24 at 168 registers under __launch_bounds__(THREADS = 128, 3); its qa[3][2][4] / x[2][2][2][4] stay in
     # registers
     # f-027-int, CUDA 13.0: sm_120 allowance raised from STACK 24 to 40 (measured)
-    "strata::kernels::{anonymous}::prompt_attn_i8v3_kernel": {"sm_120": (40, 0)},
+    # sm_86 STACK 48: the -DSTRATA_SHAPE=qwen4_35b build only (the Flash-Next build measures 0 there)
+    "strata::kernels::{anonymous}::prompt_attn_i8v3_kernel": {"sm_120": (40, 0), "sm_86": (48, 0)},
     # spill 4 / 12 at 72 registers under __launch_bounds__(THREADS = 128), no local array
     "strata::kernels::{anonymous}::prompt_attn_kernel": {"sm_86": (8, 0)},
     # on f-027-int (CUDA 13.0): a stack frame, measured; no spill or local array located in the source yet

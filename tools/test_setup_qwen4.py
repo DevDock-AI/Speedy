@@ -26,7 +26,7 @@ class Qwen4Setup(unittest.TestCase):
         self.assertEqual(p["env"]["STRATA_PREFILL_MAX"], "4096")      # keeps the prompt buffers off the expert slots at 1M
         self.assertEqual(a[a.index("--vram-reserve-later-mib") + 1], "919")
         self.assertEqual(a[a.index("--spec") + 1], "2")
-        self.assertNotIn("STRATA_ROUTE_PRIOR", p["env"])          # the engine default, as measured
+        self.assertEqual(p["env"].get("STRATA_ROUTE_PRIOR"), "0")  # off: closer to llama.cpp (0.6.8)
         self.assertEqual(p["sampling"], {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0,
                                          "presence_penalty": 0.0})
 
@@ -85,8 +85,13 @@ class Qwen4Setup(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sq.fill_preset(self.preset(), Path("/s"), Path("/m"), Path("/l"), ["a"], True)
 
+    def test_qwen4_cards_turn_route_prior_off(self):
+        for f in sorted(sq.CARDS.glob("*/strata-qwen4-*.json")):
+            self.assertEqual(json.loads(f.read_text())["env"].get("STRATA_ROUTE_PRIOR"), "0", f.name)
+
     def test_pick_preset(self):
-        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)]), (sq.PRESET_512K, [("a", 19.6), ("b", 9.7)]))
+        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)]), (sq.PRESET, [("a", 19.6), ("b", 9.7)]))
+        self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)], "512k")[0], sq.PRESET_512K)
         self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)], "1m")[0], sq.PRESET)
         self.assertEqual(sq.pick_preset([("a", 23.6)], "1m")[0], sq.PRESET_1X)
         self.assertEqual(sq.pick_preset([("a", 23.6)])[0], sq.PRESET_1X)
@@ -120,9 +125,92 @@ class Qwen4Setup(unittest.TestCase):
                                       "--models-dir", "/nonexistent-models"]), 0)
         out = buf.getvalue()
         for want in ("Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf", "Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
-                     "pack-ud-q2kxl", "strata-qwen4-35b-a3b-q2_k_xl-512k-20g10-vision.json"):
+                     "pack-ud-q2kxl", "strata-qwen4-35b-a3b-q2_k_xl-1m-20g10-vision.json"):
             self.assertIn(want, out)
         self.assertNotIn("UD-Q4_K_XL", out)
+
+    def test_orca_card_is_the_1m_card_with_its_own_files(self):
+        o = json.loads(sq.PRESET_ORCA.read_text(encoding="utf-8"))
+        base = self.preset()
+        self.assertEqual(o["env"], base["env"])
+        self.assertEqual(o["sampling"], base["sampling"])
+        f = "<MODELS_DIR>/qwen4-35b-a3b/orca/" + sq.ORCA_FILE[0]
+        a = o["args"]
+        self.assertEqual(a[a.index("--native") + 1], f)
+        self.assertEqual(a[a.index("--ple-gguf") + 1], f)                 # one file: the PLE table is inside it
+        self.assertEqual(a[a.index("--mtp") + 1], "<MODELS_DIR>/qwen4-35b-a3b/mtp-rt-orca-q8")
+        self.assertEqual(a[a.index("--max-context") + 1], "1048576")
+        self.assertEqual(len(a), len(base["args"]))
+        self.assertEqual(o["vision"]["model"], f)
+        self.assertNotIn("UD-", json.dumps(o))
+        cfg = sq.fill_preset(o, Path("/s"), Path("/m"), Path("/l"), ["a", "b"], True, quant=sq.ORCA)
+        self.assertEqual(cfg["args"][cfg["args"].index("--native") + 1],
+                         str(Path("/m")) + "/qwen4-35b-a3b/orca/" + sq.ORCA_FILE[0])
+
+    def test_dry_run_orca(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(sq.main(["--dry-run", "--build", "--quant", "orca", "--gpus", "a,b",
+                                      "--models-dir", "/nonexistent-models"]), 0)
+        out = buf.getvalue()
+        for want in (sq.ORCA_FILE[0], "pack-orca", "mtp-rt-orca-q8", "mmproj-F16.gguf",
+                     "strata-qwen4-35b-a3b-orca-1m-20g10-vision.json"):
+            self.assertIn(want, out)
+        for bad in ("UD-", "mtp-Qwen4-35B-A3B-Q8_0.gguf", "00002-of-00002"):
+            self.assertNotIn(bad, out)
+        m = Path("/nonexistent-models").resolve() / "qwen4-35b-a3b"
+        self.assertIn(f"--gguf {m / 'orca' / sq.ORCA_FILE[0]} --out {m / 'mtp-rt-orca-q8'}", out)
+
+    def test_dry_run_q6_q8(self):
+        for q, want in (("Q6_K", ("Qwen4-35B-A3B-UD-Q6_K-00001-of-00002.gguf", "pack-ud-q6k",
+                                  "strata-qwen4-35b-a3b-q6_k-512k-20g10-vision.json", "(21.8 GB)")),
+                        ("Q8_0", ("Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf", "pack-q80",
+                                  "strata-qwen4-35b-a3b-q8_0-512k-20g10-vision.json", "(21.8 GB)"))):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(sq.main(["--dry-run", "--build", "--quant", q, "--gpus", "a,b",
+                                          "--models-dir", "/nonexistent-models"]), 0)
+            out = buf.getvalue()
+            for w in want:
+                self.assertIn(w, out)
+            self.assertNotIn("Q4_K_XL", out)
+        cfg = sq.fill_preset(json.loads(sq.PRESET_512K.read_text(encoding="utf-8")), Path("/s"), Path("/m"),
+                             Path("/l"), ["a", "b"], True, quant="Q8_0")
+        a = cfg["args"]
+        self.assertEqual(a[a.index("--native") + 1],
+                         str(Path("/m")) + "/qwen4-35b-a3b/Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf")
+        self.assertEqual(a[a.index("--pack") + 1], str(Path("/m")) + "/qwen4-35b-a3b/pack-q80")
+        with redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                sq.main(["--dry-run", "--quant", "Q6_K", "--gpus", "a", "--models-dir", "/nonexistent-models"])
+
+    def test_orca_needs_two_cards_and_1m(self):
+        with redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                sq.main(["--dry-run", "--quant", "orca", "--gpus", "a", "--models-dir", "/nonexistent-models"])
+            with self.assertRaises(SystemExit):
+                sq.main(["--dry-run", "--quant", "orca", "--context", "512k", "--gpus", "a,b",
+                         "--models-dir", "/nonexistent-models"])
+
+    def test_hf_token(self):
+        import os
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.dict(os.environ, {"HF_HOME": d}, clear=False):
+                os.environ.pop("HF_TOKEN", None)
+                os.environ.pop("HUGGING_FACE_HUB_TOKEN", None)
+                self.assertIsNone(sq.hf_token())
+                Path(d, "token").write_text("abc\n", encoding="utf-8")
+                self.assertEqual(sq.hf_token(), "abc")
+                os.environ["HF_TOKEN"] = "xyz"
+                self.assertEqual(sq.hf_token(), "xyz")
+
+    def test_orca_url_is_pinned(self):
+        self.assertEqual(sq.hf_url(sq.ORCA_FILE[0], sq.ORCA_REPO, sq.ORCA_REV),
+                         "https://huggingface.co/orcarouter/Qwen4-35B-A3B-abliterated-GGUF/resolve/"
+                         + sq.ORCA_REV + "/" + sq.ORCA_FILE[0])
+        self.assertRegex(sq.ORCA_FILE[2], "^[0-9a-f]{64}$")
 
 
 class WindowsPaths(unittest.TestCase):

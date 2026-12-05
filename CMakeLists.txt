@@ -2960,3 +2960,24 @@ option(STRATA_BUILD_INKLING2 "Build the optional Inkling 2 Mini engine (strata-i
 if(STRATA_BUILD_INKLING2)
   add_subdirectory(engines/inkling2/src/inkling2 ${CMAKE_BINARY_DIR}/inkling2)
 endif()
+
+# Shape-bound tests.  These tests hard-code one model shape in their fixtures or host references (e.g.
+# gdn_chunk_parity HV = 48, route_resident_parity 512 experts, file_expert_source_test / expert_layout_test the
+# Flash-Next 2560-wide layouts), so in the other shape build they compare against the wrong geometry and fail by
+# construction.  They stay registered and show as "Not Run (Disabled)" there instead of a false FAIL.
+if(STRATA_BUILD_TESTS)
+  if(STRATA_SHAPE STREQUAL "qwen4_35b")
+    set(_strata_shape_bound_tests
+        file_expert_source_test expert_layout_test native_dense_ple_key_test gdn_harness_smoke gr_upmix_parity
+        lm_kernels_parity gdn_chunk_parity route_resident_parity cvec_parity s2_expert_grouped_parity
+        prefill_fused_moe_test prefill_fused_iq_test prefill_fused_iq_test_q2n prefill_fused_iq_test_nt256
+        prefill_fused_iq_test_f16 prefill_fused_iq_test_ws)
+  else()
+    set(_strata_shape_bound_tests native_layout_qwen4_test)   # reads the Qwen4 pack with the compiled shape
+  endif()
+  foreach(_t IN LISTS _strata_shape_bound_tests)
+    if(TEST ${_t})
+      set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
+    endif()
+  endforeach()
+endif()

@@ -1,5 +1,23 @@
 # Changelog
 
+## Speedy 0.6.8: Qwen4 closer to llama.cpp, 1M by default (2026-12-05)
+- Qwen4 presets turn the route prior off (`STRATA_ROUTE_PRIOR=0`). Answers match llama.cpp more closely: top-1 agreement
+  0.887 -> 0.966 in a teacher-forced test, perplexity 12.32 -> 11.43 (llama.cpp 11.31). Speed on RTX 3080 20 GB + RTX 3080
+  10 GB: short prompt -2.9%, ~113K -1.4%, ~442K +8.1%.
+- Two cards get the 1M preset by default again, no longer experimental: agreement 0.971 (512K: 0.972), hidden fact found
+  3 of 3 at ~700K and ~950K, 120 and 113 tok/s there. `--context 512k` still picks the 512K one.
+- `--quant orca`: OrcaRouter's abliterated Qwen4-35B-A3B (`orcarouter/Qwen4-35B-A3B-abliterated-GGUF`, Mix-33G,
+  Apache-2.0; gated, needs `HF_TOKEN`) on two cards at 1M, with the drafter made from the file's own MTP block. On RTX
+  3080 20 GB + RTX 3080 10 GB: ~174 tok/s short, 147 after ~113K. New card
+  `configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-orca-1m-20g10-vision.json`.
+- `--quant Q6_K` / `--quant Q8_0`: Unsloth's UD-Q6_K and Q8_0 on two cards with the 512K preset, smoke-tested: ~160 and
+  ~119 tok/s on a short prompt, 147 and 125 after ~28K, hidden fact 3 of 3. No long-context numbers yet.
+- `tools/mtp_qwen4_rt.py` takes an MTP block in other types than Q8_0 (requantized to Q8_0); Q8_0 input is unchanged.
+- Setup downloads use `HF_TOKEN` (or the saved `hf auth login` token) for Hugging Face, and say what to do on a gated file.
+- Tests: GPU tests written for one model shape are turned off in the other shape's build; the spill check allows the
+  48-byte stack frames nvcc makes for sm_86 in the Qwen4 build.
+- serve/version.py -> 0.6.8.
+
 ## Speedy 0.6.7: Windows Qwen4 zips (2026-12-05)
 - The Qwen4 installer's tests compare paths the way the platform writes them, so the Windows Qwen4 zips build. No change to
   what runs.

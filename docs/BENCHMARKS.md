@@ -262,3 +262,9 @@ Prefill paths after the unlock (0.1.45; prefill / decode at 16K / 32K / 128K): Q
 | `--resident-budget-gib 80` (Q4 packs) | UD-Q4_K_XL decode 76 -> 95 t/s (+25 %), prefill +1 %, 41 GB RAM still free |
 
 Rejected changes with their numbers: [TUNING-HISTORY.md](TUNING-HISTORY.md). Per-change ledger: [SPEEDY.md](../SPEEDY.md).
+
+## Repeatable output for test gates
+
+With the route prior off (`STRATA_ROUTE_PRIOR=0`) and `--adapt-async 0 --adapt-swaps 0`, greedy output repeats exactly
+from run to run. It costs about 20% speed, so use it only for tests that compare outputs, not for speed numbers or
+daily use.
