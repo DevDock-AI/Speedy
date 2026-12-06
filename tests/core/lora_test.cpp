@@ -147,7 +147,7 @@ strata::core::ModelGeometry small_qwen4_geom() {
     return g;
 }
 
-bool near(float a, float b, float tol = 1e-4f) { return std::fabs(a - b) <= tol; }
+bool approx_near(float a, float b, float tol = 1e-4f) { return std::fabs(a - b) <= tol; }
 
 }  // namespace
 
@@ -263,7 +263,7 @@ int main() {
             for (int k = 0; k < 8; ++k) {
                 float ref = 1.0f;
                 for (int r = 0; r < 2; ++r) ref += 1.0f * b2[o * 2 + r] * a2[r * 8 + k];
-                CHECK(near(w_q[o * 8 + k], ref, 1e-3f), "attn_q F16 math match");
+                CHECK(approx_near(w_q[o * 8 + k], ref, 1e-3f), "attn_q F16 math match");
             }
         }
 
@@ -274,12 +274,12 @@ int main() {
         for (int o = 0; o < 8; ++o)
             for (int k = 0; k < 8; ++k) {
                 const float ref = 0.5f * b_fused[o * 4 + (k % 4)];
-                CHECK(near(w_qkv[o * 8 + k], ref, 1e-2f), "attn_qkv split math match");
+                CHECK(approx_near(w_qkv[o * 8 + k], ref, 1e-2f), "attn_qkv split math match");
             }
         for (int o = 0; o < 4; ++o)
             for (int k = 0; k < 8; ++k) {
                 const float ref = 0.5f * b_fused[(8 + o) * 4 + (k % 4)];
-                CHECK(near(w_gate[o * 8 + k], ref, 1e-2f), "attn_gate split math match");
+                CHECK(approx_near(w_gate[o * 8 + k], ref, 1e-2f), "attn_gate split math match");
             }
 
         // Verify row-sliced apply_2d_rows_f32 on ssm_beta / ssm_alpha
@@ -287,7 +287,7 @@ int main() {
         CHECK(ls.apply_2d_f32("blk.0.ssm_beta.weight", w_beta.data(), 8, 2, err), err.c_str());
         CHECK(ls.apply_2d_rows_f32("blk.0.ssm_alpha.weight", w_alpha_hi.data(), 8, 1, 2, err), err.c_str());
         // Row 1 of ssm_alpha is row 3 of fused ssm_beta_alpha: b=[4.0, -0.5], a=[0.5, 0.5], eff=1.0 => 4*0.5 + (-0.5)*0.5 = 1.75
-        CHECK(near(w_alpha_hi[0], 1.75f, 1e-4f), "ssm_alpha row slice match");
+        CHECK(approx_near(w_alpha_hi[0], 1.75f, 1e-4f), "ssm_alpha row slice match");
 
         // Verify token_embd transposed layout (scale=0.5, alpha=4, rank=2 => eff=1.0)
         std::vector<float> w_emb(10 * 8, 0.0f);
@@ -295,7 +295,7 @@ int main() {
         for (int v = 0; v < 10; ++v)
             for (int k = 0; k < 8; ++k) {
                 const float ref = a_emb[v * 2 + 0] * b_emb[k * 2 + 0] + a_emb[v * 2 + 1] * b_emb[k * 2 + 1];
-                CHECK(near(w_emb[v * 8 + k], ref, 1e-4f), "token_embd math match");
+                CHECK(approx_near(w_emb[v * 8 + k], ref, 1e-4f), "token_embd math match");
             }
 
         // Verify 3D expert math for all 3 experts (scale=0.5, alpha=4, rank=2 => eff=1.0)
@@ -307,7 +307,7 @@ int main() {
                     float ref = 2.0f;
                     for (int r = 0; r < 2; ++r)
                         ref += b_exp[(e * 8 + o) * 2 + r] * a_exp[(e * 2 + r) * 4 + k];
-                    CHECK(near(w_e[o * 4 + k], ref, 1e-3f), "3D expert math match");
+                    CHECK(approx_near(w_e[o * 4 + k], ref, 1e-3f), "3D expert math match");
                 }
             }
         }
@@ -329,7 +329,7 @@ int main() {
         CHECK(ls_stack.load({{p1, 0.75f}, {p1, -0.75f}}, g, err), err.c_str());
         std::vector<float> w_cancel(4 * 8, 2.5f);
         CHECK(ls_stack.apply_2d_f32("blk.0.attn_q.weight", w_cancel.data(), 8, 4, err), err.c_str());
-        for (float v : w_cancel) CHECK(near(v, 2.5f, 1e-4f), "+0.75 and -0.75 stacked adapters cancel");
+        for (float v : w_cancel) CHECK(approx_near(v, 2.5f, 1e-4f), "+0.75 and -0.75 stacked adapters cancel");
     }
 
     fs::remove_all(dir, ec);
