@@ -5696,7 +5696,7 @@ class Service:
             for i in range(1, len(spliced), 2):
                 out = out + spliced[i] + self.tok.encode(spliced[i + 1], parse_special=True)
             return out
-        if getattr(self.template, "_is_qwen4", False) and os.environ.get("STRATA_QWEN4_SEGMENT_TOK", "0") == "1":
+        if os.environ.get("STRATA_QWEN4_SEGMENT_TOK", "0") == "1" and getattr(getattr(self, "template", None), "_is_qwen4", False):
             cuts = content_cuts(prompt, messages)
             if cuts:                             # Qwen4's encoder tokenizes each segment on its own (upstream #73a2bde7)
                 return encode_with_cuts(self.tok, prompt, cuts, plain)
