@@ -1665,6 +1665,15 @@ off, the output is token for token the stock model's.
 
 ---
 
+## Load-time GGUF LoRA adapters
+
+Standard `llama.cpp`-format GGUF LoRA adapters can be merged at startup via `--lora PATH` and `--lora-scaled PATH SCALE`
+(engine CLI, `serve/server.py`, or `"lora"` in the server config JSON). Off by default, with zero runtime decode overhead
+and support for dense projections, fused Qwen4 splits, `output.weight` / `token_embd.weight`, and 3D MoE routed experts.
+See [LORA.md](LORA.md) for flags, config examples, limits, and measurements.
+
+---
+
 ## RTX 30 series (sm_86) and Tesla P100 (sm_60): bitwise decode switches on by default
 
 Switches that are bit-exact on every card are on by default per architecture (`include/strata/core/nv_defaults.hpp`, set before

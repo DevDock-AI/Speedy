@@ -1,8 +1,10 @@
 // src/core/weights.cpp - the dense-weight loader.  See the header for the engine-vs-pack distinction.
 #include "strata/core/weights.hpp"
+#include "strata/core/lora.hpp"
 #include <vector>
 #include <cmath>
 
+#include "strata/kernels/bf16_bits.hpp"
 #include "strata/kernels/f16_bits.hpp"
 #include "strata/platform/memory.hpp"
 
@@ -145,7 +147,8 @@ bool WeightTable::index_code_bits(const std::string& pack_dir, const std::string
     return true;
 }
 
-bool WeightTable::read_bf16_host(const std::string& name, std::vector<uint16_t>& out, std::string& err) const {
+bool WeightTable::read_bf16_host(const std::string& name, std::vector<uint16_t>& out, std::string& err,
+                                 LoraSet* lora) const {
     const auto it = table_.find(name);
     if (it == table_.end()) { err = name + ": no such tensor"; return false; }
     const WeightRef& r = it->second;
@@ -170,11 +173,21 @@ bool WeightTable::read_bf16_host(const std::string& name, std::vector<uint16_t>&
         }
     }
     std::fclose(f);
+    if (ok && lora != nullptr && lora->has(name)) {
+        if (!lora->has_nonzero(name)) {
+            lora->mark_applied(name);
+        } else {
+            std::vector<float> f32((size_t) elems);
+            for (uint64_t i = 0; i < elems; ++i) f32[(size_t) i] = strata::kernels::f32_from_bf16(out[(size_t) i]);
+            if (!lora->apply_2d_f32(name, f32.data(), r.ne0, r.ne1, err)) return false;
+            for (uint64_t i = 0; i < elems; ++i) out[(size_t) i] = strata::kernels::bf16_from_f32(f32[(size_t) i]);
+        }
+    }
     return ok;
 }
 
 bool WeightTable::load(const std::string& pack_dir, void* arena_base, uint64_t arena_bytes, std::string& err,
-                       const std::set<std::string>* skip) {
+                       const std::set<std::string>* skip, LoraSet* lora) {
     const std::string path = pack_dir + "/index.txt";
     std::FILE* idx = std::fopen(path.c_str(), "rb");
     if (!idx) { err = "cannot open " + path + " (run tools/pack_index.py)"; return false; }
@@ -381,7 +394,86 @@ bool WeightTable::load(const std::string& pack_dir, void* arena_base, uint64_t a
         }
         if (bad) { cudaFreeHost(stage_in); cudaFreeHost(stage_out); return false; }
 
-        for (int si = 0; si < n_segs; ++si) {
+        const bool lora_hit = (lora != nullptr && lora->has(r.name));
+        const bool lora_nz = (lora_hit && lora->has_nonzero(r.name));
+        if (lora_hit && !lora_nz) {
+            lora->mark_applied(r.name);
+        }
+        if (lora_nz) {
+            if (r.codes_bytes != 0 || r.code_bits != 0) {
+                err = "LoRA target '" + r.name + "' is stored in canonical quantized form (run with --native)";
+                if (cur) std::fclose(cur);
+                cudaFreeHost(stage_in); cudaFreeHost(stage_out);
+                return false;
+            }
+            const uint64_t elems = (uint64_t) r.ne0 * (uint64_t) (r.ne1 > 0 ? r.ne1 : 1);
+            std::vector<uint8_t> raw((size_t) r.src_bytes);
+            if (!read_at(cur, r.src_off, raw.data(), (size_t) r.src_bytes, err, r.name.c_str())) {
+                if (cur) std::fclose(cur);
+                cudaFreeHost(stage_in); cudaFreeHost(stage_out);
+                return false;
+            }
+            std::vector<float> f32((size_t) elems);
+            if (r.kind == WeightKind::Bf16InF32) {
+                if (r.raw16) {
+                    for (uint64_t i = 0; i < elems; ++i) {
+                        uint16_t h;
+                        std::memcpy(&h, raw.data() + i * 2, 2);
+                        f32[(size_t) i] = strata::kernels::f32_from_bf16(h);
+                    }
+                } else {
+                    std::memcpy(f32.data(), raw.data(), (size_t) (elems * 4));
+                }
+            } else if (r.kind == WeightKind::F16InF32 ||
+                       (r.kind == WeightKind::Verbatim && r.src_bytes == elems * 2 && r.dst_bytes == elems * 2)) {
+                if (r.raw16 || r.kind == WeightKind::Verbatim) {
+                    for (uint64_t i = 0; i < elems; ++i) {
+                        uint16_t h;
+                        std::memcpy(&h, raw.data() + i * 2, 2);
+                        f32[(size_t) i] = strata::kernels::f32_from_f16(h);
+                    }
+                } else {
+                    std::memcpy(f32.data(), raw.data(), (size_t) (elems * 4));
+                }
+            } else if (r.kind == WeightKind::F32 ||
+                       (r.kind == WeightKind::Verbatim && r.src_bytes == elems * 4 && r.dst_bytes == elems * 4)) {
+                std::memcpy(f32.data(), raw.data(), (size_t) (elems * 4));
+            } else {
+                err = "LoRA target '" + r.name + "' has unsupported pack weight kind";
+                if (cur) std::fclose(cur);
+                cudaFreeHost(stage_in); cudaFreeHost(stage_out);
+                return false;
+            }
+            if (!lora->apply_2d_f32(r.name, f32.data(), r.ne0, r.ne1 > 0 ? r.ne1 : 1, err)) {
+                if (cur) std::fclose(cur);
+                cudaFreeHost(stage_in); cudaFreeHost(stage_out);
+                return false;
+            }
+            std::vector<uint8_t> out_buf((size_t) r.dst_bytes);
+            if (r.kind == WeightKind::Bf16InF32) {
+                for (uint64_t i = 0; i < elems; ++i) {
+                    const uint16_t h = strata::kernels::bf16_from_f32(f32[(size_t) i]);
+                    std::memcpy(out_buf.data() + i * 2, &h, 2);
+                }
+            } else if (r.kind == WeightKind::F16InF32 ||
+                       (r.kind == WeightKind::Verbatim && r.dst_bytes == elems * 2)) {
+                for (uint64_t i = 0; i < elems; ++i) {
+                    const uint16_t h = strata::kernels::f16_from_f32(f32[(size_t) i]);
+                    std::memcpy(out_buf.data() + i * 2, &h, 2);
+                }
+            } else {
+                std::memcpy(out_buf.data(), f32.data(), (size_t) (elems * 4));
+            }
+            const double u0 = now_ms();
+            if (cudaMemcpy(dst_base + r.dst_off, out_buf.data(), (size_t) r.dst_bytes, cudaMemcpyHostToDevice) !=
+                cudaSuccess) {
+                err = "cudaMemcpy failed for " + r.name;
+                if (cur) std::fclose(cur);
+                cudaFreeHost(stage_in); cudaFreeHost(stage_out);
+                return false;
+            }
+            upload_ms += now_ms() - u0;
+        } else for (int si = 0; si < n_segs; ++si) {
             const Seg& s = segs[si];
             const bool widening = (s.conv == Conv::WidenF16);
             if (widening && (s.src_bytes & 1ull)) {
@@ -522,9 +614,9 @@ void WeightTable::hc_q8_names(int64_t n_layers, std::set<std::string>& out) {
                 out.insert("blk." + std::to_string(l) + "." + h + m + ".weight");
 }
 
-bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::string& err) {
+bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::string& err, LoraSet* lora) {
     bytes = 0;
-    std::vector<WeightRef*> todo;
+    std::vector<std::pair<std::string, WeightRef*>> todo;
     for (auto& [name, w] : table_) {
         const bool hc = name.find(".hc_attn_down.") != std::string::npos || name.find(".hc_attn_up.") != std::string::npos ||
                         name.find(".hc_ffn_down.") != std::string::npos || name.find(".hc_ffn_up.") != std::string::npos;
@@ -535,19 +627,19 @@ bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::
             err = "STRATA_HC_REQ8: " + name + " is not a BF16 tensor of whole 32-value blocks";
             return false;
         }
-        todo.push_back(&w);
+        todo.push_back({name, &w});
     }
     if (todo.empty()) return true;
     auto al = [](uint64_t b) { return (b + 255) & ~(uint64_t) 255; };
     uint64_t total = 0;
-    for (const WeightRef* w : todo) total += al((uint64_t) w->elements) + al((uint64_t) w->elements / 32 * 4);
+    for (const auto& [name, w] : todo) { (void) name; total += al((uint64_t) w->elements) + al((uint64_t) w->elements / 32 * 4); }
     uint8_t* dev = nullptr;
     if (cudaMalloc((void**) &dev, total) != cudaSuccess) { err = "STRATA_HC_REQ8: cudaMalloc failed"; return false; }
     std::vector<float> src;
     std::vector<int8_t> q;
     std::vector<float> sc;
     uint64_t at = 0;
-    for (WeightRef* w : todo) {
+    for (auto& [name, w] : todo) {
         const char* fn = file_name(w->file_id);
         const std::string path = pack_dir + "/" + (fn ? fn : "?");
         std::FILE* f = std::fopen(path.c_str(), "rb");
@@ -571,6 +663,10 @@ bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::
         }
         std::fclose(f);
         if (!ok) { err = "STRATA_HC_REQ8: cannot read the source bytes"; return false; }
+        if (lora != nullptr && lora->has(name)) {
+            if (!lora->has_nonzero(name)) lora->mark_applied(name);
+            else if (!lora->apply_2d_f32(name, src.data(), w->ne0, w->ne1, err)) return false;
+        }
         const size_t nb = src.size() / 32;
         q.resize(src.size());
         sc.resize(nb);

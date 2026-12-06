@@ -4516,6 +4516,7 @@ class Service:
         self.reasoning_size = [0, 0]                  # about the bytes held by recent_reasoning, by reasoning_by_call
         self.fit_max_tokens = fit_max_tokens          # default: clamp the output cap to the room left; False (--no-fit-max-tokens) = 400
         self.aliases: list[str] = []                  # #297: other names of the model (the config's `aliases`)
+        self.loras: list[dict] = []                   # active load-time LoRA adapters (name + scale for /v1/models)
         self.answer_room = True                       # 0.1.45: see ANSWER_ROOM_MIN_CAP (the config's "answer_room": false turns it off)
         self.reasoning_close_retry = False            # #1053 (opt-in): close the thinking once when a reply ends inside it
         self.toolcall_repair = toolcall_repair_tries(os.environ.get("STRATA_TOOLCALL_REPAIR"))   # retries (0: off)
@@ -9129,6 +9130,8 @@ def make_handler(svc: Service):
                         loaded = True
                     if svc.aliases:                       # #297: the aliases, and each one listed under its own id
                         model["aliases"] = list(svc.aliases)
+                    if svc.loras:
+                        model["meta"]["loras"] = list(svc.loras)
                     data = [model, *({**model, "id": x, "alias_of": svc.model} for x in svc.aliases)]
                     data = data if loaded else []
                     if svc.images is not None:            # the image model: POST /v1/images/generations
@@ -10469,6 +10472,81 @@ def lift_reasoning_effort_arg(cfg: dict) -> None:
           f"{cfg['reasoning_effort']!r}", flush=True)
 
 
+def apply_lora_args(cfg: dict, cli_lora: list[str], cli_lora_scaled: list[list[str]],
+                    on_error) -> list[dict]:
+    """Collect load-time GGUF LoRA adapters from cfg['args'], cfg['lora'], and CLI --lora / --lora-scaled.
+    Appends new adapter flags to cfg['args'] when present and returns sanitized metadata for /v1/models."""
+    def parse_scale(raw, label: str) -> float:
+        try:
+            sc = float(raw)
+        except (TypeError, ValueError):
+            on_error(f"{label}: scale must be a finite float, got {raw!r}")
+        if not math.isfinite(sc):
+            on_error(f"{label}: scale must be finite, got {raw!r}")
+        return sc
+
+    cwd = Path(cfg.get("cwd") or ".")
+    active: list[dict] = []
+    args = cfg.get("args")
+    if isinstance(args, list):
+        i = 0
+        while i < len(args):
+            tok = str(args[i])
+            if tok == "--lora" and i + 1 < len(args):
+                p = str(args[i + 1])
+                active.append({"name": Path(p).name, "scale": 1.0})
+                i += 2
+            elif tok == "--lora-scaled" and i + 2 < len(args):
+                p = str(args[i + 1])
+                sc = parse_scale(args[i + 2], "--lora-scaled in config args")
+                active.append({"name": Path(p).name, "scale": sc})
+                i += 3
+            else:
+                i += 1
+
+    extra: list[tuple[str, float]] = []
+    cfg_lora = cfg.get("lora")
+    if cfg_lora is not None:
+        items = [cfg_lora] if isinstance(cfg_lora, (str, dict)) else cfg_lora
+        if not isinstance(items, list):
+            on_error("config 'lora' must be a path, object, or list of paths/objects")
+        for idx, item in enumerate(items):
+            if isinstance(item, str) and item.strip():
+                extra.append((item, 1.0))
+            elif isinstance(item, dict) and isinstance(item.get("path"), str) and item["path"].strip():
+                sc = parse_scale(item.get("scale", 1.0), f"config lora[{idx}]")
+                extra.append((item["path"], sc))
+            else:
+                on_error(f"config lora[{idx}] must be a non-empty path string or {{\"path\": ..., \"scale\": ...}}")
+
+    for p in (cli_lora or []):
+        if not str(p).strip():
+            on_error("--lora path cannot be empty")
+        extra.append((str(p), 1.0))
+    for pair in (cli_lora_scaled or []):
+        p, raw_sc = str(pair[0]), pair[1]
+        if not p.strip():
+            on_error("--lora-scaled path cannot be empty")
+        extra.append((p, parse_scale(raw_sc, "--lora-scaled")))
+
+    if extra:
+        new_flags: list[str] = []
+        for p, sc in extra:
+            rp = Path(p) if os.path.isabs(p) else (cwd / p)
+            if not rp.is_file() and not Path(p).is_file():
+                on_error(f"LoRA adapter file not found: {p}")
+            resolved = str(Path(p).resolve()) if Path(p).is_file() else str(rp.resolve())
+            if sc == 1.0:
+                new_flags.extend(["--lora", resolved])
+            else:
+                new_flags.extend(["--lora-scaled", resolved, f"{sc:g}"])
+            active.append({"name": Path(resolved).name, "scale": sc})
+        if isinstance(args, list):
+            cfg["args"] = [*args, *new_flags]
+
+    return active
+
+
 # #1819: llama.cpp clients call the repetition penalty and its window repeat_penalty / repeat_last_n; they are the
 # same settings as repetition_penalty / penalty_last_n (the /props answer already reports them under those names)
 SAMPLING_ALIASES = {"repeat_penalty": "repetition_penalty", "repeat_last_n": "penalty_last_n"}
@@ -11195,6 +11273,11 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
                     help="split serving (opt-in): one engine on card PREFILL reads the prompt, a second on card DECODE makes "
                          "the answer, the session handed over in RAM (also \"split_serve\" in the config: "
                          "{\"prefill_gpu\": 0, \"decode_gpu\": 1}; docs/SPLIT_SERVE.md)")
+    ap.add_argument("--lora", action="append", default=[], metavar="PATH",
+                    help="apply a llama.cpp-format GGUF LoRA adapter at load time (scale 1.0, repeatable; "
+                         "also \"lora\" in the config)")
+    ap.add_argument("--lora-scaled", action="append", default=[], nargs=2, metavar=("PATH", "SCALE"),
+                    help="apply a GGUF LoRA adapter at load time with an explicit scale (repeatable)")
     launch_args = list(sys.argv[1:] if argv is None else argv)
     a = ap.parse_args(launch_args)
     if a.engine == "strata" and (_rt := rttime_limit_note()):   # #3238: say it before the first unexplained -9
@@ -11272,6 +11355,10 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
         cfg["args"] = [*cfg["args"], "--batch-groups", a.batch_groups]
     lift_reasoning_effort_arg(cfg)
     choose_mtp_drafter(cfg)
+    active_loras = apply_lora_args(cfg, a.lora, a.lora_scaled, ap.error)
+    if active_loras:
+        desc = ", ".join(f"{x['name']} (scale={x['scale']:g})" for x in active_loras)
+        print(f"[strata] LoRA adapter(s): {desc}", flush=True)
     if a.replicas is not None:
         cfg["replicas"] = a.replicas
     if a.split_serve is not None:
@@ -11465,6 +11552,7 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
                   fit_max_tokens=a.fit_max_tokens or (not a.no_fit_max_tokens and cfg.get("fit_max_tokens") is not False))
     svc.launch_attestation = launch_attestation
     svc.default_sampling_source = default_sampling_source
+    svc.loras = active_loras
     if (cfg.get("arch") or "") == "deepseek41" and vision is None and a.engine == "strata":
         # DeepSeek-V4.1 reads pictures with the engine's own tower (--vision on, the default): no separate reader process.
         # `--vision off` in the config's args, or a pack without a tower, leaves svc.vision None: pictures are refused with the 400 as before.

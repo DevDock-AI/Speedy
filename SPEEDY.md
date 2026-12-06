@@ -18,6 +18,7 @@ Debian 13, CUDA 13.4.
 | F2 | Code Mode MCP tool | pattern: Cloudflare Code Mode | client opt-in | tools/test_codemode_mcp.py | - |
 | harness | `bench/speedbench.py` and `bench/suffix.py` (90 % reuse gate) | Speedy | - | mock-server check | - |
 | presets | `configs/make_configs.py`, `configs/generic/` (5 packs) | Speedy | - | - | see docs/BENCHMARKS.md |
+| lora | Load-time GGUF LoRA adapters (2D dense, fused Qwen4 splits, head/embed, 3D MoE experts) | Speedy (requested in upstream Strata #8232) | `--lora`, `--lora-scaled`, config `"lora"`; off | `lora_test`, `serve.test_lora` | zero decode overhead, 41 ms dense / 1.60 s 3D expert merge on RTX 4090 ([docs/LORA.md](docs/LORA.md)) |
 
 ## Upstream PRs in main (A/B on Q2_0, IQ3_S and UD-IQ4_XS at 60/120/200K; docs/BENCHMARKS.md)
 | PR | Author | Switch | Port notes | A/B | Status |

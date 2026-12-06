@@ -1,6 +1,12 @@
 // src/core/expert_source.cpp - the adapter.  See the header for the three clauses of the contract.
 #include "strata/core/expert_source.hpp"
+#include "strata/core/lora.hpp"
 #include "strata/core/expert_nibble.hpp"
+#include "strata/kernels/bf16_bits.hpp"
+#include "strata/kernels/f16_bits.hpp"
+#ifdef STRATA_NATIVE_EXPERTS
+#include "ggml.h"
+#endif
 #include "strata/core/foresight_swap.hpp"
 #include "strata/core/on_device.hpp"
 #include "strata/platform/aux_cpus.hpp"
@@ -6105,6 +6111,17 @@ bool ArenaExpertSource::open(const std::string& pack_dir, int64_t n_layers, int6
 
     // plan v0.3 P6: no experts.bin in a native pack -> the experts come straight from the GGUF
     const bool from_gguf = !std::ifstream(path, std::ios::binary) && lay.native && !lay.gguf_off.empty() && !gguf_.empty();
+    const bool has_expert_lora = (lora_ != nullptr && lora_->has_nonzero_experts());
+    if (lora_ != nullptr && lora_->has_any_experts() && !has_expert_lora) {
+        // All expert LoRAs have scale 0.0: mark applied without mutating the arena (bitwise identity).
+        for (int64_t l = 0; l < n_layers; ++l)
+            for (int r = 0; r < 3; ++r)
+                if (lora_->has_expert(l, r)) lora_->mark_expert_applied(l, r);
+    }
+    if (has_expert_lora && !lay.native) {
+        err = "ArenaExpertSource: 3D expert LoRA adapters require a --native pack (GGUF-format experts)";
+        return false;
+    }
     // SIZE CHECK BEFORE THE ALLOCATION, not after.  A wrong pack should name the two numbers rather than spend
     // 34 GB and a minute of loading first.
     if (from_gguf) {
@@ -6137,7 +6154,11 @@ bool ArenaExpertSource::open(const std::string& pack_dir, int64_t n_layers, int6
 #if defined(_WIN32)
     static const bool arena_mmap = false;   // POSIX mmap/madvise: Linux only for now
 #else
-    static const bool arena_mmap = [] { const char* v = std::getenv("STRATA_ARENA_MMAP"); return v && v[0] == '1'; }();
+    static const bool arena_mmap_env = [] { const char* v = std::getenv("STRATA_ARENA_MMAP"); return v && v[0] == '1'; }();
+    const bool arena_mmap = arena_mmap_env && !has_expert_lora;
+    if (arena_mmap_env && has_expert_lora) {
+        std::fprintf(stderr, "strata generate: STRATA_ARENA_MMAP=1 bypassed for 3D expert LoRA (using private writable RAM arena)\n");
+    }
     if (arena_mmap) {
         const uint64_t file_bytes = want + (uint64_t) blob;
         uint64_t have = 0;
@@ -6184,7 +6205,10 @@ bool ArenaExpertSource::open(const std::string& pack_dir, int64_t n_layers, int6
         files.push_back(path);
     }
 #if defined(__linux__)
-    if (shared_arena_file.empty() && !arena_mmap && !shm_off_ && !ArenaShm::env_name().empty()) {
+    if (has_expert_lora && !ArenaShm::env_name().empty()) {
+        std::fprintf(stderr, "strata generate: STRATA_ARENA_SHM bypassed for 3D expert LoRA (using private RAM arena)\n");
+    }
+    if (!has_expert_lora && shared_arena_file.empty() && !arena_mmap && !shm_off_ && !ArenaShm::env_name().empty()) {
         uint64_t key = 0;
         std::string kerr, note;
         if (!arena_shm_key(pack_dir, path, gguf_, lay, from_gguf, want + (uint64_t) blob, files, key, kerr)) {
@@ -6442,6 +6466,186 @@ bool ArenaExpertSource::open(const std::string& pack_dir, int64_t n_layers, int6
         shm_ = nullptr;
         err = "ArenaExpertSource: the load read " + std::to_string(st.bytes) + " B of " + std::to_string(want);
         return false;
+    }
+    if (has_expert_lora) {
+        struct ExpertRoleJob {
+            int64_t layer = 0;
+            int role = 0;
+            int type = -1;
+            int64_t ne0 = 0;
+            int64_t ne1 = 0;
+            size_t role_off = 0;
+            size_t row_bytes = 0;
+            bool need_imatrix = false;
+        };
+        std::vector<ExpertRoleJob> jobs;
+        for (int64_t l = 0; l < n_layers; ++l) {
+            const auto& f = lay.fmt[(size_t) l];
+            for (int r = 0; r < 3; ++r) {
+                if (!lora_->has_expert(l, r)) continue;
+                if (!lora_->has_nonzero_expert(l, r)) {
+                    lora_->mark_expert_applied(l, r);
+                    continue;
+                }
+                const int rtype = (r == 2) ? f.d_type : f.gu_type;
+                const int64_t ne0 = (r == 2) ? f.n_ff : f.n_embd;
+                const int64_t ne1 = (r == 2) ? f.n_embd : f.n_ff;
+                const size_t roff = (r == 0) ? 0 : (r == 1 ? f.up_off : f.down_off);
+                const size_t rrow = (r == 2) ? f.d_row : f.gu_row;
+                if (f.had_block != 0 && ((r == 2 && f.had_d) || (r != 2 && f.had_gu))) {
+                    delete a;
+                    err = "ArenaExpertSource: 3D expert LoRA is not supported on Hadamard-folded layer " +
+                          std::to_string(l);
+                    return false;
+                }
+                if (rtype == strata::kernels::cpu::kNvfp4Type || rtype == 42) {
+                    delete a;
+                    err = "ArenaExpertSource: 3D expert LoRA cannot re-quantize expert format " +
+                          std::string(strata::ggml_type_name((uint32_t) rtype)) + " on layer " + std::to_string(l);
+                    return false;
+                }
+                bool need_imatrix = false;
+                if (rtype != 0 && rtype != 1 && rtype != 30 && rtype != 8) {
+#ifdef STRATA_NATIVE_EXPERTS
+                    const auto* tt = ggml_get_type_traits((ggml_type) rtype);
+                    if (tt == nullptr || tt->to_float == nullptr || tt->blck_size <= 0 || ne0 % tt->blck_size != 0) {
+                        delete a;
+                        err = "ArenaExpertSource: 3D expert LoRA unsupported format " +
+                              std::string(strata::ggml_type_name((uint32_t) rtype)) + " on layer " + std::to_string(l);
+                        return false;
+                    }
+                    ggml_quantize_init((ggml_type) rtype);
+                    need_imatrix = ggml_quantize_requires_imatrix((ggml_type) rtype);
+#else
+                    delete a;
+                    err = "ArenaExpertSource: 3D expert LoRA requires STRATA_NATIVE_EXPERTS";
+                    return false;
+#endif
+                }
+                jobs.push_back(ExpertRoleJob{l, r, rtype, ne0, ne1, roff, rrow, need_imatrix});
+            }
+        }
+        if (!jobs.empty()) {
+            const auto lt0 = std::chrono::steady_clock::now();
+            const size_t total_items = jobs.size() * (size_t) n_expert;
+            std::atomic<size_t> next_item{0};
+            std::atomic<bool> failed{false};
+            std::mutex err_mu;
+            std::string merge_err;
+
+            auto run_worker = [&]() {
+                std::vector<float> buf;
+                std::vector<float> unit_imatrix;
+                for (;;) {
+                    if (failed.load(std::memory_order_relaxed)) return;
+                    const size_t idx = next_item.fetch_add(1, std::memory_order_relaxed);
+                    if (idx >= total_items) return;
+                    const ExpertRoleJob& job = jobs[idx / (size_t) n_expert];
+                    const int64_t e = (int64_t) (idx % (size_t) n_expert);
+                    const uint64_t boff = padded_ ? pad_.blob_off(job.layer, e) : lay.blob_offset(job.layer, e);
+                    uint8_t* ptr = a->data() + boff + job.role_off;
+                    const size_t elems = (size_t) job.ne0 * (size_t) job.ne1;
+                    buf.resize(elems);
+
+                    // Dequantize expert role matrix into FP32
+                    if (job.type == 8) {
+                        const size_t nb = elems / 32;
+                        for (size_t b = 0; b < nb; ++b) {
+                            uint16_t dh;
+                            std::memcpy(&dh, ptr + b * 34, 2);
+                            const float d = strata::kernels::f32_from_f16(dh);
+                            const int8_t* qs = reinterpret_cast<const int8_t*>(ptr + b * 34 + 2);
+                            float* dst_b = buf.data() + b * 32;
+                            for (int j = 0; j < 32; ++j) dst_b[j] = d * (float) qs[j];
+                        }
+                    } else if (job.type == 0) {
+                        std::memcpy(buf.data(), ptr, elems * 4);
+                    } else if (job.type == 1) {
+                        for (size_t i = 0; i < elems; ++i) {
+                            uint16_t h; std::memcpy(&h, ptr + i * 2, 2);
+                            buf[i] = strata::kernels::f32_from_f16(h);
+                        }
+                    } else if (job.type == 30) {
+                        for (size_t i = 0; i < elems; ++i) {
+                            uint16_t h; std::memcpy(&h, ptr + i * 2, 2);
+                            buf[i] = strata::kernels::f32_from_bf16(h);
+                        }
+                    } else {
+#ifdef STRATA_NATIVE_EXPERTS
+                        const auto* tt = ggml_get_type_traits((ggml_type) job.type);
+                        for (int64_t r = 0; r < job.ne1; ++r) {
+                            tt->to_float(ptr + (size_t) r * job.row_bytes, buf.data() + (size_t) r * (size_t) job.ne0,
+                                         job.ne0);
+                        }
+#endif
+                    }
+
+                    std::string local_err;
+                    if (!lora_->apply_expert_f32(job.layer, job.role, e, buf.data(), job.ne0, job.ne1, local_err)) {
+                        std::lock_guard<std::mutex> lk(err_mu);
+                        if (merge_err.empty()) merge_err = local_err;
+                        failed.store(true, std::memory_order_relaxed);
+                        return;
+                    }
+
+                    // Re-quantize in-place back to the exact same expert blob format
+                    if (job.type == 8) {
+                        const size_t nb = elems / 32;
+                        for (size_t b = 0; b < nb; ++b) {
+                            const float* src_b = buf.data() + b * 32;
+                            float amax = 0.0f;
+                            for (int j = 0; j < 32; ++j) amax = (std::max)(amax, std::fabs(src_b[j]));
+                            const float d = amax / 127.0f;
+                            const float id = d != 0.0f ? 1.0f / d : 0.0f;
+                            uint8_t* o = ptr + b * 34;
+                            const uint16_t hb = strata::kernels::f16_from_f32(d);
+                            std::memcpy(o, &hb, 2);
+                            for (int j = 0; j < 32; ++j) {
+                                const long v = std::lround(src_b[j] * id);
+                                o[2 + j] = (uint8_t) (int8_t) (v > 127 ? 127 : v < -127 ? -127 : v);
+                            }
+                        }
+                    } else if (job.type == 0) {
+                        std::memcpy(ptr, buf.data(), elems * 4);
+                    } else if (job.type == 1) {
+                        for (size_t i = 0; i < elems; ++i) {
+                            const uint16_t h = strata::kernels::f16_from_f32(buf[i]);
+                            std::memcpy(ptr + i * 2, &h, 2);
+                        }
+                    } else if (job.type == 30) {
+                        for (size_t i = 0; i < elems; ++i) {
+                            const uint16_t h = strata::kernels::bf16_from_f32(buf[i]);
+                            std::memcpy(ptr + i * 2, &h, 2);
+                        }
+                    } else {
+#ifdef STRATA_NATIVE_EXPERTS
+                        const float* imat = nullptr;
+                        if (job.need_imatrix) {
+                            if ((int64_t) unit_imatrix.size() < job.ne0) unit_imatrix.assign((size_t) job.ne0, 1.0f);
+                            imat = unit_imatrix.data();
+                        }
+                        ggml_quantize_chunk((ggml_type) job.type, buf.data(), ptr, 0, job.ne1, job.ne0, imat);
+#endif
+                    }
+                }
+            };
+
+            const unsigned hw = (std::max)(1u, std::thread::hardware_concurrency());
+            const unsigned nt = (std::min)(hw, 16u);
+            std::vector<std::thread> pool;
+            pool.reserve(nt);
+            for (unsigned i = 0; i < nt; ++i) pool.emplace_back(run_worker);
+            for (auto& th : pool) th.join();
+
+            if (failed.load(std::memory_order_relaxed)) {
+                delete a;
+                err = "ArenaExpertSource: " + merge_err;
+                return false;
+            }
+            const double merge_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - lt0).count();
+            std::fprintf(stderr, "strata lora: merged %zu 3D expert target(s) (%zu expert matrices) into RAM arena in %.2f s\n",
+                         jobs.size(), total_items, merge_s);
+        }
     }
 #if defined(__linux__)
     // STRATA_ARENA_SHM: sampled experts against the files - on an attach (the key says the files are the same;
