@@ -41,6 +41,25 @@ SCRIPTS = {
     "cyrillic": [(0x0400, 0x04FF), (0x0500, 0x052F), (0x1C80, 0x1C8F), (0x2DE0, 0x2DFF), (0xA640, 0xA69F)],
 }
 GROUPS = {"cjk": ["han", "kana", "hangul", "cjk_punct"]}
+# --from-tokenizer (ninfer-style list): code points every subset keeps - Latin (with its extensions and combining marks),
+# Greek, general punctuation, currency, letterlike, arrows, math, technical, box drawing, shapes, dingbats, emoji
+BASE_RANGES = [(0x0000, 0x036F), (0x0370, 0x03FF), (0x1E00, 0x1EFF), (0x2000, 0x2BFF), (0x2E00, 0x2E7F),
+               (0xFE00, 0xFE0F), (0x1F000, 0x1FAFF)]
+
+
+def tokenizer_keeps(text: str | None, want: set[str]) -> bool:
+    """--from-tokenizer: a token stays when it is special or a byte piece (None: never dropped, the model needs them
+    to spell anything) or every character is in BASE_RANGES or one of the --add scripts."""
+    if text is None:
+        return True
+    for ch in text:
+        c = ord(ch)
+        if any(a <= c <= b for a, b in BASE_RANGES):
+            continue
+        if any(a <= c <= b for nm in want for a, b in SCRIPTS[nm]):
+            continue
+        return False
+    return True
 
 
 def scripts_of(text: str) -> set[str]:
@@ -96,6 +115,9 @@ def main() -> int:
     ap.add_argument("--corpus", nargs="+", default=[], help="UTF-8 text files in the language to add (#597)")
     ap.add_argument("--coverage", type=float, default=0.99,
                     help="with --corpus: the share of its token occurrences the added tokens cover (default 0.99)")
+    ap.add_argument("--from-tokenizer", action="store_true",
+                    help="build the subset from the vocabulary alone (no base): BASE_RANGES + the --add scripts + "
+                         "every special and byte piece; e.g. Qwen4: --from-tokenizer --add cjk")
     ap.add_argument("--out", help="where to write the new subset")
     ap.add_argument("--stats", action="store_true", help="print what the base (and the new) subset holds")
     a = ap.parse_args()
@@ -118,7 +140,13 @@ def main() -> int:
     counts = corpus_counts(tok, a.corpus) if a.corpus else Counter()
     from_corpus = set(covering(counts, a.coverage)) if counts else set()
     have = set(base)
-    added = [i for i in range(n) if i not in have and (kinds[i] & want or i in from_corpus)]
+    if a.from_tokenizer:
+        if base:
+            sys.exit("--from-tokenizer builds a subset from nothing: no --base")
+        texts = [token_text(tok, i) for i in range(n)]
+        added = [i for i in range(n) if tokenizer_keeps(texts[i], want) or i in from_corpus]
+    else:
+        added = [i for i in range(n) if i not in have and (kinds[i] & want or i in from_corpus)]
     ids = base + added
 
     def stats(label, sel):
