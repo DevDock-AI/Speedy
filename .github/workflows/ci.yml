@@ -193,6 +193,7 @@ jobs:
       - name: The server starts (imports, argument parsing)
         working-directory: ${{ env.SP }}
         run: |
+          .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.txt   # setup's packages step (after its GPU check)
           $out = & .venv\Scripts\python.exe serve\server.py --help 2>&1 | Out-String
           Write-Host $out.Substring(0, [Math]::Min(600, $out.Length))
           if ($LASTEXITCODE -ne 0 -or $out -match "Traceback") { throw "serve/server.py --help failed" }
