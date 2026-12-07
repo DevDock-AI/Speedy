@@ -14,6 +14,20 @@ from unittest import mock
 from serve import test_parallel as tp
 
 
+# 0.7.0: STRATA_ENGINE_DIED_RETRY is on by default; these tests check the path without the retry (it has its own tests
+# in test_engine_died_retry.py), so they pin it off.
+_DIED_RETRY_OFF = __import__("unittest.mock").mock.patch.dict(__import__("os").environ, {"STRATA_ENGINE_DIED_RETRY": "0"})
+
+
+def setUpModule():
+    _DIED_RETRY_OFF.start()
+
+
+def tearDownModule():
+    _DIED_RETRY_OFF.stop()
+
+
+
 class ParallelServiceYield(tp.FakeEngineCase):
     """Requests that give way to each other, and what happens to a slot when the engine misbehaves."""
 

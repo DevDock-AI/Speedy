@@ -259,6 +259,16 @@ def hf_cache_dir() -> Path:
     return Path(os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface") / "hub")
 
 
+def other_names(name: str) -> list:
+    """Names an own copy of this file may have in another folder (upstream Strata #7881 idea): shard 2 (the PLE table,
+    the same bytes in several quants) under any quant's name, the picture reader as any *mmproj*.gguf.  SHA-256 decides."""
+    if name.endswith("-00002-of-00002.gguf"):
+        return [name, "Qwen4-35B-A3B-*-00002-of-00002.gguf"]
+    if name == VISION_FILE:
+        return [name, "*mmproj*.gguf"]
+    return [name]
+
+
 def find_existing(name: str, size: int | None, digest: str | None, skip: Path, dirs=None) -> Path | None:
     """A file of this name and size anywhere under the search dirs (LM Studio, llama.cpp, Ollama-style folders, the HF
     cache), whose SHA-256 matches: reused instead of downloaded again."""
@@ -269,7 +279,11 @@ def find_existing(name: str, size: int | None, digest: str | None, skip: Path, d
         if not d.is_dir():
             continue
         try:
-            for f in d.rglob(name):
+            seen = set()
+            for f in (f for pat in other_names(name) for f in d.rglob(pat)):
+                if f in seen:
+                    continue
+                seen.add(f)
                 try:
                     if f.resolve() == skip.resolve() or not f.is_file() or f.stat().st_size != size:
                         continue
@@ -314,9 +328,9 @@ def download(url: str, dst: Path, size: int | None, digest: str | None, dry: boo
     if dry:
         return
     dst.parent.mkdir(parents=True, exist_ok=True)
-    # SPEEDY_DL_RETRIES=N (default 0: off): a connection that drops or times out mid-file is resumed from the bytes
+    # SPEEDY_DL_RETRIES=N (default 3; 0 turns it off): a connection that drops or times out mid-file is resumed from the bytes
     # already written (HTTP Range), up to N times with a growing pause, instead of stopping the setup (splash #963 idea)
-    tries = max(0, int(os.environ.get("SPEEDY_DL_RETRIES", "0") or 0))
+    tries = max(0, int(os.environ.get("SPEEDY_DL_RETRIES", "3") or 0))
     for attempt in range(tries + 1):
         try:
             _fetch(url, dst, size)
@@ -356,7 +370,7 @@ def _fetch(url: str, dst: Path, size: int | None) -> None:
             raise
         with r, open(dst, "ab" if have and r.status == 206 else "wb") as f:
             shutil.copyfileobj(r, f, 1 << 24)
-        if size is not None and dst.stat().st_size < size and os.environ.get("SPEEDY_DL_RETRIES", "0") not in ("", "0"):
+        if size is not None and dst.stat().st_size < size and os.environ.get("SPEEDY_DL_RETRIES", "3") not in ("", "0"):
             raise ConnectionError("the server ended the file early")   # a dropped body reads as a short EOF, not an error
 
 

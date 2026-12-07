@@ -4383,9 +4383,9 @@ TAG_MARK = "\ue000"                                    # a spelled tag's '<' whi
 
 
 def qwen4_tag_ids(tok) -> frozenset:
-    """STRATA_QWEN4_TAG_IDS=1 (default off): the control ids of Qwen4's think / tool-call tags in this tokenizer
+    """STRATA_QWEN4_TAG_IDS (default on since 0.7.0; =0 off): the control ids of Qwen4's think / tool-call tags in this tokenizer
     (all four must be single control tokens), else an empty set (the guard is off)."""
-    if os.environ.get("STRATA_QWEN4_TAG_IDS", "0") != "1":
+    if os.environ.get("STRATA_QWEN4_TAG_IDS", "1") != "1":
         return frozenset()
     ids, types = getattr(tok, "ids", None), getattr(tok, "token_types", None)
     if not isinstance(ids, dict) or not types:
@@ -5772,7 +5772,7 @@ class Service:
             for i in range(1, len(spliced), 2):
                 out = out + spliced[i] + self.tok.encode(spliced[i + 1], parse_special=True)
             return out
-        if os.environ.get("STRATA_QWEN4_SEGMENT_TOK", "0") == "1" and getattr(getattr(self, "template", None), "_is_qwen4", False):
+        if os.environ.get("STRATA_QWEN4_SEGMENT_TOK", "1") == "1" and getattr(getattr(self, "template", None), "_is_qwen4", False):
             cuts = content_cuts(prompt, messages)
             if cuts:                             # Qwen4's encoder tokenizes each segment on its own (upstream #73a2bde7)
                 return encode_with_cuts(self.tok, prompt, cuts, plain)
@@ -9726,13 +9726,13 @@ def make_handler(svc: Service):
                 items.close()
 
         def _run_retrying_engine_death(self, fn, req):
-            """STRATA_ENGINE_DIED_RETRY=1 (default off): an engine that dies before any byte of the answer went out is
+            """STRATA_ENGINE_DIED_RETRY (default on since 0.7.0; =0 off): an engine that dies before any byte of the answer went out is
             started again and the request runs once more, instead of a 503 (splash #975 idea).  After the answer began,
             or a second death, the error goes out as before."""
             try:
                 return fn(req)
             except EngineDied as e:
-                if (os.environ.get("STRATA_ENGINE_DIED_RETRY", "0") != "1" or getattr(self, "answer_started", False)
+                if (os.environ.get("STRATA_ENGINE_DIED_RETRY", "1") != "1" or getattr(self, "answer_started", False)
                         or getattr(self, "_died_retried", False) or isinstance(e, EngineSilent)):
                     raise
                 self._died_retried = True

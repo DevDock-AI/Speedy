@@ -4,7 +4,7 @@
 
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
-**New in 0.6.9: Qwen4-35B-A3B on any NVIDIA card(s).** The installer writes a generated preset for setups we did not measure (one card or several, any VRAM). Up to **267 tok/s** on two RTX 3080 cards (20 GB + 10 GB) in a real coding session (260 at 64K-256K context), 57% faster than llama.cpp, pictures.
+**New in 0.7.0: a tuned Qwen4 drafter, about 10 % faster decode.** Setup downloads our fine-tuned MTP drafter ([DevDock-AI/Qwen4-35B-A3B-Speedy-MTP](https://huggingface.co/DevDock-AI/Qwen4-35B-A3B-Speedy-MTP)) for every Qwen4 quant: 172 -> 189 tok/s on real coding-agent turns, two RTX 3080 cards (20 GB + 10 GB). Also: LoRA adapters at load time (thanks @keylimesoda), `./setup.sh --quant ...`, and `--reuse-from DIR` for model files you already have.
 Also runs **Qwen3.8-Flash-Next** and **Inkling 2 Mini**.
 Built for coding agents: no infinite loops, no broken tool calls, no answers cut off.
 
@@ -42,6 +42,11 @@ Unsloth's UD-Q4_K_XL file, one stream, with the model's MTP drafter. llama.cpp r
 | after ~950K tokens (1M preset) | **113** | | |
 
 Other files on the same two cards (short / ~113K): UD-Q3_K_XL ~190 / 165, UD-Q2_K_XL ~190 / 148, OrcaRouter abliterated Mix-33G ~174 / 147; UD-Q6_K ~160 / 147 and Q8_0 ~119 / 125 (smoke test, at ~28K). Details in [docs/QWEN4.md](docs/QWEN4.md).
+
+**0.7.0, tuned drafter** (same-run A/B against the stock drafter, UD-Q4_K_XL, 2x RTX 3080, only `--mtp` and
+`--mtp-draft-vocab` differ): real coding-agent turns 172.4 -> 189.2 tok/s (**+9.7 %**), after ~113K tokens 137.0 -> 145.8
+(**+6.4 %**), after ~442K tokens 108.5 -> 112.9 (**+4.1 %**); OrcaRouter Mix-33G 180.9 -> 201.8 (**+11.6 %**). The table
+above was measured with the stock drafter.
 
 A fact hidden in the prompt was found 3 of 3 times at every length, up to 950K tokens. Top-1 agreement with llama.cpp 0.983.
 
@@ -110,9 +115,15 @@ number was measured, the presets and the switches: [docs/INKLING.md](docs/INKLIN
 git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ./setup.sh --family qwen4   # downloads the model (~39 GB), gets the Qwen4 engine, prepares the drafter, writes the config
-# smaller download: python3 tools/setup_qwen4.py --quant Q3_K_XL   (or Q2_K_XL)
-# OrcaRouter's abliterated model (gated, two cards): python3 tools/setup_qwen4.py --quant orca   (docs/QWEN4.md)
+# another file: ./setup.sh --quant Q3_K_XL   (Q2_K_XL, Q6_K, Q8_0; --quant picks Qwen4 by itself)
+# OrcaRouter's abliterated model (gated, two cards): ./setup.sh --quant orca   (docs/QWEN4.md)
 ```
+
+**Model files you already have, in another folder** (LM Studio, llama.cpp, the Hugging Face cache, a second disk):
+add `--reuse-from DIR` (or `--gguf-dir DIR`, the same thing) to `./setup.sh`, for every model and quant. Qwen4:
+files with the same size and SHA-256 are linked instead of downloaded again, under any folder depth (the PLE shard
+and the picture reader under any quant's or tool's name). Qwen3.8-Flash-Next / Swift: the folder must hold every
+shard and is used where it is. Inkling 2 Mini has no installer: point its preset at your folder (docs/INKLING.md).
 
 **Linux, other models**
 

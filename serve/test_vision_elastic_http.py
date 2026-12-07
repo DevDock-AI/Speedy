@@ -13,6 +13,20 @@ from serve.test_vision_elastic import ElasticVision
 from serve.test_vram import VramEngine
 
 
+# 0.7.0: STRATA_ENGINE_DIED_RETRY is on by default; these tests check the path without the retry (it has its own tests
+# in test_engine_died_retry.py), so they pin it off.
+_DIED_RETRY_OFF = __import__("unittest.mock").mock.patch.dict(__import__("os").environ, {"STRATA_ENGINE_DIED_RETRY": "0"})
+
+
+def setUpModule():
+    _DIED_RETRY_OFF.start()
+
+
+def tearDownModule():
+    _DIED_RETRY_OFF.stop()
+
+
+
 class EncoderFailureHTTP(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

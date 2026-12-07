@@ -3,7 +3,12 @@
 ## Unreleased
 - **`./setup.sh --quant Q8_0` works (#38):** `setup.sh`/`setup.py` now accept `--quant` (Q4_K_XL, Q3_K_XL, Q2_K_XL, Q6_K,
   Q8_0, orca), pick Qwen4 by themselves and hand it to the Qwen4 installer (before, only `tools/setup_qwen4.py` knew it).
-  New `--reuse-from DIR` (repeatable): GGUFs already downloaded elsewhere are linked when name, size and SHA-256 match.
+  New `--reuse-from DIR` (repeatable; same as `--gguf-dir DIR`, for every family): model files already downloaded in
+  another folder are used. Qwen4: linked when size and SHA-256 match, the PLE shard under any quant's name and the
+  picture reader as any `*mmproj*.gguf` (idea from upstream Strata #7881).
+- **On by default now** (each can be turned off with `=0`): `STRATA_THINK_FENCE`, `STRATA_TOOL_UNION_TYPES`,
+  `STRATA_QWEN4_SEGMENT_TOK`, `STRATA_QWEN4_TAG_IDS`, `STRATA_ENGINE_DIED_RETRY` (serve), `STRATA_PLE_PAR_TOUCH`
+  (Windows Qwen4 load), and `SPEEDY_DL_RETRIES=3` (Qwen4 setup: a dropped download resumes up to 3 times).
 - **Tuned Qwen4 MTP drafter, downloaded by the setup:** `tools/setup_qwen4.py` fetches DevDock-AI's fine-tuned MTP draft
   head and a Latin-script draft vocabulary from Hugging Face (`DevDock-AI/Qwen4-35B-A3B-Speedy-MTP`, pinned commit,
   SHA-256 checked) for every quant and card setup (generated presets included) and points the written config's `--mtp`

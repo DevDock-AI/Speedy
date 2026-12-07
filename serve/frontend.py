@@ -1612,7 +1612,7 @@ def coerce_value(value: str, declared, notes: list | None = None):
             notes.append("a damaged JSON " + ("array" if isinstance(v, list) else "object") + " argument was read as written")
         return v
     if (isinstance(declared, list) and _declares(declared, "string") and not isinstance(v, str)
-            and os.environ.get("STRATA_TOOL_UNION_TYPES", "0") == "1" and not any(_json_kind(v, k) for k in declared)):
+            and os.environ.get("STRATA_TOOL_UNION_TYPES", "1") == "1" and not any(_json_kind(v, k) for k in declared)):
         return value                     # a union with text: JSON of a type the union does not allow stays the text
     if isinstance(v, str) and (_declares(declared, "array") or _declares(declared, "object")) and v.lstrip().startswith(("[", "{")):
         try:
@@ -1639,7 +1639,7 @@ def _declared_type(prop):
         return None
     t = prop.get("type")
     enum = prop.get("enum")
-    if t is None and os.environ.get("STRATA_TOOL_UNION_TYPES", "0") == "1":
+    if t is None and os.environ.get("STRATA_TOOL_UNION_TYPES", "1") == "1":
         # anyOf/oneOf of typed branches (e.g. [{"type": "string"}, {"type": "object"}]): the list of their types, so a
         # value is read by every type the union allows (upstream #1194 class: mixed text/JSON parameters)
         for key in ("anyOf", "oneOf"):
@@ -2238,7 +2238,7 @@ class OutputParser:
             return None
         if after[0] in "\r\n":
             return False
-        if before == "`" and after[0] == "`" and os.environ.get("STRATA_THINK_FENCE", "0") == "1":
+        if before == "`" and after[0] == "`" and os.environ.get("STRATA_THINK_FENCE", "1") == "1":
             # STRATA_THINK_FENCE=1: three or more backticks right behind the tag open the answer's code fence, as in
             # "`cmd`</think>```" (a blank reply before: the answer went out as reasoning).  Fewer than three with
             # nothing else yet: wait for the rest of the run.  One backtick on each side is still a quoted mention.

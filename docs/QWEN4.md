@@ -142,7 +142,9 @@ measured one fits (to use every card). Pass cards by hand with `--gpus UUID1,UUI
 
 `--models-dir DIR`: GGUF files already downloaded by another tool (LM Studio, llama.cpp, the Hugging Face cache) are
 found by file name under `DIR` and in the Hugging Face cache; when size and SHA-256 match they are linked into place,
-not downloaded again.
+not downloaded again. `--reuse-from DIR` (repeatable; `./setup.sh` also takes `--gguf-dir DIR`) adds any other folder,
+searched at any depth. Shard 2 (the per-layer table, the same in several quants) is found under any quant's name, the
+picture reader as any `*mmproj*.gguf`; the SHA-256 decides. Example: `./setup.sh --quant Q8_0 --reuse-from ~/lmstudio`.
 
 ## Limits
 
