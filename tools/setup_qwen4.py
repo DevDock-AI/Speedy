@@ -29,6 +29,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import time
+import http.client
 import os
 import re
 import shutil
@@ -297,6 +299,32 @@ def download(url: str, dst: Path, size: int | None, digest: str | None, dry: boo
     if dry:
         return
     dst.parent.mkdir(parents=True, exist_ok=True)
+    # SPEEDY_DL_RETRIES=N (default 0: off): a connection that drops or times out mid-file is resumed from the bytes
+    # already written (HTTP Range), up to N times with a growing pause, instead of stopping the setup (splash #963 idea)
+    tries = max(0, int(os.environ.get("SPEEDY_DL_RETRIES", "0") or 0))
+    for attempt in range(tries + 1):
+        try:
+            _fetch(url, dst, size)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == tries:
+                raise
+            say(f"  {dst.name}: HTTP {e.code}, retry {attempt + 1}/{tries}")
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+            if attempt == tries:
+                raise
+            say(f"  {dst.name}: {type(e).__name__} after {dst.stat().st_size if dst.exists() else 0:,} bytes, "
+                f"resume {attempt + 1}/{tries}")
+        time.sleep(min(30.0, 2.0 * (attempt + 1)) * float(os.environ.get("SPEEDY_DL_PAUSE_SCALE", "1")))
+    if size is not None and dst.stat().st_size != size:
+        raise SystemExit(f"{dst}: {dst.stat().st_size:,} bytes, {size:,} expected - delete it and run again")
+    if digest and sha256(dst) != digest:
+        raise SystemExit(f"{dst}: SHA-256 does not match - delete it and run again")
+    done.write_text("ok\n")
+
+
+def _fetch(url: str, dst: Path, size: int | None) -> None:
+    """One pass of download(): append from the bytes dst has (Range), or write it anew when the server ignores it."""
     have = dst.stat().st_size if dst.exists() else 0
     if size is None or have < size:
         headers = {"User-Agent": "speedy-setup", **({"Range": f"bytes={have}-"} if have else {})}
@@ -313,11 +341,8 @@ def download(url: str, dst: Path, size: int | None, digest: str | None, dry: boo
             raise
         with r, open(dst, "ab" if have and r.status == 206 else "wb") as f:
             shutil.copyfileobj(r, f, 1 << 24)
-    if size is not None and dst.stat().st_size != size:
-        raise SystemExit(f"{dst}: {dst.stat().st_size:,} bytes, {size:,} expected - delete it and run again")
-    if digest and sha256(dst) != digest:
-        raise SystemExit(f"{dst}: SHA-256 does not match - delete it and run again")
-    done.write_text("ok\n")
+        if size is not None and dst.stat().st_size < size and os.environ.get("SPEEDY_DL_RETRIES", "0") not in ("", "0"):
+            raise ConnectionError("the server ended the file early")   # a dropped body reads as a short EOF, not an error
 
 
 def get_llama_cpp(dry: bool) -> Path:
