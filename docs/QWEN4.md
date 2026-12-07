@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B on Speedy
 
-**Short version:** Speedy 0.6.8 runs Qwen4-35B-A3B with its MTP drafter, pictures and up to 1M context, on Linux and
+**Short version:** Speedy runs Qwen4-35B-A3B with our tuned MTP drafter (0.7.0, [Hugging Face](https://huggingface.co/DevDock-AI/Qwen4-35B-A3B-Speedy-MTP)), pictures and up to 1M context, on Linux and
 Windows, on any NVIDIA card(s). Measured presets for two cards (20 GB + 10 GB, 1M by default; 512K too) and one card of 20 GB
 or more (512K); other setups get a generated preset (below). Measured on one PC with **RTX 3080
 20 GB + RTX 3080 10 GB**, and on the 20 GB card alone, with Unsloth's **UD-Q4_K_XL** file (Q3_K_XL and Q2_K_XL too).
@@ -65,7 +65,8 @@ for Q4_K_XL; sizes and checksums are checked), takes the ready-made engine from 
 |:---|:---|
 | `pack-ud-q4kxl/` (`pack-ud-q3kxl/`, `pack-ud-q2kxl/`) | `tools/iq_pack.py --gguf <shard 1> --compat-bf16 --out pack-ud-q4kxl` |
 | `expert-profile-40x256.bin` | `tools/make_profile.py --no-base --n-layer 40 --n-expert 256` |
-| `mtp-rt-q8/` | `tools/mtp_qwen4_rt.py --gguf MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf --out mtp-rt-q8` |
+| `mtp-rt-q8-ft/` | downloaded: our tuned drafter + `draft-vocab-q4-tok-latin.bin` (`DevDock-AI/Qwen4-35B-A3B-Speedy-MTP`, pinned commit, SHA-256 checked); the config gets `--mtp` and `--mtp-draft-vocab` |
+| `mtp-rt-q8/` | only if that download fails or `SPEEDY_MTP_DRAFTER=stock`: `tools/mtp_qwen4_rt.py --gguf MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf --out mtp-rt-q8` (stock drafter) |
 | `strata` (Qwen4 shape) | `cmake -DSTRATA_SHAPE=qwen4_35b` plus the usual flags (README) |
 | `strata-vision` | `tools/vision` against llama.cpp `73fea302f793` (upstream, after Qwen4 support was added) |
 
@@ -142,7 +143,9 @@ measured one fits (to use every card). Pass cards by hand with `--gpus UUID1,UUI
 
 `--models-dir DIR`: GGUF files already downloaded by another tool (LM Studio, llama.cpp, the Hugging Face cache) are
 found by file name under `DIR` and in the Hugging Face cache; when size and SHA-256 match they are linked into place,
-not downloaded again.
+not downloaded again. `--reuse-from DIR` (repeatable; `./setup.sh` also takes `--gguf-dir DIR`) adds any other folder,
+searched at any depth. Shard 2 (the per-layer table, the same in several quants) is found under any quant's name, the
+picture reader as any `*mmproj*.gguf`; the SHA-256 decides. Example: `./setup.sh --quant Q8_0 --reuse-from ~/lmstudio`.
 
 ## Limits
 

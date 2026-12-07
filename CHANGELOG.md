@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## Speedy 0.7.0: a tuned Qwen4 drafter, about 10 % faster (2026-12-07)
+- **`./setup.sh --quant Q8_0` works (#38):** `setup.sh`/`setup.py` now accept `--quant` (Q4_K_XL, Q3_K_XL, Q2_K_XL, Q6_K,
+  Q8_0, orca), pick Qwen4 by themselves and hand it to the Qwen4 installer (before, only `tools/setup_qwen4.py` knew it).
+  New `--reuse-from DIR` (repeatable; same as `--gguf-dir DIR`, for every family): model files already downloaded in
+  another folder are used. Qwen4: linked when size and SHA-256 match, the PLE shard under any quant's name and the
+  picture reader as any `*mmproj*.gguf` (idea from upstream Strata #7881).
+- **On by default now** (each can be turned off with `=0`): `STRATA_THINK_FENCE`, `STRATA_TOOL_UNION_TYPES`,
+  `STRATA_QWEN4_SEGMENT_TOK`, `STRATA_QWEN4_TAG_IDS`, `STRATA_ENGINE_DIED_RETRY` (serve), `STRATA_PLE_PAR_TOUCH`
+  (Windows Qwen4 load), and `SPEEDY_DL_RETRIES=3` (Qwen4 setup: a dropped download resumes up to 3 times).
+- **Tuned Qwen4 MTP drafter, downloaded by the setup:** `tools/setup_qwen4.py` fetches DevDock-AI's fine-tuned MTP draft
+  head and a Latin-script draft vocabulary from Hugging Face (`DevDock-AI/Qwen4-35B-A3B-Speedy-MTP`, pinned commit,
+  SHA-256 checked) for every quant and card setup (generated presets included) and points the written config's `--mtp`
+  and `--mtp-draft-vocab` at it. It replaces the 2 GB stock MTP download. Any failure: the stock drafter is built as
+  before; `SPEEDY_MTP_DRAFTER=stock` opts out. Measured on RTX 3080 20 GB + 10 GB, UD-Q4_K_XL: decode +9.7 % on replayed
+  coding-agent turns (172.4 -> 189.2 tok/s), +6.4 % at ~113K, +4.1 % at ~442K; Orca +11.6 %.
 - **Load-time GGUF LoRA adapters (`--lora PATH`, `--lora-scaled PATH SCALE`):** Apply standard `llama.cpp`-format GGUF LoRA adapters at model load time (off by default, zero decode overhead). Supports dense projections, fused Qwen4 tensor splits (`attn_qkv_gate`, `ssm_beta_alpha`, `hc_*_down_inject`), `output.weight` / `token_embd.weight`, 3D MoE routed experts in the RAM arena, additive multi-adapter stacking, server CLI/config `"lora"`, and `/v1/models` `meta.loras` reporting. See [docs/LORA.md](docs/LORA.md).
 
 ## Speedy 0.6.9: Qwen4 on any NVIDIA card(s)

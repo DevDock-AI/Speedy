@@ -727,6 +727,16 @@ def install_qwen4(a) -> int:
     return subprocess.run(qwen4_cmd(a)).returncode
 
 
+def own_folder_aliases(a) -> None:
+    """--gguf-dir and --reuse-from mean the same, "my model files are in another folder", for every family: Qwen3.8 /
+    Qwen3.6 / DeepSeek read --gguf-dir, the Qwen4 installer --reuse-from (Inkling has no installer: its preset points at
+    the folder)."""
+    if getattr(a, "reuse_from", None) and not a.gguf_dir and a.family not in QWEN4_FAMILY:
+        a.gguf_dir = a.reuse_from[0]
+    if a.gguf_dir and a.family in QWEN4_FAMILY and a.gguf_dir not in (a.reuse_from or []):
+        a.reuse_from = [*(a.reuse_from or []), a.gguf_dir]
+
+
 def qwen4_cmd(a) -> list:
     """The setup_qwen4.py command for these options: --yes, --models-dir and --build are handed on (they used to be
     dropped, so the 39 GB went to ./models whatever --models-dir said); --gpus / --gpu (nvidia-smi numbers) too:
@@ -736,6 +746,10 @@ def qwen4_cmd(a) -> list:
         cmd += ["--models-dir", str(a.models_dir)]
     if getattr(a, "build", False):
         cmd.append("--build")
+    if getattr(a, "quant", None):                      # #38: --quant Q8_0 / Q6_K / orca reached setup.sh, not the installer
+        cmd += ["--quant", a.quant]
+    for d in dict.fromkeys([*(getattr(a, "reuse_from", None) or []), *([a.gguf_dir] if getattr(a, "gguf_dir", None) else [])]):
+        cmd += ["--reuse-from", str(d)]
     pick = getattr(a, "gpus", None) or (str(a.gpu) if getattr(a, "gpu", None) is not None else None)
     if pick and str(pick).strip().lower() != "all":     # nvidia-smi numbers: setup_qwen4.py reads their UUIDs and VRAM
         cmd += ["--gpus", str(pick)]
@@ -9340,6 +9354,10 @@ def main() -> int:
                                                                        for m in f["models"]),
                                                           *(m for f in MULTI_FILE_FAMILIES.values() for m in f["models"])])))
     ap.add_argument("--context", type=int)
+    ap.add_argument("--quant", choices=["Q4_K_XL", "Q3_K_XL", "Q2_K_XL", "Q6_K", "Q8_0", "orca"],
+                    help="Qwen4 only (implies --family qwen4): the file to install, handed to tools/setup_qwen4.py")
+    ap.add_argument("--reuse-from", action="append", default=[], metavar="DIR",
+                    help="Qwen4: a folder with GGUFs already downloaded; same name+size+SHA-256 is linked, not downloaded")
     ap.add_argument("--rope-scaling", choices=["none", "linear", "yarn"],
                     help="the RoPE extension for a context past the model's trained 262144: linear (position "
                          "interpolation) or yarn - llama.cpp's types. Omitted with a scaled context, the setup "
@@ -9476,6 +9494,11 @@ def main() -> int:
                          "sycl = Intel Arc, EXPERIMENTAL: Linux, built from source (docs/INTEL_ARC.md)")
     ap.add_argument("--skip-build", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
+    if a.quant and a.family is None:
+        a.family = "qwen4"                             # #38: --quant is a Qwen4 option; it alone picks Qwen4
+    if a.quant and a.family not in QWEN4_FAMILY:
+        ap.error("--quant is a Qwen4 option (--family qwen4); other families use --model")
+    own_folder_aliases(a)
     if a.model and a.model not in MODELS and a.family not in PREVIEW_FAMILIES and a.family not in MULTI_FILE_FAMILIES:
         ap.error(f"--model {a.model} is a size of " + ", ".join(f"--family {f}" for f, d in {**PREVIEW_FAMILIES, **MULTI_FILE_FAMILIES}.items()
                                                               if a.model in d["models"]))

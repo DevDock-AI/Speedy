@@ -1579,6 +1579,14 @@ def _declares(declared, kind: str) -> bool:
     return declared == kind or (isinstance(declared, list) and kind in declared)
 
 
+def _json_kind(v, kind: str) -> bool:
+    """Whether a decoded JSON value is of the schema type `kind`."""
+    if isinstance(v, bool):
+        return kind == "boolean"
+    return {"object": isinstance(v, dict), "array": isinstance(v, list), "integer": isinstance(v, int),
+            "number": isinstance(v, (int, float)), "null": v is None, "string": isinstance(v, str)}.get(kind, False)
+
+
 def coerce_value(value: str, declared, notes: list | None = None):
     """A non-string parameter's text -> its value by the tool's declared type: JSON when it parses; else an array or an
     object read with lenient_json (a note says so in `notes`); else the text itself, as before.  An array or object that
@@ -1603,6 +1611,9 @@ def coerce_value(value: str, declared, notes: list | None = None):
         if notes is not None:
             notes.append("a damaged JSON " + ("array" if isinstance(v, list) else "object") + " argument was read as written")
         return v
+    if (isinstance(declared, list) and _declares(declared, "string") and not isinstance(v, str)
+            and os.environ.get("STRATA_TOOL_UNION_TYPES", "1") == "1" and not any(_json_kind(v, k) for k in declared)):
+        return value                     # a union with text: JSON of a type the union does not allow stays the text
     if isinstance(v, str) and (_declares(declared, "array") or _declares(declared, "object")) and v.lstrip().startswith(("[", "{")):
         try:
             return json.loads(v)
@@ -1628,6 +1639,21 @@ def _declared_type(prop):
         return None
     t = prop.get("type")
     enum = prop.get("enum")
+    if t is None and os.environ.get("STRATA_TOOL_UNION_TYPES", "1") == "1":
+        # anyOf/oneOf of typed branches (e.g. [{"type": "string"}, {"type": "object"}]): the list of their types, so a
+        # value is read by every type the union allows (upstream #1194 class: mixed text/JSON parameters)
+        for key in ("anyOf", "oneOf"):
+            br = prop.get(key)
+            if isinstance(br, list) and br:
+                kinds = []
+                for b in br:
+                    bt = _declared_type(b)
+                    for k in (bt if isinstance(bt, list) else [bt]):
+                        if k is None:
+                            return None
+                        if k not in kinds:
+                            kinds.append(k)
+                return kinds[0] if len(kinds) == 1 else kinds
     if t is None and isinstance(enum, list) and enum and all(isinstance(v, str) for v in enum):
         return "string"
     return t
@@ -2212,6 +2238,15 @@ class OutputParser:
             return None
         if after[0] in "\r\n":
             return False
+        if before == "`" and after[0] == "`" and os.environ.get("STRATA_THINK_FENCE", "1") == "1":
+            # STRATA_THINK_FENCE=1: three or more backticks right behind the tag open the answer's code fence, as in
+            # "`cmd`</think>```" (a blank reply before: the answer went out as reasoning).  Fewer than three with
+            # nothing else yet: wait for the rest of the run.  One backtick on each side is still a quoted mention.
+            run = len(after) - len(after.lstrip("`"))
+            if run >= 3:
+                return False
+            if run == len(after):
+                return None
         if (before in _CLOSE_QUOTES and context[-2:-1] in _SENTENCE_END and after[0] not in _CLOSE_QUOTES
                 and os.environ.get("STRATA_THINK_CLOSE_QUOTE", "1") != "0"):
             return False                     # the quote closes a sentence: the thinking ends here

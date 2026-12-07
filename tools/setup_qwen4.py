@@ -29,6 +29,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import time
+import http.client
 import os
 import re
 import shutil
@@ -78,6 +80,21 @@ ORCA = "orca"
 ORCA_REPO = "orcarouter/Qwen4-35B-A3B-abliterated-GGUF"
 ORCA_REV = "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a"
 ORCA_FILE = ("Qwen4-35B-A3B-abliterated-Mix-33G.gguf", 33102024960, "3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811")
+# The tuned MTP drafter (only dense.bin differs from the stock Qwen4 head; fine-tuned on real agentic-coding sessions) and a
+# Latin-script draft vocabulary, from DevDock-AI's Hugging Face repository at a pinned commit, every file SHA-256 checked.
+# Measured on 20 GB + 10 GB: decode +9.7 % (short replies), +6.4 % at 113K, +4.1 % at 442K; Orca +11.6 %.  Used for every
+# --quant (Orca included: measured there too).  Any failure, or SPEEDY_MTP_DRAFTER=stock: the stock drafter is built.
+MTP_FT_REPO = "DevDock-AI/Qwen4-35B-A3B-Speedy-MTP"
+MTP_FT_REV = "e54228aed5e83e8e2e0c874db4a4fcc170dacb89"
+MTP_FT_DIR = "mtp-rt-q8-ft"
+MTP_FT_VOCAB = "draft-vocab-q4-tok-latin.bin"
+MTP_FT_FILES = {
+    "dense.bin": (1148401664, "007c737a6d261a23f0072f9c7727a75593baf31008dfb45dbfddbffff2f862e3"),
+    "dense.txt": (1745, "a0f307d7d840d32764f5f1ec176c2b63aeec44c0ab7b2192a09a85e5552cdbf6"),
+    "experts.bin": (855638016, "1a5c664e05796ecb46cf2dccf53f0c8b7725862798f740b88df5fae4ee9b067b"),
+    MTP_FT_VOCAB: (581832, "52552ed02ad4b284a59b2044ce689df132a2f08c47dcae111ae77194ed3d2d51"),
+    "experts.txt": (86, "8765f26a2b1733859fac05904299c432a715c48b655ab78bb5e796bd071cb253"),   # last: marks a complete drafter
+}
 # upstream llama.cpp after "model: qwen4" (#33626): the qwen4 pre-tokenizer the picture reader's vocabulary load needs
 QWEN4_LLAMA_CPP_COMMIT = "73fea302f79394ea56cf0a2d057fdd13f663f571"
 QWEN4_LLAMA_CPP_ZIP_SHA256 = "d8c465d3446e4286ae9dc1876bdb709c6085fd246ecbfb014762ed73e111aef3"   # GitHub's archive of it
@@ -242,6 +259,16 @@ def hf_cache_dir() -> Path:
     return Path(os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface") / "hub")
 
 
+def other_names(name: str) -> list:
+    """Names an own copy of this file may have in another folder (upstream Strata #7881 idea): shard 2 (the PLE table,
+    the same bytes in several quants) under any quant's name, the picture reader as any *mmproj*.gguf.  SHA-256 decides."""
+    if name.endswith("-00002-of-00002.gguf"):
+        return [name, "Qwen4-35B-A3B-*-00002-of-00002.gguf"]
+    if name == VISION_FILE:
+        return [name, "*mmproj*.gguf"]
+    return [name]
+
+
 def find_existing(name: str, size: int | None, digest: str | None, skip: Path, dirs=None) -> Path | None:
     """A file of this name and size anywhere under the search dirs (LM Studio, llama.cpp, Ollama-style folders, the HF
     cache), whose SHA-256 matches: reused instead of downloaded again."""
@@ -252,7 +279,11 @@ def find_existing(name: str, size: int | None, digest: str | None, skip: Path, d
         if not d.is_dir():
             continue
         try:
-            for f in d.rglob(name):
+            seen = set()
+            for f in (f for pat in other_names(name) for f in d.rglob(pat)):
+                if f in seen:
+                    continue
+                seen.add(f)
                 try:
                     if f.resolve() == skip.resolve() or not f.is_file() or f.stat().st_size != size:
                         continue
@@ -297,6 +328,32 @@ def download(url: str, dst: Path, size: int | None, digest: str | None, dry: boo
     if dry:
         return
     dst.parent.mkdir(parents=True, exist_ok=True)
+    # SPEEDY_DL_RETRIES=N (default 3; 0 turns it off): a connection that drops or times out mid-file is resumed from the bytes
+    # already written (HTTP Range), up to N times with a growing pause, instead of stopping the setup (splash #963 idea)
+    tries = max(0, int(os.environ.get("SPEEDY_DL_RETRIES", "3") or 0))
+    for attempt in range(tries + 1):
+        try:
+            _fetch(url, dst, size)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == tries:
+                raise
+            say(f"  {dst.name}: HTTP {e.code}, retry {attempt + 1}/{tries}")
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+            if attempt == tries:
+                raise
+            say(f"  {dst.name}: {type(e).__name__} after {dst.stat().st_size if dst.exists() else 0:,} bytes, "
+                f"resume {attempt + 1}/{tries}")
+        time.sleep(min(30.0, 2.0 * (attempt + 1)) * float(os.environ.get("SPEEDY_DL_PAUSE_SCALE", "1")))
+    if size is not None and dst.stat().st_size != size:
+        raise SystemExit(f"{dst}: {dst.stat().st_size:,} bytes, {size:,} expected - delete it and run again")
+    if digest and sha256(dst) != digest:
+        raise SystemExit(f"{dst}: SHA-256 does not match - delete it and run again")
+    done.write_text("ok\n")
+
+
+def _fetch(url: str, dst: Path, size: int | None) -> None:
+    """One pass of download(): append from the bytes dst has (Range), or write it anew when the server ignores it."""
     have = dst.stat().st_size if dst.exists() else 0
     if size is None or have < size:
         headers = {"User-Agent": "speedy-setup", **({"Range": f"bytes={have}-"} if have else {})}
@@ -313,11 +370,40 @@ def download(url: str, dst: Path, size: int | None, digest: str | None, dry: boo
             raise
         with r, open(dst, "ab" if have and r.status == 206 else "wb") as f:
             shutil.copyfileobj(r, f, 1 << 24)
-    if size is not None and dst.stat().st_size != size:
-        raise SystemExit(f"{dst}: {dst.stat().st_size:,} bytes, {size:,} expected - delete it and run again")
-    if digest and sha256(dst) != digest:
-        raise SystemExit(f"{dst}: SHA-256 does not match - delete it and run again")
-    done.write_text("ok\n")
+        if size is not None and dst.stat().st_size < size and os.environ.get("SPEEDY_DL_RETRIES", "3") not in ("", "0"):
+            raise ConnectionError("the server ended the file early")   # a dropped body reads as a short EOF, not an error
+
+
+def mtp_ft_plan(mdir: Path) -> list:
+    """(url, destination, size, sha256) of every tuned-drafter file, in download order."""
+    return [(hf_url(name, MTP_FT_REPO, MTP_FT_REV), mdir / MTP_FT_DIR / name, *MTP_FT_FILES[name]) for name in MTP_FT_FILES]
+
+
+def get_mtp_ft(mdir: Path, dry: bool) -> bool:
+    """The tuned drafter + draft vocabulary from Hugging Face; False (stock drafter) on any failure or opt-out."""
+    if os.environ.get("SPEEDY_MTP_DRAFTER", "").strip().lower() == "stock":
+        say("  tuned MTP drafter: off (SPEEDY_MTP_DRAFTER=stock), the stock drafter is built")
+        return False
+    for url, dst, size, digest in mtp_ft_plan(mdir):
+        try:
+            download(url, dst, size, digest, dry)
+        except (SystemExit, Exception) as e:          # noqa: BLE001 - never fail the setup over the drafter
+            if isinstance(e, SystemExit) and dst.exists():
+                dst.unlink()                            # wrong size or SHA-256: never kept (a dropped one resumes later)
+            say(f"  tuned MTP drafter not available ({e}); the stock drafter is built instead")
+            return False
+    return True
+
+
+def use_mtp_ft(cfg: dict, models_dir: Path) -> dict:
+    """Point a filled preset's --mtp at the tuned drafter and add its draft vocabulary (a preset without --mtp, e.g. a
+    small card's generated one, is left as it is)."""
+    a = cfg["args"]
+    if "--mtp" in a:
+        d = models_dir / "qwen4-35b-a3b" / MTP_FT_DIR
+        _set(a, "--mtp", d)
+        _set(a, "--mtp-draft-vocab", d / MTP_FT_VOCAB)
+    return cfg
 
 
 def get_llama_cpp(dry: bool) -> Path:
@@ -389,6 +475,26 @@ def prebuilt(arch: str, dry: bool) -> bool:
     for p in (z.parent / ("strata" + EXE), vbin / ("strata-vision" + EXE)):
         p.chmod(0o755)
     return True
+
+
+# the ready-made engine imports cuBLAS / the CUDA runtime, which the zip does not carry (NVIDIA's licence): the same
+# pinned pip wheels setup.py installs for its ready-made engines (tools/test_setup_qwen4_fresh_user checks they match)
+CUDA_WHEELS = ["nvidia-cublas==13.0.2.14", "nvidia-cuda-runtime==13.0.96"]
+
+
+def pip_cuda_libs(dry: bool) -> None:
+    run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", *CUDA_WHEELS], dry)
+
+
+def cuda_lib_dirs() -> list:
+    """Where pip put cuBLAS (nvidia/cu13/bin/x86_64 on Windows, nvidia/cu13/lib on Linux)."""
+    pattern = "cublas64_13.dll" if WIN else "libcublas.so.13*"
+    dirs = []
+    for sp in {Path(p) for p in sys.path if p.endswith("site-packages")}:
+        for hit in (sp / "nvidia").rglob(pattern) if (sp / "nvidia").is_dir() else []:
+            if str(hit.parent) not in dirs:
+                dirs.append(str(hit.parent))
+    return dirs
 
 
 def cuda_arch() -> str:
@@ -709,12 +815,15 @@ def main(argv=None) -> int:
     ap.add_argument("--engine", help="an engine already built for the Qwen4 shape")
     ap.add_argument("--build", action="store_true", help="compile the engine even when a ready-made one fits")
     ap.add_argument("--no-vision", action="store_true", help="no picture reader")
+    ap.add_argument("--reuse-from", action="append", default=[], metavar="DIR",
+                    help="a folder with GGUF files already downloaded (any depth, e.g. LM Studio's): a file of the same "
+                         "name, size and SHA-256 is linked instead of downloaded again (repeatable)")
     ap.add_argument("--dry-run", action="store_true", help="print the steps only")
     ap.add_argument("--yes", action="store_true", help="no questions")
     a = ap.parse_args(argv)
     dry, vision = a.dry_run, not a.no_vision
     mdir = Path(a.models_dir).resolve() / "qwen4-35b-a3b"
-    SEARCH_DIRS[:] = [Path(a.models_dir).resolve(), hf_cache_dir()]
+    SEARCH_DIRS[:] = [Path(a.models_dir).resolve(), *(Path(d).expanduser().resolve() for d in a.reuse_from), hf_cache_dir()]
     py = sys.executable
 
     q = a.quant
@@ -752,8 +861,12 @@ def main(argv=None) -> int:
         model = mdir / shard(q, 1)
         download(hf_url(shard(q, 1)), model, *QUANTS[q], dry)
         get_ple(mdir, q, dry)
+    say("  MTP drafter (tuned, " + MTP_FT_REPO + ")")
+    ft = get_mtp_ft(mdir, dry)
     for path, (size, digest) in FILES.items():
         if (path == VISION_FILE and not vision) or (orca and path != VISION_FILE):   # orca: its own MTP block
+            continue
+        if ft and path != VISION_FILE:                  # the tuned drafter replaces the stock MTP file
             continue
         dst = mdir / ("mmproj/" + path if path == VISION_FILE else path)
         download(hf_url(path), dst, size, digest, dry)
@@ -768,6 +881,9 @@ def main(argv=None) -> int:
         run(["cmake", "-S", ROOT, "-B", ROOT / "build-qwen4", "-G", "Ninja", *ENGINE_FLAGS,
              f"-DCMAKE_CUDA_ARCHITECTURES={cuda_arch()}"], dry)
         run(["cmake", "--build", ROOT / "build-qwen4", "--target", "strata", "-j"], dry)
+    if not a.engine:
+        say("  NVIDIA cuBLAS + CUDA runtime (pip, ~0.4 GB; the engine loads them)")
+        pip_cuda_libs(dry)
 
     say("4. pack, expert profile, MTP drafter")
     pack = mdir / ("pack-orca" if orca else pack_name(q))
@@ -777,7 +893,7 @@ def main(argv=None) -> int:
         run([py, ROOT / "tools" / "make_profile.py", "--no-base", "--n-layer", "40", "--n-expert", "256",
              "--out", mdir / "expert-profile-40x256.bin"], dry, env)
     mtp_src, mtp = (model, "mtp-rt-orca-q8") if orca else (mdir / "MTP" / "mtp-Qwen4-35B-A3B-Q8_0.gguf", "mtp-rt-q8")
-    if not (mdir / mtp / "experts.txt").exists():
+    if not ft and not (mdir / mtp / "experts.txt").exists():
         run([py, ROOT / "tools" / "mtp_qwen4_rt.py", "--gguf", mtp_src, "--out", mdir / mtp], dry, env)
 
     if vision:
@@ -824,6 +940,11 @@ def main(argv=None) -> int:
     say(f"  preset: {preset.relative_to(ROOT)}{' (generated from it)' if gen else ''}  ({label})")
     cfg = fill_preset(base, ROOT, Path(a.models_dir).resolve(),
                       ROOT / "logs", [u for u, _ in used], vision, engine, q)
+    if ft:
+        use_mtp_ft(cfg, Path(a.models_dir).resolve())
+    libs = cuda_lib_dirs()
+    if libs:                                   # first, so a toolkit of another version on the PC is not picked up
+        cfg["lib_dirs"] = libs + [d for d in cfg.get("lib_dirs", []) if d not in libs]
     if gen:
         preset = preset.with_name(f"strata-qwen4-35b-a3b-generated-{len(used)}gpu-vision.json")
     name = preset.name if q in ("Q4_K_XL", ORCA) else preset.name.replace("qwen4-35b-a3b-", f"qwen4-35b-a3b-{q.lower()}-")

@@ -92,7 +92,7 @@ jobs:
         run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
       - name: The Qwen4 installer's tests (quants, 1M/512K cards, dry run)
         shell: bash
-        run: python3 -m unittest tools.test_setup_qwen4
+        run: python3 -m unittest tools.test_setup_qwen4 tools.test_setup_qwen4_mtp_ft tools.test_setup_qwen4_dl_retry
       - run: cmake -S . -B build-qwen4 -G Ninja $FLAGS -DSTRATA_SHAPE=qwen4_35b "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS"
       - run: cmake --build build-qwen4 --target strata -j 4
       - run: |
@@ -173,7 +173,7 @@ jobs:
         run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
       - name: The Qwen4 installer's tests (quants, 1M/512K cards, dry run)
         shell: bash
-        run: python -m unittest tools.test_setup_qwen4
+        run: python -m unittest tools.test_setup_qwen4 tools.test_setup_qwen4_mtp_ft tools.test_setup_qwen4_dl_retry
       - uses: Jimver/cuda-toolkit@v0.2.36
         with:
           cuda: "13.0.3"

@@ -4296,6 +4296,47 @@ class ByteTokenizer:
         return raw.decode("utf-8", errors=errors)
 
 
+def _message_texts(messages):
+    """The text strings of the messages in order (string content, or the text parts of a list content)."""
+    for m in messages or ():
+        c = m.get("content") if isinstance(m, dict) else None
+        if isinstance(c, str):
+            yield c
+        elif isinstance(c, list):
+            for part in c:
+                if isinstance(part, dict) and isinstance(part.get("text"), str):
+                    yield part["text"]
+
+
+def content_cuts(prompt: str, messages) -> list[int]:
+    """STRATA_QWEN4_SEGMENT_TOK: the offsets where a message's text starts and ends in the rendered prompt, found in
+    order (a text the template rewrote is skipped).  Qwen4's reference encoder (encoding_qwen4.py) returns the prompt
+    as segments and tokenizes each one on its own, so BPE never merges across them: a tool result ending in a newline
+    is "\n" + "\n<|im_end|>"..., not one "\n\n" token."""
+    cuts, pos = set(), 0
+    for t in _message_texts(messages):
+        if not t:
+            continue
+        k = prompt.find(t, pos)
+        if k < 0:
+            continue
+        cuts.update((k, k + len(t)))
+        pos = k + len(t)
+    return sorted(c for c in cuts if 0 < c < len(prompt))
+
+
+def encode_with_cuts(tok, text: str, cuts, plain=()) -> list[int]:
+    """encode() of each piece between cuts on its own (specials parsed; `plain` spans, in text offsets, stay text)."""
+    out, b = [], 0
+    for e in [*cuts, len(text)]:
+        if e <= b:
+            continue
+        pl = tuple((max(a, b) - b, min(z, e) - b) for a, z in plain if a < e and z > b)
+        out += tok.encode(text[b:e], parse_special=True, plain=pl) if pl else tok.encode(text[b:e], parse_special=True)
+        b = e
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ core
 def _prefixed(pre, inner):
     """`pre`'s ids, then `inner`'s (an engine generation); closing it closes `inner` (the engine's STOP and drain)."""
@@ -4327,13 +4368,45 @@ def _replayed(inner, replay):
 
 def _detok_state(detok) -> tuple:
     """What a Detokenizer has read (tool call repair puts it back)."""
-    return (list(detok.ids), detok.sent, detok.inc.getstate() if detok.inc is not None else None)
+    return (list(detok.ids), detok.sent, detok.inc.getstate() if detok.inc is not None else None, detok.held)
 
 
 def _detok_restore(detok, state) -> None:
     detok.ids, detok.sent = list(state[0]), state[1]
     if detok.inc is not None:
         detok.inc.setstate(state[2])
+    detok.held = state[3] if len(state) > 3 else ""
+
+
+QWEN4_TAGS = ("<think>", "</think>", "<tool_call>", "</tool_call>")
+TAG_MARK = "\ue000"                                    # a spelled tag's '<' while the parser reads it (private use)
+
+
+def qwen4_tag_ids(tok) -> frozenset:
+    """STRATA_QWEN4_TAG_IDS (default on since 0.7.0; =0 off): the control ids of Qwen4's think / tool-call tags in this tokenizer
+    (all four must be single control tokens), else an empty set (the guard is off)."""
+    if os.environ.get("STRATA_QWEN4_TAG_IDS", "1") != "1":
+        return frozenset()
+    ids, types = getattr(tok, "ids", None), getattr(tok, "token_types", None)
+    if not isinstance(ids, dict) or not types:
+        return frozenset()
+    got = [ids.get(g) for g in QWEN4_TAGS]
+    if any(i is None or i >= len(types) or types[i] != 3 for i in got):
+        return frozenset()
+    return frozenset(got)
+
+
+def unmark_tags(ev):
+    """An event with TAG_MARK put back as '<' (text, and a call's name / string arguments)."""
+    if ev.text and TAG_MARK in ev.text:
+        ev.text = ev.text.replace(TAG_MARK, "<")
+    c = ev.call
+    if c is not None:
+        if TAG_MARK in (c.name or ""):
+            c.name = c.name.replace(TAG_MARK, "<")
+        if isinstance(c.arguments, dict) and TAG_MARK in json.dumps(c.arguments, ensure_ascii=False):
+            c.arguments = json.loads(json.dumps(c.arguments, ensure_ascii=False).replace(TAG_MARK, "<"))
+    return ev
 
 
 class Detokenizer:
@@ -4346,14 +4419,57 @@ class Detokenizer:
     def __init__(self, tok):
         self.tok, self.ids, self.sent = tok, [], 0
         self.inc = codecs.getincrementaldecoder("utf-8")(errors="replace") if hasattr(tok, "token_bytes") else None
+        self.held = ""                               # STRATA_QWEN4_TAG_IDS: plain text that may still become a tag
+        self.tag_ids = qwen4_tag_ids(tok)            # {control id} of Qwen4's think / tool-call tags, or empty (off)
 
     def pending(self) -> bool:
-        """A character is split across the tokens so far: its first bytes are held."""
+        """A character is split across the tokens so far: its first bytes are held (or a possible tag spelling)."""
+        if self.held:
+            return True
         if self.inc is not None:
             return bool(self.inc.getstate()[0])
         return self.tok.decode(self.ids).endswith("\ufffd")
 
+    def flush(self) -> str:
+        """The plain text held back as a possible tag spelling (the reply ended)."""
+        out, self.held = self.held, ""
+        return out
+
     def push(self, t: int) -> str:
+        d = self._push(t)
+        if not self.tag_ids:
+            return d
+        if t in self.tag_ids:                        # the model's own tag token: the parser reads it as the tag
+            out, self.held = self.held + d, ""
+            return out
+        return self._guard(self.held + d)
+
+    def _guard(self, buf: str) -> str:
+        """Upstream 617815d5: a tag SPELLED by ordinary tokens (prose about tool calls) is text, not a tag.  Its '<'
+        goes to the parser as TAG_MARK (put back as '<' in every event, unmark_tags); a possible start at the end
+        waits for the next token."""
+        out, i = [], 0
+        while True:
+            k = buf.find("<", i)
+            if k < 0:
+                out.append(buf[i:])
+                self.held = ""
+                break
+            out.append(buf[i:k])
+            rest = buf[k:]
+            full = next((g for g in QWEN4_TAGS if rest.startswith(g)), None)
+            if full is not None:
+                out.append(TAG_MARK + full[1:])
+                i = k + len(full)
+                continue
+            if any(g.startswith(rest) for g in QWEN4_TAGS):
+                self.held = rest
+                break
+            out.append("<")
+            i = k + 1
+        return "".join(out)
+
+    def _push(self, t: int) -> str:
         if self.inc is not None:
             return self.inc.decode(self.tok.token_bytes(t))
         self.ids.append(t)
@@ -5656,6 +5772,10 @@ class Service:
             for i in range(1, len(spliced), 2):
                 out = out + spliced[i] + self.tok.encode(spliced[i + 1], parse_special=True)
             return out
+        if os.environ.get("STRATA_QWEN4_SEGMENT_TOK", "1") == "1" and getattr(getattr(self, "template", None), "_is_qwen4", False):
+            cuts = content_cuts(prompt, messages)
+            if cuts:                             # Qwen4's encoder tokenizes each segment on its own (upstream #73a2bde7)
+                return encode_with_cuts(self.tok, prompt, cuts, plain)
         if self.prompts is not None:            # #567: only what follows the last special shared with a recent prompt
             return self.prompts.encode(prompt, plain, store)
         return self.tok.encode(prompt, parse_special=True, plain=plain) if plain else \
@@ -6690,6 +6810,8 @@ class Service:
 
         def cut(evs):
             """The events with the answer's text cut at a stop string (OpenAI stop, Anthropic stop_sequences)."""
+            if detok.tag_ids:
+                evs = [unmark_tags(e) for e in evs]
             if stops is None:
                 return evs
             out = []
@@ -7629,7 +7751,8 @@ class Service:
                 self._terminal_event_locked(request_id, event, finish)
             if emb:
                 Path(emb).unlink(missing_ok=True)
-        for ev in cut(parser.finish(finish)):
+        held_tail = cut(parser.feed(detok.flush())) if detok.held else []
+        for ev in held_tail + cut(parser.finish(finish)):
             if ev.kind == "content" and parser.schemas:
                 answer_parts.append(ev.text or "")
             answered = answered or (ev.kind in ("content", "tool_start", "tool_call")
@@ -8489,6 +8612,7 @@ def make_handler(svc: Service):
 
         def handle_one_request(self):
             self.answer_started = False
+            self._died_retried = False
             super().handle_one_request()
             self._drain_body()
 
@@ -9283,7 +9407,7 @@ def make_handler(svc: Service):
                 if path in ("/v1/chat/completions", "/v1/messages", "/v1/responses"):
                     self.record = svc.begin_request(path, req)
                 if path == "/v1/responses":
-                    self._responses(req)
+                    self._run_retrying_engine_death(self._responses, req)
                 elif path.startswith("/slots/"):
                     query = parse_qs(self.path.partition("?")[2])
                     try:
@@ -9294,9 +9418,9 @@ def make_handler(svc: Service):
                                                      "the engine again", "type": "server_error"}}
                     self._json(code, body)
                 elif path == "/v1/chat/completions":
-                    self._openai(req)
+                    self._run_retrying_engine_death(self._openai, req)
                 elif path == "/v1/messages":
-                    self._anthropic(req)
+                    self._run_retrying_engine_death(self._anthropic, req)
                 elif path == "/v1/messages/count_tokens":
                     self._count_tokens(req)
                 elif path == "/v1/images/generations":
@@ -9600,6 +9724,20 @@ def make_handler(svc: Service):
                     yield item
             finally:
                 items.close()
+
+        def _run_retrying_engine_death(self, fn, req):
+            """STRATA_ENGINE_DIED_RETRY (default on since 0.7.0; =0 off): an engine that dies before any byte of the answer went out is
+            started again and the request runs once more, instead of a 503 (splash #975 idea).  After the answer began,
+            or a second death, the error goes out as before."""
+            try:
+                return fn(req)
+            except EngineDied as e:
+                if (os.environ.get("STRATA_ENGINE_DIED_RETRY", "1") != "1" or getattr(self, "answer_started", False)
+                        or getattr(self, "_died_retried", False) or isinstance(e, EngineSilent)):
+                    raise
+                self._died_retried = True
+                print(f"[strata] the engine died before the answer ({e}); running the request once more", flush=True)
+                return fn(req)
 
         def _openai(self, req):
             req = svc.with_shared(req, "openai")

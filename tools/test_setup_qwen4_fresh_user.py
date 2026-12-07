@@ -4,6 +4,7 @@ import argparse
 import io
 import subprocess
 import sys
+import tempfile
 import unittest
 import urllib.error
 from contextlib import redirect_stdout
@@ -115,6 +116,72 @@ class SetupHandOver(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--gpus") + 1], "1")
         cmd, _ = quiet(setup.qwen4_cmd, argparse.Namespace(yes=False, models_dir=None, build=False, gpus="all", gpu=None))
         self.assertNotIn("--gpus", cmd)
+
+    def test_quant_and_reuse_reach_the_installer_issue_38(self):
+        import setup
+        a = argparse.Namespace(yes=True, models_dir=None, build=False, gpus=None, gpu=None, quant="Q8_0",
+                               reuse_from=["/old/models", "/lmstudio"], gguf_dir="/lmstudio")
+        cmd = setup.qwen4_cmd(a)
+        self.assertEqual(cmd[cmd.index("--quant") + 1], "Q8_0")
+        self.assertEqual([cmd[i + 1] for i, x in enumerate(cmd) if x == "--reuse-from"], ["/old/models", "/lmstudio"])
+        import subprocess
+        root = Path(__file__).resolve().parents[1]
+        for q in ("Q8_0", "Q6_K", "orca"):          # setup.sh hands every argument to setup.py: it must parse --quant
+            r = subprocess.run([sys.executable, str(root / "setup.py"), "--family", "qwen", "--quant", q],
+                               capture_output=True, text=True, timeout=120)
+            self.assertNotIn("unrecognized arguments", r.stderr, q)
+            self.assertIn("is a Qwen4 option", r.stderr, q)
+
+    def test_reuse_from_is_searched(self):
+        import setup_qwen4 as sq2
+        with tempfile.TemporaryDirectory() as t:
+            quiet(sq2.main, ["--dry-run", "--gpus", "a,b", "--quant", "Q8_0", "--models-dir", t + "/m",
+                             "--reuse-from", t + "/old"])
+            self.assertIn(Path(t + "/old").resolve(), sq2.SEARCH_DIRS)
+
+    def test_one_folder_option_for_every_family(self):
+        import setup
+        for fam in ("qwen", "swift", None):            # Qwen3.8-Flash-Next families: --reuse-from is --gguf-dir
+            a = argparse.Namespace(family=fam, gguf_dir=None, reuse_from=["/own"])
+            setup.own_folder_aliases(a)
+            self.assertEqual(a.gguf_dir, "/own", fam)
+        a = argparse.Namespace(family="qwen4", gguf_dir="/own", reuse_from=[])
+        setup.own_folder_aliases(a)
+        self.assertEqual(a.reuse_from, ["/own"])
+
+    def test_cuda_wheels_match_setup_py(self):
+        import setup
+        self.assertEqual(sq.CUDA_WHEELS, setup.CUDA_WHEELS)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            sq.main(["--dry-run", "--gpus", "a,b", "--models-dir", "/nonexistent-models"])
+        self.assertIn("nvidia-cublas==", buf.getvalue())          # the ready-made engine gets its cuBLAS
+
+    def test_gguf_dir_reaches_qwen4(self):
+        import setup
+        cmd = setup.qwen4_cmd(argparse.Namespace(yes=False, models_dir=None, build=False, gpus=None, gpu=None,
+                                                 quant=None, reuse_from=[], gguf_dir="/own"))
+        self.assertEqual(cmd[cmd.index("--reuse-from") + 1], "/own")
+
+    def test_own_folder_under_other_names(self):
+        """A folder of the person's own: the PLE shard under another quant's name, the picture reader under its own
+        name; found by SHA-256 (sizes/hashes patched small).  A wrong hash is never taken."""
+        import hashlib
+        import setup_qwen4 as sq2
+        with tempfile.TemporaryDirectory() as t:
+            own = Path(t) / "lmstudio" / "unsloth"
+            own.mkdir(parents=True)
+            ple = own / "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
+            ple.write_bytes(b"ple-bytes")
+            mm = own / "Qwen4-35B-A3B-mmproj-F16.gguf"
+            mm.write_bytes(b"mm-bytes")
+            h = lambda b: hashlib.sha256(b).hexdigest()
+            dst = Path(t) / "m" / sq2.shard("Q8_0", 2)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(sq2.find_existing(dst.name, 9, h(b"ple-bytes"), dst, [Path(t) / "lmstudio"]), ple)
+                self.assertEqual(sq2.find_existing(sq2.VISION_FILE, 8, h(b"mm-bytes"), Path(t) / "x", [Path(t) / "lmstudio"]), mm)
+                self.assertIsNone(sq2.find_existing(dst.name, 9, h(b"other"), dst, [Path(t) / "lmstudio"]))
+                self.assertIsNone(sq2.find_existing(sq2.shard("Q8_0", 1), 9, h(b"ple-bytes"), dst, [Path(t) / "lmstudio"]))
 
     def test_gpu_numbers_become_uuids(self):
         from unittest import mock

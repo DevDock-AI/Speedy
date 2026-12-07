@@ -15,8 +15,13 @@ on:
         type: boolean
         default: false
 
+      windows_smoke_run_id:
+        description: "Windows fresh-install smoke: id of a green Release run whose rtx30 zips to test (empty: skipped)"
+        type: string
+        default: ""
 permissions:
   contents: read
+  actions: read
 
 jobs:
   cpu:
@@ -96,3 +101,99 @@ jobs:
       - run: apt-get update && apt-get install -y cmake ninja-build git python3
       - run: cmake -S . -B build-hip -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_HIP=ON -DSTRATA_ENABLE_CUDA=OFF -DCMAKE_HIP_ARCHITECTURES=gfx1100 -DCMAKE_PREFIX_PATH=/opt/rocm -DCMAKE_HIP_COMPILER=/opt/rocm/llvm/bin/clang++
       - run: cmake --build build-hip --target strata -j 4
+
+  windows-smoke:
+    name: Windows fresh-install smoke (release zips, no GPU)
+    if: inputs.windows_smoke_run_id != '' && inputs.windows_smoke_run_id != null
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      SP: 'C:\Speedy Test\speedy'
+      MD: 'C:\Speedy Test\my models'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Repository and zips under a folder with spaces
+        run: |
+          New-Item -ItemType Directory -Force "C:\Speedy Test" | Out-Null
+          Copy-Item -Recurse src $env:SP
+          gh run download ${{ inputs.windows_smoke_run_id }} -R $env:GITHUB_REPOSITORY -n strata-windows-x64-rtx30.zip -D "C:\Speedy Test\z1"
+          gh run download ${{ inputs.windows_smoke_run_id }} -R $env:GITHUB_REPOSITORY -n strata-windows-x64-rtx30-qwen4.zip -D "C:\Speedy Test\z2"
+          Get-ChildItem -Recurse "C:\Speedy Test\z1","C:\Speedy Test\z2" -Filter *.zip | ForEach-Object {
+            Expand-Archive $_.FullName -DestinationPath (Join-Path "C:\Speedy Test\eng" $_.BaseName) -Force }
+          Get-ChildItem -Recurse "C:\Speedy Test\eng" -Include *.exe | Select-Object -ExpandProperty FullName
+      - name: The engines load (every DLL but the driver's nvcuda.dll ships or is in Windows; --version where a driver exists)
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = (Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1).FullName
+          $driver = Test-Path "$env:WINDIR\System32\nvcuda.dll"
+          # what setup installs next to a ready-made engine: the pinned cuBLAS / CUDA runtime wheels
+          Push-Location $env:SP
+          python -m pip install -q --disable-pip-version-check (python -c "import sys; sys.path.insert(0, 'tools'); import setup_qwen4 as q; print(' '.join(q.CUDA_WHEELS))").Split(' ')
+          $libs = (python -c "import sys; sys.path.insert(0, 'tools'); import setup_qwen4 as q; print(';'.join(q.cuda_lib_dirs()))").Split(';') | Where-Object { $_ }
+          Pop-Location
+          Write-Host "wheel DLL folders: $libs"
+          if (-not $libs) { throw "the CUDA wheels gave no cublas64_13.dll folder" }
+          $bad = @()
+          foreach ($e in Get-ChildItem -Recurse "C:\Speedy Test\eng" -Filter *.exe) {
+            $deps = & $dumpbin /nologo /dependents $e.FullName | Where-Object { $_ -match "^\s+\S+\.dll\s*$" } | ForEach-Object { $_.Trim() }
+            foreach ($d in $deps) {
+              if ($d -ieq "nvcuda.dll" -or $d -like "api-ms-win-*" -or $d -like "ext-ms-*") { continue }
+              $inlib = $libs | Where-Object { Test-Path (Join-Path $_ $d) }
+              if (-not ((Test-Path (Join-Path $e.DirectoryName $d)) -or (Test-Path "$env:WINDIR\System32\$d") -or $inlib)) { $bad += "$($e.Name) needs $d" } }
+            Write-Host "$($e.Name): $($deps -join ', ')"
+            if ($driver) {
+              $out = & $e.FullName --version 2>&1 | Out-String
+              if ($LASTEXITCODE -ne 0) { $bad += "$($e.Name) --version exit $LASTEXITCODE" } } }
+          if ($bad) { $bad | ForEach-Object { Write-Host "  $_" }; throw "engine DLLs missing" }
+      - name: START-HERE.bat --check (venv, setup.py, no GPU)
+        working-directory: ${{ env.SP }}
+        run: |
+          $out = cmd /c "START-HERE.bat --check --yes 2>&1" | Out-String
+          Write-Host $out
+          if ($out -match "Traceback") { throw "traceback in START-HERE.bat --check" }
+          if (-not (Test-Path ".venv\Scripts\python.exe")) { throw "no .venv" }
+      - name: Qwen4 dry runs (default, Q8_0, orca, generated) with the zip engine
+        working-directory: ${{ env.SP }}
+        run: |
+          $exe = (Get-ChildItem -Recurse "C:\Speedy Test\eng" -Filter strata-qwen4.exe | Select-Object -First 1).FullName
+          foreach ($a in @(@(), @("--quant","Q8_0"), @("--quant","orca"), @("--quant","Q2_K_XL","--generate"))) {
+            $out = & .venv\Scripts\python.exe tools\setup_qwen4.py --dry-run --gpus GPU-a,GPU-b --vram-gb 20,10 --engine $exe --models-dir $env:MD @a 2>&1 | Out-String
+            Write-Host $out
+            if ($LASTEXITCODE -ne 0 -or $out -match "Traceback") { throw "setup_qwen4 $a failed" }
+            if ($out -notmatch "download dense.bin") { throw "no tuned drafter in $a" } }
+      - name: setup.sh-style hand-over (--quant Q8_0 --reuse-from a folder of fake files) refuses cleanly
+        working-directory: ${{ env.SP }}
+        run: |
+          New-Item -ItemType Directory -Force "C:\Speedy Test\fake models\UD-Q8_0" | Out-Null
+          Set-Content "C:\Speedy Test\fake models\UD-Q8_0\Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf" "not a model"
+          $out = cmd /c "START-HERE.bat --setup --quant Q8_0 --reuse-from `"C:\Speedy Test\fake models`" --yes 2>&1" | Out-String
+          Write-Host $out
+          if ($out -match "Traceback") { throw "traceback" }
+          if ($out -match "unrecognized arguments") { throw "--quant / --reuse-from not accepted" }
+          if ($out -notmatch "no NVIDIA card found|no NVIDIA GPU found") { throw "expected the clean no-GPU stop" }
+      - name: Every config (Qwen4 all quants + generated, Inkling) has valid Windows paths; fake files never reused
+        working-directory: ${{ env.SP }}
+        run: |
+          .venv\Scripts\python.exe tools\ci\windows_smoke.py $env:MD
+          if ($LASTEXITCODE -ne 0) { throw "config paths" }
+      - name: Qwen3.8 / own-folder / installer tests from a path with spaces
+        working-directory: ${{ env.SP }}
+        run: |
+          .venv\Scripts\python.exe -m unittest tools.test_setup_ownfiles tools.test_setup_choices tools.test_setup_pins tools.test_setup_qwen4 tools.test_setup_qwen4_mtp_ft tools.test_setup_qwen4_fresh_user tools.test_setup_qwen4_dl_retry
+          if ($LASTEXITCODE -ne 0) { throw "tests" }
+      - name: The server starts (imports, argument parsing)
+        working-directory: ${{ env.SP }}
+        run: |
+          .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.txt   # setup's packages step (after its GPU check)
+          $out = & .venv\Scripts\python.exe serve\server.py --help 2>&1 | Out-String
+          Write-Host $out.Substring(0, [Math]::Min(600, $out.Length))
+          if ($LASTEXITCODE -ne 0 -or $out -match "Traceback") { throw "serve/server.py --help failed" }

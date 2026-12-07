@@ -7,6 +7,7 @@
 #include "strata/kernels/f16_bits.hpp"
 #include "strata/ngram/ple_reader.hpp"
 #include "strata/platform/memory.hpp"
+#include "strata/platform/touch.hpp"
 
 #include <cerrno>
 #include <cmath>
@@ -419,6 +420,10 @@ bool PleTable::open(const std::string& gguf_path, std::string& err, const PleIoO
         if (GlobalMemoryStatusEx(&ms) && need > ms.ullTotalPhys / 2)
             std::fprintf(stderr, "strata: warning: --ple-io ram locks %.1f GiB, more than half of this PC's %.1f GiB of RAM\n",
                          (double) need / (1ull << 30), (double) ms.ullTotalPhys / (1ull << 30));
+        // STRATA_PLE_PAR_TOUCH (default on since 0.7.0; =0 turns it off): fault the table in with several threads before VirtualLock, as the POSIX
+        // path does (VirtualLock alone brings it in one page at a time from one thread; llamAmpere v0.8.0.6 PLERAM idea)
+        if (const char* pt = std::getenv("STRATA_PLE_PAR_TOUCH"); pt == nullptr || pt[0] != '0')
+            (void) strata::platform::touch_pages_parallel(impl_->data, need);
         const strata::platform::LockResult lr =
             strata::platform::lock_resident((void*) impl_->data, need);
         if (lr.ok && lr.locked_bytes >= need) {
