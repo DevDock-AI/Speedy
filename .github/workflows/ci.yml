@@ -130,16 +130,22 @@ jobs:
           Get-ChildItem -Recurse "C:\Speedy Test\z1","C:\Speedy Test\z2" -Filter *.zip | ForEach-Object {
             Expand-Archive $_.FullName -DestinationPath (Join-Path "C:\Speedy Test\eng" $_.BaseName) -Force }
           Get-ChildItem -Recurse "C:\Speedy Test\eng" -Include *.exe | Select-Object -ExpandProperty FullName
-      - name: The engines start (--version / --help, no GPU)
+      - name: The engines load (every DLL but the driver's nvcuda.dll ships or is in Windows; --version where a driver exists)
         run: |
-          $bad = 0
-          foreach ($n in "strata.exe","strata-inkling.exe","strata-vision.exe") {
-            foreach ($e in Get-ChildItem -Recurse "C:\Speedy Test\eng" -Filter $n) {
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = (Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1).FullName
+          $driver = Test-Path "$env:WINDIR\System32\nvcuda.dll"
+          $bad = @()
+          foreach ($e in Get-ChildItem -Recurse "C:\Speedy Test\eng" -Filter *.exe) {
+            $deps = & $dumpbin /nologo /dependents $e.FullName | Where-Object { $_ -match "^\s+\S+\.dll\s*$" } | ForEach-Object { $_.Trim() }
+            foreach ($d in $deps) {
+              if ($d -ieq "nvcuda.dll" -or $d -like "api-ms-win-*" -or $d -like "ext-ms-*") { continue }
+              if (-not ((Test-Path (Join-Path $e.DirectoryName $d)) -or (Test-Path "$env:WINDIR\System32\$d"))) { $bad += "$($e.Name) needs $d" } }
+            Write-Host "$($e.Name): $($deps -join ', ')"
+            if ($driver) {
               $out = & $e.FullName --version 2>&1 | Out-String
-              if ($LASTEXITCODE -ne 0) { $out += & $e.FullName --help 2>&1 | Out-String }
-              Write-Host "$($e.FullName): exit $LASTEXITCODE`n$($out.Substring(0, [Math]::Min(300, $out.Length)))"
-              if ($out -match "0xc0000135|was not found|Traceback|is not recognized") { $bad++ } } }
-          if ($bad) { throw "$bad engine(s) did not start" }
+              if ($LASTEXITCODE -ne 0) { $bad += "$($e.Name) --version exit $LASTEXITCODE" } } }
+          if ($bad) { $bad | ForEach-Object { Write-Host "  $_" }; throw "engine DLLs missing" }
       - name: START-HERE.bat --check (venv, setup.py, no GPU)
         working-directory: ${{ env.SP }}
         run: |
@@ -150,7 +156,7 @@ jobs:
       - name: Qwen4 dry runs (default, Q8_0, orca, generated) with the zip engine
         working-directory: ${{ env.SP }}
         run: |
-          $exe = (Get-ChildItem -Recurse "C:\Speedy Test\eng" -Filter strata.exe | Where-Object { $_.FullName -match "qwen4" } | Select-Object -First 1).FullName
+          $exe = (Get-ChildItem -Recurse "C:\Speedy Test\eng" -Filter strata-qwen4.exe | Select-Object -First 1).FullName
           foreach ($a in @(@(), @("--quant","Q8_0"), @("--quant","orca"), @("--quant","Q2_K_XL","--generate"))) {
             $out = & .venv\Scripts\python.exe tools\setup_qwen4.py --dry-run --gpus GPU-a,GPU-b --vram-gb 20,10 --engine $exe --models-dir $env:MD @a 2>&1 | Out-String
             Write-Host $out
