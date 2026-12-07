@@ -4368,13 +4368,45 @@ def _replayed(inner, replay):
 
 def _detok_state(detok) -> tuple:
     """What a Detokenizer has read (tool call repair puts it back)."""
-    return (list(detok.ids), detok.sent, detok.inc.getstate() if detok.inc is not None else None)
+    return (list(detok.ids), detok.sent, detok.inc.getstate() if detok.inc is not None else None, detok.held)
 
 
 def _detok_restore(detok, state) -> None:
     detok.ids, detok.sent = list(state[0]), state[1]
     if detok.inc is not None:
         detok.inc.setstate(state[2])
+    detok.held = state[3] if len(state) > 3 else ""
+
+
+QWEN4_TAGS = ("<think>", "</think>", "<tool_call>", "</tool_call>")
+TAG_MARK = "\ue000"                                    # a spelled tag's '<' while the parser reads it (private use)
+
+
+def qwen4_tag_ids(tok) -> frozenset:
+    """STRATA_QWEN4_TAG_IDS=1 (default off): the control ids of Qwen4's think / tool-call tags in this tokenizer
+    (all four must be single control tokens), else an empty set (the guard is off)."""
+    if os.environ.get("STRATA_QWEN4_TAG_IDS", "0") != "1":
+        return frozenset()
+    ids, types = getattr(tok, "ids", None), getattr(tok, "token_types", None)
+    if not isinstance(ids, dict) or not types:
+        return frozenset()
+    got = [ids.get(g) for g in QWEN4_TAGS]
+    if any(i is None or i >= len(types) or types[i] != 3 for i in got):
+        return frozenset()
+    return frozenset(got)
+
+
+def unmark_tags(ev):
+    """An event with TAG_MARK put back as '<' (text, and a call's name / string arguments)."""
+    if ev.text and TAG_MARK in ev.text:
+        ev.text = ev.text.replace(TAG_MARK, "<")
+    c = ev.call
+    if c is not None:
+        if TAG_MARK in (c.name or ""):
+            c.name = c.name.replace(TAG_MARK, "<")
+        if isinstance(c.arguments, dict) and TAG_MARK in json.dumps(c.arguments, ensure_ascii=False):
+            c.arguments = json.loads(json.dumps(c.arguments, ensure_ascii=False).replace(TAG_MARK, "<"))
+    return ev
 
 
 class Detokenizer:
@@ -4387,14 +4419,57 @@ class Detokenizer:
     def __init__(self, tok):
         self.tok, self.ids, self.sent = tok, [], 0
         self.inc = codecs.getincrementaldecoder("utf-8")(errors="replace") if hasattr(tok, "token_bytes") else None
+        self.held = ""                               # STRATA_QWEN4_TAG_IDS: plain text that may still become a tag
+        self.tag_ids = qwen4_tag_ids(tok)            # {control id} of Qwen4's think / tool-call tags, or empty (off)
 
     def pending(self) -> bool:
-        """A character is split across the tokens so far: its first bytes are held."""
+        """A character is split across the tokens so far: its first bytes are held (or a possible tag spelling)."""
+        if self.held:
+            return True
         if self.inc is not None:
             return bool(self.inc.getstate()[0])
         return self.tok.decode(self.ids).endswith("\ufffd")
 
+    def flush(self) -> str:
+        """The plain text held back as a possible tag spelling (the reply ended)."""
+        out, self.held = self.held, ""
+        return out
+
     def push(self, t: int) -> str:
+        d = self._push(t)
+        if not self.tag_ids:
+            return d
+        if t in self.tag_ids:                        # the model's own tag token: the parser reads it as the tag
+            out, self.held = self.held + d, ""
+            return out
+        return self._guard(self.held + d)
+
+    def _guard(self, buf: str) -> str:
+        """Upstream 617815d5: a tag SPELLED by ordinary tokens (prose about tool calls) is text, not a tag.  Its '<'
+        goes to the parser as TAG_MARK (put back as '<' in every event, unmark_tags); a possible start at the end
+        waits for the next token."""
+        out, i = [], 0
+        while True:
+            k = buf.find("<", i)
+            if k < 0:
+                out.append(buf[i:])
+                self.held = ""
+                break
+            out.append(buf[i:k])
+            rest = buf[k:]
+            full = next((g for g in QWEN4_TAGS if rest.startswith(g)), None)
+            if full is not None:
+                out.append(TAG_MARK + full[1:])
+                i = k + len(full)
+                continue
+            if any(g.startswith(rest) for g in QWEN4_TAGS):
+                self.held = rest
+                break
+            out.append("<")
+            i = k + 1
+        return "".join(out)
+
+    def _push(self, t: int) -> str:
         if self.inc is not None:
             return self.inc.decode(self.tok.token_bytes(t))
         self.ids.append(t)
@@ -6735,6 +6810,8 @@ class Service:
 
         def cut(evs):
             """The events with the answer's text cut at a stop string (OpenAI stop, Anthropic stop_sequences)."""
+            if detok.tag_ids:
+                evs = [unmark_tags(e) for e in evs]
             if stops is None:
                 return evs
             out = []
@@ -7674,7 +7751,8 @@ class Service:
                 self._terminal_event_locked(request_id, event, finish)
             if emb:
                 Path(emb).unlink(missing_ok=True)
-        for ev in cut(parser.finish(finish)):
+        held_tail = cut(parser.feed(detok.flush())) if detok.held else []
+        for ev in held_tail + cut(parser.finish(finish)):
             if ev.kind == "content" and parser.schemas:
                 answer_parts.append(ev.text or "")
             answered = answered or (ev.kind in ("content", "tool_start", "tool_call")
