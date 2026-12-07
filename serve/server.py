@@ -8489,6 +8489,7 @@ def make_handler(svc: Service):
 
         def handle_one_request(self):
             self.answer_started = False
+            self._died_retried = False
             super().handle_one_request()
             self._drain_body()
 
@@ -9283,7 +9284,7 @@ def make_handler(svc: Service):
                 if path in ("/v1/chat/completions", "/v1/messages", "/v1/responses"):
                     self.record = svc.begin_request(path, req)
                 if path == "/v1/responses":
-                    self._responses(req)
+                    self._run_retrying_engine_death(self._responses, req)
                 elif path.startswith("/slots/"):
                     query = parse_qs(self.path.partition("?")[2])
                     try:
@@ -9294,9 +9295,9 @@ def make_handler(svc: Service):
                                                      "the engine again", "type": "server_error"}}
                     self._json(code, body)
                 elif path == "/v1/chat/completions":
-                    self._openai(req)
+                    self._run_retrying_engine_death(self._openai, req)
                 elif path == "/v1/messages":
-                    self._anthropic(req)
+                    self._run_retrying_engine_death(self._anthropic, req)
                 elif path == "/v1/messages/count_tokens":
                     self._count_tokens(req)
                 elif path == "/v1/images/generations":
@@ -9600,6 +9601,20 @@ def make_handler(svc: Service):
                     yield item
             finally:
                 items.close()
+
+        def _run_retrying_engine_death(self, fn, req):
+            """STRATA_ENGINE_DIED_RETRY=1 (default off): an engine that dies before any byte of the answer went out is
+            started again and the request runs once more, instead of a 503 (splash #975 idea).  After the answer began,
+            or a second death, the error goes out as before."""
+            try:
+                return fn(req)
+            except EngineDied as e:
+                if (os.environ.get("STRATA_ENGINE_DIED_RETRY", "0") != "1" or getattr(self, "answer_started", False)
+                        or getattr(self, "_died_retried", False) or isinstance(e, EngineSilent)):
+                    raise
+                self._died_retried = True
+                print(f"[strata] the engine died before the answer ({e}); running the request once more", flush=True)
+                return fn(req)
 
         def _openai(self, req):
             req = svc.with_shared(req, "openai")
