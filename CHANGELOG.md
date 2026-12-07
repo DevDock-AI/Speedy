@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Speedy 0.7.0: a tuned Qwen4 drafter, about 10 % faster (2026-12-07)
 - **`./setup.sh --quant Q8_0` works (#38):** `setup.sh`/`setup.py` now accept `--quant` (Q4_K_XL, Q3_K_XL, Q2_K_XL, Q6_K,
   Q8_0, orca), pick Qwen4 by themselves and hand it to the Qwen4 installer (before, only `tools/setup_qwen4.py` knew it).
   New `--reuse-from DIR` (repeatable; same as `--gguf-dir DIR`, for every family): model files already downloaded in
