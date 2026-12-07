@@ -4296,6 +4296,47 @@ class ByteTokenizer:
         return raw.decode("utf-8", errors=errors)
 
 
+def _message_texts(messages):
+    """The text strings of the messages in order (string content, or the text parts of a list content)."""
+    for m in messages or ():
+        c = m.get("content") if isinstance(m, dict) else None
+        if isinstance(c, str):
+            yield c
+        elif isinstance(c, list):
+            for part in c:
+                if isinstance(part, dict) and isinstance(part.get("text"), str):
+                    yield part["text"]
+
+
+def content_cuts(prompt: str, messages) -> list[int]:
+    """STRATA_QWEN4_SEGMENT_TOK: the offsets where a message's text starts and ends in the rendered prompt, found in
+    order (a text the template rewrote is skipped).  Qwen4's reference encoder (encoding_qwen4.py) returns the prompt
+    as segments and tokenizes each one on its own, so BPE never merges across them: a tool result ending in a newline
+    is "\n" + "\n<|im_end|>"..., not one "\n\n" token."""
+    cuts, pos = set(), 0
+    for t in _message_texts(messages):
+        if not t:
+            continue
+        k = prompt.find(t, pos)
+        if k < 0:
+            continue
+        cuts.update((k, k + len(t)))
+        pos = k + len(t)
+    return sorted(c for c in cuts if 0 < c < len(prompt))
+
+
+def encode_with_cuts(tok, text: str, cuts, plain=()) -> list[int]:
+    """encode() of each piece between cuts on its own (specials parsed; `plain` spans, in text offsets, stay text)."""
+    out, b = [], 0
+    for e in [*cuts, len(text)]:
+        if e <= b:
+            continue
+        pl = tuple((max(a, b) - b, min(z, e) - b) for a, z in plain if a < e and z > b)
+        out += tok.encode(text[b:e], parse_special=True, plain=pl) if pl else tok.encode(text[b:e], parse_special=True)
+        b = e
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ core
 def _prefixed(pre, inner):
     """`pre`'s ids, then `inner`'s (an engine generation); closing it closes `inner` (the engine's STOP and drain)."""
@@ -5656,6 +5697,10 @@ class Service:
             for i in range(1, len(spliced), 2):
                 out = out + spliced[i] + self.tok.encode(spliced[i + 1], parse_special=True)
             return out
+        if os.environ.get("STRATA_QWEN4_SEGMENT_TOK", "0") == "1" and getattr(getattr(self, "template", None), "_is_qwen4", False):
+            cuts = content_cuts(prompt, messages)
+            if cuts:                             # Qwen4's encoder tokenizes each segment on its own (upstream #73a2bde7)
+                return encode_with_cuts(self.tok, prompt, cuts, plain)
         if self.prompts is not None:            # #567: only what follows the last special shared with a recent prompt
             return self.prompts.encode(prompt, plain, store)
         return self.tok.encode(prompt, parse_special=True, plain=plain) if plain else \
