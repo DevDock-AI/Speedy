@@ -1781,6 +1781,13 @@ endif()
   target_link_libraries(ple_reader_test PRIVATE strata_kernels ${_strata_gpu_runtime_target})
   add_test(NAME ple_reader_selftest COMMAND ple_reader_test --selftest)
 
+  # STRATA_PLE_PAR_TOUCH: the multi-thread page fault-in shared by the PLE table lock paths (header-only, CPU only).
+  add_executable(touch_pages_test tests/platform/touch_pages_test.cpp)
+  target_include_directories(touch_pages_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  find_package(Threads REQUIRED)
+  target_link_libraries(touch_pages_test PRIVATE Threads::Threads)
+  add_test(NAME touch_pages_test COMMAND touch_pages_test)
+
   # #3602: the same reader under load - several clients, a tiny row cache, one in-flight slot, injected delays, rows on
   # every page phase, late-writer checks, the reader after a failed read. CPU and a temp file only; 77 = no direct reads here.
   add_executable(ple_reader_stress_test src/ngram/ple_reader_stress_test.cpp)
