@@ -124,7 +124,7 @@ jobs:
       - name: Repository and zips under a folder with spaces
         run: |
           New-Item -ItemType Directory -Force "C:\Speedy Test" | Out-Null
-          Move-Item src $env:SP
+          Copy-Item -Recurse src $env:SP
           gh run download ${{ inputs.windows_smoke_run_id }} -R $env:GITHUB_REPOSITORY -n strata-windows-x64-rtx30.zip -D "C:\Speedy Test\z1"
           gh run download ${{ inputs.windows_smoke_run_id }} -R $env:GITHUB_REPOSITORY -n strata-windows-x64-rtx30-qwen4.zip -D "C:\Speedy Test\z2"
           Get-ChildItem -Recurse "C:\Speedy Test\z1","C:\Speedy Test\z2" -Filter *.zip | ForEach-Object {
