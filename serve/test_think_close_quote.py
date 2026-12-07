@@ -77,6 +77,33 @@ class Parser(unittest.TestCase):
                 self.assertEqual(joined(evs, "reasoning"), 'he said "it is 4."</think>The answer is 4')
 
 
+class Fence(unittest.TestCase):
+    """STRATA_THINK_FENCE=1: a code fence right behind the tag opens the answer (port of the upstream #1370 fix)."""
+    SHAPES = ["the cron line is `30 2 * * 0 job`</think>```\n30 2 * * 0 job\n```",
+              "closed it:\n```\nx\n```</think>```bash\nls\n```"]
+
+    def test_fence_opens_the_answer(self):
+        with unittest.mock.patch.dict(os.environ, {"STRATA_THINK_FENCE": "1"}):
+            for text in self.SHAPES:
+                head, tail = text.split("</think>")
+                for width in (1, 2, 3, 7, 100_000):
+                    with self.subTest(text=text, width=width):
+                        evs = run(text, width)
+                        self.assertEqual(joined(evs, "reasoning"), head)
+                        self.assertEqual(joined(evs, "content"), tail)
+
+    def test_a_backtick_pair_stays_a_mention(self):
+        with unittest.mock.patch.dict(os.environ, {"STRATA_THINK_FENCE": "1"}):
+            for width in (1, 2, 100_000):
+                evs = run("the tag `</think>` ends it\n</think>\n\nanswer", width)
+                self.assertEqual(joined(evs, "content"), "answer")
+
+    def test_default_off_keeps_the_old_rule(self):
+        with unittest.mock.patch.dict(os.environ, {"STRATA_THINK_FENCE": "0"}):
+            evs = run(self.SHAPES[0], 100_000)
+            self.assertEqual(joined(evs, "content"), "")
+
+
 class QuoteEngine(ThinkingEngine):
     THOUGHT = 'He said "two plus two is 4."'
     ANSWER = "The answer is 4"

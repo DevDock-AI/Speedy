@@ -2212,6 +2212,15 @@ class OutputParser:
             return None
         if after[0] in "\r\n":
             return False
+        if before == "`" and after[0] == "`" and os.environ.get("STRATA_THINK_FENCE", "0") == "1":
+            # STRATA_THINK_FENCE=1: three or more backticks right behind the tag open the answer's code fence, as in
+            # "`cmd`</think>```" (a blank reply before: the answer went out as reasoning).  Fewer than three with
+            # nothing else yet: wait for the rest of the run.  One backtick on each side is still a quoted mention.
+            run = len(after) - len(after.lstrip("`"))
+            if run >= 3:
+                return False
+            if run == len(after):
+                return None
         if (before in _CLOSE_QUOTES and context[-2:-1] in _SENTENCE_END and after[0] not in _CLOSE_QUOTES
                 and os.environ.get("STRATA_THINK_CLOSE_QUOTE", "1") != "0"):
             return False                     # the quote closes a sentence: the thinking ends here
