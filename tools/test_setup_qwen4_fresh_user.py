@@ -4,6 +4,7 @@ import argparse
 import io
 import subprocess
 import sys
+import tempfile
 import unittest
 import urllib.error
 from contextlib import redirect_stdout
@@ -115,6 +116,28 @@ class SetupHandOver(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--gpus") + 1], "1")
         cmd, _ = quiet(setup.qwen4_cmd, argparse.Namespace(yes=False, models_dir=None, build=False, gpus="all", gpu=None))
         self.assertNotIn("--gpus", cmd)
+
+    def test_quant_and_reuse_reach_the_installer_issue_38(self):
+        import setup
+        a = argparse.Namespace(yes=True, models_dir=None, build=False, gpus=None, gpu=None, quant="Q8_0",
+                               reuse_from=["/old/models", "/lmstudio"])
+        cmd = setup.qwen4_cmd(a)
+        self.assertEqual(cmd[cmd.index("--quant") + 1], "Q8_0")
+        self.assertEqual([cmd[i + 1] for i, x in enumerate(cmd) if x == "--reuse-from"], ["/old/models", "/lmstudio"])
+        import subprocess
+        root = Path(__file__).resolve().parents[1]
+        for q in ("Q8_0", "Q6_K", "orca"):          # setup.sh hands every argument to setup.py: it must parse --quant
+            r = subprocess.run([sys.executable, str(root / "setup.py"), "--family", "qwen", "--quant", q],
+                               capture_output=True, text=True, timeout=120)
+            self.assertNotIn("unrecognized arguments", r.stderr, q)
+            self.assertIn("are Qwen4 options", r.stderr, q)
+
+    def test_reuse_from_is_searched(self):
+        import setup_qwen4 as sq2
+        with tempfile.TemporaryDirectory() as t:
+            quiet(sq2.main, ["--dry-run", "--gpus", "a,b", "--quant", "Q8_0", "--models-dir", t + "/m",
+                             "--reuse-from", t + "/old"])
+            self.assertIn(Path(t + "/old").resolve(), sq2.SEARCH_DIRS)
 
     def test_gpu_numbers_become_uuids(self):
         from unittest import mock

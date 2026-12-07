@@ -781,12 +781,15 @@ def main(argv=None) -> int:
     ap.add_argument("--engine", help="an engine already built for the Qwen4 shape")
     ap.add_argument("--build", action="store_true", help="compile the engine even when a ready-made one fits")
     ap.add_argument("--no-vision", action="store_true", help="no picture reader")
+    ap.add_argument("--reuse-from", action="append", default=[], metavar="DIR",
+                    help="a folder with GGUF files already downloaded (any depth, e.g. LM Studio's): a file of the same "
+                         "name, size and SHA-256 is linked instead of downloaded again (repeatable)")
     ap.add_argument("--dry-run", action="store_true", help="print the steps only")
     ap.add_argument("--yes", action="store_true", help="no questions")
     a = ap.parse_args(argv)
     dry, vision = a.dry_run, not a.no_vision
     mdir = Path(a.models_dir).resolve() / "qwen4-35b-a3b"
-    SEARCH_DIRS[:] = [Path(a.models_dir).resolve(), hf_cache_dir()]
+    SEARCH_DIRS[:] = [Path(a.models_dir).resolve(), *(Path(d).expanduser().resolve() for d in a.reuse_from), hf_cache_dir()]
     py = sys.executable
 
     q = a.quant

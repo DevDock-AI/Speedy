@@ -736,6 +736,10 @@ def qwen4_cmd(a) -> list:
         cmd += ["--models-dir", str(a.models_dir)]
     if getattr(a, "build", False):
         cmd.append("--build")
+    if getattr(a, "quant", None):                      # #38: --quant Q8_0 / Q6_K / orca reached setup.sh, not the installer
+        cmd += ["--quant", a.quant]
+    for d in getattr(a, "reuse_from", None) or []:
+        cmd += ["--reuse-from", str(d)]
     pick = getattr(a, "gpus", None) or (str(a.gpu) if getattr(a, "gpu", None) is not None else None)
     if pick and str(pick).strip().lower() != "all":     # nvidia-smi numbers: setup_qwen4.py reads their UUIDs and VRAM
         cmd += ["--gpus", str(pick)]
@@ -9340,6 +9344,10 @@ def main() -> int:
                                                                        for m in f["models"]),
                                                           *(m for f in MULTI_FILE_FAMILIES.values() for m in f["models"])])))
     ap.add_argument("--context", type=int)
+    ap.add_argument("--quant", choices=["Q4_K_XL", "Q3_K_XL", "Q2_K_XL", "Q6_K", "Q8_0", "orca"],
+                    help="Qwen4 only (implies --family qwen4): the file to install, handed to tools/setup_qwen4.py")
+    ap.add_argument("--reuse-from", action="append", default=[], metavar="DIR",
+                    help="Qwen4: a folder with GGUFs already downloaded; same name+size+SHA-256 is linked, not downloaded")
     ap.add_argument("--rope-scaling", choices=["none", "linear", "yarn"],
                     help="the RoPE extension for a context past the model's trained 262144: linear (position "
                          "interpolation) or yarn - llama.cpp's types. Omitted with a scaled context, the setup "
@@ -9476,6 +9484,10 @@ def main() -> int:
                          "sycl = Intel Arc, EXPERIMENTAL: Linux, built from source (docs/INTEL_ARC.md)")
     ap.add_argument("--skip-build", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
+    if (a.quant or a.reuse_from) and a.family is None:
+        a.family = "qwen4"                             # #38: --quant is a Qwen4 option; it alone picks Qwen4
+    if (a.quant or a.reuse_from) and a.family not in QWEN4_FAMILY:
+        ap.error("--quant and --reuse-from are Qwen4 options (--family qwen4); other families use --model")
     if a.model and a.model not in MODELS and a.family not in PREVIEW_FAMILIES and a.family not in MULTI_FILE_FAMILIES:
         ap.error(f"--model {a.model} is a size of " + ", ".join(f"--family {f}" for f, d in {**PREVIEW_FAMILIES, **MULTI_FILE_FAMILIES}.items()
                                                               if a.model in d["models"]))
