@@ -149,6 +149,14 @@ class SetupHandOver(unittest.TestCase):
         setup.own_folder_aliases(a)
         self.assertEqual(a.reuse_from, ["/own"])
 
+    def test_cuda_wheels_match_setup_py(self):
+        import setup
+        self.assertEqual(sq.CUDA_WHEELS, setup.CUDA_WHEELS)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            sq.main(["--dry-run", "--gpus", "a,b", "--models-dir", "/nonexistent-models"])
+        self.assertIn("nvidia-cublas==", buf.getvalue())          # the ready-made engine gets its cuBLAS
+
     def test_gguf_dir_reaches_qwen4(self):
         import setup
         cmd = setup.qwen4_cmd(argparse.Namespace(yes=False, models_dir=None, build=False, gpus=None, gpu=None,

@@ -477,6 +477,26 @@ def prebuilt(arch: str, dry: bool) -> bool:
     return True
 
 
+# the ready-made engine imports cuBLAS / the CUDA runtime, which the zip does not carry (NVIDIA's licence): the same
+# pinned pip wheels setup.py installs for its ready-made engines (tools/test_setup_qwen4_fresh_user checks they match)
+CUDA_WHEELS = ["nvidia-cublas==13.0.2.14", "nvidia-cuda-runtime==13.0.96"]
+
+
+def pip_cuda_libs(dry: bool) -> None:
+    run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", *CUDA_WHEELS], dry)
+
+
+def cuda_lib_dirs() -> list:
+    """Where pip put cuBLAS (nvidia/cu13/bin/x86_64 on Windows, nvidia/cu13/lib on Linux)."""
+    pattern = "cublas64_13.dll" if WIN else "libcublas.so.13*"
+    dirs = []
+    for sp in {Path(p) for p in sys.path if p.endswith("site-packages")}:
+        for hit in (sp / "nvidia").rglob(pattern) if (sp / "nvidia").is_dir() else []:
+            if str(hit.parent) not in dirs:
+                dirs.append(str(hit.parent))
+    return dirs
+
+
 def cuda_arch() -> str:
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
@@ -861,6 +881,9 @@ def main(argv=None) -> int:
         run(["cmake", "-S", ROOT, "-B", ROOT / "build-qwen4", "-G", "Ninja", *ENGINE_FLAGS,
              f"-DCMAKE_CUDA_ARCHITECTURES={cuda_arch()}"], dry)
         run(["cmake", "--build", ROOT / "build-qwen4", "--target", "strata", "-j"], dry)
+    if not a.engine:
+        say("  NVIDIA cuBLAS + CUDA runtime (pip, ~0.4 GB; the engine loads them)")
+        pip_cuda_libs(dry)
 
     say("4. pack, expert profile, MTP drafter")
     pack = mdir / ("pack-orca" if orca else pack_name(q))
@@ -919,6 +942,9 @@ def main(argv=None) -> int:
                       ROOT / "logs", [u for u, _ in used], vision, engine, q)
     if ft:
         use_mtp_ft(cfg, Path(a.models_dir).resolve())
+    libs = cuda_lib_dirs()
+    if libs:                                   # first, so a toolkit of another version on the PC is not picked up
+        cfg["lib_dirs"] = libs + [d for d in cfg.get("lib_dirs", []) if d not in libs]
     if gen:
         preset = preset.with_name(f"strata-qwen4-35b-a3b-generated-{len(used)}gpu-vision.json")
     name = preset.name if q in ("Q4_K_XL", ORCA) else preset.name.replace("qwen4-35b-a3b-", f"qwen4-35b-a3b-{q.lower()}-")

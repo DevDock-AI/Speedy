@@ -135,12 +135,20 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $dumpbin = (Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1).FullName
           $driver = Test-Path "$env:WINDIR\System32\nvcuda.dll"
+          # what setup installs next to a ready-made engine: the pinned cuBLAS / CUDA runtime wheels
+          Push-Location $env:SP
+          python -m pip install -q --disable-pip-version-check (python -c "import sys; sys.path.insert(0, 'tools'); import setup_qwen4 as q; print(' '.join(q.CUDA_WHEELS))").Split(' ')
+          $libs = (python -c "import sys; sys.path.insert(0, 'tools'); import setup_qwen4 as q; print(';'.join(q.cuda_lib_dirs()))").Split(';') | Where-Object { $_ }
+          Pop-Location
+          Write-Host "wheel DLL folders: $libs"
+          if (-not $libs) { throw "the CUDA wheels gave no cublas64_13.dll folder" }
           $bad = @()
           foreach ($e in Get-ChildItem -Recurse "C:\Speedy Test\eng" -Filter *.exe) {
             $deps = & $dumpbin /nologo /dependents $e.FullName | Where-Object { $_ -match "^\s+\S+\.dll\s*$" } | ForEach-Object { $_.Trim() }
             foreach ($d in $deps) {
               if ($d -ieq "nvcuda.dll" -or $d -like "api-ms-win-*" -or $d -like "ext-ms-*") { continue }
-              if (-not ((Test-Path (Join-Path $e.DirectoryName $d)) -or (Test-Path "$env:WINDIR\System32\$d"))) { $bad += "$($e.Name) needs $d" } }
+              $inlib = $libs | Where-Object { Test-Path (Join-Path $_ $d) }
+              if (-not ((Test-Path (Join-Path $e.DirectoryName $d)) -or (Test-Path "$env:WINDIR\System32\$d") -or $inlib)) { $bad += "$($e.Name) needs $d" } }
             Write-Host "$($e.Name): $($deps -join ', ')"
             if ($driver) {
               $out = & $e.FullName --version 2>&1 | Out-String
