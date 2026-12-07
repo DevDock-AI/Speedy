@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **Tuned Qwen4 MTP drafter, downloaded by the setup:** `tools/setup_qwen4.py` fetches DevDock-AI's fine-tuned MTP draft
+  head and a Latin-script draft vocabulary from Hugging Face (`DevDock-AI/Qwen4-35B-A3B-Speedy-MTP`, pinned commit,
+  SHA-256 checked) for every quant and card setup (generated presets included) and points the written config's `--mtp`
+  and `--mtp-draft-vocab` at it. It replaces the 2 GB stock MTP download. Any failure: the stock drafter is built as
+  before; `SPEEDY_MTP_DRAFTER=stock` opts out. Measured on RTX 3080 20 GB + 10 GB, UD-Q4_K_XL: decode +9.7 % on replayed
+  coding-agent turns (172.4 -> 189.2 tok/s), +6.4 % at ~113K, +4.1 % at ~442K; Orca +11.6 %.
 - **Load-time GGUF LoRA adapters (`--lora PATH`, `--lora-scaled PATH SCALE`):** Apply standard `llama.cpp`-format GGUF LoRA adapters at model load time (off by default, zero decode overhead). Supports dense projections, fused Qwen4 tensor splits (`attn_qkv_gate`, `ssm_beta_alpha`, `hc_*_down_inject`), `output.weight` / `token_embd.weight`, 3D MoE routed experts in the RAM arena, additive multi-adapter stacking, server CLI/config `"lora"`, and `/v1/models` `meta.loras` reporting. See [docs/LORA.md](docs/LORA.md).
 
 ## Speedy 0.6.9: Qwen4 on any NVIDIA card(s)

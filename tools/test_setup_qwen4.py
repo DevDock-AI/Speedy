@@ -123,7 +123,7 @@ class Qwen4Setup(unittest.TestCase):
 
     def test_dry_run(self):
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        with redirect_stdout(buf), _mock.patch.dict("os.environ", {"SPEEDY_MTP_DRAFTER": "stock"}):
             self.assertEqual(sq.main(["--dry-run", "--build", "--gpus", "a", "--models-dir", "/nonexistent-models"]), 0)
         out = buf.getvalue()
         for want in ("iq_pack.py", "--compat-bf16", "--n-layer 40", "mtp_qwen4_rt.py", "STRATA_SHAPE=qwen4_35b",
@@ -161,7 +161,7 @@ class Qwen4Setup(unittest.TestCase):
 
     def test_dry_run_orca(self):
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        with redirect_stdout(buf), _mock.patch.dict("os.environ", {"SPEEDY_MTP_DRAFTER": "stock"}):
             self.assertEqual(sq.main(["--dry-run", "--build", "--quant", "orca", "--gpus", "a,b",
                                       "--models-dir", "/nonexistent-models"]), 0)
         out = buf.getvalue()
