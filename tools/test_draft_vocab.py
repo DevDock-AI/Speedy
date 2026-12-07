@@ -15,6 +15,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import draft_vocab as DV  # noqa: E402
 
 
+class FromTokenizer(unittest.TestCase):
+    def test_keeps_latin_code_specials_and_byte_pieces(self):
+        for t in ["def", " return", "\u00e9t\u00e9", "\u2192", "\U0001F600", "{\"", None]:
+            self.assertTrue(DV.tokenizer_keeps(t, set()), t)
+
+    def test_drops_other_scripts_unless_added(self):
+        self.assertFalse(DV.tokenizer_keeps("\u0645\u0631\u062d\u0628\u0627", set()))   # Arabic
+        self.assertFalse(DV.tokenizer_keeps("\u4e2d\u6587", set()))
+        self.assertTrue(DV.tokenizer_keeps("\u4e2d\u6587", set(DV.GROUPS["cjk"])))
+        self.assertFalse(DV.tokenizer_keeps("a\u0e01", set(DV.GROUPS["cjk"])))            # Thai inside
+
+
 class Coverage(unittest.TestCase):
     def test_most_frequent_first_until_the_share_is_covered(self):
         c = Counter({7: 50, 3: 30, 9: 15, 4: 5})              # 100 occurrences
