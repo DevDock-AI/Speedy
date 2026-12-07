@@ -1,4 +1,4 @@
-"""tools/ci/windows_smoke.py - Windows fresh-install smoke without a GPU (CI, .github/workflows/windows-smoke.yml).
+"""tools/ci/windows_smoke.py - Windows fresh-install smoke without a GPU (CI: ci.yml job windows-smoke, input windows_smoke_run_id).
 
     python tools/ci/windows_smoke.py MODELS_DIR
 
