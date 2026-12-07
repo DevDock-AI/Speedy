@@ -179,7 +179,7 @@ jobs:
           Write-Host $out
           if ($out -match "Traceback") { throw "traceback" }
           if ($out -match "unrecognized arguments") { throw "--quant / --reuse-from not accepted" }
-          if ($out -notmatch "no NVIDIA card found") { throw "expected the clean no-GPU stop" }
+          if ($out -notmatch "no NVIDIA card found|no NVIDIA GPU found") { throw "expected the clean no-GPU stop" }
       - name: Every config (Qwen4 all quants + generated, Inkling) has valid Windows paths; fake files never reused
         working-directory: ${{ env.SP }}
         run: |
