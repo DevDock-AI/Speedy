@@ -291,8 +291,14 @@ class SetupShTwoCards(unittest.TestCase):
     def setup_cmd(self, *argv):
         import os
         import setup
-        got = []
+        got, out = [], io.StringIO()
+        # the host's own RAM, CPU, PCIe link and page file are mocked too: a CI runner (16 GB, no nvidia-smi) must not
+        # decide whether setup.py gets as far as the installer
         with tempfile.TemporaryDirectory() as t, \
+                mock.patch.object(setup, "ram_gb", return_value=64.0), \
+                mock.patch.object(setup, "cpu_info", return_value=("Test CPU", True, False)), \
+                mock.patch.object(setup, "pcie_link", return_value=None), \
+                mock.patch.object(setup, "page_file_gb", return_value=None), \
                 mock.patch.dict(os.environ, {"HOME": t, "XDG_CONFIG_HOME": t + "/cfg", "XDG_DATA_HOME": t + "/data"}), \
                 mock.patch.object(setup, "gpus", return_value=[dict(c) for c in self.CARDS]), \
                 mock.patch.object(setup, "gpu_info", side_effect=lambda i=None: dict(self.CARDS[1 if i is None else int(i)])), \
@@ -301,10 +307,11 @@ class SetupShTwoCards(unittest.TestCase):
                 mock.patch.object(sys, "argv", ["setup.py", "--family", "qwen4", "--yes", "--no-start",
                                                 "--models-dir", t + "/models", *argv]):
             try:
-                quiet(setup.main)
+                with redirect_stdout(out), redirect_stderr(out):
+                    setup.main()
             except SystemExit:
                 pass
-        self.assertEqual(len(got), 1, "setup.py did not hand over to the Qwen4 installer")
+        self.assertEqual(len(got), 1, "setup.py did not hand over to the Qwen4 installer; its output:\n" + out.getvalue())
         return got[0]
 
     def test_both_cards_reach_the_installer_and_pick_20g10(self):

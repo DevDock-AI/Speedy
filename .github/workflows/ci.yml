@@ -39,6 +39,32 @@ jobs:
       # isa_guard_check is excluded: an upstream lint that flags two unlisted AVX-512 helpers (docs/BUILD-LINUX.md).
       - run: ctest --test-dir build -j 1 --output-on-failure -E "^(isa_guard_check|expert_parity|pool_test)$"
 
+  # The release jobs' non-CUDA steps on every PR, with the release's own Python (Linux: the Ubuntu 22.04 of its CUDA
+  # container; Windows: the windows-2022 runner's), so a change that would break a release build fails here first.
+  # Same scripts as release.yml: the installer tests, the preflight checks and a packaging dry run with stub engines.
+  release-preflight-linux:
+    name: Release preflight (Linux, no CUDA)
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    timeout-minutes: 20
+    steps:
+      - run: apt-get update && apt-get install -y git python3 python3-pip
+      - uses: actions/checkout@v4
+      - run: PYTHON=python3 tools/ci/release_python_tests.sh
+        shell: bash
+      - run: python3 tools/ci/release_preflight.py
+
+  release-preflight-windows:
+    name: Release preflight (Windows, no CUDA)
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: PYTHON=python tools/ci/release_python_tests.sh
+        shell: bash
+      - run: python tools/ci/release_preflight.py
+        shell: bash
+
   cuda:
     name: CUDA build (manual)
     if: github.event_name == 'workflow_dispatch' && inputs.cuda

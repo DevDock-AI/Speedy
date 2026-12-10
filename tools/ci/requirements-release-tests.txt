@@ -1,0 +1,5 @@
+# The Python packages the release's installer tests import (test_setup_qwen4 loads serve.server, which needs jinja2).
+# Installed by tools/ci/release_python_tests.sh in BOTH release.yml and ci.yml's release preflight, so the two cannot drift.
+# Keep the versions equal to requirements.txt (tools/ci/release_preflight.py checks it).
+jinja2==3.1.6
+markupsafe==3.0.3

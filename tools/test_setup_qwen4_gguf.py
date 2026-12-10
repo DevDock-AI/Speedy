@@ -53,7 +53,7 @@ class EngineTypes(unittest.TestCase):
 
 class OwnGguf(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp()).resolve()  # long path on Windows (no 8.3 RUNNER~1 form)
 
     def test_accepts_supported(self):
         for t in ("Q4_K", "IQ4_XS", "Q6_K", "Q8_0"):
@@ -113,7 +113,8 @@ class OwnGguf(unittest.TestCase):
             code, out = self.run_main(["--gguf", str(model), "--gpus", "a,b", "--models-dir", str(self.tmp / "m")])
         self.assertEqual(code, 0)
         self.assertNotIn(sq.shard("Q4_K_XL", 1), " ".join(str(c) for c in dl.call_args_list))
-        self.assertIn(f"--gguf {model}", out)
+        # Windows: the temp dir can come back as an 8.3 short path (RUNNER~1) while setup prints the resolved long one
+        self.assertTrue(f"--gguf {model}" in out or f"--gguf {model.resolve()}" in out, out)
         self.assertIn("pack-Mine-00001-of-00002", out)
         self.assertRegex(out, r"Your config: .*strata-qwen4-35b-a3b-mine-00001-of-00002-1m-20g10-vision\.json")
 
