@@ -168,7 +168,8 @@ jobs:
           obj=$(find build-one -name 'one_main.cpp.o' | head -1); test -n "$obj"
           { nm -g --defined-only "$obj" | awk '{print $NF}'
             printf '%s\n' _start _init _fini __bss_start _edata _end __data_start data_start _IO_stdin_used __dso_handle \
-              __libc_csu_init __libc_csu_fini __TMC_END__ __GNU_EH_FRAME_HDR; } | sort -u > /tmp/allowed.txt
+              __libc_csu_init __libc_csu_fini __TMC_END__ __GNU_EH_FRAME_HDR \
+              __cpu_model __cpu_features2; } | sort -u > /tmp/allowed.txt
           nm -g --defined-only build-one/strata | awk '{print $NF}' | sort -u > /tmp/globals.txt
           for e in strata_entry_flash_next strata_entry_qwen4_35b strata_entry_inkling strata_entry_dsv41; do
             grep -qx "$e" /tmp/globals.txt || { echo "missing entry $e"; exit 1; }; echo "$e" >> /tmp/allowed.txt

@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -24,10 +25,13 @@ struct Gguf {
     void kv_arr_str(const std::string& k, int n) { str(k); put<uint32_t>(9); put<uint32_t>(8); put<uint64_t>(n); for (int i = 0; i < n; ++i) str("tok" + std::to_string(i)); }
 };
 
+// the system temporary folder (TMPDIR on Linux, TEMP/TMP on Windows)
+std::string tmp_dir() { return std::filesystem::temp_directory_path().string(); }
+
 std::string write(const std::vector<unsigned char>& b, const char* name) {
-    const char* tmp = std::getenv("TMPDIR");
-    const std::string p = std::string(tmp && *tmp ? tmp : "/tmp") + "/" + name;
+    const std::string p = tmp_dir() + "/" + name;
     std::FILE* f = std::fopen(p.c_str(), "wb");
+    if (!f) { std::fprintf(stderr, "cannot write %s\n", p.c_str()); std::exit(1); }
     std::fwrite(b.data(), 1, b.size(), f);
     std::fclose(f);
     return p;
@@ -71,10 +75,10 @@ int main() {
         CHECK(pick_engine_part(h) == EnginePart::Dsv41);
     }
     {
-        const char* tmp = std::getenv("TMPDIR");
-        const std::string dir = std::string(tmp && *tmp ? tmp : "/tmp") + "/ep_ds4pack";
-        (void) std::system(("mkdir -p '" + dir + "'").c_str());
+        const std::string dir = tmp_dir() + "/ep_ds4pack";
+        std::filesystem::create_directories(dir);
         std::FILE* f = std::fopen((dir + "/ds4.txt").c_str(), "wb");
+        if (!f) { std::fprintf(stderr, "cannot write %s/ds4.txt\n", dir.c_str()); return 1; }
         std::fputs("vocab_size 129280\nhidden_size 5120\n", f);
         std::fclose(f);
         const ModelHeader h = read_model_header(dir);
