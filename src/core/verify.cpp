@@ -113,6 +113,15 @@ strata::kernels::MkMat mkmat_of(const strata::core::WeightRef* w) {
 
 namespace {
 
+// Device words a kernel reads (counters, tickets, flags), zeroed and waited for: cudaMemset runs on the legacy stream,
+// which is unordered with the non-blocking streams the window's kernels and graphs run on, so a kernel launched right
+// after it there can read the bytes a freed buffer left (a stale counter: a wrong hand-off or a wait that never ends).
+// Allocation time only, never on the hot path.
+cudaError_t memset_now(void* p, int value, size_t bytes) {
+    const cudaError_t e = cudaMemset(p, value, bytes);
+    return e != cudaSuccess ? e : cudaStreamSynchronize(nullptr);
+}
+
 constexpr float EPS = 1e-6f;
 using Clock = std::chrono::steady_clock;
 double ms_since(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
@@ -1433,7 +1442,7 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
     // (halo's STRATA_VERIFY_RESIDENT=1 is this window's all_resident_ graph above, which 0.1.39 has on by default)
     if (g_qfuse() || g_qfuse_hc()) {   // S26: the HC read's q8_1 group counters, zeroed once (each launch leaves them zero)
         if (cudaMalloc((void**) &qcnt_, sizeof(unsigned) * (size_t) (g.n_embd / 32)) != cudaSuccess ||
-            cudaMemset(qcnt_, 0, sizeof(unsigned) * (size_t) (g.n_embd / 32)) != cudaSuccess) {
+            memset_now(qcnt_, 0, sizeof(unsigned) * (size_t) (g.n_embd / 32)) != cudaSuccess) {
             cudaGetLastError();
             if (qcnt_) cudaFree(qcnt_);
             qcnt_ = nullptr;
@@ -1443,7 +1452,7 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
     if (all_resident_ || device_plan_ || tp_gpu_only_ || tp_dev_plan_) {
         bool ok2 = true;
         if (device_plan_)
-            ok2 = cudaMalloc((void**) &skip_, 64) == cudaSuccess && cudaMemset(skip_, 0, 64) == cudaSuccess;
+            ok2 = cudaMalloc((void**) &skip_, 64) == cudaSuccess && memset_now(skip_, 0, 64) == cudaSuccess;
         if (ok2 && hits.slot_off != nullptr && hits.n_slots > 0) {
             ok2 = cudaMalloc((void**) &slot_off_d_, (size_t) hits.n_slots * sizeof(unsigned long long)) == cudaSuccess &&
                   cudaMemcpy(slot_off_d_, hits.slot_off, (size_t) hits.n_slots * sizeof(unsigned long long),
@@ -1454,7 +1463,7 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
     if (tp_) {   // the exchange epoch (host word, its device copy), the publish counter, the PLE flag
         if (!mapped(64, (void**) &h_tp_epoch_, (void**) &m_tp_epoch_) || !mapped(64, (void**) &h_ple_flag_, (void**) &m_ple_flag_) ||
             cudaMalloc((void**) &tp_epoch_d_, 64) != cudaSuccess || cudaMalloc((void**) &tp_cnt_, 64) != cudaSuccess ||
-            cudaMemset(tp_epoch_d_, 0, 64) != cudaSuccess || cudaMemset(tp_cnt_, 0, 64) != cudaSuccess) {
+            memset_now(tp_epoch_d_, 0, 64) != cudaSuccess || memset_now(tp_cnt_, 0, 64) != cudaSuccess) {
             err = "verify: the tensor-parallel words could not be allocated";
             return false;
         }
