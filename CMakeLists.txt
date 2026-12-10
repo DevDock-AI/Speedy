@@ -389,6 +389,11 @@ if(STRATA_BUILD_TESTS)
   add_executable(split_rules_test tests/program/split_rules_test.cpp)
   target_include_directories(split_rules_test PRIVATE include)
   add_test(NAME split_rules_test COMMAND split_rules_test)
+  # the one-engine strata's dispatcher rule (engines/one): which engine part runs a model file, from its header alone
+  add_executable(engine_pick_test tests/program/engine_pick_test.cpp)
+  target_include_directories(engine_pick_test PRIVATE include)
+  target_compile_features(engine_pick_test PRIVATE cxx_std_17)
+  add_test(NAME engine_pick_test COMMAND engine_pick_test)
 
   # #3797: the out-of-memory report at start (per card free/total, the largest other programs): the text is a pure
   # function; the driver query (NVML, loaded at run time) is only checked to be safe to call. No GPU needed.
