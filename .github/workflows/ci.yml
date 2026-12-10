@@ -63,6 +63,17 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # The OpenAI-compatible server's unittest suite (serve/test_*.py), with the pinned runtime packages of requirements.txt
+  # (jinja2 for the chat templates, among others) in a venv, so a server change cannot break silently.
+  serve-tests:
+    name: Serve tests (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv .venv && .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt
+      - run: .venv/bin/python -m unittest discover -s serve -t . -p 'test_*.py'
+
   # The release jobs' non-CUDA steps on every PR, with the release's own Python (Linux: the Ubuntu 22.04 of its CUDA
   # container; Windows: the windows-2022 runner's), so a change that would break a release build fails here first.
   # Same scripts as release.yml: the installer tests, the preflight checks and a packaging dry run with stub engines.
