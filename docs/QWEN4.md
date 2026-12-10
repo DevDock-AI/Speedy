@@ -65,7 +65,7 @@ for Q4_K_XL; sizes and checksums are checked), takes the ready-made engine from 
 |:---|:---|
 | `pack-ud-q4kxl/` (`pack-ud-q3kxl/`, `pack-ud-q2kxl/`) | `tools/iq_pack.py --gguf <shard 1> --compat-bf16 --out pack-ud-q4kxl` |
 | `expert-profile-40x256.bin` | `tools/make_profile.py --no-base --n-layer 40 --n-expert 256` |
-| `mtp-rt-q8-ft/` | downloaded: our tuned drafter + `draft-vocab-q4-tok-latin.bin` (`DevDock-AI/Qwen4-35B-A3B-Speedy-MTP`, pinned commit, SHA-256 checked); the config gets `--mtp` and `--mtp-draft-vocab` |
+| `mtp-rt-q8-1207-ft/` | downloaded: our tuned drafter (v1.1, Qwen 2026-12-07 MTP weights) + `draft-vocab-q4-tok-latin.bin` (`DevDock-AI/Qwen4-35B-A3B-Speedy-MTP`, pinned commit, SHA-256 checked); the config gets `--mtp` and `--mtp-draft-vocab` |
 | `mtp-rt-q8/` | only if that download fails or `SPEEDY_MTP_DRAFTER=stock`: `tools/mtp_qwen4_rt.py --gguf MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf --out mtp-rt-q8` (stock drafter) |
 | `strata` (Qwen4 shape) | `cmake -DSTRATA_SHAPE=qwen4_35b` plus the usual flags (README) |
 | `strata-vision` | `tools/vision` against llama.cpp `73fea302f793` (upstream, after Qwen4 support was added) |
