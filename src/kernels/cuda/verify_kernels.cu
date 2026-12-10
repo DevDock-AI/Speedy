@@ -10,6 +10,7 @@
 #include "strata/kernels/window_start.hpp"  // KVA: the draft layer's window floor
 #include "strata/kernels/dp4a.hpp"
 #include "strata/kernels/pdl.hpp"
+#include "strata/core/q4_opt.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -97,7 +98,7 @@ __device__ __forceinline__ void gdn_ab_body(const int bx, const float* __restric
                                                           const uint16_t* __restrict__ wb,
                                                           const float* __restrict__ dt,
                                                           const float* __restrict__ ssm_a, float* __restrict__ gate,
-                                                          float* __restrict__ beta, int n, int h_v, int T) {
+                                                          float* __restrict__ beta, int n, int h_v, int T, int fast = 0) {
     const int row = bx * 2 + (threadIdx.x >> 5), lane = threadIdx.x & 31;
     if (row >= 2 * h_v) return;
     const bool is_beta = row >= h_v;
@@ -106,6 +107,32 @@ __device__ __forceinline__ void gdn_ab_body(const int bx, const float* __restric
     float acc[MAX_T];
 #pragma unroll
     for (int t = 0; t < MAX_T; ++t) acc[t] = 0.0f;
+#ifdef STRATA_Q4_OPT   // qwen4-opt: the Qwen4-35B width (2048, eight passes), the same FMAs in the same order as the loop below
+    if (fast != 0 && n == 2048) {
+#pragma unroll
+        for (int jj = 0; jj < 8; ++jj) {
+            const int j = lane + 32 * jj;
+            const uint4 wv = __ldg(w4 + j);
+            const float w0 = __uint_as_float(wv.x << 16), w1 = __uint_as_float(wv.x & 0xffff0000u);
+            const float w2 = __uint_as_float(wv.y << 16), w3 = __uint_as_float(wv.y & 0xffff0000u);
+            const float w4f = __uint_as_float(wv.z << 16), w5 = __uint_as_float(wv.z & 0xffff0000u);
+            const float w6 = __uint_as_float(wv.w << 16), w7 = __uint_as_float(wv.w & 0xffff0000u);
+#pragma unroll
+            for (int t = 0; t < MAX_T; ++t) {
+                if (!EXACT_T && t >= T) break;
+                const float* xt = x + (size_t) t * n;
+                const float4 xa = __ldg(reinterpret_cast<const float4*>(xt + j * 8));
+                const float4 xb = __ldg(reinterpret_cast<const float4*>(xt + j * 8 + 4));
+                float a = acc[t];
+                a = fmaf(w0, xa.x, a); a = fmaf(w1, xa.y, a);
+                a = fmaf(w2, xa.z, a); a = fmaf(w3, xa.w, a);
+                a = fmaf(w4f, xb.x, a); a = fmaf(w5, xb.y, a);
+                a = fmaf(w6, xb.z, a); a = fmaf(w7, xb.w, a);
+                acc[t] = a;
+            }
+        }
+    } else
+#endif
     for (int j = lane; j < n / 8; j += 32) {
         const uint4 wv = __ldg(w4 + j);
         const float w0 = __uint_as_float(wv.x << 16), w1 = __uint_as_float(wv.x & 0xffff0000u);
@@ -148,8 +175,8 @@ __global__ void __launch_bounds__(64) gdn_ab_multi_kernel(const float* __restric
                                                           const uint16_t* __restrict__ wb,
                                                           const float* __restrict__ dt,
                                                           const float* __restrict__ ssm_a, float* __restrict__ gate,
-                                                          float* __restrict__ beta, int n, int h_v, int T) {
-    gdn_ab_body<MAX_T, EXACT_T>(blockIdx.x, x, wa, wb, dt, ssm_a, gate, beta, n, h_v, T);
+                                                          float* __restrict__ beta, int n, int h_v, int T, int fast) {
+    gdn_ab_body<MAX_T, EXACT_T>(blockIdx.x, x, wa, wb, dt, ssm_a, gate, beta, n, h_v, T, fast);
 }
 
 // 143-amdk (STRATA_FUSE_CONVAB): the conv + L2 norm and the a/b projections in ONE launch.  They read different inputs (the qkv
@@ -1184,6 +1211,12 @@ bool gdn_commit_layers(float* state, int64_t state_stride, int64_t conv_off, con
     return true;
 }
 
+// STRATA_SMALL_UNR bit 1 (Strata 0.2.28): the constant-trip GDN a/b read.  In Speedy it switches the Qwen4-35B 2048-wide read of the
+// STRATA_Q4_OPT build only (the BW-DENSE 2560-wide read is not ported); unset = off.  Bitwise the plain loop either way.
+static int gdn_ab_fast() {
+    const char* e = std::getenv("STRATA_SMALL_UNR");
+    return e != nullptr ? ((std::atoi(e) >> 1) & 1) : 0;
+}
 void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_beta, const float* dt, const float* ssm_a,
                   float* gate, float* beta, int n_embd, int h_v, int n_tok, void* stream) {
     if (n_embd % 8 != 0 || n_tok < 1 || n_tok > kVerifyMaxT) {
@@ -1193,13 +1226,13 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
     const unsigned blocks = (unsigned) ((2 * h_v + 1) / 2);
     cudaStream_t st = (cudaStream_t) stream;
     switch (n_tok) {
-        case 1: gdn_ab_multi_kernel<1, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok); break;
-        case 2: gdn_ab_multi_kernel<2, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok); break;
-        case 3: gdn_ab_multi_kernel<3, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok); break;
-        case 4: gdn_ab_multi_kernel<4, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok); break;
-        case 5: gdn_ab_multi_kernel<5, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok); break;
-        case 6: gdn_ab_multi_kernel<6, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok); break;
-        default: gdn_ab_multi_kernel<kVerifyMaxT, false><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok); break;
+        case 1: gdn_ab_multi_kernel<1, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok, gdn_ab_fast()); break;
+        case 2: gdn_ab_multi_kernel<2, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok, gdn_ab_fast()); break;
+        case 3: gdn_ab_multi_kernel<3, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok, gdn_ab_fast()); break;
+        case 4: gdn_ab_multi_kernel<4, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok, gdn_ab_fast()); break;
+        case 5: gdn_ab_multi_kernel<5, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok, gdn_ab_fast()); break;
+        case 6: gdn_ab_multi_kernel<6, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok, gdn_ab_fast()); break;
+        default: gdn_ab_multi_kernel<kVerifyMaxT, false><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok, gdn_ab_fast()); break;
     }
     check("gdn_ab_multi");
 }
@@ -1573,15 +1606,124 @@ __global__ void copy_or_zero_kernel(float4* __restrict__ dst, const volatile flo
     for (long long i = (long long) blockIdx.x * blockDim.x + threadIdx.x; i < n4; i += (long long) gridDim.x * blockDim.x)
         dst[i] = zero ? make_float4(0.f, 0.f, 0.f, 0.f) : const_cast<const float4*>(src)[i];
 }
+#if defined(STRATA_Q4_OPT) && !defined(__HIPCC__)
+
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 700   // __match_any_sync
+__global__ void __launch_bounds__(32) resident_plan_warp_kernel(const int32_t* __restrict__ ids, int n, int k,
+                                                                const int32_t* __restrict__ res, int n_expert,
+                                                                const uint8_t* cache_base,
+                                                                const unsigned long long* slot_off, long long blob,
+                                                                int32_t* __restrict__ pl, long long capx,
+                                                                uint32_t* skip, uint32_t ring,
+                                                                volatile uint32_t* plan_err) {
+    const int lane = threadIdx.x;
+    const int32_t eid = (lane < n) ? ids[lane] : (-2 - lane);
+    const int32_t slot = (lane < n && eid >= 0 && eid < n_expert) ? res[eid] : -1;
+    if (__any_sync(0xffffffffu, lane < n && slot < 0)) {
+        if (lane == 0) {
+            if (skip != nullptr) *skip = 0;
+            else {
+                pl[0] = 0; pl[1] = 0; pl[2] = 0;
+                if (plan_err != nullptr) { *plan_err = 1; __threadfence_system(); }
+            }
+        }
+        return;
+    }
+    int32_t* counts = pl;
+    int32_t* start = pl + 4;
+    int32_t* dst = start + capx + 1;
+    int32_t* tok = dst + capx;
+    const long long ptr_off = ((4 + (capx + 1) + 2 * capx) + 1) & ~1ll;
+    unsigned long long* ptr = (unsigned long long*) (pl + ptr_off);
+    int32_t* start2 = pl + ptr_off + 4 * capx;
+
+    // Fast path for T == 1 (n == k): all k top experts of one token are strictly distinct!
+    if (n == k) {
+        if (lane < n) {
+            ptr[lane] = (unsigned long long) (cache_base + (slot_off ? (size_t) slot_off[slot] : (size_t) slot * (size_t) blob));
+            start[lane] = lane;
+            dst[lane] = lane;
+            tok[lane] = 0;
+        }
+        if (lane == 0) {
+            start[n] = n;
+            start2[0] = n;
+            counts[0] = n;
+            counts[1] = n;
+            counts[2] = 0;
+            if (skip != nullptr) { __threadfence(); *skip = ring; }
+        }
+        return;
+    }
+
+    // T == 2..4 (n <= 32): single-cycle Ampere __match_any_sync grouping, zero shared memory, zero barriers!
+    const unsigned active = (n == 32) ? 0xffffffffu : ((1u << n) - 1u);
+    const unsigned match = __match_any_sync(0xffffffffu, eid) & active;
+    const int first_j = (lane < n) ? (__ffs(match) - 1) : lane;
+    const bool is_first = (lane < n) && (first_j == lane);
+    const int rank_in_group = (lane < n) ? __popc(match & ((1u << lane) - 1u)) : 0;
+    const int my_cnt = is_first ? __popc(match) : 0;
+    const int my_pack = (my_cnt << 16) | (is_first ? 1 : 0);
+    int pref = my_pack;
+#pragma unroll
+    for (int d = 1; d < 32; d <<= 1) {
+        const int up = __shfl_up_sync(0xffffffffu, pref, d);
+        if (lane >= d) pref += up;
+    }
+    const int excl = pref - my_pack;
+    const int fj_tot = __shfl_sync(0xffffffffu, excl, first_j);
+    if (is_first) {
+        const int grp_idx = excl & 0xffff;
+        const int ent_start = excl >> 16;
+        ptr[grp_idx] = (unsigned long long) (cache_base + (slot_off ? (size_t) slot_off[slot] : (size_t) slot * (size_t) blob));
+        start[grp_idx] = ent_start;
+    }
+    if (lane < n) {
+        const int out_idx = (fj_tot >> 16) + rank_in_group;
+        dst[out_idx] = lane;
+        tok[out_idx] = lane / k;
+    }
+    const int groups = __shfl_sync(0xffffffffu, pref, 31) & 0xffff;
+    if (lane == 0) {
+        start[groups] = n;
+        start2[0] = n;
+        counts[0] = groups;
+        counts[1] = n;
+        counts[2] = 0;
+        if (skip != nullptr) { __threadfence(); *skip = ring; }
+    }
+}
+#else   // sm_60 / sm_61: see route_and_plan_256x8_m4_kernel
+__global__ void __launch_bounds__(32) resident_plan_warp_kernel(const int32_t* __restrict__, int, int,
+                                                                const int32_t* __restrict__, int,
+                                                                const uint8_t*,
+                                                                const unsigned long long*, long long,
+                                                                int32_t* __restrict__, long long,
+                                                                uint32_t*, uint32_t,
+                                                                volatile uint32_t*) {}
+#endif
+#endif   // STRATA_Q4_OPT && !__HIPCC__
 }  // namespace
 
 void resident_plan(const int32_t* ids, int n_entries, int k, const int32_t* res_layer, int n_expert,
                    const uint8_t* cache_base, const unsigned long long* slot_off, long long blob, int32_t* plan,
                    long long capx, uint32_t* skip, uint32_t ring, void* stream, uint32_t* plan_err, bool partial) {
+#if defined(STRATA_Q4_OPT) && !defined(__HIPCC__)
+    if (!partial && n_entries <= 32 && route_and_plan_256x8_supported()) {   // qwen4-opt: one warp, no shared memory, no barriers (sm_70+, Qwen4-35B); not the TP-by-id partial plan
+        resident_plan_warp_kernel<<<1, 32, 0, (cudaStream_t) stream>>>(
+            ids, n_entries, k, res_layer, n_expert, cache_base, slot_off, blob, plan, capx, skip, ring, plan_err);
+    } else
+#endif
     resident_plan_kernel<<<1, kResidentPlanMax, 0, (cudaStream_t) stream>>>(ids, n_entries, k, res_layer, n_expert, cache_base, slot_off,
                                                               blob, plan, capx, skip, ring, plan_err, partial);
     check("resident_plan");
 }
+#if defined(STRATA_Q4_OPT) && !defined(__HIPCC__)
+#elif defined(STRATA_Q4_OPT)   // HIP: the fused kernels are CUDA-only
+bool route_and_plan_256x8_supported() { return false; }
+void route_and_plan_256x8(const float*, int32_t*, float*, int, const int32_t*, const uint8_t*, const unsigned long long*, long long,
+                          int32_t*, long long, void*, uint32_t*) {}
+#endif
 void wait_flag_ge_or(const uint32_t* flag, uint32_t value, const uint32_t* skip, void* stream) {
     wait_flag_ge_or_kernel<<<1, 1, 0, (cudaStream_t) stream>>>(flag, value, skip);
     check("wait_flag_ge_or");

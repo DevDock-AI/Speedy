@@ -1,4 +1,5 @@
 #include "speedy_defaults.hpp"
+#include "strata/core/q4_opt.hpp"
 #include "strata/core/memory_pressure.hpp"
 #include "ggml.h"
 #include "strata/core/logit_bias.hpp"
@@ -97,6 +98,8 @@
 #endif
 #include "strata/core/native_dense.hpp"
 #include "strata/program/adapt_decay.hpp"
+#include "strata/core/adapt_coverage_rules.hpp"
+#include "strata/core/watchdog_limits.hpp"
 #include "strata/program/batch_read.hpp"
 #include "strata/program/logits_selection.hpp"
 #include "strata/program/conv_cache.hpp"
@@ -913,6 +916,7 @@ struct Options {
     int64_t adapt_warm_rounds = 0;
     int adapt_iv(int64_t rounds) const { return adapt_warm_every > 0 && rounds < adapt_warm_rounds ? adapt_warm_every : adapt_every; }   ///< the interval in force at verify round `rounds`
     float adapt_decay = 0.7f;   ///< the usage counts are multiplied by this after each adaptation (--adapt-decay)
+    bool adapt_decay_given = false;   ///< --adapt-decay was on the command line (#4870 coverage default does not override it)
     /// an expert is swapped into the VRAM tier only when its decayed routing count beats the one it replaces by more than
     /// this (--adapt-min-gain; both the blocking and the asynchronous tier)
     float adapt_min_gain = 1.5f;
@@ -944,6 +948,7 @@ struct Options {
     /// The vision path: keep a per-cell (t, h, w) rotary position table so --serve can take GENI requests.
     bool vision = false;
     int adapt_swaps = 96;
+    bool adapt_swaps_given = false;   ///< --adapt-swaps was on the command line (#4870 coverage default does not override it)
     /// --serve: how many conversation checkpoints to keep between requests (0 = every request reads its whole
     /// prompt again, the v0.1.2 behaviour).  One is the GDN recurrence of the 36 layers, the QSA indexer tails and
     /// the PLE history (~118 MB of host RAM); the KV cache itself is positional and stays where it is.
@@ -2537,6 +2542,26 @@ struct WarmJoin { ~WarmJoin() { if (g_warm_thr.joinable()) g_warm_thr.join(); } 
 // A4000 flat from 0.15 to 0.40; the 0.1.41 rule gave 0.55, 0.29, 0.30) lie within one 0.05 step of link / (link + 1.85 x pool rate).
 // Three updates at most (after 48, then 96 and 96 more windows), each rounded to 0.05, so a noisy window cannot move
 // the share by less than a step and it stops moving after the third.  STRATA_PCIE_FRAC_DEFAULT=old keeps the 0.1.41 rule.
+// Strata 0.2.28 (pcie_share_rule.hpp, 0.2.10.1 HYBRID round 0211), env-only here: STRATA_PCIE_SHARE_MAX sets the ceiling (clamped 0.10..1.0;
+// Strata's discrete-card default is 0.95, Speedy keeps 0.60 when unset) and STRATA_PCIE_K_RULE=1 lets k fall with the pool rate R (1.85 at
+// R >= 30 GB/s, linearly to 0.8 at R <= 12; Speedy keeps 1.85 when unset).  Unset = the shares Speedy always computed.
+static double pcie_share_ceiling_env() {
+    static const double c = [] {
+        const char* v = std::getenv("STRATA_PCIE_SHARE_MAX");
+        return v != nullptr && v[0] != 0 ? std::min(1.0, std::max(0.10, std::atof(v))) : 0.60;
+    }();
+    return c;
+}
+static double pcie_pool_k_env(double r) {
+    static const bool k_rule = [] { const char* v = std::getenv("STRATA_PCIE_K_RULE"); return v != nullptr && v[0] != 0 && std::atoi(v) != 0; }();
+    if (!k_rule || r >= 30.0) return 1.85;
+    if (r <= 12.0) return 0.8;
+    return 0.8 + (r - 12.0) / 18.0 * (1.85 - 0.8);
+}
+static double pcie_share_env(double link, double r) {
+    return std::min(pcie_share_ceiling_env(), std::max(0.10, std::round(link / (link + pcie_pool_k_env(r) * r) * 20.0) / 20.0));
+}
+
 struct PcieAuto {
     static constexpr double kPoolFactor = 1.85;
     bool on = false;
@@ -2566,7 +2591,7 @@ struct PcieAuto {
         if (++updates >= 3) on = false;
         if (!(tc > 1.0) || !(blob_bytes > 0.0) || !(link_gbps > 0.0)) return -1.0;
         const double r = blob_bytes / (tc * 1e-6) / 1e9;
-        const double f = std::min(0.60, std::max(0.10, std::round(link_gbps / (link_gbps + kPoolFactor * r) * 20.0) / 20.0));
+        const double f = pcie_share_env(link_gbps, r);   // STRATA_PCIE_SHARE_MAX / STRATA_PCIE_K_RULE (unset: 0.60, k 1.85)
         *tc_us = tc;
         *rate = r;
         return std::fabs(f - cur) < 0.025 ? -1.0 : f;
@@ -3372,7 +3397,7 @@ int main(int argc, char** argv) {
         else if (a == "--mtp-window") o.mtp_window = std::atoll(next("--mtp-window"));
         else if (a == "--pcie-frac") o.pcie_frac = std::atof(next("--pcie-frac"));
         else if (a == "--adapt-every") { o.adapt_every = std::atoi(next("--adapt-every")); o.adapt_every_given = true; }
-        else if (a == "--adapt-decay") o.adapt_decay = strata::program::adapt_decay_checked(std::atof(next("--adapt-decay")));   // #1284: outside 0..1 -> 0.7, said
+        else if (a == "--adapt-decay") { o.adapt_decay = strata::program::adapt_decay_checked(std::atof(next("--adapt-decay"))); o.adapt_decay_given = true; }   // #1284: outside 0..1 -> 0.7, said
         else if (a == "--adapt-min-gain") o.adapt_min_gain = (float) std::atof(next("--adapt-min-gain"));
         else if (a == "--adapt-async") { o.adapt_async = std::atoi(next("--adapt-async")) != 0 ? 1 : 0; o.adapt_async_given = o.adapt_async; }
         else if (a == "--spec-min-p") o.spec_min_p = std::atof(next("--spec-min-p"));
@@ -3499,7 +3524,7 @@ int main(int argc, char** argv) {
             if (!parse_i64_list(next("--eos-ids"), o.eos_ids, e)) { std::fprintf(stderr, "--eos-ids: %s\n", e.c_str()); return 2; }
             o.stop_eos = true;
         }
-        else if (a == "--adapt-swaps") o.adapt_swaps = std::atoi(next("--adapt-swaps"));
+        else if (a == "--adapt-swaps") { o.adapt_swaps = std::atoi(next("--adapt-swaps")); o.adapt_swaps_given = true; }
         else if (a == "--expert-cache-cpu-order") o.expert_cache_cpu_order = true;
         else if (a == "--expert-cache-per-layer") o.expert_cache_per_layer = true;
         else if (a == "--peer-device") o.peer_device = std::atoi(next("--peer-device"));
@@ -7243,6 +7268,9 @@ int main(int argc, char** argv) {
                                      "toolkit>, with its libcudart.so present) (#542)\n",
                              CUDART_VERSION / 1000, CUDART_VERSION % 1000 / 10, rt / 1000, rt % 1000 / 10);
         }
+        // Strata 0.2.28 (431a26db1): pre-warm cuBLAS BF16 & FP16 modules on a background thread while the expert arena loads
+        // (the first prompt's cold layer-0 cuBLAS load, ~210-490 ms; STRATA_PREFILL_WARM=0 skips).
+        if (named) g_warm_thr = std::thread([dev] { strata::prefill::warm_gemm_libraries(dev); });
 #endif
 #endif
         const std::string e = strata::core::device_code_error();
@@ -10354,20 +10382,51 @@ int main(int argc, char** argv) {
                          (long long) src.resident_lent_slots(),
                          o.resident_budget > 0 ? "A larger --resident-budget-gib (the lend region comes after the ranked experts), or a smaller --prefill,"
                                                : "A smaller --prefill, or auto,");
+        // Issue #4870 (ported from Strata 0.2.28): coverage-based adaptive tier defaults (15%..65% VRAM coverage -> 2 / 192 / 0.92 when
+        // not given; CUDA on, HIP off, STRATA_ADAPT_MID=1/0 forces; adapt_coverage_rules.hpp).  Before reserve_exchanges so the resident
+        // RAM exchange buffers match the faster mid-coverage swap rate.
+        {
+            const int64_t total_pairs = g.n_layers * g.n_expert;
+            int64_t live_slots = xcache.slots();
+            for (const auto& stp : stages) live_slots += stp->cache.slots();
+            const double cov = total_pairs > 0 ? (double) live_slots / (double) total_pairs : 0.0;
+            if (o.adapt_every > 0 && o.adapt_swaps > 0 && live_slots > 0 && live_slots < total_pairs &&
+                strata::core::adapt_mid_coverage_applies(cov, std::getenv("STRATA_ADAPT_MID"), strata::core::adapt_mid_default_on())) {
+                const int prev_ev = o.adapt_every, prev_sw = o.adapt_swaps;
+                const float prev_dc = o.adapt_decay;
+                if (!o.adapt_every_given) o.adapt_every = 2;
+                if (!o.adapt_swaps_given) o.adapt_swaps = 192;
+                if (!o.adapt_decay_given) o.adapt_decay = 0.92f;
+                if (o.adapt_every != prev_ev || o.adapt_swaps != prev_sw || o.adapt_decay != prev_dc)
+                    std::fprintf(stderr, "strata generate: #4870 mid-coverage expert cache (%lld of %lld slots, %.1f%%): "
+                                         "adaptive defaults every %d -> %d, swaps %d -> %d, decay %.2f -> %.2f\n",
+                                 (long long) live_slots, (long long) total_pairs, 100.0 * cov,
+                                 prev_ev, o.adapt_every, prev_sw, o.adapt_swaps, prev_dc, o.adapt_decay);
+            }
+        }
         if (resident_ok) {
             // --adapt-async: twice the exchange buffers - the second half bounces the copies in whose source is not
             // page-locked (an asynchronous copy instead of the driver's staged, synchronous one)
-            if (o.adapt_async && !src.reserve_exchanges(2 * std::min<int64_t>(o.adapt_swaps, 96), err,
-                                                        std::min<int64_t>(o.adapt_swaps, 96)))
-                adapt_async_off(err.c_str());
+            const int64_t ex_want = std::min<int64_t>(o.adapt_swaps, 192);
+            if (o.adapt_async && !src.reserve_exchanges(2 * ex_want, err, ex_want)) {
+                if (ex_want > 96 && src.reserve_exchanges(2 * 96, err, 96)) {
+                    if (!o.adapt_swaps_given) o.adapt_swaps = 96;
+                } else {
+                    adapt_async_off(err.c_str());
+                }
+            }
             // pageable buffers would make every copy of a round synchronous (the driver stages them): that is the
             // blocking tier's cost, so the asynchronous tier is not worth running - said, and the blocking tier stays
             if (o.adapt_async && !src.exchange_pinned())
                 adapt_async_off("the exchange buffers could not be page-locked");
             if (o.adapt_every > 0 && o.adapt_swaps > 0 &&
-                !src.reserve_exchanges(std::min<int64_t>(o.adapt_swaps, 96), err)) {
-                std::fprintf(stderr, "strata generate: CPU expert residency: %s\n", err.c_str());
-                return 1;
+                !src.reserve_exchanges(std::min<int64_t>(o.adapt_swaps, 192), err)) {
+                if (o.adapt_swaps > 96 && src.reserve_exchanges(96, err)) {
+                    if (!o.adapt_swaps_given) o.adapt_swaps = 96;
+                } else {
+                    std::fprintf(stderr, "strata generate: CPU expert residency: %s\n", err.c_str());
+                    return 1;
+                }
             }
             std::fprintf(stderr, "strata generate: resident RAM mode: %.2f GiB of experts in RAM (%s), %lld in the GPU "
                                  "cache; adaptive swaps %s\n",
@@ -12615,6 +12674,26 @@ int main(int argc, char** argv) {
                                      "STRATA_ROUTE_TAIL_SKIP=0 turns it off\n", strata::core::tail_skip_rank(),
                              tse == nullptr ? " (default)" : "", strata::core::tail_skip_rank());
         }
+        // Issue #4870 (ported from Strata 0.2.28): the mid-coverage defaults on the serve path as well (no-op when the start-up block set them).
+        {
+            const int64_t total_expert_pairs = g.n_layers * g.n_expert;
+            int64_t live_gpu_slots = xcache.slots();
+            for (const auto& stp : stages) live_gpu_slots += stp->cache.slots();
+            const double cov = total_expert_pairs > 0 ? (double) live_gpu_slots / (double) total_expert_pairs : 0.0;
+            if (!all_experts_resident && live_gpu_slots > 0 && o.adapt_every > 0 && o.adapt_swaps > 0 &&
+                strata::core::adapt_mid_coverage_applies(cov, std::getenv("STRATA_ADAPT_MID"), strata::core::adapt_mid_default_on())) {
+                const int prev_ev = o.adapt_every, prev_sw = o.adapt_swaps;
+                const float prev_dc = o.adapt_decay;
+                if (!o.adapt_every_given) o.adapt_every = 2;
+                if (!o.adapt_swaps_given) o.adapt_swaps = 192;
+                if (!o.adapt_decay_given) o.adapt_decay = 0.92f;
+                if (o.adapt_every != prev_ev || o.adapt_swaps != prev_sw || o.adapt_decay != prev_dc)
+                    std::fprintf(stderr, "strata serve: #4870 mid-coverage expert cache (%lld of %lld slots, %.1f%%): "
+                                         "adaptive defaults every %d -> %d, swaps %d -> %d, decay %.2f -> %.2f\n",
+                                 (long long) live_gpu_slots, (long long) total_expert_pairs, 100.0 * cov,
+                                 prev_ev, o.adapt_every, prev_sw, o.adapt_swaps, prev_dc, o.adapt_decay);
+            }
+        }
         if (o.adapt_every > 0 && o.adapt_swaps > 0 && !all_experts_resident)
             drive.d.usage.assign((size_t) (g.n_layers * g.n_expert), 0.0f);
         PcieAuto pcie_auto;
@@ -12649,8 +12728,7 @@ int main(int argc, char** argv) {
             for (int st = 1; st < n_stages; ++st) {
                 GpuStage& gs = *stages[(size_t) st - 1];
                 if (!(gs.link_gbps > 0.0)) continue;
-                gs.pcie_frac = std::min(0.60, std::max(0.10, std::round(gs.link_gbps / (gs.link_gbps +
-                                   PcieAuto::kPoolFactor * rate) * 20.0) / 20.0));
+                gs.pcie_frac = pcie_share_env(gs.link_gbps, rate);
                 split_drive.pcie_num[st] = num_of(gs.pcie_frac);
                 split_drive_b.pcie_num[st] = split_drive.pcie_num[st];
                 std::fprintf(stderr, "strata serve: PCIe share: stage %d (link %.1f GB/s) -> pcie_frac %.2f\n", st + 1,
@@ -13536,7 +13614,7 @@ int main(int argc, char** argv) {
         // exchange buffers, no RAM moves (see a_arena below)
         const bool a_arena = srcp == &arena_src;
         // as the blocking tier's exchange buffers; the arena has none, so its rounds are as large as the blocking tier's
-        const int64_t a_cap = a_arena ? o.adapt_swaps : std::min<int64_t>(o.adapt_swaps, 96);
+        const int64_t a_cap = a_arena ? o.adapt_swaps : std::min<int64_t>(o.adapt_swaps, 192);   // #4870: 192 exchange buffers
         const auto a_env = [](const char* name, int def) {
             const char* v = std::getenv(name);
             return v != nullptr && *v != 0 ? std::atoi(v) : def;
@@ -14151,12 +14229,16 @@ int main(int argc, char** argv) {
         // GPU spinning forever.  STRATA_WATCHDOG_S=0 turns it off.  Issue #31: before it does, it reports what every
         // part was doing (stall_report), so one occurrence says where the wait is.
         {
-            const char* ws = std::getenv("STRATA_WATCHDOG_S");
-            const int limit = ws ? std::atoi(ws) : 60;   // one step (a prompt layer, a verify window) takes seconds
+            // #6861 (ported from Strata 0.2.28): parsed with strtol (watchdog_limits.hpp): atoi of a value outside int printed "no progress for -1195029860 s"
+            bool ws_bad = false, wio_bad = false;
+            const int limit = strata::core::watchdog_seconds(std::getenv("STRATA_WATCHDOG_S"), 60, &ws_bad);   // one step (a prompt layer, a verify window) takes seconds
             // #1407: while the OS is still reading the file tier (major faults / bytes read advance), a silent step is
             // slow, not stuck; it gets up to STRATA_WATCHDOG_IO_S (default 10 x the limit) of such time. 0 = no allowance.
-            const char* wio = std::getenv("STRATA_WATCHDOG_IO_S");
-            const int io_limit = wio ? std::atoi(wio) : limit * 10;
+            const int io_limit = strata::core::watchdog_seconds(std::getenv("STRATA_WATCHDOG_IO_S"), limit * 10, &wio_bad);
+            if (ws_bad || wio_bad)
+                std::fprintf(stderr, "strata serve: %s%s is not a whole number of seconds (0 to 604800): using %d s%s\n", ws_bad ? "STRATA_WATCHDOG_S" : "",
+                             wio_bad ? (ws_bad ? " and STRATA_WATCHDOG_IO_S" : "STRATA_WATCHDOG_IO_S") : "", ws_bad ? 60 : io_limit,
+                             ws_bad && wio_bad ? " (and 10 x that for the file tier)" : "");
             if (limit > 0)
                 std::thread([limit, io_limit] {
                     strata::platform::name_this_thread("strata-watchdog");
@@ -20595,6 +20677,19 @@ int main(int argc, char** argv) {
         const int64_t files0 = src.file_reads(), ram0 = src.ram_reads();
         const uint64_t fbytes0 = src.file_blob_bytes(), fall0 = src.file_read_bytes();
         const double fms0 = src.file_ms();
+        {
+            // Issue #4870 (ported from Strata 0.2.28): coverage-based adaptive defaults in the non-serve decode path as well.
+            const int64_t total_pairs = g.n_layers * g.n_expert;
+            int64_t live_slots = xcache.slots();
+            for (const auto& stp : stages) live_slots += stp->cache.slots();
+            const double cov = total_pairs > 0 ? (double) live_slots / (double) total_pairs : 0.0;
+            if (o.adapt_every > 0 && o.adapt_swaps > 0 && live_slots > 0 && live_slots < total_pairs &&
+                strata::core::adapt_mid_coverage_applies(cov, std::getenv("STRATA_ADAPT_MID"), strata::core::adapt_mid_default_on())) {
+                if (!o.adapt_every_given) o.adapt_every = 2;
+                if (!o.adapt_swaps_given) o.adapt_swaps = 192;
+                if (!o.adapt_decay_given) o.adapt_decay = 0.92f;
+            }
+        }
         if (o.adapt_every > 0 && o.adapt_swaps > 0) drive.d.usage.assign((size_t) (g.n_layers * g.n_expert), 0.0f);
         const char* fetch_off = d_res == nullptr ? "no residency table" : o.spec_split ? "--spec-split"
                               : multi_gpu ? "a layer split" : drive.d.peer != nullptr ? "a peer tier"
@@ -21029,7 +21124,16 @@ int main(int argc, char** argv) {
                 while (T < S_mtp && (chain *= (double) dprob[(size_t) T - 1]) >= o.draft_conf) ++T;
             }
 #endif
+#ifdef STRATA_Q4_OPT   // qwen4-opt (Strata 0.2.28): no drafter at all on the Qwen4-35B shape = one-token windows (a lookup draft below can still widen it)
+#if defined(STRATA_HAVE_DFLASH2)
+            const bool q4_draft_on = use_mtp || use_df2;   // some drafter proposes (upstream's draft_on)
+#else
+            const bool q4_draft_on = use_mtp;
+#endif
+            if (first_window || (!q4_draft_on && strata::core::q4_opt_enabled())) T = 1;
+#else
             if (first_window) T = 1;
+#endif
             std::copy(dprob.begin(), dprob.begin() + (std::ptrdiff_t) o.spec, dwin.begin());
             if (!t_cycle.empty() && !first_window) T = t_cycle[(size_t) (rounds % (int64_t) t_cycle.size())];
             if (o.suffix_draft > 0 && !first_window) {

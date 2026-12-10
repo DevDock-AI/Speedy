@@ -84,6 +84,31 @@ int main() {
         CHECK(!p.empty() && p == q);
         CHECK(!find(a, "STRATA_PF_FUSED") && !find(p, "STRATA_PF_FUSED"));
     }
+    // Strata 0.2.28 qwen4-opt: the Q4_OPT build's sm_86 table adds STRATA_QFUSE=1 and STRATA_SMALL_UNR=3, STRATA_Q4_OPT=0 leaves them out;
+    // every other build and every other card: neither
+    {
+        const auto a = nv_default_env(8, 6, false);
+#ifdef STRATA_Q4_OPT
+        const char* q = std::getenv("STRATA_Q4_OPT");
+        const bool on = q == nullptr || q[0] != '0';
+#else
+        const bool on = false;
+#endif
+        CHECK((find(a, "STRATA_QFUSE") != nullptr) == on && (find(a, "STRATA_SMALL_UNR") != nullptr) == on);
+        if (on) CHECK(*find(a, "STRATA_QFUSE") == "1" && *find(a, "STRATA_SMALL_UNR") == "3");
+        CHECK(!find(nv_default_env(6, 0, false), "STRATA_QFUSE") && !find(nv_default_env(6, 0, false), "STRATA_SMALL_UNR"));
+        CHECK(!find(nv_default_env(12, 1, false), "STRATA_QFUSE"));
+    }
+    // Strata 0.2.28 sm_86 prompt-path rows: on in the sm_86 table only
+    {
+        const auto a = nv_default_env(8, 6, false);
+        for (const char* k : {"STRATA_PLE_COMPACT", "STRATA_PLE_COPY_STREAM", "STRATA_PF_FUSED_KQ", "STRATA_HC_UPMIX"}) {
+            CHECK(find(a, k) && *find(a, k) == "1");
+            CHECK(!find(nv_default_env(6, 0, false), k));
+        }
+        CHECK(!find(a, "STRATA_DEQUANT_SIDE"));
+        CHECK(!find(a, "STRATA_LFUSE") && !find(a, "STRATA_EXP_MODE"));
+    }
     // the one-argument form reads STRATA_DEFAULTS
     put("STRATA_DEFAULTS", "026");
     CHECK(nv_default_env(12, 1).empty());

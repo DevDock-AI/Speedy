@@ -14,7 +14,7 @@
     "--expert-cache",
     "auto",
     "--prefill",
-    "auto:4096",
+    "auto:8192",
     "--max-context",
     "524288",
     "--layer-split",
@@ -65,6 +65,13 @@
     "presence_penalty": 0.0
   },
   "env": {
+    "STRATA_PF_FUSED": "1",
+    "STRATA_PF_FUSED_KQD": "1",
+    "STRATA_GDN_FUSED16": "1",
+    "STRATA_PLE_COMPACT": "1",
+    "STRATA_PLE_COPY_STREAM": "1",
+    "STRATA_HC_UPMIX": "1",
+    "STRATA_DEQUANT_SIDE": "0",
     "STRATA_ROUTE_PRIOR": "0",
     "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
     "CUDA_VISIBLE_DEVICES": "<GPU1_UUID>,<GPU2_UUID>",
@@ -98,7 +105,8 @@
     "STRATA_REPEAT_WARN": "1",
     "STRATA_LOOP_BREAKER": "1",
     "STRATA_LOOP_BREAKER_FLOOR": "0",
-    "STRATA_TOOL_STEP_THINK_CAP": "6144"
+    "STRATA_TOOL_STEP_THINK_CAP": "6144",
+    "STRATA_PREFILL_MAX": "8192"
   },
   "reasoning_budget_tokens": 4096,
   "fit_max_tokens": true,

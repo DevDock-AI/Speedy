@@ -176,13 +176,17 @@ ALLOWED = {
     # / raw[5] / bq[4] / a[4] / d[4] stay in registers
     # 0.6.2, CUDA 13.4: sm_86 raised to 48 for the opt-in STRATA_PF_FUSED_NT=256 instances <17 / 22, true, 2, 256>
     # (spill 48 / 52 and 52 / 56 at 128 registers); the default 512-thread instances stay at 32
-    "strata::prefill::fused::{anonymous}::native_kernel": {"sm_120": (32, 0), "sm_86": (48, 0)},
+    # 0.7.1: sm_86 raised to 80 for the 512-thread instances of types 12 / 13 / 14 (Strata 0.2.28 fused int8 port, on by
+    # default for sm_86+ Qwen4 configs): STACK 56-80 at the 128-register cap
+    "strata::prefill::fused::{anonymous}::native_kernel": {"sm_120": (32, 0), "sm_86": (80, 0)},
     # spill 24 / 36 at 56 registers on sm_86, no local array; the opt-in single-pass conv (STRATA_GDN_CONVL2=2, added after 0.2.7)
     "strata::prefill::{anonymous}::gdn_conv_w_kernel": {"sm_86": (24, 0)},
     # float x[GRW_PER] (GRW_PER = 10): the thread's rows for the norm (no spill)
     "strata::prefill::{anonymous}::gr_write_cvec_norm_rs_kernel": {"sm_86": (40, 0)},
     # float v[GRW_PER] (GRW_PER = 10): the thread's rows for the norm (no spill)
     "strata::prefill::{anonymous}::gr_write_norm_rs_kernel": {"sm_86": (40, 0)},
+    # 32-byte stack frame at 27 registers on sm_86, no spill: the fused QSA norm + rotary (STRATA_QSA_FUSE_NR, Strata 0.2.28)
+    "strata::prefill::{anonymous}::rms_rope_rows_kernel": {"sm_86": (32, 0)},
     # 32-byte stack frame on sm_86 and sm_120, no spill; per-thread array not located in the source
     "strata::prefill::{anonymous}::rope_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
     # float v[REG] (REG = 16): the lane's logits for the top-k selection (no spill)

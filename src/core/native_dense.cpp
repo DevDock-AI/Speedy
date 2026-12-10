@@ -400,7 +400,7 @@ bool NativeDense::load(const std::vector<std::string>& shards, WeightTable& tabl
             const auto* number = gguf.get("split.no");
             const auto* tensors = gguf.get("split.tensors.count");
             if (gguf.get("general.architecture") && (!number || number->u == 0)) {
-                // splitter may copy general.architecture into every shard (Huihui abliterated re-split)
+                // splitter may copy general.architecture into every shard (a re-split third-party GGUF)
                 err = strata::check_engine_architecture(gguf);
                 if (!err.empty()) return false;
                 have_architecture = true;
@@ -600,7 +600,7 @@ bool NativeDense::load(const std::vector<std::string>& shards, WeightTable& tabl
                 static const bool r8 = [] { const char* v = std::getenv("STRATA_GR_RDNA_Q8"); return v && v[0] == '1'; }();
                 if (r8)
                     for (const auto& tensor : gguf.tensors()) {
-                        // Q8_0 and BF16 as stored; any other format ggml can dequantize (the Huihui packs' IQ3_S / IQ4_NL
+                        // Q8_0 and BF16 as stored; any other format ggml can dequantize (some third-party packs' IQ3_S / IQ4_NL
                         // hc tensors) through to_float, then the BF16 path's per-32 quantization
                         const auto* tt = (tensor.type != 8 && tensor.type != 30) ? ggml_get_type_traits((ggml_type) tensor.type) : nullptr;
                         const bool other = tt != nullptr && tt->to_float != nullptr && tt->blck_size > 0;

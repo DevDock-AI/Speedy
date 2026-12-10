@@ -65,6 +65,95 @@ def ple(quant: str) -> tuple:
     return PLE_SHARD_Q8 if quant in HIGH else PLE_SHARD
 
 
+# --gguf PATH: a Qwen4-35B-A3B GGUF of your own (any quant whose expert types the engine takes); no download, no SHA.
+CUSTOM = "gguf"                    # the quant name setup uses for it
+CUSTOM_SIZES: dict = {}            # CUSTOM -> (shard 1 bytes, PLE bytes), set by use_custom_gguf()
+QWEN4_ARCH = "qwen4exp"            # general.architecture of the Qwen4-35B-A3B files the presets are for
+QWEN4_EXPERTS = 256
+# The expert types the engine runs natively: is_iq() in src/kernels/cuda/iq_kernels.cu (ggml type ids).  The engine is
+# built with -DSTRATA_Q6K_EXPERTS=ON (ENGINE_FLAGS), which adds Q6_K (14).  tools/test_setup_qwen4_gguf.py parses
+# is_iq() and checks both lists against it, so they cannot drift.
+ENGINE_EXPERT_TYPES = frozenset({16, 17, 18, 20, 21, 22, 23, 29, 42, 11, 12, 13, 7, 6, 2, 3, 8, 40,
+                                 144, 145, 146, 147, 148, 149})
+ENGINE_EXPERT_TYPES_Q6K = frozenset({14})
+EXPERT_TENSOR = re.compile(r"^blk\.\d+\.ffn_(gate|up|down)_exps\.weight$")
+
+
+def check_gguf(path: Path) -> dict:
+    """The header of a GGUF given with --gguf: refuses (SystemExit) another model family or an expert tensor of a type
+    the engine cannot run, naming it.  Returns {"arch", "experts": n expert tensors}."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    from gguf_reader import GGML_TYPES, GGUFFile
+    try:
+        g = GGUFFile(path)
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"--gguf {path}: cannot read it as a GGUF file ({e})") from None
+    arch = g.metadata.get("general.architecture")
+    if arch != QWEN4_ARCH:
+        raise SystemExit(f"--gguf {path}: general.architecture is {arch!r}, the Qwen4 presets need a Qwen4-35B-A3B file "
+                         f"({QWEN4_ARCH!r}); for other models run ./setup.sh without --family qwen4")
+    n_exp = g.metadata.get(f"{QWEN4_ARCH}.expert_count")
+    if n_exp is not None and int(n_exp) != QWEN4_EXPERTS:
+        raise SystemExit(f"--gguf {path}: {n_exp} experts per layer, the Qwen4-35B-A3B presets need {QWEN4_EXPERTS}")
+    ok = ENGINE_EXPERT_TYPES | ENGINE_EXPERT_TYPES_Q6K
+    experts = [t for t in g.tensors if EXPERT_TENSOR.match(t.name)]
+    if not experts:
+        raise SystemExit(f"--gguf {path}: no expert tensors (blk.N.ffn_{{gate,up,down}}_exps.weight); with a split "
+                         "model pass shard 1 (...-00001-of-0000N.gguf)")
+    for t in experts:
+        if t.type_id not in ok:
+            names = ", ".join(sorted(GGML_TYPES.get(i, str(i)) for i in ok))
+            raise SystemExit(f"--gguf {path}: expert tensor {t.name} is {t.type_name} (ggml type {t.type_id}), which the "
+                             f"Speedy engine cannot run. Supported expert types: {names}. Pick another quant of the model")
+    return {"arch": arch, "experts": len(experts)}
+
+
+def find_ple(model: Path, given: str | None) -> Path:
+    """--ple-gguf, else shard 2 next to a split shard 1, else the file itself (a single-file model holds its PLE)."""
+    if given:
+        p = Path(given).expanduser().resolve()
+        if not p.is_file():
+            raise SystemExit(f"--ple-gguf {p}: no such file")
+        return p
+    m = re.search(r"-00001-of-(\d{5})\.gguf$", model.name)
+    if m:
+        p = model.with_name(model.name[:m.start()] + f"-00002-of-{m.group(1)}.gguf")
+        if not p.is_file():
+            raise SystemExit(f"{p} is missing: put shard 2 next to shard 1, or pass --ple-gguf PATH")
+        return p
+    return model
+
+
+def custom_pack_name(model: Path) -> str:
+    return "pack-" + re.sub(r"[^A-Za-z0-9._-]+", "-", model.stem)
+
+
+def use_custom_gguf(model: Path, ple_path: Path) -> None:
+    """Register the file's sizes for the RAM / disk estimates (quant CUSTOM)."""
+    size = model.stat().st_size
+    ple_size = ple_path.stat().st_size if ple_path != model else PLE_SHARD[0]
+    CUSTOM_SIZES[CUSTOM] = (size - (ple_size if ple_path == model else 0), ple_size)
+
+
+def write_source(pack: Path, model: Path) -> None:
+    """pack/source.json: which GGUF the pack was made from."""
+    st = model.stat()
+    pack.mkdir(parents=True, exist_ok=True)
+    (pack / "source.json").write_text(json.dumps({"gguf": str(model), "size": st.st_size, "mtime": st.st_mtime},
+                                                 indent=2) + "\n", encoding="utf-8")
+
+
+def set_model_paths(cfg: dict, model: Path, ple_path: Path, pack: Path) -> dict:
+    """A filled preset pointed at your own files (the flags themselves, not a rename of the Unsloth tag)."""
+    a = cfg["args"]
+    _set(a, "--native", model)
+    _set(a, "--ple-gguf", ple_path)
+    _set(a, "--pack", pack)
+    if "vision" in cfg:
+        cfg["vision"]["model"] = str(model)
+    return cfg
+
+
 def tag(quant: str) -> str:
     """The quant's name in Unsloth's repository: UD-Q4_K_XL ... UD-Q6_K, but plain Q8_0."""
     return quant if quant == "Q8_0" else "UD-" + quant
@@ -171,21 +260,47 @@ def parse_cards(gpus: str | None, vram_gb: str | None) -> list | None:
         sizes.append(v)
     if len(sizes) == 1:
         sizes *= len(uuids)
-    if not sizes:
+    if not sizes:                                        # UUIDs without --vram-gb: their real VRAM from nvidia-smi
+        by_uuid = {u: v for u, v in gpu_table().values()}
+        if all(u in by_uuid for u in uuids):
+            return sorted(((u, by_uuid[u]) for u in uuids), key=lambda c: -c[1])
         sizes = [20.0, 10.0] + [10.0] * (len(uuids) - 2) if len(uuids) >= 2 else [20.0]
+        print(f"setup: WARNING nvidia-smi does not list {', '.join(u for u in uuids if u not in by_uuid)}: assuming "
+              f"{', '.join(f'{v:.0f}' for v in sizes)} GB; pass --vram-gb to give the real VRAM", file=sys.stderr)
     if len(sizes) != len(uuids):
         raise SystemExit(f"--vram-gb has {len(sizes)} values for {len(uuids)} cards in --gpus: give one per card, or one for all")
     return sorted(zip(uuids, sizes), key=lambda c: -c[1])
 
 
+def reuse_needs_space(src: Path | None, probe: Path) -> bool:
+    """True when a file found to reuse still takes new space under --models-dir: none found, or adopt() would have to
+    copy it (another file system where symbolic links do not work: Windows without the right)."""
+    if src is None:
+        return True
+    try:
+        if src.stat().st_dev == probe.stat().st_dev:
+            return False                             # a hard link
+    except OSError:
+        return True
+    return WIN
+
+
 def need_disk_gb(quant: str, orca: bool, vision: bool, have: Path) -> float:
     """GB the files still to download and the pack (about 0.8 GB for UD-Q4_K_XL) need under --models-dir."""
-    files = [(have / "orca" / ORCA_FILE[0], ORCA_FILE[1])] if orca else \
+    files = [(have / "orca" / ORCA_FILE[0], ORCA_FILE[1])] if orca else [] if quant == CUSTOM else \
         [(have / shard(quant, 1), QUANTS[quant][0]), (have / shard(quant, 2), ple(quant)[0])]
     files += [(have / ("mmproj/" + k if k == VISION_FILE else k), v[0]) for k, v in FILES.items()
               if (vision or k != VISION_FILE) and not (orca and k != VISION_FILE)]
-    todo = sum(size - (f.stat().st_size if f.exists() else 0) for f, size in files)
-    pack = have / ("pack-orca" if orca else pack_name(quant))
+    probe = next((d for d in (have, *have.parents) if d.exists()), have)
+    todo = 0
+    for f, size in files:
+        if f.exists():
+            todo += size - f.stat().st_size
+        elif not reuse_needs_space(find_existing(f.name, size, None, f, verify=False), probe):
+            continue                                 # --reuse-from / a known folder: linked, no new space
+        else:
+            todo += size
+    pack = have / ("pack-orca" if orca else pack_name(quant) if quant in QUANTS else "-")
     if not (pack / "native_experts.txt").exists():
         todo += 1.5e9
     return max(todo, 0) / 1e9
@@ -269,10 +384,11 @@ def other_names(name: str) -> list:
     return [name]
 
 
-def find_existing(name: str, size: int | None, digest: str | None, skip: Path, dirs=None) -> Path | None:
+def find_existing(name: str, size: int | None, digest: str | None, skip: Path, dirs=None, verify: bool = True) -> Path | None:
     """A file of this name and size anywhere under the search dirs (LM Studio, llama.cpp, Ollama-style folders, the HF
-    cache), whose SHA-256 matches: reused instead of downloaded again."""
-    if size is None or digest is None:
+    cache), whose SHA-256 matches: reused instead of downloaded again.  verify=False: the size alone (the disk estimate
+    and dry runs, which must not hash 20 GB)."""
+    if size is None or (digest is None and verify):
         return None
     for d in (SEARCH_DIRS if dirs is None else dirs):
         d = Path(d)
@@ -289,6 +405,8 @@ def find_existing(name: str, size: int | None, digest: str | None, skip: Path, d
                         continue
                 except OSError:
                     continue
+                if not verify:
+                    return f
                 say(f"  found {f} - checking its SHA-256")
                 if sha256(f) == digest:
                     return f
@@ -317,6 +435,11 @@ def download(url: str, dst: Path, size: int | None, digest: str | None, dry: boo
     if done.exists() and dst.exists() and (size is None or dst.stat().st_size == size):
         say(f"  have {dst.name}")
         return
+    if not dst.exists() and dry:
+        src = find_existing(dst.name, size, digest, dst, verify=False)
+        if src is not None:
+            say(f"  would reuse {src} (same size; its SHA-256 is checked in the real run)")
+            return
     if not dst.exists() and not dry:
         src = find_existing(dst.name, size, digest, dst)
         if src is not None:
@@ -506,6 +629,37 @@ def cuda_arch() -> str:
         return "86"
 
 
+def compute_caps() -> list:
+    """Compute capability of every NVIDIA card as floats (8.6 for an RTX 3080), [] when nvidia-smi does not answer."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=60).stdout.split()
+        return [float(x) for x in out]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+
+
+PF_FUSED_KEYS = ("STRATA_PF_FUSED", "STRATA_PF_FUSED_KQD")   # fused int8 prompt kernels (Strata 0.2.28 port)
+PF_FUSED_MIN_CC = 8.6                                          # tested on 2x RTX 3080 (sm_86): prompt +12-15 %
+
+
+def set_pf_fused(cfg: dict, caps: list, environ=None) -> dict:
+    """STRATA_PF_FUSED=1 + STRATA_PF_FUSED_KQD=1 in the config's env when every card is sm_86 or newer (the tested set;
+    set in the config, not a start-up table, because the engine reads them at static initialisation).  Older or unknown
+    cards: both keys removed.  A value the user set in the environment wins (written as is)."""
+    environ = os.environ if environ is None else environ
+    env = cfg.setdefault("env", {})
+    on = bool(caps) and min(caps) >= PF_FUSED_MIN_CC
+    for k in PF_FUSED_KEYS:
+        if k in environ:
+            env[k] = str(environ[k])
+        elif on:
+            env[k] = "1"
+        else:
+            env.pop(k, None)
+    return cfg
+
+
 MIN_DRIVER = 580                  # CUDA 13.0, what the release's Qwen4 engines are built with (setup.py: the same)
 
 
@@ -579,6 +733,8 @@ CONTEXTS = (1048576, 524288, 262144, 131072, 65536, 32768, 16384)
 
 
 def gguf_bytes(quant: str) -> int:
+    if quant in CUSTOM_SIZES:
+        return CUSTOM_SIZES[quant][0]
     return ORCA_FILE[1] - PLE_SHARD[0] if quant == ORCA else QUANTS[quant][0]
 
 
@@ -592,6 +748,8 @@ def dense_gib(quant: str) -> float:
 
 
 def ple_gib(quant: str) -> float:
+    if quant in CUSTOM_SIZES:
+        return CUSTOM_SIZES[quant][1] / 2 ** 30
     return (PLE_SHARD[0] if quant == ORCA else ple(quant)[0]) / 2 ** 30
 
 
@@ -701,17 +859,25 @@ def plan_any(cards: list, quant: str = "Q4_K_XL", context: str = "1m", ram: floa
     if min(room) < MIN_CACHE_GIB:
         ctx_cap = min(ctx_cap, 131072)
     ctx = min(1048576 if context == "1m" else 524288, ctx_cap)
-    prefill_max = 4096 if first >= 15.5 else 2048 if first >= 9 else 1024
+    # prompt chunk ceiling (--prefill auto:N and STRATA_PREFILL_MAX): 8192 on every card of the 8 GB class or more.
+    # It is a ceiling, not an allocation: --prefill auto lends the prompt buffers from the expert cache and picks the
+    # largest chunk the cache can lend (at most 85 % of its slots, 128 left; generate.cpp kAutoLendPct), so a smaller
+    # card simply gets a smaller chunk; with nothing to lend the engine falls back to its own 2048-token buffers
+    # (generate.cpp: "nothing to lend from").  A lone 10 GB RTX 3080, generated 256K preset: 8192 vs 2048 gave prompt
+    # +78 % at 8K and +94 % at 32K and 128K, decode 116 vs 116 tok/s, 0 bad tool calls, no OOM to 128K.
+    prefill_max = 8192 if small >= 7.5 else 1024
     # system RAM: the experts, the per-layer embeddings (locked, --ple-io ram), the streamed K/V and the conversation cache
     ple_io, conv = "ram", CONV_CACHE_MIB
     need = lambda c, p, cv: (experts_gib(quant) + (ple_gib(quant) if p == "ram" else 0) + KV_RAM_GIB_PER_1M * c / 1048576
                              + cv / 1024 + OS_RAM_GIB)
     if ram > 0:
         if ram + sum(vram) < experts_gib(quant) + dense_gib(quant) + OS_RAM_GIB:
-            raise SystemExit(f"Qwen4-35B-A3B ({tag(quant) if quant != ORCA else 'orca'}) does not fit this PC at all: "
+            raise SystemExit(f"Qwen4-35B-A3B ({tag(quant) if quant in QUANTS else quant}) does not fit this PC at all: "
                              f"{ram:.0f} GiB RAM + {sum(vram):.0f} GiB VRAM, it needs about "
                              f"{experts_gib(quant) + dense_gib(quant) + OS_RAM_GIB:.0f} GiB; a smaller --quant fits")
-        for step in ("conv2048", "mmap", "conv0"):         # the cheap savings first, then the context
+        # the cheap savings first, then the context: the per-layer embeddings from the file cache (--ple-io mmap, as
+        # upstream does first), only then a smaller conversation cache
+        for step in ("mmap", "conv2048", "conv0"):
             if need(ctx, ple_io, conv) <= ram:
                 break
             if step == "mmap":
@@ -770,7 +936,9 @@ def generate_preset(base: dict, p: dict) -> dict:
     cfg["env"]["CUDA_VISIBLE_DEVICES"] = ",".join(f"<GPU{i + 1}_UUID>" for i in range(n))
     cfg["log"] = re.sub(r"[^/\\]*\.log$", "strata-qwen4-35b-a3b-generated.log", cfg["log"])
     cfg["generated"] = {"cards_gib": [round(v, 1) for _, v in p["cards"]],
-                        "note": "untested hardware: generated by tools/setup_qwen4.py from the measured 20 GB + 10 GB preset"}
+                        "note": "untested hardware: generated by tools/setup_qwen4.py from the measured 20 GB + 10 GB preset",
+                        "conversation_cache_note": f"--conversation-cache-mib {p['conv_mib']} (system RAM): raise it if "
+                                                   "you have more free RAM"}
     return cfg
 
 
@@ -818,6 +986,11 @@ def main(argv=None) -> int:
     ap.add_argument("--reuse-from", action="append", default=[], metavar="DIR",
                     help="a folder with GGUF files already downloaded (any depth, e.g. LM Studio's): a file of the same "
                          "name, size and SHA-256 is linked instead of downloaded again (repeatable)")
+    ap.add_argument("--gguf", metavar="PATH",
+                    help="your own Qwen4-35B-A3B GGUF (a single file, or shard 1 of a split one): no model download; the "
+                         "expert types are checked against what the engine runs")
+    ap.add_argument("--ple-gguf", metavar="PATH",
+                    help="with --gguf: the per-layer-embedding file (default: shard 2 next to shard 1, or the file itself)")
     ap.add_argument("--dry-run", action="store_true", help="print the steps only")
     ap.add_argument("--yes", action="store_true", help="no questions")
     a = ap.parse_args(argv)
@@ -827,6 +1000,17 @@ def main(argv=None) -> int:
     py = sys.executable
 
     q = a.quant
+    custom = ple_path = None
+    if a.ple_gguf and not a.gguf:
+        raise SystemExit("--ple-gguf goes with --gguf")
+    if a.gguf:
+        custom = Path(a.gguf).expanduser().resolve()
+        if not custom.is_file():
+            raise SystemExit(f"--gguf {custom}: no such file")
+        check_gguf(custom)
+        ple_path = find_ple(custom, a.ple_gguf)
+        use_custom_gguf(custom, ple_path)
+        q = CUSTOM
     orca = q == ORCA
     if orca and a.context == "512k":
         raise SystemExit("--quant orca comes as a 1M preset only")
@@ -852,9 +1036,12 @@ def main(argv=None) -> int:
             raise SystemExit(f"not enough disk space under {mroot}: {free:.0f} GB free, about {need:.0f} GB needed "
                              "(model files and the pack). Free some space, or pass --models-dir on a bigger drive "
                              "(or a smaller --quant)")
-    label = "OrcaRouter abliterated Mix-33G" if orca else tag(q)
+    label = "OrcaRouter abliterated Mix-33G" if orca else custom.name if custom else tag(q)
     say(f"1. files ({label})")
-    if orca:
+    if custom:
+        model = custom
+        say(f"  your GGUF: {model} (no download; per-layer embeddings: {ple_path})")
+    elif orca:
         model = mdir / "orca" / ORCA_FILE[0]
         download(hf_url(ORCA_FILE[0], ORCA_REPO, ORCA_REV), model, *ORCA_FILE[1:], dry)
     else:
@@ -886,9 +1073,11 @@ def main(argv=None) -> int:
         pip_cuda_libs(dry)
 
     say("4. pack, expert profile, MTP drafter")
-    pack = mdir / ("pack-orca" if orca else pack_name(q))
+    pack = mdir / ("pack-orca" if orca else custom_pack_name(model) if custom else pack_name(q))
     if not (pack / "native_experts.txt").exists():
         run([py, ROOT / "tools" / "iq_pack.py", "--gguf", model, "--compat-bf16", "--out", pack], dry, env)
+    if custom and not dry:
+        write_source(pack, model)
     if not (mdir / "expert-profile-40x256.bin").exists():
         run([py, ROOT / "tools" / "make_profile.py", "--no-base", "--n-layer", "40", "--n-expert", "256",
              "--out", mdir / "expert-profile-40x256.bin"], dry, env)
@@ -940,6 +1129,9 @@ def main(argv=None) -> int:
     say(f"  preset: {preset.relative_to(ROOT)}{' (generated from it)' if gen else ''}  ({label})")
     cfg = fill_preset(base, ROOT, Path(a.models_dir).resolve(),
                       ROOT / "logs", [u for u, _ in used], vision, engine, q)
+    set_pf_fused(cfg, compute_caps())
+    if custom:
+        set_model_paths(cfg, model, ple_path, pack)
     if ft:
         use_mtp_ft(cfg, Path(a.models_dir).resolve())
     libs = cuda_lib_dirs()
@@ -947,14 +1139,21 @@ def main(argv=None) -> int:
         cfg["lib_dirs"] = libs + [d for d in cfg.get("lib_dirs", []) if d not in libs]
     if gen:
         preset = preset.with_name(f"strata-qwen4-35b-a3b-generated-{len(used)}gpu-vision.json")
-    name = preset.name if q in ("Q4_K_XL", ORCA) else preset.name.replace("qwen4-35b-a3b-", f"qwen4-35b-a3b-{q.lower()}-")
+    sub = re.sub(r"[^a-z0-9._-]+", "-", custom.stem.lower()) if custom else q.lower()
+    name = preset.name if q in ("Q4_K_XL", ORCA) else preset.name.replace("qwen4-35b-a3b-", f"qwen4-35b-a3b-{sub}-")
     out = ROOT / "configs" / "mine" / name
     if not dry:
         out.parent.mkdir(parents=True, exist_ok=True)
         (ROOT / "logs").mkdir(exist_ok=True)
         out.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
     py_run = r".venv\Scripts\python" if WIN else "ulimit -l unlimited\n  .venv/bin/python"
-    say(f"  wrote {out}\n\nStart it:\n  {py_run} serve/server.py --engine strata --config {quote_path(out)} --port 8080")
+    start = f"{py_run} serve/server.py --engine strata --config {quote_path(out)} --port 8080"
+    say(f"  {'would write' if dry else 'wrote'} {out}\n\nStart it:\n  {start}")
+    if gen:
+        say(f"  note: conversation cache {gen['conv_mib']} MiB; with more free RAM you can raise "
+            "--conversation-cache-mib in the config")
+    say(f"\nYour config: {out.resolve()} (start it with ./setup.sh, or the command above; "
+        "configs live in configs/mine/, there is no model.json)")
     if gen:
         say("\nTip: point an AI coding agent at this repository to tune this preset for your cards (README: "
             "\"Tune it for your hardware with an AI agent\", docs/TUNING.md).")

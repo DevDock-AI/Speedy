@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -191,6 +191,20 @@ class SetupHandOver(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 sq.parse_cards("3", None)
 
+    def test_gpu_uuid_without_vram_uses_detected_vram(self):
+        # a 10 GB card named by UUID without --vram-gb used to be taken for 20 GB (the 1x 20 GB 512K preset)
+        from unittest import mock
+        with mock.patch.object(sq, "gpu_table", lambda: {0: ("GPU-ten", 10.0), 1: ("GPU-big", 24.0)}):
+            cards = sq.parse_cards("GPU-ten", None)
+            self.assertEqual(cards, [("GPU-ten", 10.0)])
+            self.assertEqual(sq.pick_preset(cards), (None, []))          # not the measured 20 GB preset
+            self.assertEqual(sq.plan_any(cards)["cards"], [("GPU-ten", 10.0)])   # a generated 10 GB plan
+            self.assertEqual(sq.parse_cards("GPU-ten,GPU-big", None), [("GPU-big", 24.0), ("GPU-ten", 10.0)])
+        err = io.StringIO()
+        with mock.patch.object(sq, "gpu_table", lambda: {}), redirect_stderr(err):
+            self.assertEqual(sq.parse_cards("GPU-x", None), [("GPU-x", 20.0)])   # no detection: the old guess, warned
+        self.assertIn("WARNING", err.getvalue())
+
     def test_second_run_starts_the_qwen4_config(self):
         import setup
         import tempfile
@@ -264,3 +278,131 @@ class Hashes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SetupShTwoCards(unittest.TestCase):
+    """0.7.1 QA blocker: `./setup.sh --family qwen4` on 20 GB + 10 GB handed the installer only the main card
+    (`--gpus 1`), so it wrote the 1-GPU 512K preset.  setup.py's own GPU detection runs here on two fake cards."""
+
+    CARDS = [{"index": 0, "name": "NVIDIA GeForce RTX 3080", "vram_gb": 10.0, "arch": "86", "driver": "580.97"},
+             {"index": 1, "name": "NVIDIA GeForce RTX 3080", "vram_gb": 20.0, "arch": "86", "driver": "580.97"}]
+    TABLE = {0: ("GPU-small", 10.0), 1: ("GPU-big", 20.0)}
+
+    def setup_cmd(self, *argv):
+        import os
+        import setup
+        got = []
+        with tempfile.TemporaryDirectory() as t, \
+                mock.patch.dict(os.environ, {"HOME": t, "XDG_CONFIG_HOME": t + "/cfg", "XDG_DATA_HOME": t + "/data"}), \
+                mock.patch.object(setup, "gpus", return_value=[dict(c) for c in self.CARDS]), \
+                mock.patch.object(setup, "gpu_info", side_effect=lambda i=None: dict(self.CARDS[1 if i is None else int(i)])), \
+                mock.patch.object(setup, "card_speeds", return_value={0: 100, 1: 100}), \
+                mock.patch.object(setup, "install_qwen4", side_effect=lambda a: got.append(setup.qwen4_cmd(a)) or 0), \
+                mock.patch.object(sys, "argv", ["setup.py", "--family", "qwen4", "--yes", "--no-start",
+                                                "--models-dir", t + "/models", *argv]):
+            try:
+                quiet(setup.main)
+            except SystemExit:
+                pass
+        self.assertEqual(len(got), 1, "setup.py did not hand over to the Qwen4 installer")
+        return got[0]
+
+    def test_both_cards_reach_the_installer_and_pick_20g10(self):
+        cmd = self.setup_cmd()
+        self.assertIn("--gpus", cmd)
+        self.assertEqual(sorted(cmd[cmd.index("--gpus") + 1].split(",")), ["0", "1"])
+        with mock.patch.object(sq, "gpu_table", return_value=self.TABLE):
+            preset, used = sq.pick_preset(sq.parse_cards(cmd[cmd.index("--gpus") + 1], None))
+        self.assertEqual(preset, sq.PRESET)
+        self.assertIn("20g10", str(preset))
+        self.assertEqual([u for u, _ in used], ["GPU-big", "GPU-small"])
+
+    def test_an_explicit_single_card_stays_single(self):
+        cmd = self.setup_cmd("--gpu", "1")
+        self.assertEqual(cmd[cmd.index("--gpus") + 1], "1")
+
+
+def sparse_reuse_folder(root: Path) -> Path:
+    """Every Q4_K_XL file setup_qwen4 needs, at its real size but sparse (no disk used), under root/old."""
+    old = root / "old"
+    names = [(sq.shard("Q4_K_XL", 1), sq.QUANTS["Q4_K_XL"][0]), (sq.shard("Q4_K_XL", 2), sq.ple("Q4_K_XL")[0])]
+    names += [(k, v[0]) for k, v in sq.FILES.items()]
+    for n, size in names:
+        f = old / n
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with open(f, "wb") as fh:
+            fh.truncate(size)
+    return old
+
+
+class ReuseFromDisk(unittest.TestCase):
+    """0.7.1 QA: a --reuse-from folder holding every file still stopped with "not enough disk space ... 43 GB needed"."""
+
+    def test_files_to_link_need_no_new_space(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(sq, "SEARCH_DIRS", []) as dirs:
+            dirs.append(sparse_reuse_folder(Path(t)))
+            need = sq.need_disk_gb("Q4_K_XL", False, True, Path(t) / "models" / "qwen4-35b-a3b")
+        self.assertLess(need, 2.0)                     # only the pack is left to make
+
+    def test_without_reuse_everything_counts(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(sq, "SEARCH_DIRS", []):
+            need = sq.need_disk_gb("Q4_K_XL", False, True, Path(t) / "models")
+        self.assertGreater(need, 35.0)
+
+    def test_a_copy_across_file_systems_counts(self):
+        src, probe = mock.Mock(), mock.Mock()
+        src.stat.return_value.st_dev, probe.stat.return_value.st_dev = 1, 2
+        with mock.patch.object(sq, "WIN", True):
+            self.assertTrue(sq.reuse_needs_space(src, probe))     # Windows: no symlink right, adopt() copies
+        with mock.patch.object(sq, "WIN", False):
+            self.assertFalse(sq.reuse_needs_space(src, probe))    # a symbolic link
+        probe.stat.return_value.st_dev = 1
+        with mock.patch.object(sq, "WIN", True):
+            self.assertFalse(sq.reuse_needs_space(src, probe))    # a hard link
+        self.assertTrue(sq.reuse_needs_space(None, probe))
+
+
+class DryRunReuse(unittest.TestCase):
+    """0.7.1 QA: --dry-run skipped the reuse lookup and said "download (24.7 GB)" for files --reuse-from would link."""
+
+    def test_dry_run_reports_reuse(self):
+        with tempfile.TemporaryDirectory() as t:
+            old = sparse_reuse_folder(Path(t))
+            _, out = quiet(sq.main, ["--dry-run", "--yes", "--gpus", "A,B", "--vram-gb", "20,10",
+                                     "--models-dir", t + "/models", "--reuse-from", str(old)])
+        self.assertIn("would reuse", out)
+        self.assertNotIn("download " + sq.shard("Q4_K_XL", 1), out)
+        self.assertNotIn("download mmproj-F16.gguf", out)
+
+
+class DryRunWords(unittest.TestCase):
+    def test_dry_run_says_would_write(self):
+        with tempfile.TemporaryDirectory() as t:
+            _, out = quiet(sq.main, ["--dry-run", "--yes", "--gpus", "A,B", "--vram-gb", "20,10", "--models-dir", t])
+        self.assertIn("would write", out)
+        self.assertNotIn("  wrote ", out)
+
+
+class SetupShPassThrough(unittest.TestCase):
+    """0.7.1 QA: ./setup.sh had no --dry-run and dropped --engine before the Qwen4 installer."""
+
+    def test_engine_and_dry_run_reach_the_installer(self):
+        import setup
+        cmd = setup.qwen4_cmd(argparse.Namespace(yes=False, models_dir=None, build=False, gpus=None, gpu=None,
+                                                 engine="/my/strata-qwen4", dry_run=True))
+        self.assertEqual(cmd[cmd.index("--engine") + 1], "/my/strata-qwen4")
+        self.assertIn("--dry-run", cmd)
+        r = subprocess.run([sys.executable, str(ROOT / "setup.py"), "--family", "qwen4", "--dry-run", "--engine", "/x", "--help"],
+                           capture_output=True, text=True, timeout=120)
+        self.assertNotIn("unrecognized arguments", r.stderr)
+        r = subprocess.run([sys.executable, str(ROOT / "setup.py"), "--family", "qwen", "--dry-run"],
+                           capture_output=True, text=True, timeout=120)
+        self.assertIn("is a Qwen4 option", r.stderr)
+
+
+class Banner(unittest.TestCase):
+    def test_qwen4_banner_names_qwen4(self):
+        import setup
+        self.assertEqual(setup.family_title("qwen4"), "Qwen4-35B-A3B")
+        self.assertEqual(setup.family_title(None), "Qwen3.8-Flash-Next")
+        self.assertEqual(setup.family_title("qwen"), "Qwen3.8-Flash-Next")

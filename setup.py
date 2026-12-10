@@ -683,6 +683,14 @@ QWEN4_FAMILY = {
 }
 
 
+def family_title(family) -> str:
+    """The model name the setup banner shows for --family (0.7.1 QA: a Qwen4 install said Qwen3.8-Flash-Next)."""
+    for fams in (QWEN4_FAMILY, MULTI_FILE_FAMILIES, OWN_PATH_FAMILIES):
+        if family in fams:
+            return fams[family]["title"]
+    return "Qwen3.8-Flash-Next"
+
+
 def qwen4_recommended(hip: bool, cards: list) -> bool:
     """Qwen4 is the menu's default on NVIDIA (Linux and Windows) when one of its presets fits: one card of 20 GB or
     more, or two cards with about 30 GB together (the measured 20 GB + 10 GB).  Two 10 GB cards (20 GB in all) do not
@@ -746,11 +754,17 @@ def qwen4_cmd(a) -> list:
         cmd += ["--models-dir", str(a.models_dir)]
     if getattr(a, "build", False):
         cmd.append("--build")
+    if getattr(a, "engine", None):
+        cmd += ["--engine", str(a.engine)]
+    if getattr(a, "dry_run", False):
+        cmd.append("--dry-run")
     if getattr(a, "quant", None):                      # #38: --quant Q8_0 / Q6_K / orca reached setup.sh, not the installer
         cmd += ["--quant", a.quant]
     for d in dict.fromkeys([*(getattr(a, "reuse_from", None) or []), *([a.gguf_dir] if getattr(a, "gguf_dir", None) else [])]):
         cmd += ["--reuse-from", str(d)]
-    pick = getattr(a, "gpus", None) or (str(a.gpu) if getattr(a, "gpu", None) is not None else None)
+    sel = getattr(a, "_gpu_sel", None)                 # the cards setup chose (asked, roles or --gpu/--gpus): ALL of them.  a.gpu is
+    pick = (",".join(str(i) for i in sel) if sel else  # only the main card after detection (0.7.1 QA: 20+10 got the 1x preset)
+            getattr(a, "gpus", None) or (str(a.gpu) if getattr(a, "gpu", None) is not None else None))
     if pick and str(pick).strip().lower() != "all":     # nvidia-smi numbers: setup_qwen4.py reads their UUIDs and VRAM
         cmd += ["--gpus", str(pick)]
     return cmd
@@ -9356,6 +9370,8 @@ def main() -> int:
     ap.add_argument("--context", type=int)
     ap.add_argument("--quant", choices=["Q4_K_XL", "Q3_K_XL", "Q2_K_XL", "Q6_K", "Q8_0", "orca"],
                     help="Qwen4 only (implies --family qwen4): the file to install, handed to tools/setup_qwen4.py")
+    ap.add_argument("--engine", metavar="PATH", help="Qwen4 only: an engine already built for the Qwen4 shape, handed to tools/setup_qwen4.py")
+    ap.add_argument("--dry-run", action="store_true", help="Qwen4 only: show what the Qwen4 installer would download, link and write; change nothing")
     ap.add_argument("--reuse-from", action="append", default=[], metavar="DIR",
                     help="Qwen4: a folder with GGUFs already downloaded; same name+size+SHA-256 is linked, not downloaded")
     ap.add_argument("--rope-scaling", choices=["none", "linear", "yarn"],
@@ -9498,6 +9514,9 @@ def main() -> int:
         a.family = "qwen4"                             # #38: --quant is a Qwen4 option; it alone picks Qwen4
     if a.quant and a.family not in QWEN4_FAMILY:
         ap.error("--quant is a Qwen4 option (--family qwen4); other families use --model")
+    for opt, val in (("--engine", a.engine), ("--dry-run", a.dry_run)):
+        if val and a.family is not None and a.family not in QWEN4_FAMILY:
+            ap.error(f"{opt} is a Qwen4 option (--family qwen4)")
     own_folder_aliases(a)
     if a.model and a.model not in MODELS and a.family not in PREVIEW_FAMILIES and a.family not in MULTI_FILE_FAMILIES:
         ap.error(f"--model {a.model} is a size of " + ", ".join(f"--family {f}" for f, d in {**PREVIEW_FAMILIES, **MULTI_FILE_FAMILIES}.items()
@@ -9546,9 +9565,7 @@ def main() -> int:
             a.gpus = ",".join(str(i) for i in order)
         else:
             a.gpu = order[0]
-    say("Strata - " + (MULTI_FILE_FAMILIES[a.family]["title"] if a.family in MULTI_FILE_FAMILIES else
-                       OWN_PATH_FAMILIES[a.family]["title"] if a.family in OWN_PATH_FAMILIES else "Qwen3.8-Flash-Next")
-        + " on a normal PC (a GPU + system RAM + CPU)")
+    say("Strata - " + family_title(a.family) + " on a normal PC (a GPU + system RAM + CPU)")
     have = installed_configs()
     # A plain start of an installed model finds everything where it already is: it creates, moves and copies nothing
     # (the model paths are in the run config; the data folder is the one settings.json remembers).  Setting up, checking,
@@ -9740,6 +9757,7 @@ def main() -> int:
         gpu = {**gpu, "count": len(amd), "archs": sorted({g["arch"] for g in chosen})}
         chosen = [gpu] + chosen[1:]
         sel = [g["index"] for g in chosen]
+        a._gpu_sel = list(sel)
         multi = sel if len(sel) > 1 else []
         a.gpu = gpu["index"] if len(amd) > 1 else a.gpu
         if multi:
@@ -9765,6 +9783,7 @@ def main() -> int:
             gpu_table(found)
         sel = choose_gpus(a, found)                    # asked when two or more cards can share the model
         multi = sel if len(sel) > 1 else []
+        a._gpu_sel = list(sel)                         # every chosen card, for installers that size for all of them (Qwen4)
         a.gpu = sel[-1] if getattr(a, "_roles", None) else sel[0]   # the main GPU: the checks and the sizing below are its (roles: Main is last)
         GPU_PICK = a.gpu
         gpu = gpu_info(a.gpu)

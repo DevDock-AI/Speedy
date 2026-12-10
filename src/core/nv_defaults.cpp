@@ -3,6 +3,7 @@
 
 #include "strata/core/defaults_026.hpp"
 #include "strata/core/emulate.hpp"
+#include "strata/core/q4_opt.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -46,7 +47,26 @@ std::vector<std::pair<std::string, std::string>> nv_default_env(int major, int m
             {"STRATA_GU_SWIGLU", "1"},           // -0.8, -1.4
             {"STRATA_QSA_ROWS", "1"},            // -0.5, -1.2
             {"STRATA_B6_MMVQ_ROWS", "1"},        // A4000 0, 3060 -1.7
+            // Strata 0.2.28's sm_86 table (0.2.19 / 0.2.20 rows), the prompt-path switches only: the PLE rows up raw +
+            // on their own stream (IQ4_NL PLE tables), the fused K-quant prompt
+            // kernels, the hyper-connection read's fused up projection + mix (33+ token chunks).  Each NAME=0 turns it off.
+            // Not taken: LFUSE / EXP_MODE (decode; A/B first on the Speedy verify path), Q80_ROWS1 / PREFILL_CPU_SHARE_NT (no code here).
+            // STRATA_DEQUANT_SIDE stays off: off as in the tested 20GB+10GB Qwen4 setup (opt in with =1).
+            {"STRATA_PLE_COMPACT", "1"},
+            {"STRATA_PLE_COPY_STREAM", "1"},
+            {"STRATA_PF_FUSED_KQ", "1"},
+            {"STRATA_HC_UPMIX", "1"},
+            // STRATA_PF_FUSED/_KQD are not here (read at static init): the Qwen4 presets + tools/setup_qwen4.py set them.
         };
+#ifdef STRATA_Q4_OPT
+        // Strata 0.2.28 qwen4-opt (the Qwen4-35B build only; upstream RTX 3090: decode 165.6 -> 181.4 tok/s).  STRATA_QFUSE no longer blocks the
+        // one-token self-commit in this build (verify.cpp STRATA_QFUSE_BLOCKS_SELF_COMMIT); STRATA_SMALL_UNR=3 switches the 2048-wide bf16 router /
+        // GDN a/b reads (bitwise the plain loops).  STRATA_Q4_OPT=0 leaves both out (and switches every Q4_OPT path off).
+        if (strata::core::q4_opt_enabled()) {
+            t.push_back({"STRATA_QFUSE", "1"});
+            t.push_back({"STRATA_SMALL_UNR", "3"});
+        }
+#endif
     } else if (mj == 6 && mn == 0) {
         if (off("STRATA_SM60_PERF")) return t;
         t = {
