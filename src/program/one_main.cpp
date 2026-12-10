@@ -9,7 +9,7 @@
 //   --engine NAME / STRATA_ENGINE=NAME  -> that part (flash_next | qwen4_35b | inkling | dsv41); --engine is removed from argv
 //   --engines                   -> lists the parts and exits
 //   --which-engine              -> prints the part the command line would run (and the header it read) and exits
-//   otherwise                   -> the part for the --native / --model file or --pack directory; no model -> flash_next (the default
+//   otherwise                   -> the part for the --native / --model file (else a DeepSeek-V4.1 --pack directory); no model -> flash_next (the default
 //                                  engine, as the plain `strata` was: --help, --version, --families stay its own)
 #include "strata/program/engine_pick.hpp"
 
@@ -71,14 +71,25 @@ int main(int argc, char** argv) {
     }
     strata::program::ModelHeader h;
     if (!forced) {
+        bool found = false;
         for (size_t i = 1; i + 1 < args.size(); ++i) {
-            if (std::strcmp(args[i], "--native") != 0 && std::strcmp(args[i], "--model") != 0 &&
-                std::strcmp(args[i], "--pack") != 0)
-                continue;
+            if (std::strcmp(args[i], "--native") != 0 && std::strcmp(args[i], "--model") != 0) continue;
             h = strata::program::read_model_header(args[i + 1]);
             part = strata::program::pick_engine_part(h);
             why = std::string("model header of ") + args[i + 1];
+            found = true;
             break;
+        }
+        // no model file: a --pack directory decides only when it is a DeepSeek-V4.1 pack (ds4.txt); the Qwen engines'
+        // own --pack (beside --native) never gets here, and any other pack keeps the default engine
+        for (size_t i = 1; !found && i + 1 < args.size(); ++i) {
+            if (std::strcmp(args[i], "--pack") != 0) continue;
+            const strata::program::ModelHeader ph = strata::program::read_model_header(args[i + 1]);
+            if (ph.kind != strata::program::ModelFileKind::Ds4Pack) continue;
+            h = ph;
+            part = strata::program::pick_engine_part(h);
+            why = std::string("DeepSeek-V4.1 pack ") + args[i + 1];
+            found = true;
         }
     }
     if (which) {
