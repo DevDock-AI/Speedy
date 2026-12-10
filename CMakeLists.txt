@@ -361,6 +361,10 @@ if(STRATA_BUILD_TESTS)
   add_executable(batch_read_test tests/program/batch_read_test.cpp)
   target_include_directories(batch_read_test PRIVATE include)
   add_test(NAME batch_read_test COMMAND batch_read_test)
+  # the GDN chunk KKT shared-memory layouts (sm_75 swizzled, padded elsewhere): host-only arithmetic
+  add_executable(gdn_chunk_layout_test tests/program/gdn_chunk_layout_test.cpp)
+  target_include_directories(gdn_chunk_layout_test PRIVATE include)
+  add_test(NAME gdn_chunk_layout_test COMMAND gdn_chunk_layout_test)
   # the model's geometry from its metadata, and the check against the kernels' compiled shape (synthetic)
   # Qwen4-35B-A3B: 40 trunk layers everywhere (geometry readers, the native-dense/tp trunk filter, the pack); real files via args
   add_executable(qwen4_trunk_test tests/core/qwen4_trunk_test.cpp)
@@ -1539,6 +1543,15 @@ endif()
     target_link_libraries(gdn_chunk_parity PRIVATE strata_prefill ${_strata_gpu_runtime_target})
     add_test(NAME gdn_chunk_parity COMMAND gdn_chunk_parity --selftest)
     set_tests_properties(gdn_chunk_parity PROPERTIES SKIP_RETURN_CODE 77)
+    # the same parity on the Turing (sm_75) KKT tile layout (unpadded, XOR-swizzled), emulated on this card
+    add_test(NAME gdn_chunk_parity_sm75 COMMAND gdn_chunk_parity --selftest)
+    set_tests_properties(gdn_chunk_parity_sm75 PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "STRATA_EMULATE_CC=75")
+    # the KKT kernel's Turing tile layout bitwise against the padded one, on this card (any shape build)
+    add_executable(gdn_chunk_kkt_layout_parity src/kernels/gdn_chunk_kkt_layout_parity.cpp)
+    target_include_directories(gdn_chunk_kkt_layout_parity PRIVATE ${_strata_gpu_include_directories})
+    target_link_libraries(gdn_chunk_kkt_layout_parity PRIVATE strata_prefill ${_strata_gpu_runtime_target})
+    add_test(NAME gdn_chunk_kkt_layout_parity COMMAND gdn_chunk_kkt_layout_parity)
+    set_tests_properties(gdn_chunk_kkt_layout_parity PROPERTIES SKIP_RETURN_CODE 77)
 
     # v100/gdn-chunk: the micro benchmark (CUDA events, real GDN shapes): chunked vs recurrent prompt path.
     add_executable(gdn_chunk_bench bench/gdn_chunk_bench.cpp)
@@ -1591,6 +1604,14 @@ endif()
   target_include_directories(quantize_act_parity PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(quantize_act_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
   add_test(NAME quantize_act_parity COMMAND quantize_act_parity --selftest)
+
+  # the bf16 -> Q8_0 pack quantizer, byte-exact (guards the ptxas F2I.U8.F16 scale-byte miscompile)
+  if(STRATA_ENABLE_CUDA)
+    add_executable(fused_gr_q8_parity src/kernels/fused_gr_q8_parity.cpp)
+    target_include_directories(fused_gr_q8_parity PRIVATE ${_strata_gpu_include_directories})
+    target_link_libraries(fused_gr_q8_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+    add_test(NAME fused_gr_q8_parity COMMAND fused_gr_q8_parity)
+  endif()
 
   # the verify window's routing in one multi-column BF16 projection + one top-k, bitwise the per-token calls
   add_executable(route_window_parity src/kernels/route_window_parity.cpp)
@@ -3058,7 +3079,7 @@ if(STRATA_BUILD_TESTS)
   if(STRATA_SHAPE STREQUAL "qwen4_35b")
     set(_strata_shape_bound_tests
         file_expert_source_test expert_layout_test native_dense_ple_key_test gdn_harness_smoke gr_upmix_parity
-        lm_kernels_parity gdn_chunk_parity route_resident_parity cvec_parity s2_expert_grouped_parity
+        lm_kernels_parity gdn_chunk_parity gdn_chunk_parity_sm75 route_resident_parity cvec_parity s2_expert_grouped_parity
         prefill_fused_moe_test prefill_fused_iq_test prefill_fused_iq_test_q2n prefill_fused_iq_test_nt256
         prefill_fused_iq_test_f16 prefill_fused_iq_test_ws)
   else()

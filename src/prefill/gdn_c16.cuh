@@ -260,7 +260,11 @@ __global__ void __launch_bounds__(G16_THREADS, 2) gdn_c16_scan_kernel(float* __r
     if (warp == consumers) {   // the producer
         for (int chunk = 0; chunk < chunks; ++chunk) {
             const int slot = chunk % G16_STAGES;
-            if (chunk >= G16_STAGES) g16_bar_wait(&sm.empty[slot], ((chunk / G16_STAGES) - 1) & 1);
+            if (chunk >= G16_STAGES) {
+                const unsigned prev_p = ((chunk / G16_STAGES) - 1) & 1;
+                g16_bar_wait(&sm.empty[slot], prev_p);
+                g16_bar_wait(&sm.full[slot], prev_p);   // already complete; gives each thread arrive -> wait order
+            }
             G16Shared::Stage& st = sm.stage[slot];
             const uint4* qs = reinterpret_cast<const uint4*>(qkp + chunk);
             uint4* qd = reinterpret_cast<uint4*>(&st.qk);
@@ -291,6 +295,7 @@ __global__ void __launch_bounds__(G16_THREADS, 2) gdn_c16_scan_kernel(float* __r
         for (int chunk = 0; chunk < chunks; ++chunk) {
             const int slot = chunk % G16_STAGES;
             g16_bar_wait(&sm.full[slot], (chunk / G16_STAGES) & 1);
+            if (lane == 0 && chunk >= G16_STAGES) g16_bar_wait(&sm.empty[slot], ((chunk / G16_STAGES) - 1) & 1);
             const G16Shared::Stage& sg = sm.stage[slot];
             const G16Ctl& p = sg.ctl;
             float pred[4] = {}, hist[4] = {};
@@ -334,13 +339,15 @@ __global__ void __launch_bounds__(G16_THREADS, 2) gdn_c16_scan_kernel(float* __r
                 g16_mma_bf16(st[mi], af, d0, d1);
             }
             __syncwarp();
-            if (lane == 0) g16_bar_arrive(&sm.empty[slot]);
+            // no arrive the producer never waits for: a phase left pending at exit is what synccheck reports
+            if (lane == 0 && chunk + G16_STAGES < chunks) g16_bar_arrive(&sm.empty[slot]);
         }
 #pragma unroll
         for (int mi = 0; mi < S / 16; ++mi)
 #pragma unroll
             for (int i = 0; i < 4; ++i) sbase[(size_t) (mi * 16 + g + (i / 2) * 8) * rs + (i % 2)] = st[mi][i];
     }
+    __syncthreads();   // no warp leaves while another still uses the block's barriers
 #else
     __trap();
 #endif

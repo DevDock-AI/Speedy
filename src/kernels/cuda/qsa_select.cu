@@ -800,7 +800,11 @@ constexpr int TK_PER_MAX = TK_PER;
 #endif
 
 __device__ __forceinline__ int block_excl_scan(int v, int* s_warp, int& total) {
-    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    const int lane = threadIdx.x & 31;
+    int warp = threadIdx.x >> 5;
+    // keep nvcc 13.0 (sm_120) from CSE-hoisting (tid >> 5) * 4 as (tid >> 3) across the lane branches, which
+    // misaligned the s_warp address
+    asm("" : "+r"(warp));
     int x = v;
 #pragma unroll
     for (int o = 1; o < 32; o <<= 1) {

@@ -10,6 +10,8 @@
 // registers - the chunk-serial scan of the reference's fwd kernel).  The per-chunk 64x64 matrices A and P are
 // computed once per (chunk, head) by the kkt kernel and read by the four column slices.
 #include "strata/prefill/gdn_chunk.hpp"
+#include "strata/core/emulate.hpp"
+#include "strata/prefill/gdn_chunk_layout.hpp"
 
 #include <cuda_runtime.h>
 #if !defined(__HIPCC__)
@@ -21,12 +23,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
+#include <cstring>
+#include <vector>
 
 namespace strata::prefill {
 namespace {
 
 constexpr int S = 128, HK = 16, HV = 48, C = 10240;  // the geometry of src/prefill/kernels.cu
 constexpr int CH = 64;                               // tokens per chunk (the reference's chunk)
+constexpr int KKT_SMEM_PADDED_BYTES = (int) strata::prefill::gdn_kkt_smem_bytes(S, strata::prefill::GdnKktLayout::Padded);
+constexpr int KKT_SMEM_SWIZZLED_BYTES = (int) strata::prefill::gdn_kkt_smem_bytes(S, strata::prefill::GdnKktLayout::Swizzled);
 constexpr int NS = 32;                               // value columns per fwd CTA
 constexpr int NSE = S / NS;                          // 4 slices per head
 constexpr int SEG = 32;                              // chunks per pipeline segment (sizes the workspace)
@@ -69,13 +75,20 @@ __global__ void __launch_bounds__(CH) gdn_chunk_cumsum_kernel(float* __restrict_
 // in f32 (CH x CH per chunk-head; the upper triangle of A and P is never written and never read).  Every
 // decay factor is a decay from a LATER token back to an EARLIER one - <= 1 for a real GDN gate - so nothing
 // here can overflow, and delta stays O(beta v) in the fwd solve (gdn_chunk.hpp derives the form).
+template<bool SWIZZLED>
 __global__ void __launch_bounds__(128) gdn_chunk_kkt_kernel(float* __restrict__ A, float* __restrict__ P,
                                                             const float* __restrict__ h,
                                                             const float* __restrict__ beta,
                                                             const float* __restrict__ gcum, int nchunks) {
-    // 2 * CH * SP f32: the k and q tiles (opt-in, > 48 KB).  SP pads the row so the dot loop's row-strided
-    // reads do not all land in one shared bank (S = 128 floats is a whole number of bank rows).
-    constexpr int SP = S + 1;
+    // 2 * CH * SP f32: the k and q tiles (opt-in, > 48 KB).  The padded layout adds one float per row so the
+    // dot loop's row-strided reads do not all land in one shared bank (S = 128 floats is a whole number of bank
+    // rows).  Turing (sm_75) cannot take the padded tiles - 66,048 B, 512 B past its 64 KiB opt-in limit - so it
+    // keeps S columns and XOR-permutes them by row instead; every other target keeps the padded layout.
+    constexpr int SP = S + (SWIZZLED ? 0 : 1);
+    constexpr strata::prefill::GdnKktLayout KKT_LAYOUT = SWIZZLED ? strata::prefill::GdnKktLayout::Swizzled
+                                                                   : strata::prefill::GdnKktLayout::Padded;
+    static_assert(S % 32 == 0, "KKT swizzle requires a whole number of 32-bank rows");
+#define KKT_AT(row, col) strata::prefill::gdn_kkt_index<KKT_LAYOUT>(row, col, S)
     extern __shared__ float sh[];
     float* ks = sh;
     float* qs = sh + CH * SP;
@@ -85,8 +98,8 @@ __global__ void __launch_bounds__(128) gdn_chunk_kkt_kernel(float* __restrict__ 
     const float* qh_ = h + base * C + (size_t) qh * S;
     for (int i = threadIdx.x; i < CH * S; i += blockDim.x) {
         const int t = i / S, j = i % S;
-        ks[t * SP + j] = kh[(size_t) t * C + j];
-        qs[t * SP + j] = qh_[(size_t) t * C + j];
+        ks[KKT_AT(t, j)] = kh[(size_t) t * C + j];
+        qs[KKT_AT(t, j)] = qh_[(size_t) t * C + j];
     }
     __syncthreads();
     float* Ap = A + ((size_t) ch * HV + hh) * CH * CH;
@@ -98,20 +111,21 @@ __global__ void __launch_bounds__(128) gdn_chunk_kkt_kernel(float* __restrict__ 
         float pq = 0.0f, pq1 = 0.0f;
 #pragma unroll 4
         for (int i = 0; i < S; i += 2) {
-            pq = fmaf(qs[t * SP + i], ks[s * SP + i], pq);
-            pq1 = fmaf(qs[t * SP + i + 1], ks[s * SP + i + 1], pq1);
+            pq = fmaf(qs[KKT_AT(t, i)], ks[KKT_AT(s, i)], pq);
+            pq1 = fmaf(qs[KKT_AT(t, i + 1)], ks[KKT_AT(s, i + 1)], pq1);
         }
         Pp[t * CH + s] = (pq + pq1) * dec;
         if (s < t) {
             float pk = 0.0f, pk1 = 0.0f;
 #pragma unroll 4
             for (int i = 0; i < S; i += 2) {
-                pk = fmaf(ks[t * SP + i], ks[s * SP + i], pk);
-                pk1 = fmaf(ks[t * SP + i + 1], ks[s * SP + i + 1], pk1);
+                pk = fmaf(ks[KKT_AT(t, i)], ks[KKT_AT(s, i)], pk);
+                pk1 = fmaf(ks[KKT_AT(t, i + 1)], ks[KKT_AT(s, i + 1)], pk1);
             }
             Ap[t * CH + s] = (pk + pk1) * dec * beta[(base + t) * HV + hh];
         }
     }
+#undef KKT_AT
 }
 
 // The chunk-serial scan: one CTA per (v head, 32-column slice), state in registers, all chunks in order.
@@ -504,7 +518,7 @@ int gdn_chunk_cc_of(int dev) {
             cudaGetLastError();
             return 0;
         }
-        cc[dev] = p.major * 10 + p.minor;
+        cc[dev] = strata::cc_major_of(p.major) * 10 + strata::cc_minor_of(p.minor);   // STRATA_EMULATE_CC answers here too
     }
     return cc[dev];
 }
@@ -550,9 +564,12 @@ void gdn_chunk_recurrence(float* state, const float* h, const float* gate, const
         dev = 0;
     }
 #if !defined(__HIPCC__)
-    const bool wmma_ok = gdn_chunk_cc_of(dev) == 70;
+    const int cc = gdn_chunk_cc_of(dev);
+    const bool wmma_ok = cc == 70;
+    const bool kkt_swizzled = strata::prefill::gdn_kkt_cuda_layout(cc) == strata::prefill::GdnKktLayout::Swizzled;
 #else
     const bool wmma_ok = false;
+    const bool kkt_swizzled = false;   // HIP keeps its layout here
 #endif
     // The shared-memory opt-in is a property of the DEVICE's context, not the process: a layer split runs
     // this call on more than one card, and each card needs its own cudaFuncSetAttribute before that card's
@@ -565,9 +582,11 @@ void gdn_chunk_recurrence(float* state, const float* h, const float* gate, const
     {
         std::lock_guard<std::mutex> lk(attr_mu);
         if (dev >= 0 && dev < 64 && !attr_done[dev]) {
-            const cudaError_t ek = cudaFuncSetAttribute(gdn_chunk_kkt_kernel,
-                                                        cudaFuncAttributeMaxDynamicSharedMemorySize,
-                                                        2 * CH * (S + 1) * (int) sizeof(float));
+            const cudaError_t ek = kkt_swizzled
+                ? cudaFuncSetAttribute(gdn_chunk_kkt_kernel<true>, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                       KKT_SMEM_SWIZZLED_BYTES)
+                : cudaFuncSetAttribute(gdn_chunk_kkt_kernel<false>, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                       KKT_SMEM_PADDED_BYTES);
             const cudaError_t ew = cudaFuncSetAttribute(gdn_chunk_wmma_kernel,
                                                         cudaFuncAttributeMaxDynamicSharedMemorySize, WMMA_SMEM);
             cudaGetLastError();
@@ -603,8 +622,12 @@ void gdn_chunk_recurrence(float* state, const float* h, const float* gate, const
                 state, oc + t0 * HV * S, h + t0 * C, beta + t0 * HV, w.gcum, nch);
             check("wmma");
         } else {
-            gdn_chunk_kkt_kernel<<<dim3((unsigned) nch, HV), 128, 2 * CH * (S + 1) * sizeof(float), cs>>>(
-                w.A, w.P, h + t0 * C, beta + t0 * HV, w.gcum, nch);
+            if (kkt_swizzled)
+                gdn_chunk_kkt_kernel<true><<<dim3((unsigned) nch, HV), 128, KKT_SMEM_SWIZZLED_BYTES, cs>>>(
+                    w.A, w.P, h + t0 * C, beta + t0 * HV, w.gcum, nch);
+            else
+                gdn_chunk_kkt_kernel<false><<<dim3((unsigned) nch, HV), 128, KKT_SMEM_PADDED_BYTES, cs>>>(
+                    w.A, w.P, h + t0 * C, beta + t0 * HV, w.gcum, nch);
             check("kkt");
         }
         if (prof) {
@@ -631,6 +654,59 @@ void gdn_chunk_recurrence(float* state, const float* h, const float* gate, const
         cudaEventDestroy(pe1);
     }
 #endif
+}
+
+int gdn_chunk_kkt_layout_selftest(int nchunks) {
+    if (nchunks < 1) nchunks = 1;
+    const size_t nh = (size_t) nchunks * CH * C, ng = (size_t) nchunks * CH * HV;
+    const size_t nap = (size_t) nchunks * HV * CH * CH;
+    std::vector<float> hh(nh), bh(ng), gh(ng);
+    uint64_t r = 0x9E3779B97F4A7C15ull;
+    auto rnd = [&r] {   // splitmix64 -> [-1, 1)
+        uint64_t z = (r += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return (float) ((double) ((z ^ (z >> 31)) >> 11) * (2.0 / 9007199254740992.0) - 1.0);
+    };
+    for (float& v : hh) v = rnd() * 0.25f;
+    for (float& v : bh) v = 0.5f + 0.5f * rnd();
+    for (size_t t = 0; t < (size_t) nchunks * CH; ++t)   // a decreasing cumulative log gate per head, as the cumsum gives
+        for (int hv = 0; hv < HV; ++hv) gh[t * HV + hv] = -0.01f * (float) (t % CH) * (1.0f + 0.5f * rnd());
+    float *dh = nullptr, *db = nullptr, *dg = nullptr, *A[2] = {}, *P[2] = {};
+    int rc = 2;
+    std::vector<float> a0(nap), a1(nap), p0(nap), p1(nap);
+    if (cudaMalloc(&dh, nh * 4) != cudaSuccess || cudaMalloc(&db, ng * 4) != cudaSuccess ||
+        cudaMalloc(&dg, ng * 4) != cudaSuccess)
+        goto done;
+    for (int i = 0; i < 2; ++i)
+        if (cudaMalloc(&A[i], nap * 4) != cudaSuccess || cudaMalloc(&P[i], nap * 4) != cudaSuccess ||
+            cudaMemset(A[i], 0, nap * 4) != cudaSuccess || cudaMemset(P[i], 0, nap * 4) != cudaSuccess)
+            goto done;
+    if (cudaMemcpy(dh, hh.data(), nh * 4, cudaMemcpyHostToDevice) != cudaSuccess ||
+        cudaMemcpy(db, bh.data(), ng * 4, cudaMemcpyHostToDevice) != cudaSuccess ||
+        cudaMemcpy(dg, gh.data(), ng * 4, cudaMemcpyHostToDevice) != cudaSuccess)
+        goto done;
+    if (cudaFuncSetAttribute(gdn_chunk_kkt_kernel<false>, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                             KKT_SMEM_PADDED_BYTES) != cudaSuccess ||
+        cudaFuncSetAttribute(gdn_chunk_kkt_kernel<true>, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                             KKT_SMEM_SWIZZLED_BYTES) != cudaSuccess)
+        goto done;
+    gdn_chunk_kkt_kernel<false><<<dim3((unsigned) nchunks, HV), 128, KKT_SMEM_PADDED_BYTES>>>(A[0], P[0], dh, db, dg, nchunks);
+    gdn_chunk_kkt_kernel<true><<<dim3((unsigned) nchunks, HV), 128, KKT_SMEM_SWIZZLED_BYTES>>>(A[1], P[1], dh, db, dg, nchunks);
+    if (cudaDeviceSynchronize() != cudaSuccess ||
+        cudaMemcpy(a0.data(), A[0], nap * 4, cudaMemcpyDeviceToHost) != cudaSuccess ||
+        cudaMemcpy(a1.data(), A[1], nap * 4, cudaMemcpyDeviceToHost) != cudaSuccess ||
+        cudaMemcpy(p0.data(), P[0], nap * 4, cudaMemcpyDeviceToHost) != cudaSuccess ||
+        cudaMemcpy(p1.data(), P[1], nap * 4, cudaMemcpyDeviceToHost) != cudaSuccess)
+        goto done;
+    rc = std::memcmp(a0.data(), a1.data(), nap * 4) == 0 && std::memcmp(p0.data(), p1.data(), nap * 4) == 0 ? 0 : 1;
+done:
+    if (rc == 2) (void) cudaGetLastError();
+    cudaFree(dh);
+    cudaFree(db);
+    cudaFree(dg);
+    for (int i = 0; i < 2; ++i) cudaFree(A[i]), cudaFree(P[i]);
+    return rc;
 }
 
 }  // namespace strata::prefill
