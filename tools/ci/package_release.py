@@ -75,7 +75,11 @@ def main() -> int:
     zpath.unlink(missing_ok=True)
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name in [*files, "BUILD.json"]:
-            z.write(pkg / name, name)
+            info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3                     # Unix: the mode below is honoured by unzip/zipfile on Linux
+            info.external_attr = (0o100644 if name == "BUILD.json" else 0o100755) << 16
+            z.writestr(info, (pkg / name).read_bytes(), compresslevel=9)
     with zipfile.ZipFile(zpath) as z:        # read back: the members, and a BUILD.json setup can parse
         names = sorted(z.namelist())
         want = sorted([*files, "BUILD.json"])

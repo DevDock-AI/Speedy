@@ -17,8 +17,11 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "tools" / "ci")]
+HERE = Path(__file__).resolve().parent
+TOOLS_ROOT = HERE.parents[1]            # the checkout these scripts and release.yml come from (the workflow's commit)
+# --src DIR: the source tree being released (an older tag's tree when release.yml rebuilds one); default TOOLS_ROOT
+ROOT = Path(sys.argv[sys.argv.index("--src") + 1]).resolve() if "--src" in sys.argv else TOOLS_ROOT
+sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(HERE)]
 import package_release as pr  # noqa: E402
 import setup  # noqa: E402
 import setup_qwen4 as sq  # noqa: E402
@@ -43,7 +46,7 @@ def pins(path: Path) -> dict[str, str]:
 
 def main() -> int:
     online = "--online" in sys.argv
-    wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    wf = (TOOLS_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 
     llama = set(re.findall(r"QWEN4_LLAMA:\s*([0-9a-f]{40})", wf))
     check(llama == {sq.QWEN4_LLAMA_CPP_COMMIT},
@@ -65,12 +68,12 @@ def main() -> int:
         check({str(v): k for k, v in wf_archs.items()} == sq.FAMILY_OF_ARCH,
               f"release.yml ARCHS {wf_archs} != setup_qwen4.FAMILY_OF_ARCH {sq.FAMILY_OF_ARCH}")
 
-    req, rel = pins(ROOT / "requirements.txt"), pins(ROOT / "tools" / "ci" / "requirements-release-tests.txt")
+    req, rel = pins(ROOT / "requirements.txt"), pins(HERE / "requirements-release-tests.txt")
     for name, ver in rel.items():
         check(req.get(name) == ver, f"requirements-release-tests.txt {name}=={ver} but requirements.txt has {req.get(name)}")
 
     for script in sorted(set(re.findall(r"tools/ci/[\w.-]+", wf))):
-        check((ROOT / script).is_file(), f"release.yml calls {script}, which does not exist")
+        check((TOOLS_ROOT / script).is_file(), f"release.yml calls {script}, which does not exist")
 
     check(bool(re.fullmatch(r"\d+\.\d+\.\d+", SPEEDY_VERSION)), f"serve/version.py SPEEDY_VERSION {SPEEDY_VERSION!r} is not X.Y.Z")
     here = "windows" if sys.platform == "win32" else "linux"
@@ -81,7 +84,7 @@ def main() -> int:
                 for kind in ("main", "qwen4"):
                     out = Path(tmp) / f"{osname}-{fam}-{kind}"
                     out.mkdir()
-                    cmd = [sys.executable, str(ROOT / "tools" / "ci" / "package_release.py"), "--kind", kind, "--os", osname,
+                    cmd = [sys.executable, str(HERE / "package_release.py"), "--kind", kind, "--os", osname,
                            "--fam", fam, "--tag", tag, "--llama", sq.QWEN4_LLAMA_CPP_COMMIT, "--stub", "--root", str(out), "--out", str(out)]
                     r = subprocess.run(cmd, capture_output=True, text=True)
                     if r.returncode:
@@ -90,6 +93,10 @@ def main() -> int:
                     zpath = Path(r.stdout.strip().splitlines()[-1])
                     with zipfile.ZipFile(zpath) as z:
                         names = set(z.namelist())
+                        for i in z.infolist():
+                            if i.filename != "BUILD.json":
+                                check((i.external_attr >> 16) & 0o111 == 0o111 and i.create_system == 3,
+                                      f"{zpath.name}: {i.filename} has no Unix exec bit")
                         meta = json.loads(z.read("BUILD.json"))
                     check(meta["version"] == SPEEDY_VERSION and meta["archs"] == [arch], f"{zpath.name}: BUILD.json {meta}")
                     if osname != here:
