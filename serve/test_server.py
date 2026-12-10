@@ -3572,8 +3572,18 @@ class WebApp(unittest.TestCase):
                     self.assertIsInstance(model["created"], int)   # OpenAI compatibility
                     self.assertEqual(model["owned_by"], "speedy")
                     self.assertEqual(model["meta"]["n_ctx"], 262144)
+                    self.assertEqual((model["max_model_len"], model["context_length"], model["max_context_length"]),
+                                     (262144, 262144, 262144))
                     self.assertEqual(model["architecture"]["input_modalities"],
                                      ["text", "image"] if vision else ["text"])
+                for head in ("/models/", "/v1/models/"):  # OpenAI model retrieve: the same entry, or a 404
+                    code, _, body = self.get(head + svc.model)
+                    self.assertEqual(code, 200)
+                    item = json.loads(body)
+                    self.assertEqual((item["id"], item["max_model_len"], item["context_length"]), (svc.model, 262144, 262144))
+                    code, _, body = self.get(head + "no-such-model")
+                    self.assertEqual(code, 404)
+                    self.assertEqual(json.loads(body)["error"]["code"], "model_not_found")
                 code, _, body = self.get("/props?model=" + svc.model + "&autoload=false")
                 self.assertEqual(code, 200)
                 props = json.loads(body)
