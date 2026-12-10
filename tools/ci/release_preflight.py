@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Release preflight (no CUDA): what .github/workflows/release.yml relies on, checked on every PR by ci.yml.
+
+- the llama.cpp pin release.yml downloads equals tools/setup_qwen4.py's QWEN4_LLAMA_CPP_COMMIT (and the archive exists, --online)
+- the card families / CUDA archs release.yml builds equal the ones setup.py, setup_qwen4.py and package_release.py use
+- the release test packages (tools/ci/requirements-release-tests.txt) are pinned like requirements.txt
+- every release zip packages (stub binaries) under the asset name the installers download, with the members they extract
+- the scripts release.yml calls exist
+Exit 1 with a list of problems.
+"""
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "tools" / "ci")]
+import package_release as pr  # noqa: E402
+import setup  # noqa: E402
+import setup_qwen4 as sq  # noqa: E402
+from serve.version import SPEEDY_VERSION  # noqa: E402
+
+problems: list[str] = []
+
+
+def check(ok: bool, msg: str) -> None:
+    if not ok:
+        problems.append(msg)
+
+
+def pins(path: Path) -> dict[str, str]:
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"\s*([A-Za-z0-9_.-]+)==([^\s;]+)\s*(;.*)?$", line)
+        if m and not m.group(3):
+            out[m.group(1).lower()] = m.group(2)
+    return out
+
+
+def main() -> int:
+    online = "--online" in sys.argv
+    wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+
+    llama = set(re.findall(r"QWEN4_LLAMA:\s*([0-9a-f]{40})", wf))
+    check(llama == {sq.QWEN4_LLAMA_CPP_COMMIT},
+          f"release.yml QWEN4_LLAMA {sorted(llama)} != setup_qwen4.QWEN4_LLAMA_CPP_COMMIT {sq.QWEN4_LLAMA_CPP_COMMIT}")
+    if online:
+        url = f"https://github.com/ggml-org/llama.cpp/archive/{sq.QWEN4_LLAMA_CPP_COMMIT}.zip"
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, method="HEAD", headers={"User-Agent": "speedy-ci"}), timeout=60)
+        except OSError as e:
+            problems.append(f"llama.cpp archive {url}: {e}")
+
+    m = re.search(r"ARCHS:\s*\$\{\{\s*fromJSON\('(\{.*?\})'\)", wf)
+    check(bool(m), "release.yml: the ARCHS fromJSON map was not found")
+    if m:
+        wf_archs = {k: int(v) for k, v in json.loads(m.group(1)).items()}
+        check(wf_archs == pr.ARCH_OF_FAMILY, f"release.yml ARCHS {wf_archs} != package_release {pr.ARCH_OF_FAMILY}")
+        check({v: k for k, v in wf_archs.items()} == setup.PREBUILT_FAMILY,
+              f"release.yml ARCHS {wf_archs} != setup.PREBUILT_FAMILY {setup.PREBUILT_FAMILY}")
+        check({str(v): k for k, v in wf_archs.items()} == sq.FAMILY_OF_ARCH,
+              f"release.yml ARCHS {wf_archs} != setup_qwen4.FAMILY_OF_ARCH {sq.FAMILY_OF_ARCH}")
+
+    req, rel = pins(ROOT / "requirements.txt"), pins(ROOT / "tools" / "ci" / "requirements-release-tests.txt")
+    for name, ver in rel.items():
+        check(req.get(name) == ver, f"requirements-release-tests.txt {name}=={ver} but requirements.txt has {req.get(name)}")
+
+    for script in sorted(set(re.findall(r"tools/ci/[\w.-]+", wf))):
+        check((ROOT / script).is_file(), f"release.yml calls {script}, which does not exist")
+
+    check(bool(re.fullmatch(r"\d+\.\d+\.\d+", SPEEDY_VERSION)), f"serve/version.py SPEEDY_VERSION {SPEEDY_VERSION!r} is not X.Y.Z")
+    here = "windows" if sys.platform == "win32" else "linux"
+    tag = f"v{SPEEDY_VERSION}"
+    with tempfile.TemporaryDirectory() as tmp:
+        for osname in ("linux", "windows"):
+            for fam, arch in pr.ARCH_OF_FAMILY.items():
+                for kind in ("main", "qwen4"):
+                    out = Path(tmp) / f"{osname}-{fam}-{kind}"
+                    out.mkdir()
+                    cmd = [sys.executable, str(ROOT / "tools" / "ci" / "package_release.py"), "--kind", kind, "--os", osname,
+                           "--fam", fam, "--tag", tag, "--llama", sq.QWEN4_LLAMA_CPP_COMMIT, "--stub", "--root", str(out), "--out", str(out)]
+                    r = subprocess.run(cmd, capture_output=True, text=True)
+                    if r.returncode:
+                        problems.append(f"package_release {osname} {fam} {kind}: {r.stdout}{r.stderr}".strip())
+                        continue
+                    zpath = Path(r.stdout.strip().splitlines()[-1])
+                    with zipfile.ZipFile(zpath) as z:
+                        names = set(z.namelist())
+                        meta = json.loads(z.read("BUILD.json"))
+                    check(meta["version"] == SPEEDY_VERSION and meta["archs"] == [arch], f"{zpath.name}: BUILD.json {meta}")
+                    if osname != here:
+                        continue
+                    exe = ".exe" if osname == "windows" else ""
+                    if kind == "qwen4":
+                        want = sq.RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam).rsplit("/", 1)[1]
+                        needed = {"strata-qwen4" + exe, "strata-vision-qwen4" + exe}   # what setup_qwen4.prebuilt extracts
+                    else:
+                        want = setup.prebuilt_asset({"archs": [arch]})
+                        needed = {"strata" + exe}
+                    check(zpath.name == want, f"release builds {zpath.name} but the installer downloads {want}")
+                    check(needed <= names, f"{zpath.name} lacks {sorted(needed - names)} (the installer extracts them)")
+
+    for p in problems:
+        print("PREFLIGHT:", p)
+    print("release preflight:", "FAILED" if problems else "ok")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
