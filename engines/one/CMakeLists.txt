@@ -5,7 +5,8 @@
 #
 # Each engine is built by its own normal configure of this source tree (an ExternalProject per part), with
 # -DSTRATA_ONE_PART=<name>, so its kernels and constants are exactly those of the stand-alone executable of the same
-# flags: flash_next (default shape), qwen4_35b (-DSTRATA_SHAPE=qwen4_35b), inkling (engines/inkling2/src/inkling2).
+# flags: flash_next (default shape), qwen4_35b (-DSTRATA_SHAPE=qwen4_35b), inkling (engines/inkling2/src/inkling2),
+# dsv41 (DeepSeek-V4.1-Flash, src/dsv41, -DSTRATA_BUILD_DSV41=ON as packaging/build_dsv41_cuda.sh).
 # src/program/one_main.cpp then picks the part per run.  Linux / GNU ld only (cmake/one_engine_part.cmake).
 cmake_minimum_required(VERSION 3.24)
 project(strata_one LANGUAGES CXX)
@@ -24,6 +25,8 @@ endif()
 # The Qwen parts' flags: the release build's (.github/workflows/release.yml FLAGS) unless given.
 set(STRATA_ONE_FLAGS "-DSTRATA_ENABLE_CUDA=ON;-DSTRATA_PORTABLE=ON;-DSTRATA_MMQ_KQUANTS=ON;-DSTRATA_MMQ_TQ_OVERLAY=ON;-DSTRATA_NATIVE_EXPERTS=ON;-DSTRATA_Q6K_EXPERTS=ON"
     CACHE STRING "CMake flags of the Qwen engine parts (;-list)")
+set(STRATA_ONE_DSV41_FLAGS "-DSTRATA_ENABLE_CUDA=ON;-DSTRATA_PORTABLE=ON;-DSTRATA_NATIVE_EXPERTS=ON;-DSTRATA_BUILD_DSV41=ON"
+    CACHE STRING "CMake flags of the DeepSeek-V4.1 part (;-list)")
 set(STRATA_ONE_INK_FLAGS "-DSTRATA_ENABLE_CUDA=ON" CACHE STRING "CMake flags of the Inkling part (;-list)")
 set(STRATA_ONE_JOBS "" CACHE STRING "Parallel jobs of each part's build (empty: the generator's default)")
 # -fno-gnu-unique: g++ gives the static locals of inline functions and template statics STB_GNU_UNIQUE binding, which
@@ -42,7 +45,7 @@ if(STRATA_ONE_JOBS)
 endif()
 
 # name, source dir, target, output file, extra flags
-set(_parts flash_next qwen4_35b inkling)
+set(_parts flash_next qwen4_35b inkling dsv41)
 set(_src_flash_next ${_root})
 set(_tgt_flash_next strata)
 set(_flags_flash_next ${STRATA_ONE_FLAGS} -DSTRATA_SHAPE=flash_next)
@@ -52,6 +55,10 @@ set(_flags_qwen4_35b ${STRATA_ONE_FLAGS} -DSTRATA_SHAPE=qwen4_35b)
 set(_src_inkling ${_root}/engines/inkling2/src/inkling2)
 set(_tgt_inkling strata-inkling)
 set(_flags_inkling ${STRATA_ONE_INK_FLAGS} "-DSTRATA_INK_CUDA_ARCHS=${CMAKE_CUDA_ARCHITECTURES}")
+
+set(_src_dsv41 ${_root})
+set(_tgt_dsv41 strata-dsv41)
+set(_flags_dsv41 ${STRATA_ONE_DSV41_FLAGS})
 
 set(_part_files)
 set(_prev)
@@ -83,8 +90,8 @@ target_compile_definitions(strata_one_main PRIVATE STRATA_ONE_REVISION="${_rev}"
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/strata
   COMMAND ${Python3_EXECUTABLE} ${_root}/tools/one/final_link.py --cxx ${CMAKE_CXX_COMPILER} --out ${CMAKE_BINARY_DIR}/strata
           --alias strata-inkling $<TARGET_OBJECTS:strata_one_main> -- ${_part_files}
-  DEPENDS strata_one_main $<TARGET_OBJECTS:strata_one_main> ${_part_files} part_flash_next part_qwen4_35b part_inkling
+  DEPENDS strata_one_main $<TARGET_OBJECTS:strata_one_main> ${_part_files} part_flash_next part_qwen4_35b part_inkling part_dsv41
           ${_root}/tools/one/final_link.py
   COMMAND_EXPAND_LISTS
-  COMMENT "Linking the one-engine strata (flash_next + qwen4_35b + inkling)")
+  COMMENT "Linking the one-engine strata (flash_next + qwen4_35b + inkling + dsv41)")
 add_custom_target(strata_one ALL DEPENDS ${CMAKE_BINARY_DIR}/strata)

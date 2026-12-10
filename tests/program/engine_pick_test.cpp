@@ -64,6 +64,24 @@ int main() {
     CHECK(pick_engine_part(read_model_header(gguf("ep_o.gguf", "qwen4exp", 2048, 128, 41, false))) == EnginePart::FlashNext);
     CHECK(pick_engine_part(read_model_header(gguf("ep_q35.gguf", "qwen35moe", 2048, 256, 40, false))) == EnginePart::FlashNext);
     CHECK(pick_engine_part(read_model_header(gguf("ep_ink.gguf", "inkling2", 3072, 64, 30, false))) == EnginePart::Inkling);
+    // DeepSeek-V4.1-Flash: its GGUF (deepseek41.*: 5120 wide, 384 experts, 40 layers) and its pack directory
+    {
+        const ModelHeader h = read_model_header(gguf("ep_ds.gguf", "deepseek41", 5120, 384, 40, true));
+        CHECK(h.kind == ModelFileKind::Gguf && h.arch == "deepseek41" && h.n_embd == 5120 && h.n_expert == 384 && h.n_layers == 40);
+        CHECK(pick_engine_part(h) == EnginePart::Dsv41);
+    }
+    {
+        const char* tmp = std::getenv("TMPDIR");
+        const std::string dir = std::string(tmp && *tmp ? tmp : "/tmp") + "/ep_ds4pack";
+        (void) std::system(("mkdir -p '" + dir + "'").c_str());
+        std::FILE* f = std::fopen((dir + "/ds4.txt").c_str(), "wb");
+        std::fputs("vocab_size 129280\nhidden_size 5120\n", f);
+        std::fclose(f);
+        const ModelHeader h = read_model_header(dir);
+        CHECK(h.kind == ModelFileKind::Ds4Pack && pick_engine_part(h) == EnginePart::Dsv41);
+        std::remove((dir + "/ds4.txt").c_str());
+        CHECK(pick_engine_part(read_model_header(dir)) != EnginePart::Dsv41);   // the same directory without ds4.txt
+    }
     // Inkling's own container
     {
         std::vector<unsigned char> s = {'S', 'T', 'R', 'A', 'T', 'A', 0, 1, 1, 0, 0, 0, 0, 0, 6, 0};
@@ -81,8 +99,9 @@ int main() {
     CHECK(engine_part_from_name("qwen4_35b", e) && e == EnginePart::Qwen4_35B);
     CHECK(engine_part_from_name("inkling", e) && e == EnginePart::Inkling);
     CHECK(engine_part_from_name("flash_next", e) && e == EnginePart::FlashNext);
+    CHECK(engine_part_from_name("dsv41", e) && e == EnginePart::Dsv41);
     CHECK(!engine_part_from_name("llama", e));
-    for (EnginePart p : {EnginePart::FlashNext, EnginePart::Qwen4_35B, EnginePart::Inkling}) {
+    for (EnginePart p : {EnginePart::FlashNext, EnginePart::Qwen4_35B, EnginePart::Inkling, EnginePart::Dsv41}) {
         EnginePart back{};
         CHECK(engine_part_from_name(engine_part_name(p), back) && back == p);
     }

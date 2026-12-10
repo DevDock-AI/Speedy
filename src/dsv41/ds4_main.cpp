@@ -1257,7 +1257,14 @@ int spec_eval(strata::ds4::Model& m, const std::string& ids_path, int n, int win
 #if defined(STRATA_METAL)
 #include "sampler_stat.inc"
 #endif
+// STRATA_ENTRY: the one-engine build (engines/one) links this program into the multi-engine `strata` under its own entry
+// name; the standalone strata-dsv41 keeps `main`.
+#if defined(STRATA_ENTRY)
+extern "C" int STRATA_ENTRY(int argc, char** argv);
+extern "C" int STRATA_ENTRY(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
     strata::ds4::os::fine_timer();
 #if defined(STRATA_METAL)
     if (argc > 1 && std::string(argv[1]) == "--sampler-test") return sampler_stat::run(argc - 1, argv + 1);   // (the sampler's statistics harness)

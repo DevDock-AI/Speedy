@@ -9,6 +9,8 @@
 //   every other GGUF (Flash-Next shape, qwen35moe - the flash_next engine has its own family switch), an unreadable
 //   file or no model at all                         -> flash_next  (the default engine: the error messages stay its own)
 //   a .safetensors file or a directory holding one   -> inkling     (only the Inkling engine reads HF safetensors)
+//   a DeepSeek-V4.1 pack directory (holds ds4.txt, what strata-dsv41 --pack reads; tools/dsv41/pack_gguf.py), or a GGUF
+//   general.architecture deepseek41 / deepseek4  -> dsv41
 
 #include <cstdint>
 #include <cstdio>
@@ -17,12 +19,13 @@
 
 namespace strata::program {
 
-enum class EnginePart { FlashNext = 0, Qwen4_35B = 1, Inkling = 2 };
+enum class EnginePart { FlashNext = 0, Qwen4_35B = 1, Inkling = 2, Dsv41 = 3 };
 
 inline const char* engine_part_name(EnginePart e) {
     switch (e) {
     case EnginePart::Qwen4_35B: return "qwen4_35b";
     case EnginePart::Inkling: return "inkling";
+    case EnginePart::Dsv41: return "dsv41";
     default: return "flash_next";
     }
 }
@@ -31,10 +34,11 @@ inline bool engine_part_from_name(const std::string& s, EnginePart& out) {
     if (s == "flash_next" || s == "flash-next" || s == "qwen38") { out = EnginePart::FlashNext; return true; }
     if (s == "qwen4_35b" || s == "qwen4-35b" || s == "qwen4") { out = EnginePart::Qwen4_35B; return true; }
     if (s == "inkling" || s == "inkling2") { out = EnginePart::Inkling; return true; }
+    if (s == "dsv41" || s == "deepseek41" || s == "deepseek") { out = EnginePart::Dsv41; return true; }
     return false;
 }
 
-enum class ModelFileKind { Unknown = 0, Gguf, Strata, Safetensors };
+enum class ModelFileKind { Unknown = 0, Gguf, Strata, Safetensors, Ds4Pack };
 
 struct ModelHeader {
     ModelFileKind kind = ModelFileKind::Unknown;
@@ -46,9 +50,11 @@ struct ModelHeader {
 
 /// The rule (pure).
 inline EnginePart pick_engine_part(const ModelHeader& h) {
+    if (h.kind == ModelFileKind::Ds4Pack) return EnginePart::Dsv41;
     if (h.kind == ModelFileKind::Strata || h.kind == ModelFileKind::Safetensors) return EnginePart::Inkling;
     if (h.kind != ModelFileKind::Gguf) return EnginePart::FlashNext;
     if (h.arch == "inkling2" || h.arch == "inkling2_loop") return EnginePart::Inkling;
+    if (h.arch == "deepseek41" || h.arch == "deepseek4") return EnginePart::Dsv41;
     if ((h.arch == "qwen4exp" || h.arch == "qwen4moe" || h.arch == "qwen4") && h.n_embd == 2048 && h.n_expert == 256)
         return EnginePart::Qwen4_35B;
     return EnginePart::FlashNext;
@@ -118,6 +124,8 @@ inline ModelHeader read_model_header(const std::string& path) {
     using engine_pick_detail::Reader;
     ModelHeader h;
     if (engine_pick_detail::ends_with(path, ".safetensors")) { h.kind = ModelFileKind::Safetensors; return h; }
+    // a directory: a DeepSeek-V4.1 pack (ds4.txt) - checked first, since fopen() of a directory succeeds on Linux
+    if (std::FILE* g = std::fopen((path + "/ds4.txt").c_str(), "rb")) { std::fclose(g); h.kind = ModelFileKind::Ds4Pack; return h; }
     std::FILE* f = std::fopen(path.c_str(), "rb");
     if (!f) {
         // a directory: Inkling's HF safetensors folder (model.safetensors or its index)
