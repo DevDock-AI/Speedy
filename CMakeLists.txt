@@ -389,6 +389,11 @@ if(STRATA_BUILD_TESTS)
   add_executable(split_rules_test tests/program/split_rules_test.cpp)
   target_include_directories(split_rules_test PRIVATE include)
   add_test(NAME split_rules_test COMMAND split_rules_test)
+  # the one-engine strata's dispatcher rule (engines/one): which engine part runs a model file, from its header alone
+  add_executable(engine_pick_test tests/program/engine_pick_test.cpp)
+  target_include_directories(engine_pick_test PRIVATE include)
+  target_compile_features(engine_pick_test PRIVATE cxx_std_17)
+  add_test(NAME engine_pick_test COMMAND engine_pick_test)
 
   # #3797: the out-of-memory report at start (per card free/total, the largest other programs): the text is a pure
   # function; the driver query (NVML, loaded at run time) is only checked to be safe to call. No GPU needed.
@@ -962,6 +967,8 @@ endif()
 
   add_executable(strata src/program/generate.cpp src/core/sdma_copy.cpp)
   strata_utf8_manifest(strata)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/one_engine_part.cmake)
+  strata_one_part(strata)   # -DSTRATA_ONE_PART only (engines/one): a part of the one-engine strata
   target_include_directories(strata PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(strata PRIVATE strata_engine strata_prefill strata_spec ${_strata_gpu_runtime_target})
   if(STRATA_ENABLE_HIP AND NOT WIN32)
@@ -1026,6 +1033,7 @@ endif()
     add_executable(strata-dsv41 src/dsv41/ds4_main.cpp src/dsv41/ds4_model.cu src/dsv41/ds4_kernels.cu src/dsv41/ds4_vision.cu
                    src/dsv41/ds4_gguf.cu src/dsv41/ds4_gguf_cpu.cpp src/dsv41/ds4_iq.cu src/dsv41/ds4_iq_cpu.cpp
                    src/dsv41/ds4_tq.cu src/dsv41/ds4_tq_cpu.cpp src/dsv41/ds4_gg_cpu.cpp src/dsv41/ds4_packinfo.cpp)
+    strata_one_part(strata-dsv41)   # -DSTRATA_ONE_PART only (engines/one): the dsv41 part of the one-engine strata
     # the commit the binary was built from, readable with --version (set -DSTRATA_BUILD_ID=... for a tree without .git)
     if(NOT STRATA_BUILD_ID AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/BUILD_ID)   # (a git archive has no .git: the packer writes the commit here)
       file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/BUILD_ID STRATA_BUILD_ID LIMIT_COUNT 1)
