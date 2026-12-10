@@ -8,19 +8,27 @@
 - the scripts release.yml calls exist
 Exit 1 with a list of problems.
 """
+from __future__ import annotations
+
+import argparse
 import json
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOOLS_ROOT = HERE.parents[1]            # the checkout these scripts and release.yml come from (the workflow's commit)
-# --src DIR: the source tree being released (an older tag's tree when release.yml rebuilds one); default TOOLS_ROOT
-ROOT = Path(sys.argv[sys.argv.index("--src") + 1]).resolve() if "--src" in sys.argv else TOOLS_ROOT
+_ap = argparse.ArgumentParser(description="release preflight (no CUDA)")
+_ap.add_argument("--src", type=Path, default=TOOLS_ROOT,
+                 help="the source tree being released (an older tag's tree when release.yml rebuilds one)")
+_ap.add_argument("--online", action="store_true", help="also check the pinned llama.cpp archive downloads (release.yml)")
+ARGS = _ap.parse_args()
+ROOT = ARGS.src.resolve()
 sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(HERE)]
 import package_release as pr  # noqa: E402
 import setup  # noqa: E402
@@ -45,18 +53,22 @@ def pins(path: Path) -> dict[str, str]:
 
 
 def main() -> int:
-    online = "--online" in sys.argv
     wf = (TOOLS_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 
     llama = set(re.findall(r"QWEN4_LLAMA:\s*([0-9a-f]{40})", wf))
     check(llama == {sq.QWEN4_LLAMA_CPP_COMMIT},
           f"release.yml QWEN4_LLAMA {sorted(llama)} != setup_qwen4.QWEN4_LLAMA_CPP_COMMIT {sq.QWEN4_LLAMA_CPP_COMMIT}")
-    if online:
+    if ARGS.online:
         url = f"https://github.com/ggml-org/llama.cpp/archive/{sq.QWEN4_LLAMA_CPP_COMMIT}.zip"
-        try:
-            urllib.request.urlopen(urllib.request.Request(url, method="HEAD", headers={"User-Agent": "speedy-ci"}), timeout=60)
-        except OSError as e:
-            problems.append(f"llama.cpp archive {url}: {e}")
+        for attempt in range(4):                 # the first try and 3 retries: 5, 15, 45 s apart
+            try:
+                urllib.request.urlopen(urllib.request.Request(url, method="HEAD", headers={"User-Agent": "speedy-ci"}), timeout=60)
+                break
+            except OSError as e:
+                if attempt == 3:
+                    problems.append(f"llama.cpp archive {url}: {e}")
+                else:
+                    time.sleep(5 * 3 ** attempt)
 
     m = re.search(r"ARCHS:\s*\$\{\{\s*fromJSON\('(\{.*?\})'\)", wf)
     check(bool(m), "release.yml: the ARCHS fromJSON map was not found")

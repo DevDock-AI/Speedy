@@ -6,6 +6,8 @@ release preflight on every PR, so a change that breaks the zip layout or its nam
 
   python tools/ci/package_release.py --kind qwen4 --os linux --fam rtx30 --tag v0.7.1 --llama <sha>
 """
+from __future__ import annotations
+
 import argparse
 import json
 import shutil

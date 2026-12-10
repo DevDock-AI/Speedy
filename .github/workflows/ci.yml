@@ -48,11 +48,11 @@ jobs:
     container: ubuntu:22.04
     timeout-minutes: 20
     steps:
-      - run: apt-get update && apt-get install -y git python3 python3-pip zip unzip curl
+      - run: apt-get update && apt-get install -y git python3 python3-pip
       - uses: actions/checkout@v4
       - run: PYTHON=python3 tools/ci/release_python_tests.sh
         shell: bash
-      - run: python3 tools/ci/release_preflight.py --online
+      - run: python3 tools/ci/release_preflight.py
 
   release-preflight-windows:
     name: Release preflight (Windows, no CUDA)
@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: PYTHON=python tools/ci/release_python_tests.sh
         shell: bash
-      - run: python tools/ci/release_preflight.py --online
+      - run: python tools/ci/release_preflight.py
         shell: bash
 
   cuda:
