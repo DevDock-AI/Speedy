@@ -59,7 +59,7 @@ NVIDIA, Linux or Windows, driver 580 or newer. Run `./setup.sh` again later and 
 It downloads the two shards of the chosen file (UD-Q4_K_XL by default; `--quant Q3_K_XL` or `Q2_K_XL` for a smaller
 download), the MTP sidecar and the picture encoder from `unsloth/Qwen4-35B-A3B-GGUF` at a fixed commit (about 39 GB
 for Q4_K_XL; sizes and checksums are checked), takes the ready-made engine from the release
-(`strata-<linux|windows>-x64-<family>-qwen4.zip`; or compiles one with `--build`), then makes:
+(Linux: the one-engine `strata-linux-x64-<family>.zip`; Windows: `strata-windows-x64-<family>-qwen4.zip`; or compiles one with `--build`), then makes:
 
 | File | Made with |
 |:---|:---|
@@ -108,8 +108,10 @@ in its expert cache computed from RAM, the K/V beyond the first 20,480 positions
 MTP drafter and pictures kept.
 The tools need llama.cpp's gguf-py; the installer points `STRATA_GGUF_PY` at that llama.cpp.
 
-Each engine build is compiled for one model shape, so Qwen4 has its own engine (`build-qwen4/strata`, or
-`strata-qwen4` in the release zip `strata-<linux|windows>-x64-<family>-qwen4.zip`). The Qwen3.8-Flash-Next engine is unchanged.
+Each engine build is compiled for one model shape, so Qwen4 has its own engine (`build-qwen4/strata`). Since 0.7.2 the
+Linux release zip `strata-linux-x64-<family>.zip` carries one `strata` that holds every engine (Qwen3.8-Flash-Next,
+Qwen4, Inkling 2, DeepSeek-V4.1) and picks the right one from the model file; on Windows the Qwen4 engine is still
+`strata-qwen4` in `strata-windows-x64-<family>-qwen4.zip`.
 
 ## Bigger files (`--quant Q6_K`, `--quant Q8_0`)
 

@@ -1,7 +1,11 @@
 name: Release
 
-# Builds the ready-made engines that setup.py downloads (strata-<os>-x64-<family>.zip: the engine + BUILD.json + strata-inkling, one card family per run; a tag push builds rtx30) and attaches
-# them to the release of the pushed tag. CUDA 13.0 matches the CUDA wheels setup.py installs next to the engine.
+# Builds the ready-made engines that setup.py and tools/setup_qwen4.py download, one card family per run (a tag push builds rtx30), and
+# attaches them to the release of the pushed tag:
+#   Linux (0.7.2+): strata-linux-x64-<family>.zip, the one-engine strata (engines/one: every model) + the Qwen4 picture reader
+#   Windows: strata-windows-x64-<family>.zip (strata + strata-inkling) and strata-windows-x64-<family>-qwen4.zip
+# A test build before tagging: dispatch with tag=v<next version> and ref=<branch>; with no release of that tag the zips
+# are only workflow artifacts. CUDA 13.0 matches the CUDA wheels setup.py installs next to the engine.
 on:
   push:
     tags: ["v*"]
@@ -10,6 +14,9 @@ on:
       tag:
         description: "existing tag to (re)build, e.g. v0.3.0"
         required: true
+      ref:
+        description: "source to build (branch or SHA; default: the tag). For a test build before the tag exists"
+        default: ""
       os:
         description: "which engines: all, linux or windows"
         default: all
@@ -28,54 +35,16 @@ concurrency:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
+  SRC_REF: ${{ inputs.ref || inputs.tag || github.ref_name }}
   FAM: ${{ inputs.family || 'rtx30' }}
   ARCHS: ${{ fromJSON('{"rtx20":"75","rtx30":"86","rtx40":"89","rtx50":"120"}')[inputs.family || 'rtx30'] }}
   FLAGS: -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_PORTABLE=ON -DSTRATA_MMQ_KQUANTS=ON -DSTRATA_MMQ_TQ_OVERLAY=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_Q6K_EXPERTS=ON
 
 jobs:
+  # Linux: the one-engine strata (flash_next + qwen4_35b + inkling + dsv41, engines/one) and the Qwen4 picture reader
+  # built against the first upstream llama.cpp that knows Qwen4 (QWEN4_LLAMA_CPP_COMMIT in tools/setup_qwen4.py)
   linux:
-    name: Linux engine
-    if: inputs.os != 'windows'
-    runs-on: ubuntu-24.04
-    container: nvidia/cuda:13.0.3-devel-ubuntu22.04
-    timeout-minutes: 340
-    steps:
-      - run: apt-get update && apt-get install -y ninja-build git python3 python3-pip zip curl && pip3 install cmake==3.31.6
-      - run: |
-          curl -fsSL https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz | tar xz
-          cp gh_*/bin/gh /usr/local/bin/
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
-      # the release scripts from this workflow's own commit (an older tag being rebuilt may not have them or have older ones)
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          path: .ci-tools
-          sparse-checkout: |
-            tools/ci
-            .github/workflows
-      - run: cmake -S . -B build -G Ninja $FLAGS "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS"
-      - run: cmake --build build --target strata -j 4
-      # Inkling 2 Mini engine: its own standalone build (engines/inkling2), so the strata build above stays exactly as before
-      - run: cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS" "-DSTRATA_INK_CUDA_ARCHS=$ARCHS"
-      - run: cmake --build build-inkling --target strata-inkling -j 4
-      - run: build-inkling/strata-inkling --version
-      - name: Package
-        shell: bash
-        run: python3 .ci-tools/tools/ci/package_release.py --kind main --os linux --fam "$FAM" --tag "$TAG"
-      - run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-linux-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: strata-linux-x64-${{ env.FAM }}.zip
-          path: strata-linux-x64-${{ env.FAM }}.zip
-
-  # Qwen4-35B-A3B (0.6.5): the engine for its own compiled shape and the picture reader built against the first upstream
-  # llama.cpp that knows Qwen4 (QWEN4_LLAMA_CPP_COMMIT in tools/setup_qwen4.py); a zip of its own (Linux here, Windows below)
-  linux-qwen4:
-    name: Linux engine, Qwen4-35B-A3B
+    name: Linux engine (one binary)
     if: inputs.os != 'windows'
     runs-on: ubuntu-24.04
     container: nvidia/cuda:13.0.3-devel-ubuntu22.04
@@ -89,7 +58,7 @@ jobs:
           cp gh_*/bin/gh /usr/local/bin/
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.SRC_REF }}
       # the release scripts from this workflow's own commit (an older tag being rebuilt may not have them or have older ones)
       - uses: actions/checkout@v4
         with:
@@ -98,16 +67,28 @@ jobs:
           sparse-checkout: |
             tools/ci
             .github/workflows
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: The pin matches tools/setup_qwen4.py
         run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
       # the same script and packages as ci.yml's release preflight, which runs it on every PR
-      - name: The Qwen4 installer's tests (quants, 1M/512K cards, dry run) and the release preflight
+      - name: The installers' tests (quants, 1M/512K cards, dry run) and the release preflight
         shell: bash
         run: |
           SRC="$PWD" PYTHON=python3 .ci-tools/tools/ci/release_python_tests.sh
           python3 .ci-tools/tools/ci/release_preflight.py --online --src "$PWD"
-      - run: cmake -S . -B build-qwen4 -G Ninja $FLAGS -DSTRATA_SHAPE=qwen4_35b "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS"
-      - run: cmake --build build-qwen4 --target strata -j 4
+      # the four parts one after another, each with every core (engines/one/CMakeLists.txt)
+      - run: cmake -S engines/one -B build-one -G Ninja "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS" "-DSTRATA_ONE_JOBS=$(nproc)"
+      - run: cmake --build build-one
+      - name: The one binary starts and knows every engine (no GPU, the CUDA stub stands in for libcuda.so.1)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/stub && ln -sf /usr/local/cuda/lib64/stubs/libcuda.so /tmp/stub/libcuda.so.1
+          export LD_LIBRARY_PATH=/tmp/stub${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+          test -L build-one/strata-inkling
+          build-one/strata --engines | tee /tmp/engines.txt
+          for e in flash_next qwen4_35b inkling dsv41; do grep -q "$e" /tmp/engines.txt; done
+          build-one/strata --version
       - run: |
           curl -fsSL -o llama.zip https://github.com/ggml-org/llama.cpp/archive/$QWEN4_LLAMA.zip
           unzip -q llama.zip && mv llama.cpp-$QWEN4_LLAMA llama-qwen4
@@ -115,14 +96,14 @@ jobs:
       - run: cmake --build build-vision-qwen4 --target strata-vision -j 4
       - name: Package
         shell: bash
-        run: python3 .ci-tools/tools/ci/package_release.py --kind qwen4 --os linux --fam "$FAM" --tag "$TAG" --llama "$QWEN4_LLAMA"
-      - run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-linux-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
+        run: python3 .ci-tools/tools/ci/package_release.py --kind one --os linux --fam "$FAM" --tag "$TAG" --llama "$QWEN4_LLAMA"
+      - run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-linux-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: strata-linux-x64-${{ env.FAM }}-qwen4.zip
-          path: strata-linux-x64-${{ env.FAM }}-qwen4.zip
+          name: strata-linux-x64-${{ env.FAM }}.zip
+          path: strata-linux-x64-${{ env.FAM }}.zip
 
   windows:
     name: Windows engine
@@ -132,7 +113,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.SRC_REF }}
       # the release scripts from this workflow's own commit (an older tag being rebuilt may not have them or have older ones)
       - uses: actions/checkout@v4
         with:
@@ -174,7 +155,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.SRC_REF }}
       # the release scripts from this workflow's own commit (an older tag being rebuilt may not have them or have older ones)
       - uses: actions/checkout@v4
         with:
