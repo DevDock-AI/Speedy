@@ -39,6 +39,30 @@ jobs:
       # isa_guard_check is excluded: an upstream lint that flags two unlisted AVX-512 helpers (docs/BUILD-LINUX.md).
       - run: ctest --test-dir build -j 1 --output-on-failure -E "^(isa_guard_check|expert_parity|pool_test)$"
 
+  # The app host's node:test suite (apps/host, `npm test`), so a host test cannot break silently. Pinned Node versions:
+  # 22.24.0 (LTS, the oldest line the suite runs on: it imports .ts directly) and 24.12.0 (the runtime the desktop app
+  # ships, apps/desktop/scripts/fetch-node.sh, and the package's "engines" minimum).
+  host-tests:
+    name: App host tests (Linux, Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.24.0", "24.12.0"]
+    defaults:
+      run:
+        working-directory: apps/host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: apps/host/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   # The release jobs' non-CUDA steps on every PR, with the release's own Python (Linux: the Ubuntu 22.04 of its CUDA
   # container; Windows: the windows-2022 runner's), so a change that would break a release build fails here first.
   # Same scripts as release.yml: the installer tests, the preflight checks and a packaging dry run with stub engines.
