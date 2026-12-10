@@ -47,6 +47,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
+      # the release scripts from this workflow's own commit (an older tag being rebuilt may not have them or have older ones)
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-tools
+          sparse-checkout: |
+            tools/ci
+            .github/workflows
       - run: cmake -S . -B build -G Ninja $FLAGS "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS"
       - run: cmake --build build --target strata -j 4
       # Inkling 2 Mini engine: its own standalone build (engines/inkling2), so the strata build above stays exactly as before
@@ -55,7 +63,7 @@ jobs:
       - run: build-inkling/strata-inkling --version
       - name: Package
         shell: bash
-        run: python3 tools/ci/package_release.py --kind main --os linux --fam "$FAM" --tag "$TAG"
+        run: python3 .ci-tools/tools/ci/package_release.py --kind main --os linux --fam "$FAM" --tag "$TAG"
       - run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-linux-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,14 +90,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
+      # the release scripts from this workflow's own commit (an older tag being rebuilt may not have them or have older ones)
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-tools
+          sparse-checkout: |
+            tools/ci
+            .github/workflows
       - name: The pin matches tools/setup_qwen4.py
         run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
       # the same script and packages as ci.yml's release preflight, which runs it on every PR
       - name: The Qwen4 installer's tests (quants, 1M/512K cards, dry run) and the release preflight
         shell: bash
         run: |
-          PYTHON=python3 tools/ci/release_python_tests.sh
-          python3 tools/ci/release_preflight.py --online
+          SRC="$PWD" PYTHON=python3 .ci-tools/tools/ci/release_python_tests.sh
+          python3 .ci-tools/tools/ci/release_preflight.py --online --src "$PWD"
       - run: cmake -S . -B build-qwen4 -G Ninja $FLAGS -DSTRATA_SHAPE=qwen4_35b "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS"
       - run: cmake --build build-qwen4 --target strata -j 4
       - run: |
@@ -99,7 +115,7 @@ jobs:
       - run: cmake --build build-vision-qwen4 --target strata-vision -j 4
       - name: Package
         shell: bash
-        run: python3 tools/ci/package_release.py --kind qwen4 --os linux --fam "$FAM" --tag "$TAG" --llama "$QWEN4_LLAMA"
+        run: python3 .ci-tools/tools/ci/package_release.py --kind qwen4 --os linux --fam "$FAM" --tag "$TAG" --llama "$QWEN4_LLAMA"
       - run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-linux-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,6 +133,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
+      # the release scripts from this workflow's own commit (an older tag being rebuilt may not have them or have older ones)
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-tools
+          sparse-checkout: |
+            tools/ci
+            .github/workflows
       - uses: Jimver/cuda-toolkit@v0.2.36
         with:
           cuda: "13.0.3"
@@ -129,7 +153,7 @@ jobs:
       - run: cmake --build build-inkling --target strata-inkling -j 4
       - name: Package
         shell: bash
-        run: python tools/ci/package_release.py --kind main --os windows --fam "$FAM" --tag "$TAG"
+        run: python .ci-tools/tools/ci/package_release.py --kind main --os windows --fam "$FAM" --tag "$TAG"
       - shell: bash
         run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-windows-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
@@ -151,6 +175,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
+      # the release scripts from this workflow's own commit (an older tag being rebuilt may not have them or have older ones)
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-tools
+          sparse-checkout: |
+            tools/ci
+            .github/workflows
       - name: The pin matches tools/setup_qwen4.py
         shell: bash
         run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
@@ -158,8 +190,8 @@ jobs:
       - name: The Qwen4 installer's tests (quants, 1M/512K cards, dry run) and the release preflight
         shell: bash
         run: |
-          PYTHON=python tools/ci/release_python_tests.sh
-          python tools/ci/release_preflight.py --online
+          SRC="$PWD" PYTHON=python .ci-tools/tools/ci/release_python_tests.sh
+          python .ci-tools/tools/ci/release_preflight.py --online --src "$PWD"
       - uses: Jimver/cuda-toolkit@v0.2.36
         with:
           cuda: "13.0.3"
@@ -176,7 +208,7 @@ jobs:
       - run: cmake --build build-vision-qwen4 --target strata-vision -j 4
       - name: Package
         shell: bash
-        run: python tools/ci/package_release.py --kind qwen4 --os windows --fam "$FAM" --tag "$TAG" --llama "$QWEN4_LLAMA"
+        run: python .ci-tools/tools/ci/package_release.py --kind qwen4 --os windows --fam "$FAM" --tag "$TAG" --llama "$QWEN4_LLAMA"
       - shell: bash
         run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-windows-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
