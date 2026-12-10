@@ -1592,6 +1592,14 @@ endif()
   target_link_libraries(quantize_act_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
   add_test(NAME quantize_act_parity COMMAND quantize_act_parity --selftest)
 
+  # the bf16 -> Q8_0 pack quantizer, byte-exact (guards the ptxas F2I.U8.F16 scale-byte miscompile)
+  if(STRATA_ENABLE_CUDA)
+    add_executable(fused_gr_q8_parity src/kernels/fused_gr_q8_parity.cpp)
+    target_include_directories(fused_gr_q8_parity PRIVATE ${_strata_gpu_include_directories})
+    target_link_libraries(fused_gr_q8_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+    add_test(NAME fused_gr_q8_parity COMMAND fused_gr_q8_parity)
+  endif()
+
   # the verify window's routing in one multi-column BF16 projection + one top-k, bitwise the per-token calls
   add_executable(route_window_parity src/kernels/route_window_parity.cpp)
   target_include_directories(route_window_parity PRIVATE ${_strata_gpu_include_directories})
