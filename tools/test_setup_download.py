@@ -306,7 +306,19 @@ class Resume(unittest.TestCase):
             "setup.file_pin = lambda u: pin\n"
             "setup.download(sys.argv[1], __import__('pathlib').Path(sys.argv[2]) / %r, 'the model')\n"
             % (str(ROOT), str(ROOT / "tools"), CHUNK, len(DATA), hashlib.sha256(DATA).hexdigest(), NAME))
-        with small_pieces(), Server(delay=0.05) as srv, tempfile.TemporaryDirectory() as d:
+        # The server holds every request after the first 16 until the process is killed, so the download cannot finish
+        # before the kill (it used to, now and then: 41 pieces at 0.05 s over 4 connections can beat the poll below).
+        gate, seen, lock = threading.Event(), {"n": 0}, threading.Lock()
+
+        def hold(path, start, end, nth):
+            with lock:
+                seen["n"] += 1
+                late = seen["n"] > 16
+            if late:
+                gate.wait(60)
+            return None
+
+        with small_pieces(), Server(delay=0.05, faults=hold) as srv, tempfile.TemporaryDirectory() as d:
             env = dict(os.environ, STRATA_SOURCE="huggingface")
             proc = subprocess.Popen([sys.executable, "-c", runner, srv.url, d], env=env,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -323,6 +335,7 @@ class Resume(unittest.TestCase):
             finally:
                 proc.kill()
                 proc.wait()
+                gate.set()
             self.assertTrue((Path(d) / (NAME + ".part")).exists(), "the download finished before it was killed")
             saved = json.loads(side.read_text())
             done = {i for a, b in saved["done"] for i in range(a, b)}

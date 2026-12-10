@@ -111,7 +111,8 @@ int main() {
         const auto set = apply_nv_defaults(8, 6, 20 * GiB);
         CHECK(!in(set, "STRATA_ADAPT_FETCH") && val("STRATA_ADAPT_FETCH") == nullptr && !adapt_fetch_is_default());
         for (const char* k : {"STRATA_ADAPT_NOWAIT", "STRATA_ADAPT_LAG", "STRATA_CPU_IQ_ALL_EXACT1", "STRATA_SIDE_MIXER", "STRATA_ATTN_DAILY",
-                              "STRATA_GR_UP75", "STRATA_GU_SWIGLU", "STRATA_QSA_ROWS", "STRATA_B6_MMVQ_ROWS"}) unset(k);
+                              "STRATA_GR_UP75", "STRATA_GU_SWIGLU", "STRATA_QSA_ROWS", "STRATA_B6_MMVQ_ROWS",
+                              "STRATA_QFUSE", "STRATA_SMALL_UNR"}) unset(k);   // (the last two: the STRATA_Q4_OPT build)
     }
     {   // no memory given
         clear_table();

@@ -26,6 +26,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 
@@ -64,12 +65,15 @@ __global__ void combine(const float* __restrict__ parts, const float* __restrict
     }
     output[col] = sum;
 }
+// K = 10 (Flash-Next) always; K = 8 (Qwen4 top-8) under STRATA_COMBINE_V4K8=1.  Same arithmetic as the scalar
+// combine for every K: the first product rounded, then one FMA per expert in order, then the shared add.
+template<int K = 10>
 __global__ void combine_k10_vec4(const float4* __restrict__ parts4, const float* __restrict__ weights,
                                  const float4* __restrict__ shared4, float4* __restrict__ output4,
                                  int64_t n4) {
     const int64_t tk = blockIdx.y;
-    parts4 += tk * 10 * n4;
-    weights += tk * 10;
+    parts4 += tk * K * n4;
+    weights += tk * K;
     shared4 += tk * n4;
     output4 += tk * n4;
     const int64_t c4 = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
@@ -78,7 +82,7 @@ __global__ void combine_k10_vec4(const float4* __restrict__ parts4, const float*
     const float4 p0 = parts4[c4];
     float4 sum = make_float4(p0.x * w0, p0.y * w0, p0.z * w0, p0.w * w0);
 #pragma unroll
-    for (int expert = 1; expert < 10; ++expert) {
+    for (int expert = 1; expert < K; ++expert) {
         const float w = __ldg(weights + expert);
         const float4 p = parts4[int64_t(expert) * n4 + c4];
         // the documented contract spelled out: the first product rounded, then one FMA per expert in order. Left to the
@@ -240,14 +244,15 @@ __global__ void combine_rows(const float* __restrict__ parts, const int32_t* __r
     }
     output[col] = sum;
 }
+template<int K = 10>
 __global__ void combine_k10_vec4_rows(const float4* __restrict__ parts4, const int32_t* __restrict__ dst, const int32_t* __restrict__ count,
                                       const float* __restrict__ weights, const float4* __restrict__ shared4,
                                       float4* __restrict__ output4, int64_t n4) {
     __shared__ int s_mask;
     const int64_t tk = blockIdx.y;
-    const int mask = rows_mask(dst, count, 10, (int) tk, &s_mask);
-    parts4 += tk * 10 * n4;
-    weights += tk * 10;
+    const int mask = rows_mask(dst, count, K, (int) tk, &s_mask);
+    parts4 += tk * K * n4;
+    weights += tk * K;
     shared4 += tk * n4;
     output4 += tk * n4;
     const int64_t c4 = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
@@ -257,7 +262,7 @@ __global__ void combine_k10_vec4_rows(const float4* __restrict__ parts4, const i
     const float4 p0 = (mask & 1) ? parts4[c4] : zero;
     float4 sum = make_float4(p0.x * w0, p0.y * w0, p0.z * w0, p0.w * w0);
 #pragma unroll
-    for (int expert = 1; expert < 10; ++expert) {
+    for (int expert = 1; expert < K; ++expert) {
         const float w = __ldg(weights + expert);
         const float4 p = ((mask >> expert) & 1) ? parts4[int64_t(expert) * n4 + c4] : zero;
         sum.x = fmaf(p.x, w, sum.x);
@@ -271,6 +276,19 @@ __global__ void combine_k10_vec4_rows(const float4* __restrict__ parts4, const i
     sum.z += sh.z;
     sum.w += sh.w;
     output4[c4] = sum;
+}
+// STRATA_COMBINE_V4K8=1: the float4 combine also for k = 8 (Qwen4 top-8); unset / 0 keeps the scalar combine there.
+// Read once.  Bitwise the scalar result (same rounded first product, FMA order and shared add): native_moe_v4k8_parity.
+bool v4k8_on() {
+    static const bool on = [] { const char* e = std::getenv("STRATA_COMBINE_V4K8"); return e && e[0] == '1'; }();
+    return on;
+}
+// the vec4 kernel's K for this call, or 0 for the scalar kernel
+int vec4_k(int64_t k, const float* parts, const float* shared, const float* output, int64_t n_embd) {
+    if (shared == nullptr || (n_embd & 3) != 0 || (((uintptr_t) parts | (uintptr_t) shared | (uintptr_t) output) & 15u) != 0) return 0;
+    if (k == 10) return 10;
+    if (k == 8 && v4k8_on()) return 8;
+    return 0;
 }
 bool valid_span(const void* p, size_t bytes) {
     const auto address = reinterpret_cast<uintptr_t>(p);
@@ -295,10 +313,10 @@ void native_moe_combine(const float* parts, const float* weights, const float* s
             || overlap(output, row_bytes, weights, weight_bytes)
             || (shared && overlap(output, row_bytes, shared, row_bytes)))
         throw std::invalid_argument("native MoE combine requires aligned spans and disjoint output");
-    if (k == 10 && shared != nullptr && (n_embd & 3) == 0 &&
-        (((uintptr_t) parts | (uintptr_t) shared | (uintptr_t) output) & 15u) == 0) {
+    if (const int vk = vec4_k(k, parts, shared, output, n_embd)) {
         const int64_t n4 = n_embd >> 2;
-        combine_k10_vec4<<<unsigned((n4 + 127) / 128), 128, 0, static_cast<cudaStream_t>(stream)>>>(
+        auto kern = vk == 8 ? combine_k10_vec4<8> : combine_k10_vec4<10>;
+        kern<<<unsigned((n4 + 127) / 128), 128, 0, static_cast<cudaStream_t>(stream)>>>(
             reinterpret_cast<const float4*>(parts), weights, reinterpret_cast<const float4*>(shared),
             reinterpret_cast<float4*>(output), n4);
     } else {
@@ -328,10 +346,10 @@ void native_moe_combine_multi(const float* parts, const float* weights, const fl
                               int64_t n_embd, int64_t k, int n_tok, void* stream) {
     if (!stream || n_embd <= 0 || k < 1 || k > 15 || n_tok < 1)
         throw std::invalid_argument("native MoE combine (multi) requires a stream, width, 1..15 experts, tokens");
-    if (k == 10 && shared != nullptr && (n_embd & 3) == 0 &&
-        (((uintptr_t) parts | (uintptr_t) shared | (uintptr_t) output) & 15u) == 0) {
+    if (const int vk = vec4_k(k, parts, shared, output, n_embd)) {
         const int64_t n4 = n_embd >> 2;
-        combine_k10_vec4<<<dim3(unsigned((n4 + 127) / 128), (unsigned) n_tok), 128, 0, static_cast<cudaStream_t>(stream)>>>(
+        auto kern = vk == 8 ? combine_k10_vec4<8> : combine_k10_vec4<10>;
+        kern<<<dim3(unsigned((n4 + 127) / 128), (unsigned) n_tok), 128, 0, static_cast<cudaStream_t>(stream)>>>(
             reinterpret_cast<const float4*>(parts), weights, reinterpret_cast<const float4*>(shared),
             reinterpret_cast<float4*>(output), n4);
     } else {
@@ -350,10 +368,10 @@ void native_moe_combine_multi_rows(const float* parts, const int32_t* dst, const
     if (shared_gate) {   // native_moe_combine_multi_hits_gated's arithmetic
         combine_rows<true, true><<<dim3(unsigned((n_embd + 255) / 256), (unsigned) n_tok), 256, 0, st>>>(
             parts, dst, count, weights, shared, output, n_embd, int(k), shared_gate);
-    } else if (k == 10 && shared != nullptr && (n_embd & 3) == 0 &&
-               (((uintptr_t) parts | (uintptr_t) shared | (uintptr_t) output) & 15u) == 0) {   // native_moe_combine_multi's vec4 case
+    } else if (const int vk = vec4_k(k, parts, shared, output, n_embd)) {   // native_moe_combine_multi's vec4 case
         const int64_t n4 = n_embd >> 2;
-        combine_k10_vec4_rows<<<dim3(unsigned((n4 + 127) / 128), (unsigned) n_tok), 128, 0, st>>>(
+        auto kern = vk == 8 ? combine_k10_vec4_rows<8> : combine_k10_vec4_rows<10>;
+        kern<<<dim3(unsigned((n4 + 127) / 128), (unsigned) n_tok), 128, 0, st>>>(
             reinterpret_cast<const float4*>(parts), dst, count, weights, reinterpret_cast<const float4*>(shared),
             reinterpret_cast<float4*>(output), n4);
     } else {   // ... and its scalar case

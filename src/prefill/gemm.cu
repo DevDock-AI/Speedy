@@ -1,6 +1,9 @@
 // src/prefill/gemm.cu - see include/strata/prefill/gemm.hpp.
 #include "strata/prefill/gemm.hpp"
 #include "strata/kernels/dequant_bf16.hpp"
+#if defined(STRATA_DENSE_I8_BUILT) && !defined(__HIPCC__)
+#include "strata/prefill/dense_i8.hpp"
+#endif
 #if defined(STRATA_PREFILL_MMQ) && defined(__HIPCC__)
 #include "strata/prefill/moe_mmq.hpp"
 #endif
@@ -1389,6 +1392,29 @@ void Gemm::native(const uint16_t* X, int ggml_type, const void* W_blocks, float*
                              "copied unpadded (no device memory)\n", (long long) ldx, (long long) K);
         std::exit(1);
     }
+#if defined(STRATA_DENSE_I8_BUILT) && !defined(__HIPCC__)
+    // STRATA_DENSE_I8=1 (CUDA sm_86+, Q8_0 weights): the int8 tensor-core product of dense_i8.cu - the activations
+    // rounded to int8 per 32 values into the scratch, in row chunks that fit it - instead of dequant + FP16 cuBLAS.
+    // Any other format, shape or card keeps the path below.
+    if (dense_i8::enabled() && T > 0 && dense_i8::supported(ggml_type, W_blocks, N, K) && dense_i8::device_ok()) {
+        const size_t room = (size_t) scratch_elems_ * 2;
+        int64_t R = T;
+        while (R > 0 && dense_i8::act_bytes(R, K) > room) R = (R > 64) ? R / 2 : R - 1;
+        if (R > 0) {
+            static std::atomic<bool> said{false};
+            if (!said.exchange(true)) std::fprintf(stderr, "prefill gemm: dense int8 tensor-core path on (STRATA_DENSE_I8=1)\n");
+            if (ldy <= 0) ldy = N;
+            for (int64_t r0 = 0; r0 < T; r0 += R) {
+                const int64_t rows = (T - r0 < R) ? T - r0 : R;
+                dense_i8::quantize(X + r0 * K, rows, K, scratch_, stream_);
+                dense_i8::gemm(scratch_, rows, K, W_blocks, N, Y + r0 * ldy, ldy, beta, stream_);
+            }
+            // the side stream's next dequant into scratch_ waits for these reads and writes of it
+            if (side_scratch_) (void) cudaEventRecord((cudaEvent_t) side_free_[0], (cudaStream_t) stream_);
+            return;
+        }
+    }
+#endif
 #if defined(STRATA_PREFILL_MMQ) && defined(__HIPCC__)
     if (beta == 0.0f && (ldx == 0 || ldx == K) && native_mmq(X, ggml_type, W_blocks, Y, T, N, K, ldy)) return;
 #endif

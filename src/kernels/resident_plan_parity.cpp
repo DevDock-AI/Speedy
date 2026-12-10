@@ -64,6 +64,12 @@ int main() {
             const int pool = variant == 0 ? 3 : (variant == 1 ? 12 : (variant == 2 ? 40 : 512));
             std::vector<int32_t> ids(n);
             for (int i = 0; i < n; ++i) ids[i] = (int32_t) ((rng() % pool) * (512 / pool));
+#ifdef STRATA_Q4_OPT
+            // the Q4_OPT one-warp plan (Strata 0.2.28) takes n == k as one token's top-k, whose experts a router never repeats:
+            // that case is drawn distinct here (the duplicates are still covered by every other n)
+            if (n == K)
+                for (int i = 0; i < n; ++i) ids[i] = (int32_t) ((i * 37 + variant * 5) % NE);
+#endif
             const bool use_off = (n + variant) % 2 == 1;
             ck(cudaMemcpy(d_ids, ids.data(), n * 4, cudaMemcpyHostToDevice), "ids");
 

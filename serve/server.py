@@ -817,6 +817,8 @@ def start_log_marks(log: str | None, offset: int) -> list:
 # still being torn down ("terminate called after throwing an instance of 'rocr::AMD::hsa_exception'", or an exit with
 # nothing in the log).  Such a start is tried again after a short wait (STRATA_START_RETRIES, default 3; 0: never).
 TRANSIENT_START_MARKS = ("hsa_exception", "HSA_STATUS_ERROR", "hsaKmt")
+USER_WINS_ENV = ("STRATA_PF_FUSED", "STRATA_PF_FUSED_KQD", "STRATA_GDN_FUSED16", "STRATA_PLE_COMPACT",
+                 "STRATA_PLE_COPY_STREAM", "STRATA_HC_UPMIX", "STRATA_DEQUANT_SIDE")   # a value set in the shell beats the config's env
 START_RETRIES = max(0, int(os.environ.get("STRATA_START_RETRIES", "3") or 0))
 
 
@@ -4091,6 +4093,8 @@ def child_env(cfg: dict, *, offline: bool = False) -> dict:
     if malloc_arena_max(cfg, env) and sys.platform.startswith("linux") and "MALLOC_ARENA_MAX" not in env:
         env["MALLOC_ARENA_MAX"] = str(malloc_arena_max(cfg, env))
     for k, v in (cfg.get("env") or {}).items():      # engine settings the config carries (AMD: the GEMM tuning table)
+        if str(k) in USER_WINS_ENV and str(k) in os.environ:
+            continue                                 # STRATA_PF_FUSED=0 in the shell turns the presets' fused kernels off
         env[str(k)] = str(v)
     if (cfg.get("arch") or "") == "deepseek41":      # (only this engine reads these; Qwen's environment is untouched)
         deepseek_slot_env(env, cfg)

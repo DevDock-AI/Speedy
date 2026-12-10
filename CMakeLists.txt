@@ -150,6 +150,13 @@ if(STRATA_SHAPE STREQUAL "qwen4_35b")
 elseif(NOT STRATA_SHAPE STREQUAL "flash_next")
   message(FATAL_ERROR "STRATA_SHAPE must be flash_next or qwen4_35b, not '${STRATA_SHAPE}'")
 endif()
+# The Qwen4-35B-A3B decode speed-ups of Strata 0.2.28 (include/strata/core/q4_opt.hpp, qwen4-opt): the CUDA qwen4_35b build only (not HIP, not
+# the gfx906 backend, not CPU-only); every other build compiles the text it had before (STRATA_Q4_OPT undefined).  STRATA_Q4_OPT=0 in the
+# environment switches them off at run time.
+if(STRATA_SHAPE STREQUAL "qwen4_35b" AND STRATA_ENABLE_CUDA AND NOT STRATA_ENABLE_HIP AND NOT STRATA_HIP_GFX906)
+  add_compile_definitions(STRATA_Q4_OPT=1)
+  message(STATUS "Strata: Qwen4-35B decode speed-ups compiled in (STRATA_Q4_OPT; STRATA_Q4_OPT=0 at run time turns them off)")
+endif()
 # #2027: defined here, before the GPU section reads it to register the native-expert tests (it was defined at the
 # native-experts section far below, so a first configure registered four tests fewer than the second)
 option(STRATA_NATIVE_EXPERTS "Native (IQ) expert support through ggml-cpu" ON)
@@ -536,6 +543,7 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
                           src/kernels/cuda/qsa_select.cu
                           src/kernels/cuda/qsa_pattn.cu
                           src/kernels/cuda/verify_kernels.cu
+                          src/kernels/cuda/route_and_plan_q4.cu
                           src/kernels/cuda/megakernel_gdn.cu
                           src/kernels/cuda/dflash2.cu
                           src/kernels/cuda/iq_kernels.cu
@@ -569,6 +577,14 @@ endif()
     add_executable(qsa_prompt_attn_parity src/kernels/qsa_prompt_attn_parity.cpp)
     target_include_directories(qsa_prompt_attn_parity PRIVATE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
     target_link_libraries(qsa_prompt_attn_parity PRIVATE strata_kernels CUDA::cudart)
+  endif()
+  # Strata 0.2.28 (14a85eca9): the QSA layer's fused norm + rope (rms_rope_rows, STRATA_QSA_FUSE_NR) against split_q + rms_rows +
+  # rope, bit for bit over the whole output, T 1..8191 (GPU, synthetic, no model; 77 without a GPU).
+  if(STRATA_BUILD_TESTS AND STRATA_ENABLE_CUDA)
+    add_executable(qsa_nr_parity src/prefill/qsa_nr_parity.cu)
+    target_link_libraries(qsa_nr_parity PRIVATE strata_prefill CUDA::cudart)
+    add_test(NAME qsa_nr_parity COMMAND qsa_nr_parity)
+    set_tests_properties(qsa_nr_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   endif()
   # PR #3943: STRATA_PATTN_SM60's score and value kernels against the decode kernels' output (the Daily's chunk kernel and
   # the merge), bitwise, on random int8 K/V (GPU, synthetic, no model).  Only in the experimental sm_60 build; it skips
@@ -693,6 +709,7 @@ endif()
       src/kernels/cuda/native_gdn.cu
       src/kernels/cuda/native_gr_postops.cu
       src/kernels/cuda/native_router.cu
+      src/kernels/cuda/route_and_plan_q4.cu   # the fused router: the same fast-math bits as native_router_topk_logits
       src/kernels/cuda/native_gdn_preprocess.cu
       src/kernels/cuda/native_qsa.cu
       src/kernels/cuda/native_rope.cu
@@ -889,6 +906,18 @@ endif()
     # v100/gdn-chunk: the chunked Volta GDN prompt recurrence.  The dispatch (src/prefill/kernels.cu) is
     # Volta-only (cc 7.0) and gated on STRATA_EXPERIMENTAL_SM60; the path itself stays opt-in (STRATA_GDN_CHUNK).
     target_sources(strata_prefill PRIVATE src/prefill/gdn_chunk.cu)
+  endif()
+  if(STRATA_ENABLE_CUDA AND NOT STRATA_ENABLE_HIP)
+    # the Q8_0 dense prompt projections on int8 tensor cores (dense_i8.cu; opt-in STRATA_DENSE_I8=1, sm_86+ at run time)
+    target_sources(strata_prefill PRIVATE src/prefill/dense_i8.cu)
+    target_compile_definitions(strata_prefill PRIVATE STRATA_DENSE_I8_BUILT=1)
+    if(STRATA_BUILD_TESTS)
+      # against dequant + FP16 cuBLAS and a double reference, Qwen4 shapes included (exit 77 below sm_86)
+      add_executable(prefill_dense_i8_test tests/cuda/prefill_dense_i8_test.cpp)
+      target_link_libraries(prefill_dense_i8_test PRIVATE strata_prefill ${_strata_gpu_runtime_target})
+      add_test(NAME prefill_dense_i8_test COMMAND prefill_dense_i8_test)
+      set_tests_properties(prefill_dense_i8_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    endif()
   endif()
   if(STRATA_ENABLE_HIP AND STRATA_HIPBLASLT_AVAILABLE)
     target_compile_definitions(strata_prefill PRIVATE STRATA_HIPBLASLT_AVAILABLE=1)
@@ -1383,6 +1412,13 @@ endif()
     target_link_libraries(gdn_harness PRIVATE strata_prefill)
     add_test(NAME gdn_harness_smoke COMMAND gdn_harness --T 400 --chunk 160 --cuts 37 --paths auto,keyhead,pipe --ref-heads 0,17)
     set_tests_properties(gdn_harness_smoke PROPERTIES TIMEOUT 300)
+    # STRATA_GDN_FUSED16=1: the chunk-16 tensor-core recurrence (gdn_c16.cuh, from NInfer) against the FP32 recurrence
+    # through the real dispatch (GdnProbe), within 3e-2; reads the compiled shape, so it also runs in the qwen4_35b build
+    # (77: no device or below sm_80)
+    add_executable(gdn_c16_parity src/prefill/gdn_c16_parity.cu)
+    target_link_libraries(gdn_c16_parity PRIVATE strata_prefill)
+    add_test(NAME gdn_c16_parity COMMAND gdn_c16_parity)
+    set_tests_properties(gdn_c16_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
     # the prompt path's BF16 products against cuBLAS's own BF16 GEMM, within fp32 rounding (sm_7x runs them on the
     # FP16 tensor cores; GPU, synthetic, no model; --bench adds timings)
     add_executable(gemm_bf16_parity src/prefill/gemm_bf16_parity.cu)
@@ -1406,6 +1442,14 @@ endif()
     target_link_libraries(gr_upmix_parity PRIVATE strata_prefill )
     add_test(NAME gr_upmix_parity COMMAND gr_upmix_parity)
     set_tests_properties(gr_upmix_parity PROPERTIES SKIP_RETURN_CODE 77)
+    # STRATA_GDN_AB_CAT: the GDN alpha + beta projections as one GEMM over the stacked weight vs the two GEMMs
+    # (GPU, synthetic, no model).  The ctest allows 1e-5 relative (prints any bit differences); run it bare for bitwise.
+    add_executable(gdn_ab_cat_parity src/prefill/gdn_ab_cat_parity.cu)
+    target_link_libraries(gdn_ab_cat_parity PRIVATE strata_prefill )
+    add_test(NAME gdn_ab_cat_parity COMMAND gdn_ab_cat_parity --tol 1e-5)
+    # an A/B probe for the opt-in STRATA_GDN_AB_CAT (default off): cuBLAS picks another algorithm for N = 2 HV, so the
+    # outputs are not bitwise / 1e-5 equal on sm_86 (see the file header); run it by hand before turning the switch on
+    set_tests_properties(gdn_ab_cat_parity PROPERTIES DISABLED TRUE)
     # the two kernels of the layer-major prompt path (STRATA_PREFILL_LAYER_MAJOR=1, #3976): moe_shared_init and
     # moe_scatter_add against a host reference, bitwise for the scatter (GPU, synthetic, no model)
     add_executable(lm_kernels_parity src/prefill/lm_kernels_parity.cu)
@@ -1423,7 +1467,8 @@ endif()
   target_include_directories(mmvf_rows_parity PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(mmvf_rows_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
   add_test(NAME mmvf_rows_parity COMMAND mmvf_rows_parity)
-  set_tests_properties(mmvf_rows_parity PROPERTIES ENVIRONMENT "STRATA_MMVF_ROWS=1" TIMEOUT 120)
+  # STRATA_Q4_OPT=0: the 1-token aux path of a Q4_OPT build is checked by q4_opt_parity; this test covers the multi-token rows
+  set_tests_properties(mmvf_rows_parity PROPERTIES ENVIRONMENT "STRATA_MMVF_ROWS=1;STRATA_Q4_OPT=0" TIMEOUT 120)
   if(STRATA_HIP_GFX906)
     add_test(NAME native_grouped_fused_parity COMMAND native_grouped_parity)
     set_tests_properties(native_grouped_fused_parity PROPERTIES
@@ -1570,6 +1615,9 @@ endif()
   target_include_directories(native_multi_parity PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(native_multi_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
   add_test(NAME native_multi_parity COMMAND native_multi_parity)
+  # STRATA_COMBINE_V4K8: the float4 combine for k = 8 (Qwen4 top-8), same contract
+  add_test(NAME native_multi_parity_v4k8 COMMAND native_multi_parity)
+  set_tests_properties(native_multi_parity_v4k8 PROPERTIES ENVIRONMENT "STRATA_COMBINE_V4K8=1")
   # #783 PR-d: the batched K/V append (INT8, Q4_0, the hybrid fold) against the per-cell appends, memcmp
   add_executable(kv_steps_parity src/kernels/kv_steps_parity.cpp)
   target_include_directories(kv_steps_parity PRIVATE ${_strata_gpu_include_directories})
@@ -1580,6 +1628,15 @@ endif()
   target_include_directories(resident_plan_parity PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(resident_plan_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
   add_test(NAME resident_plan_parity COMMAND resident_plan_parity)
+  # Strata 0.2.28 qwen4-opt (STRATA_Q4_OPT): fused 256 x 8 router, router + plan, 2048-wide bf16 reads, shared gate in the router launch
+  # against the paths they replace (a non-Q4_OPT build, or STRATA_Q4_OPT=0, prints a skip line)
+  add_executable(q4_opt_parity src/kernels/q4_opt_parity.cpp)
+  target_include_directories(q4_opt_parity PRIVATE ${_strata_gpu_include_directories})
+  target_link_libraries(q4_opt_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+  add_test(NAME q4_opt_parity COMMAND q4_opt_parity)
+  # resident_plan_parity with the Q4_OPT paths switched off (the general kernel, as in every other build)
+  add_test(NAME resident_plan_parity_q4off COMMAND resident_plan_parity)
+  set_tests_properties(resident_plan_parity_q4off PROPERTIES ENVIRONMENT "STRATA_Q4_OPT=0")
   # #783 PR-g: the multi-token hyper-connection read/write (exact-T projections under them) against the single-token calls
   add_executable(gr_multi_parity src/kernels/gr_multi_parity.cpp)
   target_include_directories(gr_multi_parity PRIVATE ${_strata_gpu_include_directories})
@@ -1871,6 +1928,8 @@ if(STRATA_BUILD_TESTS)
   add_executable(nv_defaults_test src/core/nv_defaults_test.cpp src/core/nv_defaults.cpp)   # the sm_121 (GB10) table and its two off switches
   target_include_directories(nv_defaults_test PRIVATE include)
   add_test(NAME nv_defaults_test COMMAND nv_defaults_test)
+  add_test(NAME nv_defaults_test_q4off COMMAND nv_defaults_test)   # STRATA_Q4_OPT=0 leaves the qwen4-opt sm_86 defaults out
+  set_tests_properties(nv_defaults_test_q4off PROPERTIES ENVIRONMENT "STRATA_Q4_OPT=0")
   add_executable(adapt_fetch_default_test src/core/adapt_fetch_default_test.cpp src/core/nv_defaults.cpp)   # STRATA_ADAPT_FETCH=2 on 12.x cards <= 16 GiB (upstream v0.2.17)
   target_include_directories(adapt_fetch_default_test PRIVATE include)
   add_test(NAME adapt_fetch_default_test COMMAND adapt_fetch_default_test)
@@ -1880,6 +1939,18 @@ if(STRATA_BUILD_TESTS)
   add_executable(adapt_async_default_test src/core/adapt_async_default_test.cpp)
   target_include_directories(adapt_async_default_test PRIVATE include)
   add_test(NAME adapt_async_default_test COMMAND adapt_async_default_test)
+  # #4870 (ported from Strata 0.2.28) mid-coverage adaptive defaults (every 2 / 192 swaps / decay 0.92; CUDA on, HIP off, STRATA_ADAPT_MID=1/0): header-only rule, no GPU
+  add_executable(adapt_coverage_rules_test src/core/adapt_coverage_rules_test.cpp)
+  target_include_directories(adapt_coverage_rules_test PRIVATE include)
+  add_test(NAME adapt_coverage_rules_test COMMAND adapt_coverage_rules_test)
+  # the serve watchdog's limits (STRATA_WATCHDOG_S / _IO_S) parse without undefined behaviour (Strata 0.2.28 #6861): header-only, no GPU
+  add_executable(watchdog_limits_test src/core/watchdog_limits_test.cpp)
+  target_include_directories(watchdog_limits_test PRIVATE include)
+  add_test(NAME watchdog_limits_test COMMAND watchdog_limits_test)
+  # the MTP draft head subset buffer holds the wider of the head's row and the --mtp-q4 Q4_0 row (Strata 0.2.28 #5841): header-only, no GPU
+  add_executable(mtp_head_rule_test tests/core/mtp_head_rule_test.cpp)
+  target_include_directories(mtp_head_rule_test PRIVATE include)
+  add_test(NAME mtp_head_rule_test COMMAND mtp_head_rule_test)
   add_executable(uma_cache_test src/core/uma_cache_test.cpp)
   target_include_directories(uma_cache_test PRIVATE include)
   add_test(NAME uma_cache_test COMMAND uma_cache_test)
@@ -2454,6 +2525,13 @@ if(STRATA_NATIVE_EXPERTS)
       set_tests_properties(prefill_fused_iq_test_f16 PROPERTIES ENVIRONMENT "STRATA_PF_FUSED_F16=1" SKIP_RETURN_CODE 77 TIMEOUT 600)
       add_test(NAME prefill_fused_iq_test_ws COMMAND prefill_fused_iq_test)
       set_tests_properties(prefill_fused_iq_test_ws PROPERTIES ENVIRONMENT "STRATA_PF_FUSED_WS=1" SKIP_RETURN_CODE 77 TIMEOUT 600)
+      # Speedy port of Strata 0.2.28's fused family (STRATA_PF_FUSED=1 at start-up turns on its own-only sub-switches): the Q8_0 / Q8_0 pair,
+      # and on the Qwen4-35B shape the K-quant downs (UD-Q4_K_XL, Orca Mix: Q4_K / Q5_K, IQ4_XS / Q4_K), against the reference, the int8 model
+      # and MMQ at every shape (--edge; 77 below sm_80)
+      add_test(NAME prefill_fused_iq_test_q8gu COMMAND prefill_fused_iq_test "--only=Q8_0 / Q8_0" --edge --no-timing)
+      set_tests_properties(prefill_fused_iq_test_q8gu PROPERTIES ENVIRONMENT "STRATA_PF_FUSED=1;STRATA_MMQ_KQ=1" SKIP_RETURN_CODE 77 TIMEOUT 600)
+      add_test(NAME prefill_fused_iq_test_kqd COMMAND prefill_fused_iq_test "--only=kqd:" --edge --no-timing)
+      set_tests_properties(prefill_fused_iq_test_kqd PROPERTIES ENVIRONMENT "STRATA_PF_FUSED=1;STRATA_PF_FUSED_KQD=1;STRATA_MMQ_KQ=1" SKIP_RETURN_CODE 77 TIMEOUT 600)
       # the MoE input quantized per token and scattered to its rows (mmq::quantize_scatter) against the per-row
       # gather: the same q8_1 bytes for every MMQ layout (--bench: both at 2K, 8K and 32K tokens)
       add_executable(prefill_mmq_scatter_test tests/cuda/prefill_mmq_scatter_test.cpp)

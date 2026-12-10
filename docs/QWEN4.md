@@ -84,8 +84,24 @@ It writes a config into `configs/mine/` from one of these presets (all measured,
 
 | two, 20 GB + 10 GB, 1M, `--quant orca` | [`rtx3080-20gb/2x/strata-qwen4-35b-a3b-orca-1m-20g10-vision.json`](../configs/cards/rtx3080-20gb/2x/strata-qwen4-35b-a3b-orca-1m-20g10-vision.json) |
 
-The 1M preset is the 512K one with `--max-context 1048576` and `STRATA_PREFILL_MAX=4096`: at 1M the prompt buffers no
-longer fit next to the expert cache on the first card, and the smaller prompt chunk keeps them from taking expert slots.
+The config is a JSON file in `configs/mine/` (there is no `model.json`); setup ends with a line
+`Your config: /full/path.json`. Plain `./setup.sh` starts it later.
+
+### Your own GGUF (`--gguf`)
+
+A Qwen4-35B-A3B GGUF you already have (another quant, a fine-tune):
+
+    python3 tools/setup_qwen4.py --gguf /path/Model-00001-of-00002.gguf [--ple-gguf /path/Model-00002-of-00002.gguf]
+
+No model download and no checksum. Setup reads the file's header and stops, naming the tensor and type, if it is not
+a Qwen4-35B-A3B file or an expert tensor has a type the engine cannot run. Shard 2 (the per-layer embeddings) is taken
+from next to shard 1 unless `--ple-gguf` names it; a single-file model is used for both. The pack goes to
+`pack-<file name>/` (with `source.json`: which file it came from).
+
+The 1M preset is the 512K one with `--max-context 1048576` and `STRATA_PREFILL_MAX=8192`. Since 0.7.1 the 20 GB + 10 GB
+presets use a prompt chunk of 8192 (was 4096): +15-18 % prompt speed at 32K-400K, decode unchanged. The setup keeps 4096
+or less for a smaller first card or one card alone.
+Since 0.7.1 the fused int8 prompt kernels (`STRATA_PF_FUSED=1`, `STRATA_PF_FUSED_KQD=1`) are on for RTX 30-series and newer (+12-15 % prompt speed on 2x RTX 3080); `STRATA_PF_FUSED=0` in the shell before starting the server turns them off.
 
 The one-card preset is the two-card one without the layer split: all 40 layers on the card, the experts that do not fit
 in its expert cache computed from RAM, the K/V beyond the first 20,480 positions streamed from RAM (as on two cards),

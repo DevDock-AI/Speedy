@@ -35,6 +35,31 @@ On integration branches (integ/v02-prs, integ/v02-prs2): opt-in, not in main unt
   #3309          STRATA_WARM_PROMPT                                                        gopinath87607
   #4226          persistent disk conversation cache                                        G0-0000
 
+Taken from Strata v0.2.28 (MIT, (c) Niko1221 and the Strata contributors; files stay MIT, Speedy's changes marked):
+  src/prefill/moe_fused_iq.cu, moe_f16_kq.cu/.hpp, moe_f16_common.cuh, moe_p1a.hpp, tests/cuda/prefill_fused_iq_test.cpp,
+  include/strata/prefill/{moe_fused_iq,fused_tile_rule,fused_tq_default,fused_tq_hip,nvfp4_prefill_mode,
+  pf_fused_override,own_only_switches,mmq_ids_margin}.hpp, include/strata/quant/types.hpp
+  (the fused int8 prompt-expert kernels for the K-quant / Q8_0 packs, opt-in STRATA_PF_FUSED=1)
+  include/strata/core/adapt_coverage_rules.hpp, src/core/adapt_coverage_rules_test.cpp and its use in
+  src/program/generate.cpp (#4870 mid-coverage expert cache defaults: adapt every 2 / 192 swaps / decay 0.92)
+  include/strata/core/watchdog_limits.hpp, src/core/watchdog_limits_test.cpp (#6861 watchdog limits parsed with strtol)
+  include/strata/core/mtp_head_rule.hpp, tests/core/mtp_head_rule_test.cpp (#5841 --mtp-q4 draft head buffer size)
+  the PCIe share ceiling / pool-rate rule of include/strata/core/pcie_share_rule.hpp (env-only in src/program/generate.cpp)
+  include/strata/core/q4_opt.hpp and the STRATA_Q4_OPT blocks (qwen4-opt: 256x8 router, router + plan, 2048-wide bf16 reads,
+  shared gate in the router launch, QFUSE with self-commit) in src/kernels/cuda/{native_router,native_bf16,verify_kernels}.cu,
+  src/core/{verify,layer,mtp,nv_defaults}.cpp, src/program/generate.cpp
+  the CUDA cuBLAS warm-up (431a26db1) in src/prefill/prefill.cpp, src/program/generate.cpp; rms_rope_rows / STRATA_QSA_FUSE_NR
+  (14a85eca9) in src/prefill/{kernels.cu,prefill.cpp}, include/strata/prefill/kernels.hpp, src/prefill/qsa_nr_parity.cu;
+  the sm_86 prompt-path default rows of src/core/nv_defaults.cpp
+
+-------------------------------------------------------------------------------------------------------------------
+Apache-2.0 code
+-------------------------------------------------------------------------------------------------------------------
+- NInfer (https://github.com/Neroued/ninfer, Apache License 2.0, Copyright (c) Neroued and the NInfer contributors):
+  src/prefill/gdn_c16.cuh (the opt-in STRATA_GDN_FUSED16=1 chunk-16 DeltaNet prompt recurrence) is derived from
+  NInfer's gated_delta_net chunked recurrence (commit dc60e8e9) and was modified by the Speedy contributors (see the
+  file header). That file stays under the Apache License 2.0; license text: licenses/NInfer-Apache-2.0.txt.
+
 -------------------------------------------------------------------------------------------------------------------
 Ideas adapted (re-implemented, no code copied)
 -------------------------------------------------------------------------------------------------------------------

@@ -7,7 +7,7 @@
 //   * native_moe_combine / native_moe_combine_multi (k = 10 with a shared row takes the float4 kernel; a misaligned
 //     output, k = 9 and a null shared row take the scalar one) against a host replay of the documented contract:
 //     the first product rounds to F32, the next ones accumulate with FMA in expert order, the shared row is added
-//     once: memcmp.
+//     once: memcmp.  k = 8 + shared takes the float4 kernel under STRATA_COMBINE_V4K8=1 (second ctest), scalar otherwise.
 #include "strata/kernels/native_moe.hpp"
 #include "strata/kernels/native_router.hpp"
 #include "strata/kernels/router_top10.hpp"
@@ -130,7 +130,9 @@ int main(int argc, char**) {
     // ---- the combine
     struct Cfg { const char* name; int k; bool shared; int out_off; };
     const Cfg cfgs[] = {{"k=10 + shared (float4 kernel)", 10, true, 0}, {"k=10 + shared, output misaligned", 10, true, 1},
-                        {"k=10 without shared", 10, false, 0}, {"k=9 + shared", 9, true, 0}};
+                        {"k=10 without shared", 10, false, 0}, {"k=9 + shared", 9, true, 0},
+                        // k = 8: the float4 kernel under STRATA_COMBINE_V4K8=1 (ctest native_multi_parity_v4k8), else scalar
+                        {"k=8 + shared", 8, true, 0}, {"k=8 + shared, output misaligned", 8, true, 1}};
     const int N = 2048;
     for (const Cfg& c : cfgs) {
         int cfg_bad = 0, cases = 0;

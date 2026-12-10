@@ -23,7 +23,8 @@ enum GdnPath : int {
     kGdnTcSplit = 6,   // the same scan with v / T / P single-buffered: 98 KB, fits the 99-KB cards (sm_86, sm_89, sm_120)
     kGdnTcS2 = 7,      // experiment: the split scan with 2 passes a product (lo.hi + hi.hi), not for production
     kGdnTcS1 = 8,      // experiment: the split scan with plain f16 operands (1 pass), not for production
-    kGdnPathCount = 9
+    kGdnFused16 = 9,   // STRATA_GDN_FUSED16=1: chunks of 16 on the tensor cores (CUDA sm_80+, ~38 KB a block; from NInfer)
+    kGdnPathCount = 10
 };
 
 struct GdnProbe {
@@ -52,6 +53,7 @@ inline const char* gdn_path_name(int p) {
         case kGdnTcSplit: return "tcs";
         case kGdnTcS2: return "tcs2";
         case kGdnTcS1: return "tcs1";
+        case kGdnFused16: return "fused16";
         case kGdnAuto: return "auto";
         default: return "none";
     }

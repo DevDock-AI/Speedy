@@ -1,5 +1,58 @@
 # Changelog
 
+## Speedy 0.7.1: faster prompts on Qwen4 (2026-12-10)
+Measured on 2x RTX 3080 (20 GB + 10 GB). Same Q8_0 file, Speedy vs Strata 0.2.28, two alternating rounds:
+- Decode, 40 real agent requests: 166.3 / 165.6 vs 155.7 / 154.5 tok/s (+7 %).
+- Prompt 8K: 4041 / 4125 vs 4133 / 4136 tok/s (level). 32K: 6111 / 6115 vs 5972 / 5931 (+3 %).
+  128K: 6695 / 6697 vs 6221 / 6268 (+7 %).
+- Orca quant: prompt 8K ~4785, 32K ~6990 tok/s; decode ~220 tok/s on real requests.
+
+- **Opt-in int8 dense prompt projections (experimental):** `STRATA_DENSE_I8=1` runs the Q8_0 dense prompt projections
+  on int8 tensor cores (CUDA, RTX 30-series and newer) instead of dequant + FP16 cuBLAS. Off by default (slower than the default path on the tested RTX 3080s); other formats
+  and cards keep the cuBLAS path.
+- **Chunk-16 GDN prompt recurrence (`STRATA_GDN_FUSED16`):** a tensor-core DeltaNet recurrence that fits the 100 KB
+  shared memory of RTX 30-series cards (sm_80+), derived from NInfer (Apache-2.0). On in the 20 GB + 10 GB Qwen4
+  presets (with `STRATA_PLE_COMPACT`, `STRATA_PLE_COPY_STREAM`, `STRATA_HC_UPMIX`); off elsewhere unless set.
+- **`./setup.sh --gguf FILE` (Qwen4):** use your own Qwen4 GGUF file instead of a download. The setup now prints the path
+  of the config it wrote.
+- **Conversation cache sized to your RAM:** the per-layer embeddings are read from the file cache (mmap) before the
+  conversation cache is cut, so less RAM costs less speed.
+- **Prompt chunk 8192 on 20 GB+ cards:** the 20 GB + 10 GB Qwen4 presets and generated configs with a 20 GB-class first
+  card use `--prefill auto:8192` / `STRATA_PREFILL_MAX=8192` (was 4096): +15-18 % prompt speed at 32K-400K, decode and
+  tool calls unchanged, 900K prompt OK. Generated configs now use 8192 on every card with 8 GB or more (the engine still
+  picks a smaller chunk when the expert cache cannot lend the room): one 10 GB RTX 3080 alone reads prompts about twice as
+  fast (8K 2073 -> 3685, 32K/128K ~2290 -> ~4440 tok/s), decode unchanged.
+- **One 20 GB card:** the 1x Qwen4 preset gets the same prompt switches as the 20 GB + 10 GB presets: +4-5 % prompt speed
+  (8K ~4270 -> ~4460, 32K ~4600 -> ~4810, 128K ~4365 -> ~4575 tok/s), decode and tool calls unchanged.
+- **Setup fixes:** `./setup.sh --family qwen4` sets up every detected card (it used only the first one); `--gpus` without
+  `--vram-gb` reads each card's real VRAM (it assumed 20 GB); files reused with `--reuse-from` no longer count against
+  free disk space; `--dry-run` and `--engine` work through `setup.sh`; the dry run reports reuse and "would write".
+- **Fused int8 prompt kernels from Strata 0.2.28** (thanks to Strata): K-quant downs, Q8_0, Q6_K and more; on by
+  default for RTX 30-series and newer (sm_86+) in the Qwen4 presets and setup-written configs
+  (`STRATA_PF_FUSED=1`, `STRATA_PF_FUSED_KQD=1`): +12-15 % prompt speed on the tested 2x RTX 3080, decode unchanged.
+  Older cards and AMD stay off; `STRATA_PF_FUSED=0` in the shell turns it off.
+- **Mid-coverage expert cache rule from Strata 0.2.28 (#4870)** (thanks to Strata): when the GPU expert cache holds
+  15-65 % of the routed experts, the adaptive tier defaults to `--adapt-every 2 --adapt-swaps 192 --adapt-decay 0.92`
+  (was 4 / 96 / 0.70) and reserves up to 192 RAM exchange buffers (falls back to 96). CUDA on, AMD off;
+  `STRATA_ADAPT_MID=0`/`1` forces it; `--adapt-every`/`--adapt-swaps`/`--adapt-decay` on the command line always win.
+- **Watchdog limits fix from Strata 0.2.28 (#6861):** `STRATA_WATCHDOG_S` / `STRATA_WATCHDOG_IO_S` values that are not a
+  whole number of seconds fall back to the default (said in the log) instead of wrapping to negative seconds.
+- **`--mtp-q4` fix from Strata 0.2.28 (#5841):** with an IQ4_XS output head the draft-head buffer was too small for the
+  Q4_0 rows ("mtp: writing the draft head", exit 1); it now holds the wider row.
+- **Qwen4 decode speed-ups from Strata 0.2.28 (qwen4-opt)** (thanks to Strata): a faster 256-expert router (top-8 without
+  the full softmax), router and expert plan in one launch when every expert is in VRAM, 2048-wide unrolled reads for the
+  router and GDN projections, the shared expert gate in the router launch, and `STRATA_QFUSE` that keeps the one-token
+  self-commit (now on by default on RTX 30-series with `STRATA_SMALL_UNR=3`). CUDA Qwen4 build only;
+  `STRATA_Q4_OPT=0` turns all of it off. The fused router + plan gives the same expert weights as the separate router (built
+  with the same fast math) and, for 5-8 rows, the plan in a fixed order.
+- **Prompt-speed items from Strata 0.2.28** (thanks to Strata): CUDA builds warm cuBLAS while the experts load (the first
+  prompt no longer pays the cold library load; `STRATA_PREFILL_WARM=0` skips), the QSA layers' norm + rotary run in one
+  pass (same bits; `STRATA_QSA_FUSE_NR=0` restores the old chain), and RTX 30-series turn on Strata's prompt-path
+  defaults `STRATA_PLE_COMPACT`, `STRATA_PLE_COPY_STREAM`, `STRATA_PF_FUSED_KQ`, `STRATA_HC_UPMIX`
+  (each `=0` turns it off). `STRATA_DEQUANT_SIDE` stays off (`=1` turns it on).
+- **PCIe share knobs from Strata 0.2.28 (opt-in):** `STRATA_PCIE_SHARE_MAX` (ceiling of the measured PCIe share, Strata uses
+  0.95 on discrete cards, Speedy keeps 0.60) and `STRATA_PCIE_K_RULE=1` (pool-rate factor). Unset: unchanged.
+
 ## Speedy 0.7.0: a tuned Qwen4 drafter, about 10 % faster (2026-12-07)
 - **`./setup.sh --quant Q8_0` works (#38):** `setup.sh`/`setup.py` now accept `--quant` (Q4_K_XL, Q3_K_XL, Q2_K_XL, Q6_K,
   Q8_0, orca), pick Qwen4 by themselves and hand it to the Qwen4 installer (before, only `tools/setup_qwen4.py` knew it).
