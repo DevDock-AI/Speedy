@@ -26,7 +26,11 @@ set(STRATA_ONE_FLAGS "-DSTRATA_ENABLE_CUDA=ON;-DSTRATA_PORTABLE=ON;-DSTRATA_MMQ_
     CACHE STRING "CMake flags of the Qwen engine parts (;-list)")
 set(STRATA_ONE_INK_FLAGS "-DSTRATA_ENABLE_CUDA=ON" CACHE STRING "CMake flags of the Inkling part (;-list)")
 set(STRATA_ONE_JOBS "" CACHE STRING "Parallel jobs of each part's build (empty: the generator's default)")
-set(_common -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} "-DCMAKE_CUDA_ARCHITECTURES=${CMAKE_CUDA_ARCHITECTURES}" -DSTRATA_BUILD_TESTS=OFF)
+# -fno-gnu-unique: g++ gives the static locals of inline functions and template statics STB_GNU_UNIQUE binding, which
+# objcopy cannot make local; the final link would then merge them across parts (one part reading another part's
+# cached value).  Plain weak binding is localised like every other symbol.  Binding only: the machine code is the same.
+set(_common -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} "-DCMAKE_CUDA_ARCHITECTURES=${CMAKE_CUDA_ARCHITECTURES}" -DSTRATA_BUILD_TESTS=OFF
+            "-DCMAKE_CXX_FLAGS=-fno-gnu-unique ${CMAKE_CXX_FLAGS}" "-DCMAKE_CUDA_FLAGS=-Xcompiler=-fno-gnu-unique ${CMAKE_CUDA_FLAGS}")
 foreach(_v CMAKE_CUDA_COMPILER CMAKE_C_COMPILER CMAKE_CXX_COMPILER CMAKE_CUDA_RUNTIME_LIBRARY STRATA_KEEP_SYMBOLS)
   if(DEFINED ${_v})
     list(APPEND _common "-D${_v}=${${_v}}")

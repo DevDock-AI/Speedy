@@ -64,8 +64,15 @@ def main(argv):
     subprocess.run([objcopy, "--keep-global-symbol=" + entry, tmp, out], check=True)
     os.remove(tmp)
     # the entry has to be there and defined (a part without it would link to nothing)
-    nm = subprocess.run(["nm", "--defined-only", out], capture_output=True, text=True, check=True).stdout
-    if not any(line.split()[-1] == entry and line.split()[-2] == "T" for line in nm.splitlines() if line.strip()):
+    # the entry has to be the ONLY global definition left (a GNU-unique 'u' symbol cannot be localised by objcopy and
+    # would be merged across parts: the parts are compiled with -fno-gnu-unique, engines/one/CMakeLists.txt)
+    nm = subprocess.run(["nm", "-g", "--defined-only", out], capture_output=True, text=True, check=True).stdout
+    defs = [line.split() for line in nm.splitlines() if line.strip()]
+    others = [d[-1] for d in defs if d[-1] != entry]
+    if others:
+        sys.exit("part_link.py: %s still has %d global symbol(s) besides %s, e.g. %s (GNU unique? build with -fno-gnu-unique)"
+                 % (out, len(others), entry, ", ".join(others[:3])))
+    if not any(d[-1] == entry and d[-2] == "T" for d in defs):
         sys.exit("part_link.py: " + out + " does not define the global entry " + entry)
     seen = []
     for a in link:
