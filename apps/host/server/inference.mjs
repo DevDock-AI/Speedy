@@ -15,6 +15,7 @@
 import * as supervisor from './supervisor.mjs';
 import { get as getStore } from './store.mjs';
 import { which } from './util.mjs';
+import { existsSync } from 'node:fs';
 
 /** Where Strata's own API worker listens by default (`serve/server.py`, `--port 8095`). */
 const STRATA_DEFAULT_URL = 'http://127.0.0.1:8095/v1';
@@ -486,6 +487,10 @@ async function demoCompletion({ message, modelLabel, onFrame, signal, engine, ca
   const promptTokens = estimateTokens(message);
 
   onFrame({ type: 'start', demo: true, backend: 'demo', promptTokens });
+  // Tests only: while the file named by STRATA_TEST_DEMO_HOLD exists, a demo answer stays open (still cancellable), so a test can
+  // look at running requests without racing the demo's timing. Demo answers never reach packaged or real-engine runs.
+  const hold = process.env.STRATA_TEST_DEMO_HOLD;
+  while (hold && existsSync(hold)) { signal?.throwIfAborted(); await sleep(20); }
 
   // Propose tool calls before answering — this is how a local agent behaves,
   // and it is the flow the approval card exists for.
