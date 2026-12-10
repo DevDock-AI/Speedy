@@ -32,7 +32,7 @@ import { findBrowser, findPlaywrightMcp } from './agent/browser-probe.mjs';
  */
 import http from 'node:http';
 import { homedir } from 'node:os';
-import { statfsSync, cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { statfsSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { spawn } from 'node:child_process';
 import { execFile } from 'node:child_process';
@@ -45,6 +45,7 @@ import * as models from './models.mjs';
 import * as engine from './engine.mjs';
 import * as monitor from './monitor.mjs';
 import * as serving from './serving.mjs';
+import { copyTree } from './copy-tree.mjs';
 import { createRequestGuard } from './request-guard.mjs';
 import * as store from './store.mjs';
 import * as supervisor from './supervisor.mjs';
@@ -1865,7 +1866,7 @@ async function api(req, res, path, method, url) {
         return error(res, 400, `A skill called "${base}" is already in this workspace. Rename the folder, or remove the existing one first.`);
       }
       mkdirSync(join(WORKSPACE, 'skills'), { recursive: true });
-      cpSync(chosen, dest, { recursive: true });
+      copyTree(chosen, dest);      // (not cpSync: a recursive cpSync of a path with non-Latin characters ends the host on Windows, #8466, copy-tree.mjs)
       return json(res, 200, { added: base });
     } catch (e) {
       // Dismissing the dialog is { cancelled: true } above; anything thrown here is a real problem.
