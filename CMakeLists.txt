@@ -962,6 +962,8 @@ endif()
 
   add_executable(strata src/program/generate.cpp src/core/sdma_copy.cpp)
   strata_utf8_manifest(strata)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/one_engine_part.cmake)
+  strata_one_part(strata)   # -DSTRATA_ONE_PART only (engines/one): a part of the one-engine strata
   target_include_directories(strata PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(strata PRIVATE strata_engine strata_prefill strata_spec ${_strata_gpu_runtime_target})
   if(STRATA_ENABLE_HIP AND NOT WIN32)

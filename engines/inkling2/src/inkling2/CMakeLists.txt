@@ -184,6 +184,10 @@ add_executable(strata-inkling
   ${CMAKE_CURRENT_SOURCE_DIR}/ink_main.cpp
 )
 target_link_libraries(strata-inkling PRIVATE strata_inkling_core)
+if(EXISTS ${_ink_engine_root}/../../cmake/one_engine_part.cmake)   # inside the Speedy tree
+  include(${_ink_engine_root}/../../cmake/one_engine_part.cmake)
+  strata_one_part(strata-inkling)   # -DSTRATA_ONE_PART only (engines/one): a part of the one-engine strata
+endif()
 if(COMMAND strata_utf8_manifest)
   strata_utf8_manifest(strata-inkling)
 endif()

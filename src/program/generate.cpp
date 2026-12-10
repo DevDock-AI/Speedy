@@ -3064,7 +3064,14 @@ static bool prepare_gated_window(strata::core::gated::Packet& packet,
     return true;
 }
 
+// STRATA_ENTRY: the one-engine build (engines/one) compiles this program as one part of a multi-engine `strata`, under
+// its own entry name; every other build keeps `main`.
+#if defined(STRATA_ENTRY)
+extern "C" int STRATA_ENTRY(int argc, char** argv);
+extern "C" int STRATA_ENTRY(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
     strata::core::clear_amd_only_switches();   // RDNA3 port switches: HIP builds only
     // **UNBUFFERED, BECAUSE THE INTERESTING OUTPUT IS THE OUTPUT BEFORE A CRASH.**  `stdout` redirected to a
     // pipe or a file is block-buffered, so a program that dies loses every line it had already printed - which

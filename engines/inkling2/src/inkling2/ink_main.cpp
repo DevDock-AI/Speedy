@@ -955,7 +955,14 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
     return rc;
 }
 
+// STRATA_ENTRY: the one-engine build (engines/one) links this program into the multi-engine `strata` under its own entry
+// name; the standalone strata-inkling keeps `main`.
+#if defined(STRATA_ENTRY)
+extern "C" int STRATA_ENTRY(int argc, char** argv);
+extern "C" int STRATA_ENTRY(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
 #if defined(__linux__) && defined(INKLING_ENABLE_HIP)
     if (const std::string nb = strata::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
         std::fprintf(stderr, "%s\n", nb.c_str());
