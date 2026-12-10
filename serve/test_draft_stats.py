@@ -46,10 +46,15 @@ class SlowEngine(ClockedThinkingEngine):
     delay = 0.0
 
     def generate(self, ids, max_new, sampling, cancel, embeddings=None):
-        for t in super().generate(ids, max_new, sampling, cancel, embeddings):
-            if self.delay:
-                time.sleep(self.delay)
-            yield t
+        inner = super().generate(ids, max_new, sampling, cancel, embeddings)
+        try:
+            for t in inner:
+                if self.delay:
+                    time.sleep(self.delay)
+                yield t
+        finally:
+            inner.close()   # closing this closes the clocked pass now (its `last`), as the server's own wrappers do:
+            #                 Python 3.12.3 (Ubuntu 24.04) does not finalize the dropped inner generator before the reply
 
 
 class Base(unittest.TestCase):
