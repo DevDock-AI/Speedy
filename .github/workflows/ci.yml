@@ -112,6 +112,71 @@ jobs:
       - run: cmake --build build --target strata arch_defaults_test -j 4
       - run: ./build/arch_defaults_test
 
+  # The one-engine strata (engines/one): every engine part built (one cheap arch), localised (tools/one/part_link.py),
+  # linked into one binary (tools/one/final_link.py), then run on CPU: the dispatcher's flags, the engine each model
+  # header picks, and the symbol isolation (no global definition besides the part entries and the dispatcher's own).
+  one-engine:
+    name: One engine binary (Linux, CUDA compile-only)
+    runs-on: ubuntu-24.04
+    container: nvidia/cuda:12.8.1-devel-ubuntu24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y cmake ninja-build git python3
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: cmake -S engines/one -B build-one -G Ninja -DCMAKE_CUDA_ARCHITECTURES=86 -DSTRATA_ONE_JOBS=$(nproc)
+      - run: cmake --build build-one
+      - name: Dispatcher runs on CPU (--engines, --version, --which-engine on header fixtures)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # no driver on a hosted runner: the CUDA stub satisfies libcuda.so.1 if the binary links it (never called here)
+          mkdir -p /tmp/stub && ln -sf /usr/local/cuda/lib64/stubs/libcuda.so /tmp/stub/libcuda.so.1
+          export LD_LIBRARY_PATH=/tmp/stub${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+          S=build-one/strata
+          test -L build-one/strata-inkling
+          $S --engines | tee /tmp/engines.txt
+          for e in flash_next qwen4_35b inkling dsv41; do grep -q "$e" /tmp/engines.txt; done
+          $S --version
+          python3 - <<'PY'
+          import struct
+          def s(x): return struct.pack('<Q', len(x)) + x.encode()
+          def u32(k, v): return s(k) + struct.pack('<II', 4, v)
+          def gguf(path, arch, embd, nexp, layers):
+              kv = [s('general.architecture') + struct.pack('<I', 8) + s(arch), u32(arch + '.block_count', layers),
+                    u32(arch + '.embedding_length', embd), u32(arch + '.expert_count', nexp), u32('general.file_type', 15)]
+              open(path, 'wb').write(b'GGUF' + struct.pack('<IQQ', 3, 0, len(kv)) + b''.join(kv))
+          gguf('/tmp/q4.gguf', 'qwen4exp', 2048, 256, 41)
+          gguf('/tmp/fn.gguf', 'qwen4exp', 2560, 512, 48)
+          gguf('/tmp/ink.gguf', 'inkling2', 3072, 64, 30)
+          gguf('/tmp/ds.gguf', 'deepseek41', 5120, 384, 40)
+          open('/tmp/m.strata', 'wb').write(b'STRATA\0' + bytes(32))
+          PY
+          check() { got=$("$S" --which-engine "${@:2}" | cut -f1); echo "$* -> $got"; test "$got" = "$1"; }
+          check qwen4_35b --model /tmp/q4.gguf
+          check flash_next --model /tmp/fn.gguf
+          check inkling --model /tmp/ink.gguf
+          check inkling --model /tmp/m.strata
+          check dsv41 --model /tmp/ds.gguf
+          check flash_next
+          check qwen4_35b --engine qwen4 --model /tmp/fn.gguf
+          got=$(build-one/strata-inkling --which-engine --model /tmp/q4.gguf | cut -f1); test "$got" = inkling
+      - name: Symbol isolation (only the part entries and the dispatcher's own globals)
+        shell: bash
+        run: |
+          set -euo pipefail
+          obj=$(find build-one -name 'one_main.cpp.o' | head -1); test -n "$obj"
+          { nm -g --defined-only "$obj" | awk '{print $NF}'
+            printf '%s\n' _start _init _fini __bss_start _edata _end __data_start data_start _IO_stdin_used __dso_handle \
+              __libc_csu_init __libc_csu_fini __TMC_END__ __GNU_EH_FRAME_HDR; } | sort -u > /tmp/allowed.txt
+          nm -g --defined-only build-one/strata | awk '{print $NF}' | sort -u > /tmp/globals.txt
+          for e in strata_entry_flash_next strata_entry_qwen4_35b strata_entry_inkling strata_entry_dsv41; do
+            grep -qx "$e" /tmp/globals.txt || { echo "missing entry $e"; exit 1; }; echo "$e" >> /tmp/allowed.txt
+          done
+          extra=$(comm -23 /tmp/globals.txt <(sort -u /tmp/allowed.txt) | grep -v '@' || true)
+          if [ -n "$extra" ]; then echo "unexpected global symbols:"; echo "$extra" | head -50; echo "$(echo "$extra" | wc -l) total"; exit 1; fi
+          echo "symbols ok: $(wc -l < /tmp/globals.txt) globals, all entries/dispatcher/crt"
+
   windows-cpu:
     name: Windows CPU build + CPU tests
     runs-on: windows-2022
