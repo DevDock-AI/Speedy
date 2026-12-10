@@ -860,6 +860,33 @@ int64_t pool_slots_mapped(const ElasticPool& p) {
 bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::VmmChunk()>& take) {
     const uint64_t G = strata::core::vmm_granularity();
     const int64_t slots = pool_slots(p, cells);
+#if defined(STRATA_USE_HIP)
+    // HIP: every array's new chunks are mapped BEFORE the first of them is written.  Zeroing an array's chunks before the
+    // next array was mapped faulted on gfx1201 (ROCm 7.10, about one start in two): the first write into the chunk right
+    // next to a freshly filled one hit an unmapped page although hipMemMap/hipMemSetAccess had returned success.  A
+    // synchronize between map and fill did not help; mapping the whole pool first did (upstream Strata 5173db096).
+    std::vector<int64_t> fresh_all;
+    bool mapped_all = true;
+    for (size_t a = 0; a < p.off.size() && mapped_all; ++a) {
+        const int64_t c0 = (int64_t) (p.off[a] / G), c1 = c0 + pool_chunks(p, a, slots);
+        const size_t had = fresh_all.size();
+        for (int64_t c = c0; c < c1; ++c)
+            if (!p.range.mapped(c)) fresh_all.push_back(c);
+        if (fresh_all.size() == had) continue;
+        if (!p.range.map_range(c0, c1, take)) {
+            std::fprintf(stderr, "strata: the elastic K/V could not map %zu chunks (the driver has no VRAM left)\n",
+                         fresh_all.size() - had);
+            mapped_all = false;
+        }
+    }
+    // zeroed as a new session is - also the chunks a failed map left mapped, which a later grow no longer counts as new
+    for (const int64_t c : fresh_all)
+        if (p.range.mapped(c) && cudaMemset(p.range.base() + (uint64_t) c * G, 0, (size_t) G) != cudaSuccess) {
+            std::fprintf(stderr, "strata: the elastic K/V could not clear a chunk: %s\n", cudaGetErrorString(cudaGetLastError()));
+            return false;
+        }
+    return mapped_all;
+#else
     for (size_t a = 0; a < p.off.size(); ++a) {
         const int64_t c0 = (int64_t) (p.off[a] / G), c1 = c0 + pool_chunks(p, a, slots);
         std::vector<int64_t> fresh;
@@ -880,6 +907,7 @@ bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::
             }
     }
     return true;
+#endif
 }
 }  // namespace
 
