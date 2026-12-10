@@ -84,6 +84,13 @@ class TestDimensionValidation(TuningCase):
                          "a flag the production interface does not accept must not be exported")
         self.assertEqual(args["--kv"], "int8")
 
+    def test_a_held_dimension_is_not_written_as_the_string_none(self):
+        tuner = tuning.Tuner(self.tmp / "runs", self.plan(), lambda c: {"tokens_per_s": 1.0})
+        args = tuner._args_for({"kv": None, "vram_reserve": 0, "ple_io": "mmap"})
+        self.assertNotIn("--kv", args, "a held value must leave the config's own setting in place")
+        self.assertNotIn("None", args.values())
+        self.assertEqual(args["--vram-reserve-mib"], "0", "an explicit zero is a real value")
+
     def test_flag_inventory_returns_none_for_a_missing_engine(self):
         self.assertIsNone(tuning.engine_flag_inventory(Path("/nonexistent/strata")))
 
