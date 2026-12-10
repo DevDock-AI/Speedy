@@ -491,6 +491,48 @@ def engine_frozen(base: tuple[float, int], now: tuple[float, int]) -> bool:
 VISION_READY_S = _timeout_env("STRATA_VISION_READY_S", 300.0)
 VISION_ENCODE_S = _timeout_env("STRATA_VISION_ENCODE_S", 300.0)
 ENGINE_READY_S = _timeout_env("STRATA_ENGINE_READY_S", 900.0)
+# #7060: ENGINE_READY_S (config "engine_ready_s", STRATA_ENGINE_READY_S) is how long a start may go WITHOUT A SIGN OF LIFE, not
+# how long it may take in all: a model read from a slow disk can need much longer than 15 minutes.  A sign of life is a new line in the
+# engine's log or more bytes read from disk by the engine process; each one moves the deadline to ENGINE_READY_S after it.  The whole
+# start ends at READY_CEILING_S (or four windows, whichever is longer) after it began, whatever it prints.
+READY_CEILING_S = 7200.0
+READY_POLL_S = 5.0
+
+
+class ReadyDeadline:
+    """The READY deadline of an engine start (#7060): `window_s` after the start, moved to `window_s` after the latest sign of life.
+    `probe()` returns a tuple of counters that only grow while the engine works (log size, bytes read); any one growing is a sign of life.
+    A probe that fails (psutil missing, the process gone) shows no sign: the deadline stays where it is, as before this existed."""
+
+    def __init__(self, window_s: float, probe, now=time.monotonic, ceiling_s: float = READY_CEILING_S):
+        self.window = float(window_s)
+        self.probe, self.now = probe, now
+        self.start = now()
+        self.deadline = self.start + self.window
+        self.hard = self.start + max(float(ceiling_s), 4.0 * self.window)
+        self.moved = False
+        self.seen = self._look()
+
+    def _look(self):
+        try:
+            return tuple(self.probe())
+        except Exception:  # noqa: BLE001 - a probe that cannot be read is no sign of life
+            return None
+
+    def left(self) -> float:
+        """Seconds until the deadline now (<= 0: it has passed), after looking for a sign of life."""
+        t = self.now()
+        cur = self._look()
+        if cur is not None:
+            if self.seen is not None and any(c > s for c, s in zip(cur, self.seen)):
+                later = min(t + self.window, self.hard)
+                if later > self.deadline:
+                    self.deadline, self.moved = later, True
+            self.seen = cur
+        return self.deadline - t
+
+    def elapsed(self) -> float:
+        return self.now() - self.start
 
 
 # ------------------------------------------------------------------------------------------------ engines
@@ -1295,15 +1337,16 @@ class StrataEngine:
         # stays for _pump (one reader at a time)
         ready_q: queue.Queue = queue.Queue()
         threading.Thread(target=self._ready_pump, args=(self.proc, ready_q), daemon=True).start()
-        ready_deadline = None if ENGINE_READY_S is None else time.monotonic() + ENGINE_READY_S
+        ready_window = ENGINE_READY_S                    # (read once: a config's engine_ready_s is applied before this start)
+        ready_deadline = None if ready_window is None else ReadyDeadline(ready_window, self._ready_signs)
         timed_out = False
         while True:
-            left = None if ready_deadline is None else ready_deadline - time.monotonic()
+            left = None if ready_deadline is None else ready_deadline.left()
             if left is not None and left <= 0:
                 timed_out = True
                 break
             try:
-                line = ready_q.get(timeout=left)
+                line = ready_q.get(timeout=left if left is None or ready_window is None else min(left, READY_POLL_S))
             except queue.Empty:
                 continue
             if line is None:
@@ -1349,8 +1392,13 @@ class StrataEngine:
                 time.sleep(wait_s)
                 StrataEngine.__init__(self, exe, args, cwd, log, env, lazy, cpus, _attempt + 1)
                 return
-            why = (f"the engine did not report READY within {ENGINE_READY_S:.0f} s" if timed_out else
+            why = (f"the engine did not report READY within {ready_window:.0f} s" if timed_out else
                    "the engine exited before it was ready")
+            if timed_out:                               # #7060: the wait counts from the last sign of life (a new line in the log, a read from disk)
+                if ready_deadline.moved:
+                    why += f" of its last sign of life (it ran {ready_deadline.elapsed():.0f} s in all)"
+                why += ("; \"engine_ready_s\" in the run config (seconds, 0 = no limit) or STRATA_ENGINE_READY_S sets how long a "
+                        "start may stay without a sign of life")
             # EngineDied, not bare RuntimeError: a request waiting on this load must end with a 503
             # through the request path's handler - a RuntimeError there left the turn with no answer (#1527)
             note = "" if timed_out else start_exit_note(proc.returncode, exe)
@@ -1502,11 +1550,11 @@ class StrataEngine:
                         "line: " + line.strip() + " - please report it at github.com/Niko1221/Strata/issues.")
         proc = self.proc                                 # None while a restart has not started the next one yet
         rc = proc.poll() if proc is not None else None
-        if rc is not None and rc >= 0 and self.last_err:  # its own last words on stdout: they say why
+        if rc is not None and rc >= 0 and not engine_crashed(rc) and self.last_err:  # its own last words on stdout: they say why
             return (f"The engine exited (code {rc}) after it reported: {self.last_err} - please report it at "
                     "github.com/Niko1221/Strata/issues with the log.")
         last = next((x.strip() for x in reversed(tail.splitlines()) if x.strip().startswith(("strata", "ERR"))), "")
-        if rc is not None and rc >= 0 and last:          # it ended by itself: its own last words say why (#215)
+        if rc is not None and rc >= 0 and not engine_crashed(rc) and last:          # it ended by itself: its own last words say why (#215)
             return (f"The engine exited (code {rc}). Its last log line: {last} - if that does not explain it, please "
                     "report it at github.com/Niko1221/Strata/issues with the log.")
         rt_note = rttime_limit_note() if rc == -9 else ""
@@ -1514,6 +1562,21 @@ class StrataEngine:
             return ("The engine was ended by signal 9. " + rt_note + " If dmesg (sudo dmesg | grep -i -E 'killed "
                     "process|out of memory') shows an out-of-memory kill instead, close other programs or use a smaller "
                     "model (Q2_0 / IQ2_XS).")
+        # #7245: RAM is named only where something points at it: the engine's own log (bad_alloc ...), the kernel's kill (signal 9) or, on Linux and
+        # macOS, an exit nobody can read. A crash the system itself reports (an access violation, a stack overrun, an illegal instruction, a SIGSEGV) is
+        # a fault in the engine, and on Windows memory never ends a process by itself (it slows down).
+        ram_in_log = re.search(r"bad_alloc|cannot allocate memory|not enough memory|out of memory", tail, re.I)
+        windows = sys.platform == "win32"
+        if rc != -9 and not ram_in_log and engine_crashed(rc):
+            return ("The engine crashed (" + engine_exit_words(rc) + "). That is a fault in the engine itself, not a lack of memory: closing other "
+                    "programs or choosing a smaller model will not help. Please report it at github.com/Niko1221/Strata/issues with the engine log"
+                    + (" and the Application error entry of Windows Event Viewer (Windows Logs, Application: the faulting module and offset)."
+                       if windows else "."))
+        if windows and not ram_in_log:
+            return ("The engine ended and Windows gave no exit status, so the cause is not known. It is not known to be a memory problem: "
+                    "Windows slows down when it runs short of memory, it does not end programs. If it repeats, please report it at "
+                    "github.com/Niko1221/Strata/issues with the engine log and the Application error entry of Windows Event Viewer "
+                    "(Windows Logs, Application: the faulting module and offset).")
         return ("The usual cause is running out of RAM: Linux then ends the biggest program (check: sudo dmesg | "
                 "grep -i -E 'killed process|out of memory'); Windows slows down instead. Close other programs or use a "
                 "smaller model (Q2_0 / IQ2_XS).")
@@ -1536,6 +1599,22 @@ class StrataEngine:
         self.unloaded = True
 
     RESTART_RETRY_S = 15.0   # between the tries of restart(): a dying engine's VRAM may take a while to come back
+
+    def _ready_signs(self) -> tuple[int, int]:
+        """#7060: (size of the engine's log, bytes this engine process has read from disk): both only grow while a start works,
+        so a start that is slow but moving is not ended by the READY deadline.  A part that cannot be read counts as 0."""
+        size = read = 0
+        if self.log_path:
+            try:
+                size = os.path.getsize(self.log_path)
+            except OSError:
+                pass
+        try:
+            import psutil
+            read = psutil.Process(self.proc.pid).io_counters().read_bytes
+        except Exception:  # noqa: BLE001 - psutil missing, the process gone, no permission: the log alone
+            pass
+        return size, read
 
     @staticmethod
     def _ready_pump(proc, out: queue.Queue) -> None:
@@ -6065,6 +6144,16 @@ class Service:
                 return self.tok.encode(text, parse_special=True, plain=plain)
             return self.tok.encode(text, parse_special=True)
 
+        def safe_head_ids(msgs):
+            """head_ids, but a prefix the chat template will not render alone is no reason to refuse the request: Qwen's templates raise
+            "No user query found in messages." for a head that holds only the system message, and the app marks exactly that head on the
+            first turn of an agent chat.  The request goes on without a pinned prefix, said in the log."""
+            try:
+                return head_ids(msgs)
+            except ValueError as e:                           # TemplateRequestError is one; so is any refusal of the template's raise_exception
+                print(f"[strata] strata_prefix {what} ignored: the chat template does not render that part of the conversation alone ({e})", flush=True)
+                return None
+
         if "tokens" in spec:
             n = spec["tokens"]
         elif "messages" in spec:
@@ -6073,7 +6162,9 @@ class Service:
                 print(f"[strata] strata_prefix.messages={k} ignored: the request has {len(messages)} message(s) and the "
                       "prefix must leave at least the last one", flush=True)
                 return {}
-            head = head_ids(messages[:k])
+            head = safe_head_ids(messages[:k])
+            if head is None:
+                return {}
             n = lcp(head, ids)
         else:
             i, chars = spec["message"], spec["chars"]
@@ -6082,7 +6173,9 @@ class Service:
                 print(f"[strata] strata_prefix ignored: message {i} has no text of {chars} characters", flush=True)
                 return {}
             cut = messages[:i] + [{**messages[i], "content": text[:chars] + self.PREFIX_END}]
-            head = head_ids(cut)
+            head = safe_head_ids(cut)
+            if head is None:
+                return {}
             n = lcp(head, ids)
         if n < 1 or n >= len(ids) - 1:
             print(f"[strata] strata_prefix {what} ignored: it leaves no usable prefix of the {len(ids)}-token prompt "

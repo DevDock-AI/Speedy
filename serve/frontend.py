@@ -2231,6 +2231,12 @@ class OutputParser:
         turns that exception off."""
         context = self.buf[:i] if i >= 4 else self.line[-4:] + self.buf[:i]
         before = context[-1:]
+        head = self.line + self.buf[:i]
+        if before == "`" and len(head) - len(head.rstrip("`")) >= 3:
+            # Three backticks or more right before the tag close a code fence (a draft block in the thinking, then the tag
+            # glued to its fence, then the answer: "```</think>```python ..."), not an inline quote of the tag.  Quoting the
+            # tag in inline code is one backtick; the pair rule made the answer reasoning and the reply empty.
+            return False
         if before not in ('"', "'", "`") and not (context[-2:] == "\\n" and any(q in context[-4:] for q in "\"'`")):
             return False
         after = self.buf[i + len(THINK_END):]

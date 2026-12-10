@@ -13,7 +13,7 @@ test('HTTP gateway lists all models, routes both protocols exactly, and isolates
  const home=await mkdtemp(join(tmpdir(),'strata-multiple-model-test-'));await mkdir(join(home,'data'));
  await writeFile(join(home,'data','state.json'),JSON.stringify({installed:{'qwen38-q4_k_m':{installedAt:'2026-10-14',simulated:true},'qwen36-q4_k_m':{installedAt:'2026-10-14',simulated:true}}}));
  const port=await freePort(),base=`http://127.0.0.1:${port}`;
- const host=spawn(process.execPath,['server/index.mjs'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,STRATA_HOME:home,STRATA_MODELS_DIR:join(home,'models'),STRATA_REAL_ENGINE:'0',STRATA_TEST_HARDWARE:ROOMY_HOST,STRATA_PORT:String(port),STRATA_BIND:'127.0.0.1'},stdio:'ignore'});
+ const host=spawn(process.execPath,['server/index.mjs'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,STRATA_HOME:home,STRATA_MODELS_DIR:join(home,'models'),STRATA_REAL_ENGINE:'0',STRATA_TEST_HARDWARE:ROOMY_HOST,STRATA_SKIP_LOCAL_ENGINES:'1',STRATA_TEST_DEMO_HOLD:join(home,'hold-demo-answers'),STRATA_PORT:String(port),STRATA_BIND:'127.0.0.1'},stdio:'ignore'});
  async function call(path,body){const response=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});return {status:response.status,body:await response.json()};}
  try{
   let ready=false;for(let i=0;i<80;i++){try{ready=(await call('/api/runtime')).status===200;if(ready)break;}catch{}await delay(100);}assert.ok(ready,'test host started');
@@ -27,7 +27,9 @@ test('HTTP gateway lists all models, routes both protocols exactly, and isolates
   assert.equal((await call('/v1/messages',{messages:[{role:'user',content:'hello'}]})).status,409);
   assert.equal((await call('/v1/v1/messages',{messages:[{role:'user',content:'hello'}]})).status,409,'an Anthropic client given the /v1 base reaches the same route');
   assert.notEqual((await call('/v1/v1/chat/completions',{model:'missing',messages:[{role:'user',content:'hello'}]})).status,409,'only the messages path is aliased');
-  const controllers=[new AbortController(),new AbortController()];
+  // Both demo answers stay open until the test has checked them (no race with the demo's timing); the cancels below end them.
+ await writeFile(join(home,'hold-demo-answers'),'');
+ const controllers=[new AbortController(),new AbortController()];
   const responseA=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({stream:true,model:a.body.instance.apiModelId,messages:[{role:'user',content:'hello'}]}),signal:controllers[0].signal});
   const responseB=await fetch(base+'/v1/messages',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({stream:true,model:b.body.instance.apiModelId,messages:[{role:'user',content:'hello'}]}),signal:controllers[1].signal});
   assert.equal(responseA.status,200);assert.equal(responseB.status,200);
@@ -35,6 +37,7 @@ test('HTTP gateway lists all models, routes both protocols exactly, and isolates
   assert.equal((await call(`/api/runtime/${a.body.instance.id}/unload`,{})).status,409);
   for(const request of state.requests)await call(`/api/serving/requests/${request.id}/cancel`,{});
   controllers.forEach(c=>c.abort());
+  await rm(join(home,'hold-demo-answers'),{force:true});
   for(let i=0;i<30;i++){if(!(await call('/api/serving')).body.stats.running)break;await delay(100);}
   await call(`/api/runtime/${a.body.instance.id}/unload`,{});
   assert.equal((await call('/v1/models')).body.data[0].id,b.body.instance.apiModelId);
