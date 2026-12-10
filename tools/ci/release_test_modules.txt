@@ -1,0 +1,7 @@
+# The unittest modules the release gate runs (tools/ci/release_python_tests.sh), one per line. A tag's own copy of
+# this file decides what is run when release.yml rebuilds that tag: an old tag is held to the gate it shipped with.
+tools.test_setup_qwen4
+tools.test_setup_qwen4_mtp_ft
+tools.test_setup_qwen4_dl_retry
+tools.test_setup_qwen4_fresh_user
+tools.test_setup_qwen4_gguf
