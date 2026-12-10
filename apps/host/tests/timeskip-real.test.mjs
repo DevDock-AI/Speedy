@@ -57,15 +57,17 @@ test('a run starts without the caller waiting, shows its changed files, and appl
   try {
     const workspace = join(dir, 'work'); mkdirSync(workspace);
     writeFileSync(join(workspace, 'plan.md'), 'first draft\n');
-    const script = join(dir, 'revise.mjs');
-    writeFileSync(script, "import { writeFileSync, appendFileSync } from 'node:fs'; await new Promise(r => setTimeout(r, 1500)); appendFileSync('plan.md', 'second line\\n'); writeFileSync('extra.md', process.env.STRATA_TIMESKIP_PROMPT);");
+    // The revision step waits for a file the test writes once the call has returned (no fixed time: "the call returned while the revision
+    // was still running" is then decided by the order of events, not by the clock).
+    const script = join(dir, 'revise.mjs'), go = join(dir, 'go');
+    writeFileSync(script, `import { writeFileSync, appendFileSync, existsSync } from 'node:fs'; for (let i = 0; i < 2400 && !existsSync(${JSON.stringify(go)}); i++) await new Promise(r => setTimeout(r, 50)); appendFileSync('plan.md', 'second line\\n'); writeFileSync('extra.md', process.env.STRATA_TIMESKIP_PROMPT);`);
     const state = join(dir, 'state');
     const ts = createTimeSkip({ repoRoot: REPO, python: PYTHON, env: { ...process.env, STRATA_TIMESKIP_DIR: state } });
-    const started = Date.now();
     const result = await ts.startDetached({ workspace, prompt: 'extend the plan', attempts: 1, reviseCommand: `"${process.execPath}" "${script}"` });
     assert.ok(result.ok, JSON.stringify(result));
-    assert.ok(Date.now() - started < 1400, 'the call returned while the revision was still running');
     const id = result.run.id;
+    assert.notEqual(ts.status(id).phase, 'completed', 'the call returned while the revision was still running (its step cannot finish before the file below exists)');
+    writeFileSync(go, 'go');
     let run;
     for (let i = 0; i < 100; i++) { run = ts.status(id); if (['completed', 'failed'].includes(run.phase)) break; await sleep(300); }
     assert.equal(run.phase, 'completed', JSON.stringify(run));
