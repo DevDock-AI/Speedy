@@ -75,4 +75,9 @@ bool gdn_chunk_available();
 void gdn_chunk_recurrence(float* state, const float* h, const float* gate, const float* beta, float* oc,
                           int64_t T, void* stream);
 
+/// Test hook: the KKT kernel's two shared-memory layouts (padded, and Turing's unpadded XOR-swizzled one) on the
+/// same random inputs over `nchunks` chunks, run on this card.  0: A and P bitwise equal; 1: they differ; 2: a CUDA
+/// error (the swizzled tiles are 64 KiB, so any card from sm_75 up runs both).
+int gdn_chunk_kkt_layout_selftest(int nchunks);
+
 }  // namespace strata::prefill
