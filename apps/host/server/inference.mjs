@@ -109,7 +109,11 @@ export async function detectBackend({ force = false } = {}) {
 
   if (!force && backend && backend.kind !== 'engine' && Date.now() - checkedAt < 20_000) return backend;
 
-  for (const c of CANDIDATES) {
+  // Tests only: STRATA_SKIP_LOCAL_ENGINES=1 keeps a demo host from adopting whatever server this PC
+  // happens to run on 8080/11434/1234 (a developer's own llama-server or llama-swap). Ignored in
+  // packaged and STRATA_REAL_ENGINE=1 runs, so it can never hide a real engine from a user.
+  const skipLocal = process.env.STRATA_SKIP_LOCAL_ENGINES === '1' && !requiresRealEngine();
+  for (const c of skipLocal ? [] : CANDIDATES) {
     try {
       const res = await fetch(`${c.url}/models`, { signal: AbortSignal.timeout(700) });
       if (res.ok) {
