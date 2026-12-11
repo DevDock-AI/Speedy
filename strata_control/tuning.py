@@ -565,8 +565,8 @@ class Tuner:
         args: dict[str, str] = {}
         for key, value in settings.items():
             dim = by_id.get(key)
-            if dim is None or dim.benchmark_only:
-                continue
+            if dim is None or dim.benchmark_only or value is None:
+                continue                            # a held dimension (None) keeps the config's own value
             flag = dim.flags[0]
             if isinstance(value, bool):
                 args[flag] = "1" if value else "0"
