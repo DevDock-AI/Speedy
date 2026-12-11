@@ -4,8 +4,9 @@
 
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
-**New in 0.7.0: Qwen4-35B-A3B with our tuned drafter, ~206-211 tok/s** on two RTX 3080 cards (20 GB + 10 GB), ~160 after 113K tokens. Setup downloads the drafter from [Hugging Face](https://huggingface.co/DevDock-AI/Qwen4-35B-A3B-Speedy-MTP) by itself, for every quant and any NVIDIA card(s).
-Also runs **Qwen3.8-Flash-Next** and **Inkling 2 Mini**.
+**New in 0.7.2: one engine binary for every model on Linux**, and a newer tuned Qwen4 drafter (+4.9 % decode on coding-agent turns).
+**Qwen4-35B-A3B ~227 tok/s** on 40 real coding-agent requests, two RTX 3080 cards (20 GB + 10 GB). Setup downloads the drafter from [Hugging Face](https://huggingface.co/DevDock-AI/Qwen4-35B-A3B-Speedy-MTP) by itself, for every quant and any NVIDIA card(s).
+Also runs **Qwen3.8-Flash-Next**, **Inkling 2 Mini** and **DeepSeek-V4.1-Flash**.
 Built for coding agents: no infinite loops, no broken tool calls, no answers cut off.
 
 [![License: Personal & Non-Commercial](https://img.shields.io/badge/License-Personal%20%26%20Non--Commercial-orange.svg)](LICENSE)
@@ -44,13 +45,17 @@ cards: 0.7.0 with our tuned drafter; the other cells: 0.6.x with the stock draft
 
 Other files on the same two cards, stock drafter (short / ~113K): UD-Q3_K_XL ~190 / 165, UD-Q2_K_XL ~190 / 148; UD-Q6_K ~160 / 147 and Q8_0 ~119 / 125 (smoke test, at ~28K). `--quant orca` (OrcaRouter's abliterated model, an option, gated): ~174 / 147. Details in [docs/QWEN4.md](docs/QWEN4.md).
 
+**0.7.2, measured** (OrcaRouter's abliterated Qwen4 file, `--quant orca`, two cards, temperature 0.6): decode ~227 tok/s on
+40 real coding-agent requests; prompt reading 8K / 32K / 128K tokens: ~4700 / 6900 / 7160 tok/s.
+
 **The tuned drafter** (same-run A/B against the stock one, UD-Q4_K_XL, only the drafter differs): real coding-agent
 turns 172.4 -> 189.2 tok/s (**+9.7 %**), ~113K +6.4 %, ~442K +4.1 %; the same 24/24 on our coding/agent suite.
+0.7.2 installs drafter v1.1 (built on Qwen's 2026-12-07 MTP weights): a further +4.9 % on replayed coding-agent turns.
 
 A fact hidden in the prompt was found 3 of 3 times at every length, up to 950K tokens. Top-1 agreement with llama.cpp 0.983.
 
 
-Real coding session (OpenCode building a 3D game, temperature 1.0, tools), 1,797 requests on two RTX 3080 cards (20 GB + 10 GB):
+Real coding session (0.7.0, OpenCode building a 3D game, temperature 1.0, tools), 1,797 requests on two RTX 3080 cards (20 GB + 10 GB):
 
 | Context in the request | Peak tok/s | Median tok/s |
 |:---|---:|---:|
@@ -59,7 +64,8 @@ Real coding session (OpenCode building a 3D game, temperature 1.0, tools), 1,797
 | 256K-512K | **238** | 156 |
 
 MTP drafter, pictures, 1M context on two cards (512K on one), tool calls and Qwen4's effort levels
-(off / low / high / xhigh) included. Linux and Windows.
+(off / low / high / xhigh) included. Linux and Windows. Since 0.7.2 the presets sample at temperature 0.6 (top-p 0.95,
+top-k 20): the same quality as 1.0 in our tests, faster decode and fewer replies cut off at the token limit.
 Details and install: [docs/QWEN4.md](docs/QWEN4.md).
 
 ### Qwen3.8-Flash-Next (125B)
@@ -110,7 +116,7 @@ number was measured, the presets and the switches: [docs/INKLING.md](docs/INKLIN
 ```bash
 git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-./setup.sh --family qwen4   # downloads the model (~39 GB) and our tuned drafter, gets the Qwen4 engine, writes the config
+./setup.sh --family qwen4   # downloads the model (~39 GB) and our tuned drafter, gets the engine, writes the config
 # another file: ./setup.sh --quant Q3_K_XL   (Q2_K_XL, Q6_K, Q8_0; --quant picks Qwen4 by itself)
 # OrcaRouter's abliterated model (gated, two cards): ./setup.sh --quant orca   (docs/QWEN4.md)
 ```
@@ -120,6 +126,12 @@ add `--reuse-from DIR` (or `--gguf-dir DIR`, the same thing) to `./setup.sh`, fo
 files with the same size and SHA-256 are linked instead of downloaded again, under any folder depth (the PLE shard
 and the picture reader under any quant's or tool's name). Qwen3.8-Flash-Next / Swift: the folder must hold every
 shard and is used where it is. Inkling 2 Mini has no installer: point its preset at your folder (docs/INKLING.md).
+
+**New in 0.7.2:** on Linux one `strata` runs every model (Qwen3.8-Flash-Next, Qwen4-35B-A3B, Inkling 2 Mini,
+DeepSeek-V4.1-Flash) and picks the engine from the model file; `strata --engines` lists them, `--which-engine` shows
+the pick, `--engine NAME` (or `STRATA_ENGINE`) forces one. The Linux release is one zip per card family,
+`strata-linux-x64-<rtx20|rtx30|rtx40|rtx50>.zip` (no separate `-qwen4` zips); Windows keeps its separate executables.
+`/v1/models` reports each model's context length, so clients that read it set their limits by themselves.
 
 **Also new in 0.7.0:** LoRA adapters at load time (`--lora PATH`, `--lora-scaled PATH SCALE`; [docs/LORA.md](docs/LORA.md),
 thanks @keylimesoda, #44). A dropped download resumes by itself (`SPEEDY_DL_RETRIES`, default 3). Five tool-call and
@@ -150,8 +162,8 @@ on 20 GB + 10 GB and on one 20 GB card; other setups get a generated preset), an
 11.5 GB word table. Qwen3.8-Flash-Next: a lot of system RAM, because the part that does not fit on the card stays in
 RAM; plan for about 128 GB with the 4-bit files; smaller files and models need less ([docs/MODELS.md](docs/MODELS.md)).
 
-**Inkling 2 Mini** is a separate engine, `strata-inkling`: the release zips include it (Linux and Windows, RTX 20 to 50),
-or build it with two commands; then a ready-made preset ([docs/INKLING.md](docs/INKLING.md)).
+**Inkling 2 Mini** runs on the same Linux `strata` (`strata-inkling` is a link to it); on Windows it is a separate
+`strata-inkling` in the release zips (RTX 20 to 50). You can also build it with two commands; then a ready-made preset ([docs/INKLING.md](docs/INKLING.md)).
 
 ### Tune it for your hardware with an AI agent
 
@@ -176,7 +188,7 @@ The license allows AI-assisted changes for personal use.
 - 🚀 **Our own draft head.** Fine-tuned for Qwen3.8-Flash-Next and free to download: [DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP](https://huggingface.co/DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP) (no login needed).
 - ⚡ **Fast on cards you can afford.** Every speed change is adopted only after a back-to-back comparison and a quality check. A follow-up turn in a long conversation is read from cache.
 - 📚 **Long context.** 229K tokens as Qwen3.8-Flash-Next ships, growing to 1M in the same config.
-- 🔌 **Drop-in API.** OpenAI- and Anthropic-compatible, images in chat included.
+- 🔌 **Drop-in API.** OpenAI- and Anthropic-compatible, images in chat included; `/v1/models` reports the context length.
 - 🆕 **Qwen4-35B-A3B.** MTP drafter, pictures, up to 1M context, tool calls and Qwen4's off / low / high / xhigh effort levels ([docs/QWEN4.md](docs/QWEN4.md)).
 
 Every default can be turned off, and a request's own settings always win
