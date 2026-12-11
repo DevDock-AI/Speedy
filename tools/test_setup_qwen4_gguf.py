@@ -176,16 +176,22 @@ class OwnVenv(unittest.TestCase):
             return mock.Mock(returncode=0)
         with mock.patch.object(sq, "ROOT", tmp), mock.patch.object(sq.sys, "prefix", "/usr"), \
                 mock.patch.object(sq.subprocess, "run", fake_run), mock.patch.object(sq.os, "execv") as ex, \
-                mock.patch.object(sq.sys, "exit") as ex_win, mock.patch.dict("os.environ", {}, clear=False), redirect_stdout(io.StringIO()):
+                mock.patch.object(sq.sys, "exit", side_effect=SystemExit) as ex_win, redirect_stdout(io.StringIO()):
             sq.os.environ.pop("SPEEDY_QWEN4_NO_VENV", None)
-            sq.ensure_venv(["--gguf", "m.gguf", "--yes"])
+            try:
+                sq.ensure_venv(["--gguf", "m.gguf", "--yes"])
+            except SystemExit:
+                pass                                       # Windows: runs it as a child and exits with its code
+        vpy = str(tmp / ".venv" / ("Scripts/python.exe" if sq.os.name == "nt" else "bin/python"))
         self.assertTrue(any("venv" in c for c in calls), calls)
         self.assertTrue(any("-r" in c and c[-1].endswith("requirements.txt") for c in calls), calls)
-        tail = (ex.call_args or ex_win.call_args)
-        self.assertTrue(tail, "not run again under .venv")
-        if ex.call_args:
+        if sq.os.name == "nt":
+            ex_win.assert_called_once()
+            self.assertEqual(calls[-1][0], vpy)
+            self.assertEqual(calls[-1][-3:], ["--gguf", "m.gguf", "--yes"])
+        else:
+            self.assertEqual(ex.call_args[0][0], vpy)
             self.assertEqual(ex.call_args[0][1][-3:], ["--gguf", "m.gguf", "--yes"])
-            self.assertEqual(ex.call_args[0][0], str(tmp / ".venv" / "bin" / "python"))
 
     def test_clear_message_when_venv_fails(self):
         tmp = Path(tempfile.mkdtemp())
