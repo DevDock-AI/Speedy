@@ -11,7 +11,7 @@ The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.
      unsloth/Qwen4-35B-A3B-GGUF at a fixed commit; sizes and SHA-256 are checked
   2. llama.cpp at QWEN4_LLAMA_CPP_COMMIT (the first upstream commits that know Qwen4): its gguf-py for the tools
      below and its mtmd library for the picture reader
-  3. the engine for the Qwen4 shape: the release's strata-qwen4 zip for this card family (RTX 20-50), else (or --build)
+  3. the engine for the Qwen4 shape: the release zip for this card family (RTX 20-50; Linux: the one-engine strata), else (or --build)
      `cmake -DSTRATA_SHAPE=qwen4_35b` into build-qwen4/
   4. the pack (tools/iq_pack.py --compat-bf16), the expert profile (tools/make_profile.py --no-base --n-layer 40
      --n-expert 256) and the MTP drafter runtime (tools/mtp_qwen4_rt.py)
@@ -197,8 +197,11 @@ PRESET_512K = CARDS / "2x" / "strata-qwen4-35b-a3b-512k-20g10-vision.json"   # t
 PRESET_1X = CARDS / "1x" / "strata-qwen4-35b-a3b-512k-vision.json"          # one card of 20 GB or more, 512K (measured)
 PRESET_ORCA = CARDS / "2x" / "strata-qwen4-35b-a3b-orca-1m-20g10-vision.json"  # --quant orca: two cards, 1M (measured)
 MIN_VRAM_GB = 19.5                               # one 20 GB card, or the measured pair
+# 0.7.2: the Linux release ships the one-engine strata (every model, engines/one) as strata-linux-x64-<family>.zip; Windows
+# keeps the Qwen4 engine's own zip.  LEGACY_RELEASE_URL: the Linux -qwen4 zip of 0.6.5-0.7.1, tried when the first is missing.
 RELEASE_URL = ("https://github.com/DevDock-AI/Speedy/releases/download/v{version}/strata-"
-               + ("windows" if WIN else "linux") + "-x64-{fam}-qwen4.zip")
+               + ("windows-x64-{fam}-qwen4.zip" if WIN else "linux-x64-{fam}.zip"))
+LEGACY_RELEASE_URL = "https://github.com/DevDock-AI/Speedy/releases/download/v{version}/strata-linux-x64-{fam}-qwen4.zip"
 FAMILY_OF_ARCH = {"75": "rtx20", "86": "rtx30", "89": "rtx40", "120": "rtx50"}
 ENGINE_FLAGS = ["-DCMAKE_BUILD_TYPE=Release", "-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_MMQ_KQUANTS=ON",
                 "-DSTRATA_MMQ_TQ_OVERLAY=ON", "-DSTRATA_NATIVE_EXPERTS=ON", "-DSTRATA_Q6K_EXPERTS=ON",
@@ -564,35 +567,52 @@ def release_digest(version: str, asset: str) -> tuple | None:
 
 
 def prebuilt(arch: str, dry: bool) -> bool:
-    """The release's strata-qwen4 + strata-vision-qwen4 into build-qwen4/ and build-vision-qwen4/bin/ (False: none fits)."""
+    """The release's Qwen4 engine + strata-vision-qwen4 into build-qwen4/ and build-vision-qwen4/bin/ (False: none fits).
+    The engine is the zip's strata-qwen4 (Windows, Linux up to 0.7.1) or its one-engine strata (Linux 0.7.2+)."""
     fam = FAMILY_OF_ARCH.get(arch)
     if fam is None:
         return False
     sys.path.insert(0, str(ROOT))
     from serve.version import SPEEDY_VERSION
-    url = RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam)
-    say(f"  ready-made engine: {url}")
+    urls = [RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam)]
+    if not WIN:
+        urls.append(LEGACY_RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam))
+    say(f"  ready-made engine: {urls[0]}")
     if dry:
         return True
     z = ROOT / "build-qwen4" / f"release-{SPEEDY_VERSION}-{fam}.zip"
-    pub = release_digest(SPEEDY_VERSION, url.rsplit("/", 1)[1])
-    if pub is None:
-        say("  note: GitHub did not give this zip's SHA-256 (offline or rate-limited): installed without that check")
-    try:
-        download(url, z, *(pub or (None, None)), dry)
-    except OSError as e:
-        say(f"  not available ({e}): compiling instead")
+    for i, url in enumerate(urls):
+        pub = release_digest(SPEEDY_VERSION, url.rsplit("/", 1)[1])
+        if pub is None and i + 1 < len(urls) and not z.exists():
+            try:                                         # not in the release (an older one): the legacy name
+                urllib.request.urlopen(urllib.request.Request(url, method="HEAD", headers={"User-Agent": "speedy-setup"}),
+                                       timeout=60).close()
+            except OSError:
+                say(f"  {url.rsplit('/', 1)[1]} is not in the release: {urls[i + 1].rsplit('/', 1)[1]} instead")
+                continue
+        if pub is None:
+            say("  note: GitHub did not give this zip's SHA-256 (offline or rate-limited): installed without that check")
+        try:
+            download(url, z, *(pub or (None, None)), dry)
+        except OSError as e:
+            say(f"  not available ({e}): compiling instead")
+            return False
+        except SystemExit:
+            drop = [z, z.with_name(z.name + ".done")]
+            for f in drop:
+                f.unlink(missing_ok=True)
+            raise SystemExit(f"the ready-made engine {url.rsplit('/', 1)[1]} does not match the size / SHA-256 its release "
+                             "publishes: it was deleted, nothing was installed from it. Run again; if it repeats, use --build")
+        break
+    else:
         return False
-    except SystemExit:
-        drop = [z, z.with_name(z.name + ".done")]
-        for f in drop:
-            f.unlink(missing_ok=True)
-        raise SystemExit(f"the ready-made engine {url.rsplit('/', 1)[1]} does not match the size / SHA-256 its release "
-                         "publishes: it was deleted, nothing was installed from it. Run again; if it repeats, use --build")
     with zipfile.ZipFile(z) as f:
-        f.extract("strata-qwen4" + EXE, z.parent)
+        names = set(f.namelist())
+        eng = "strata-qwen4" + EXE if "strata-qwen4" + EXE in names else "strata" + EXE   # one-engine zip: strata
+        f.extract(eng, z.parent)
         f.extract("strata-vision-qwen4" + EXE, z.parent)
-    (z.parent / ("strata-qwen4" + EXE)).replace(z.parent / ("strata" + EXE))
+    if eng != "strata" + EXE:
+        (z.parent / eng).replace(z.parent / ("strata" + EXE))
     vbin = ROOT / "build-vision-qwen4" / "bin"
     vbin.mkdir(parents=True, exist_ok=True)
     (z.parent / ("strata-vision-qwen4" + EXE)).replace(vbin / ("strata-vision" + EXE))

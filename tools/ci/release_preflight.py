@@ -4,7 +4,7 @@
 - the llama.cpp pin release.yml downloads equals tools/setup_qwen4.py's QWEN4_LLAMA_CPP_COMMIT (and the archive exists, --online)
 - the card families / CUDA archs release.yml builds equal the ones setup.py, setup_qwen4.py and package_release.py use
 - the release test packages (tools/ci/requirements-release-tests.txt) are pinned like requirements.txt
-- every release zip packages (stub binaries) under the asset name the installers download, with the members they extract
+- every release zip (Linux: the one-engine zip; Windows: main + qwen4) packages (stub binaries) under the asset name the installers download, with the members they extract
 - the scripts release.yml calls exist
 Exit 1 with a list of problems.
 """
@@ -93,7 +93,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         for osname in ("linux", "windows"):
             for fam, arch in pr.ARCH_OF_FAMILY.items():
-                for kind in ("main", "qwen4"):
+                for kind in pr.KINDS_OF_OS[osname]:
                     out = Path(tmp) / f"{osname}-{fam}-{kind}"
                     out.mkdir()
                     cmd = [sys.executable, str(HERE / "package_release.py"), "--kind", kind, "--os", osname,
@@ -114,7 +114,13 @@ def main() -> int:
                     if osname != here:
                         continue
                     exe = ".exe" if osname == "windows" else ""
-                    if kind == "qwen4":
+                    if kind == "one":                   # both installers download it: setup.py and setup_qwen4.prebuilt
+                        want = setup.prebuilt_asset({"archs": [arch]})
+                        q4 = sq.RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam).rsplit("/", 1)[1]
+                        check(q4 == want, f"setup_qwen4 downloads {q4} but setup.py downloads {want}")
+                        needed = {"strata", "strata-vision-qwen4"}
+                        check(meta.get("one") is True and meta.get("engines") == pr.ONE_ENGINES, f"{zpath.name}: BUILD.json {meta}")
+                    elif kind == "qwen4":
                         want = sq.RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam).rsplit("/", 1)[1]
                         needed = {"strata-qwen4" + exe, "strata-vision-qwen4" + exe}   # what setup_qwen4.prebuilt extracts
                     else:

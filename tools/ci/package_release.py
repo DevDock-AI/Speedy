@@ -4,7 +4,12 @@
 Used by .github/workflows/release.yml's Package steps and, with --stub (fake binaries, no CUDA), by ci.yml's
 release preflight on every PR, so a change that breaks the zip layout or its name fails the PR first.
 
-  python tools/ci/package_release.py --kind qwen4 --os linux --fam rtx30 --tag v0.7.1 --llama <sha>
+  python tools/ci/package_release.py --kind one --os linux --fam rtx30 --tag v0.7.2 --llama <sha>
+  python tools/ci/package_release.py --kind qwen4 --os windows --fam rtx30 --tag v0.7.2 --llama <sha>
+
+Kinds: one (Linux, 0.7.2+): the one-engine strata (engines/one: Qwen3.8-Flash-Next, Qwen4-35B-A3B, Inkling 2 Mini and
+DeepSeek-V4.1 in one executable) + the Qwen4 picture reader, as strata-linux-x64-<family>.zip.  main / qwen4: the
+separate engines (Windows, which has no one-engine build yet), strata-<os>-x64-<family>.zip and ...-qwen4.zip.
 """
 from __future__ import annotations
 
@@ -16,11 +21,15 @@ import zipfile
 from pathlib import Path
 
 ARCH_OF_FAMILY = {"rtx20": 75, "rtx30": 86, "rtx40": 89, "rtx50": 120}
+ONE_ENGINES = ["flash_next", "qwen4_35b", "inkling", "dsv41"]
+KINDS_OF_OS = {"linux": ("one",), "windows": ("main", "qwen4")}   # what release.yml builds per OS
 
 
 def layout(kind: str, osname: str) -> dict[str, str]:
     """{name in the zip: where the build leaves it}, in zip order (BUILD.json is written separately)."""
     exe = ".exe" if osname == "windows" else ""
+    if kind == "one":
+        return {"strata": "build-one/strata", "strata-vision-qwen4": "build-vision-qwen4/bin/strata-vision"}
     if kind == "main":
         return {f"strata{exe}": f"build/strata{exe}", f"strata-inkling{exe}": f"build-inkling/strata-inkling{exe}"}
     return {f"strata-qwen4{exe}": f"build-qwen4/strata{exe}",
@@ -34,9 +43,13 @@ def asset_name(kind: str, osname: str, fam: str) -> str:
 def build_json(kind: str, tag: str, fam: str, llama: str | None) -> dict:
     meta = {"version": tag.lstrip("v"), "backend": "cuda", "toolkit": 13, "archs": [ARCH_OF_FAMILY[fam]],
             "ptx": False, "source": "release", "isa_floor": "avx2"}
-    if kind == "main":
-        meta["vision"] = False
-    else:
+    if kind in ("main", "one"):
+        meta["vision"] = False                  # setup.py's Flash-Next image encoder is not in the zip (as before)
+    if kind == "one":
+        if not llama:
+            sys.exit("--llama (the Qwen4 llama.cpp commit) is required for --kind one")
+        meta.update({"one": True, "engines": ONE_ENGINES, "qwen4_vision": "cpu", "vision_llama_cpp": llama})
+    elif kind == "qwen4":
         if not llama:
             sys.exit("--llama (the Qwen4 llama.cpp commit) is required for --kind qwen4")
         meta.update({"shape": "qwen4_35b", "vision": "cpu", "vision_llama_cpp": llama})
@@ -45,7 +58,7 @@ def build_json(kind: str, tag: str, fam: str, llama: str | None) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kind", choices=["main", "qwen4"], required=True)
+    ap.add_argument("--kind", choices=["one", "main", "qwen4"], required=True)
     ap.add_argument("--os", dest="osname", choices=["linux", "windows"], required=True)
     ap.add_argument("--fam", choices=sorted(ARCH_OF_FAMILY), required=True)
     ap.add_argument("--tag", required=True)
@@ -55,6 +68,8 @@ def main() -> int:
     ap.add_argument("--stub", action="store_true", help="write fake binaries first (CI dry run, no CUDA)")
     a = ap.parse_args()
 
+    if a.kind == "one" and a.osname != "linux":
+        sys.exit("--kind one is Linux only (the one-engine build links with GNU ld)")
     if not a.tag.startswith("v"):
         sys.exit(f"tag {a.tag!r} must start with v")
     root, out = Path(a.root), Path(a.out)

@@ -5,3 +5,4 @@ tools.test_setup_qwen4_mtp_ft
 tools.test_setup_qwen4_dl_retry
 tools.test_setup_qwen4_fresh_user
 tools.test_setup_qwen4_gguf
+tools.test_release_one_zip
