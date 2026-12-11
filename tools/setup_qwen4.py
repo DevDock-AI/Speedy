@@ -175,7 +175,7 @@ ORCA_FILE = ("Qwen4-35B-A3B-abliterated-Mix-33G.gguf", 33102024960, "3f21677a16d
 # v1.1 a further +4.9 % (Orca, replayed coding-agent turns).  A new folder name, so v1.0 downloads are never mixed in.  Used for every
 # --quant (Orca included: measured there too).  Any failure, or SPEEDY_MTP_DRAFTER=stock: the stock drafter is built.
 MTP_FT_REPO = "DevDock-AI/Qwen4-35B-A3B-Speedy-MTP"
-MTP_FT_REV = "TODO-HF-COMMIT-SHA"   # TODO(mtp-1207): the HF commit of the v1.1 upload (40 hex); tests fail until set
+MTP_FT_REV = "e4644e45e53b3e46ffdef4ad7208e65a9d20b808"   # HF commit of the v1.1 (2026-12-07) upload
 MTP_FT_DIR = "mtp-rt-q8-1207-ft"
 MTP_FT_VOCAB = "draft-vocab-q4-tok-latin.bin"
 MTP_FT_FILES = {
