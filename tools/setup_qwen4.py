@@ -169,18 +169,19 @@ ORCA = "orca"
 ORCA_REPO = "orcarouter/Qwen4-35B-A3B-abliterated-GGUF"
 ORCA_REV = "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a"
 ORCA_FILE = ("Qwen4-35B-A3B-abliterated-Mix-33G.gguf", 33102024960, "3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811")
-# The tuned MTP drafter (only dense.bin differs from the stock Qwen4 head; fine-tuned on real agentic-coding sessions) and a
+# The tuned MTP drafter (v1.1: Qwen's 2026-12-07 MTP weights, dense part fine-tuned on real agentic-coding sessions) and a
 # Latin-script draft vocabulary, from DevDock-AI's Hugging Face repository at a pinned commit, every file SHA-256 checked.
-# Measured on 20 GB + 10 GB: decode +9.7 % (short replies), +6.4 % at 113K, +4.1 % at 442K; Orca +11.6 %.  Used for every
+# Measured on 20 GB + 10 GB: v1.0 decode +9.7 % (short replies), +6.4 % at 113K, +4.1 % at 442K, Orca +11.6 % vs stock;
+# v1.1 a further +4.9 % (Orca, replayed coding-agent turns).  A new folder name, so v1.0 downloads are never mixed in.  Used for every
 # --quant (Orca included: measured there too).  Any failure, or SPEEDY_MTP_DRAFTER=stock: the stock drafter is built.
 MTP_FT_REPO = "DevDock-AI/Qwen4-35B-A3B-Speedy-MTP"
-MTP_FT_REV = "e54228aed5e83e8e2e0c874db4a4fcc170dacb89"
-MTP_FT_DIR = "mtp-rt-q8-ft"
+MTP_FT_REV = "e4644e45e53b3e46ffdef4ad7208e65a9d20b808"   # HF commit of the v1.1 (2026-12-07) upload
+MTP_FT_DIR = "mtp-rt-q8-1207-ft"
 MTP_FT_VOCAB = "draft-vocab-q4-tok-latin.bin"
 MTP_FT_FILES = {
-    "dense.bin": (1148401664, "007c737a6d261a23f0072f9c7727a75593baf31008dfb45dbfddbffff2f862e3"),
+    "dense.bin": (1148401664, "84cd12c386b5fcaadbf39214d71d6e6c7cea0faa271fcb834b755dbd1e02aeb9"),
     "dense.txt": (1745, "a0f307d7d840d32764f5f1ec176c2b63aeec44c0ab7b2192a09a85e5552cdbf6"),
-    "experts.bin": (855638016, "1a5c664e05796ecb46cf2dccf53f0c8b7725862798f740b88df5fae4ee9b067b"),
+    "experts.bin": (855638016, "ce12b1ecc17ca63297eaa2c10a1a64da1393767c07b9e0d59899ddf6638ed512"),
     MTP_FT_VOCAB: (581832, "52552ed02ad4b284a59b2044ce689df132a2f08c47dcae111ae77194ed3d2d51"),
     "experts.txt": (86, "8765f26a2b1733859fac05904299c432a715c48b655ab78bb5e796bd071cb253"),   # last: marks a complete drafter
 }

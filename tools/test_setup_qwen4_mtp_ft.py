@@ -50,6 +50,12 @@ class DownloadPlan(unittest.TestCase):
             self.assertRegex(digest, r"^[0-9a-f]{64}$")
         self.assertEqual(sq.MTP_FT_FILES["dense.bin"][0], round(sq.MTP_GIB * 2 ** 30))   # VRAM plan holds
 
+    def test_drafter_v11_1207(self):
+        # v1.1 (Qwen 2026-12-07 MTP weights + fine-tune): its own folder, so a v1.0 download is never reused
+        self.assertEqual(sq.MTP_FT_DIR, "mtp-rt-q8-1207-ft")
+        self.assertEqual(sq.MTP_FT_FILES["dense.bin"][1], "84cd12c386b5fcaadbf39214d71d6e6c7cea0faa271fcb834b755dbd1e02aeb9")
+        self.assertEqual(sq.MTP_FT_FILES["experts.bin"][1], "ce12b1ecc17ca63297eaa2c10a1a64da1393767c07b9e0d59899ddf6638ed512")
+
     def test_every_quant_gets_it_by_default(self):
         for q, gpus in (("Q4_K_XL", "a"), ("Q4_K_XL", "a,b"), ("Q3_K_XL", "a,b"), ("Q2_K_XL", "a,b"),
                         ("Q6_K", "a,b"), ("Q8_0", "a,b"), ("orca", "a,b")):
