@@ -132,6 +132,22 @@ class SetupHandOver(unittest.TestCase):
             self.assertNotIn("unrecognized arguments", r.stderr, q)
             self.assertIn("is a Qwen4 option", r.stderr, q)
 
+    def test_gguf_file_reaches_qwen4_issue_51(self):
+        import setup
+        cmd = setup.qwen4_cmd(argparse.Namespace(yes=True, models_dir=None, build=False, gpus=None, gpu=None, quant=None,
+                                                 reuse_from=[], gguf_dir=None, gguf="/m/A-00001-of-00002.gguf", ple_gguf="/m/ng.gguf"))
+        self.assertEqual(cmd[cmd.index("--gguf") + 1], "/m/A-00001-of-00002.gguf")
+        self.assertEqual(cmd[cmd.index("--ple-gguf") + 1], "/m/ng.gguf")
+        self.assertNotIn("--reuse-from", cmd)
+        import subprocess
+        root = Path(__file__).resolve().parents[1]
+        r = subprocess.run([sys.executable, str(root / "setup.py"), "--family", "qwen", "--gguf", "/x.gguf"],
+                           capture_output=True, text=True, timeout=120)   # was silently taken as --gguf-dir
+        self.assertIn("is a Qwen4 option", r.stderr)
+        r = subprocess.run([sys.executable, str(root / "setup.py"), "--ple-gguf", "/x.gguf"],
+                           capture_output=True, text=True, timeout=120)
+        self.assertIn("goes with --gguf", r.stderr)
+
     def test_reuse_from_is_searched(self):
         import setup_qwen4 as sq2
         with tempfile.TemporaryDirectory() as t:
