@@ -40,7 +40,7 @@ class Qwen4Setup(unittest.TestCase):
         self.assertEqual(a[a.index("--vram-reserve-later-mib") + 1], "919")
         self.assertEqual(a[a.index("--spec") + 1], "2")
         self.assertEqual(p["env"].get("STRATA_ROUTE_PRIOR"), "0")  # off: closer to llama.cpp (0.6.8)
-        self.assertEqual(p["sampling"], {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0,
+        self.assertEqual(p["sampling"], {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0,
                                          "presence_penalty": 0.0})
 
     def test_512k_card_is_the_1m_card_minus_context(self):

@@ -44,7 +44,7 @@ Q3_K_XL 0.988 and Q2_K_XL 0.992 against llama.cpp on the same file), and a fact 
 - **Tool calls** with the same checks and repairs as Qwen3.8-Flash-Next.
 - **Qwen4's effort levels**: `off`, `low`, `high` (the model's default), `xhigh`. `none`/`minimal` map to `off`,
   `max` to `xhigh`.
-- Sampling as Qwen recommends: temperature 1.0, top-p 0.95, top-k 20.
+- Sampling: temperature 0.6, top-p 0.95, top-k 20 (0.7.2; measured against 1.0: the same quality, decode +2.3 % to +7.3 %, fewer replies cut at max_tokens).
 
 ## Install
 
