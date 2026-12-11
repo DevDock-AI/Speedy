@@ -759,6 +759,10 @@ def qwen4_cmd(a) -> list:
         cmd += ["--engine", str(a.engine)]
     if getattr(a, "dry_run", False):
         cmd.append("--dry-run")
+    if getattr(a, "gguf", None):                       # #51: the person's own GGUF file
+        cmd += ["--gguf", str(a.gguf)]
+        if getattr(a, "ple_gguf", None):
+            cmd += ["--ple-gguf", str(a.ple_gguf)]
     if getattr(a, "quant", None):                      # #38: --quant Q8_0 / Q6_K / orca reached setup.sh, not the installer
         cmd += ["--quant", a.quant]
     for d in dict.fromkeys([*(getattr(a, "reuse_from", None) or []), *([a.gguf_dir] if getattr(a, "gguf_dir", None) else [])]):
@@ -9374,6 +9378,9 @@ def main() -> int:
     ap.add_argument("--quant", choices=["Q4_K_XL", "Q3_K_XL", "Q2_K_XL", "Q6_K", "Q8_0", "orca"],
                     help="Qwen4 only (implies --family qwen4): the file to install, handed to tools/setup_qwen4.py")
     ap.add_argument("--engine", metavar="PATH", help="Qwen4 only: an engine already built for the Qwen4 shape, handed to tools/setup_qwen4.py")
+    ap.add_argument("--gguf", metavar="PATH",
+                    help="Qwen4 only (implies --family qwen4): your own Qwen4-35B-A3B GGUF (shard 1), handed to tools/setup_qwen4.py")
+    ap.add_argument("--ple-gguf", metavar="PATH", help="with --gguf: the n-gram / per-layer-embedding file (default: shard 2 next to shard 1)")
     ap.add_argument("--dry-run", action="store_true", help="Qwen4 only: show what the Qwen4 installer would download, link and write; change nothing")
     ap.add_argument("--reuse-from", action="append", default=[], metavar="DIR",
                     help="Qwen4: a folder with GGUFs already downloaded; same name+size+SHA-256 is linked, not downloaded")
@@ -9515,6 +9522,12 @@ def main() -> int:
     a = ap.parse_args()
     if a.quant and a.family is None:
         a.family = "qwen4"                             # #38: --quant is a Qwen4 option; it alone picks Qwen4
+    if a.gguf and a.family is None:
+        a.family = "qwen4"                             # #51: without its own option argparse read --gguf as --gguf-dir
+    if a.ple_gguf and not a.gguf:
+        ap.error("--ple-gguf goes with --gguf")
+    if a.gguf and a.family not in QWEN4_FAMILY:
+        ap.error("--gguf FILE is a Qwen4 option (--family qwen4); other families use --gguf-dir FOLDER")
     if a.quant and a.family not in QWEN4_FAMILY:
         ap.error("--quant is a Qwen4 option (--family qwen4); other families use --model")
     for opt, val in (("--engine", a.engine), ("--dry-run", a.dry_run)):
