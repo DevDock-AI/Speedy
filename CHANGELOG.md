@@ -1,5 +1,38 @@
 # Changelog
 
+## Speedy 0.7.2: one engine for every model (2026-12-11)
+Measured on 2x RTX 3080 (20 GB + 10 GB), Qwen4 Orca, the 0.7.2 engine and server code, drafter v1.1, temperature 0.6: decode ~227 tok/s on 40 real agent
+requests; prompt 8K / 32K / 128K ~4700 / 6900 / 7160 tok/s.
+
+- **One engine binary (Linux):** one `strata` runs Qwen3.8-Flash-Next, Qwen4-35B-A3B, Inkling 2 Mini and DeepSeek-V4.1-Flash.
+  It picks the engine from the model file before any GPU work; `--engine` / `STRATA_ENGINE` force one, `--engines` and
+  `--which-engine` show what it has. Each engine is the same code as its separate build.
+  `strata-inkling` is now a link to it. Windows keeps the separate executables for now.
+- **DeepSeek-V4.1-Flash in the main engine (Linux):** the one binary includes the DeepSeek-V4.1-Flash engine. The DeepSeek-V4.1-Flash
+  setup still installs its own engine package for now.
+- **Release downloads (Linux):** one zip per card family, `strata-linux-x64-<rtx20|rtx30|rtx40|rtx50>.zip`, for every
+  model. The `-qwen4` Linux zips are gone; the installers pick the new zip (and still read the old one for older
+  versions). Windows zips are unchanged.
+- **Engine fixes ported from upstream Strata, PolyStrata and Avalon** (all GPU generations): a ptxas miscompile in Q8_0
+  scale stores; a stop right after generation is no longer lost; a conversation-cache borrow whose donor is gone now
+  reads the prompt normally; GDN prompt tiles fit RTX 20 (Turing) shared memory; GDN chunk-16 scan ordering fix; a
+  guard against an nvcc 13 miscompile on RTX 50 (sm_120); device counters cleared before kernels read them. Output on
+  RTX 30 is unchanged.
+- **Server and app fixes ported from upstream Strata:** a think block glued to `</think>` is split correctly; the server
+  keeps waiting while the engine still reports load progress; an engine crash is no longer blamed on RAM; the app host
+  answers `/api` only from the app's own page; a chat-template prefix the template refuses is ignored instead of
+  failing the request; a dead engine is restarted, not reused; Stop ends the whole job (process group); file copies
+  no longer use recursive `cpSync`.
+- **Newer tuned drafter for new Qwen4 installs:** new installs get the 12-07 drafter (v1.1, built on Qwen's 2026-12-07
+  MTP weights) from DevDock-AI/Qwen4-35B-A3B-Speedy-MTP at a pinned commit, in a new folder `mtp-rt-q8-1207-ft`:
+  +4.9 % decode on replayed coding-agent turns (20 GB + 10 GB).
+- **Qwen4 sampling: temperature 0.6** (was 1.0) in the shipped Qwen4 presets and the configs the installer writes; top-p
+  0.95, top-k 20 unchanged. Measured: the same quality, decode +2.3 % (real agent requests) to +7.3 % (coding suite), fewer replies cut off at max_tokens.
+- **`/v1/models` reports the context length:** each model entry carries its context size (`context_length`,
+  `max_model_len`, `max_context_length`, and llama.cpp's `meta.n_ctx`), so clients that read it can size their prompts.
+- **Tests:** the desktop app host tests run in CI (Node 22 and 24); the server's test suite (about 2000 tests) runs in CI; every pull request now runs a release preflight
+  (installer tests, llama.cpp pin, card families, zip names and contents) so release builds fail before tagging, not after.
+
 ## Speedy 0.7.1: faster prompts on Qwen4 (2026-12-10)
 Measured on 2x RTX 3080 (20 GB + 10 GB). Same Q8_0 file, Speedy vs Strata 0.2.28, two alternating rounds:
 - Decode, 40 real agent requests: 166.3 / 165.6 vs 155.7 / 154.5 tok/s (+7 %).

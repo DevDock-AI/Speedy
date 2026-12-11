@@ -5,8 +5,8 @@
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
 **New in 0.7.2: one engine binary for every model on Linux**, and a newer tuned Qwen4 drafter (+4.9 % decode on coding-agent turns).
-**Qwen4-35B-A3B ~227 tok/s** on 40 real coding-agent requests, two RTX 3080 cards (20 GB + 10 GB). Setup downloads the drafter from [Hugging Face](https://huggingface.co/DevDock-AI/Qwen4-35B-A3B-Speedy-MTP) by itself, for every quant and any NVIDIA card(s).
-Also runs **Qwen3.8-Flash-Next**, **Inkling 2 Mini** and **DeepSeek-V4.1-Flash**.
+**Qwen4-35B-A3B up to ~227 tok/s** (OrcaRouter's abliterated file, `--quant orca`) on 40 real coding-agent requests, two RTX 3080 cards (20 GB + 10 GB). Setup downloads the drafter from [Hugging Face](https://huggingface.co/DevDock-AI/Qwen4-35B-A3B-Speedy-MTP) by itself, for every quant and any NVIDIA card(s).
+Also runs **Qwen3.8-Flash-Next**, **Inkling 2 Mini** and **DeepSeek-V4.1-Flash** (DeepSeek: `./setup.sh --family deepseek41`, which still installs its own engine package; [docs/DEEPSEEK41.md](docs/DEEPSEEK41.md)).
 Built for coding agents: no infinite loops, no broken tool calls, no answers cut off.
 
 [![License: Personal & Non-Commercial](https://img.shields.io/badge/License-Personal%20%26%20Non--Commercial-orange.svg)](LICENSE)
@@ -20,7 +20,7 @@ Built for coding agents: no infinite loops, no broken tool calls, no answers cut
 
 Speedy is a measured, tuned fork of [Strata](https://github.com/Niko1221/Strata). It runs large open-weight models
 on consumer NVIDIA cards and serves them over the OpenAI and Anthropic APIs, so the coding agent you already use
-just needs a new base URL. DeepSeek V4.1-Flash and Qwen3.6 run too ([docs/MODELS.md](docs/MODELS.md)).
+just needs a new base URL. DeepSeek-V4.1-Flash and Qwen3.6 run too ([docs/MODELS.md](docs/MODELS.md)).
 
 Speed is half of it. The other half is what local models usually get wrong in real work: agents that loop, tool
 calls that don't parse, thinking that runs out before the answer. Speedy fixes those on the server.
@@ -43,7 +43,7 @@ cards: 0.7.0 with our tuned drafter; the other cells: 0.6.x with the stock draft
 | after ~700K tokens (1M preset) | **120** | | |
 | after ~950K tokens (1M preset) | **113** | | |
 
-Other files on the same two cards, stock drafter (short / ~113K): UD-Q3_K_XL ~190 / 165, UD-Q2_K_XL ~190 / 148; UD-Q6_K ~160 / 147 and Q8_0 ~119 / 125 (smoke test, at ~28K). `--quant orca` (OrcaRouter's abliterated model, an option, gated): ~174 / 147. Details in [docs/QWEN4.md](docs/QWEN4.md).
+Other files on the same two cards, stock drafter (short / ~113K): UD-Q3_K_XL ~190 / 165, UD-Q2_K_XL ~190 / 148; UD-Q6_K ~160 / 147 and Q8_0 ~119 / 125 (smoke test, at ~28K). `--quant orca` (OrcaRouter's abliterated model, an option, gated): ~174 / 147 (0.6.x, stock drafter; 0.7.2 numbers below). Details in [docs/QWEN4.md](docs/QWEN4.md).
 
 **0.7.2, measured** (OrcaRouter's abliterated Qwen4 file, `--quant orca`, two cards, temperature 0.6): decode ~227 tok/s on
 40 real coding-agent requests; prompt reading 8K / 32K / 128K tokens: ~4700 / 6900 / 7160 tok/s.
@@ -65,7 +65,7 @@ Real coding session (0.7.0, OpenCode building a 3D game, temperature 1.0, tools)
 
 MTP drafter, pictures, 1M context on two cards (512K on one), tool calls and Qwen4's effort levels
 (off / low / high / xhigh) included. Linux and Windows. Since 0.7.2 the presets sample at temperature 0.6 (top-p 0.95,
-top-k 20): the same quality as 1.0 in our tests, faster decode and fewer replies cut off at the token limit.
+top-k 20): the same quality as 1.0 on our 35-task coding/agent suite, faster decode and fewer replies cut off at the token limit.
 Details and install: [docs/QWEN4.md](docs/QWEN4.md).
 
 ### Qwen3.8-Flash-Next (125B)
@@ -131,7 +131,7 @@ shard and is used where it is. Inkling 2 Mini has no installer: point its preset
 DeepSeek-V4.1-Flash) and picks the engine from the model file; `strata --engines` lists them, `--which-engine` shows
 the pick, `--engine NAME` (or `STRATA_ENGINE`) forces one. The Linux release is one zip per card family,
 `strata-linux-x64-<rtx20|rtx30|rtx40|rtx50>.zip` (no separate `-qwen4` zips); Windows keeps its separate executables.
-`/v1/models` reports each model's context length, so clients that read it set their limits by themselves.
+`/v1/models` reports each model's context length, so clients that read it can size their prompts by themselves.
 
 **Also new in 0.7.0:** LoRA adapters at load time (`--lora PATH`, `--lora-scaled PATH SCALE`; [docs/LORA.md](docs/LORA.md),
 thanks @keylimesoda, #44). A dropped download resumes by itself (`SPEEDY_DL_RETRIES`, default 3). Five tool-call and
@@ -188,7 +188,7 @@ The license allows AI-assisted changes for personal use.
 - 🚀 **Our own draft head.** Fine-tuned for Qwen3.8-Flash-Next and free to download: [DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP](https://huggingface.co/DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP) (no login needed).
 - ⚡ **Fast on cards you can afford.** Every speed change is adopted only after a back-to-back comparison and a quality check. A follow-up turn in a long conversation is read from cache.
 - 📚 **Long context.** 229K tokens as Qwen3.8-Flash-Next ships, growing to 1M in the same config.
-- 🔌 **Drop-in API.** OpenAI- and Anthropic-compatible, images in chat included; `/v1/models` reports the context length.
+- 🔌 **Drop-in API.** OpenAI- and Anthropic-compatible, images in chat included.
 - 🆕 **Qwen4-35B-A3B.** MTP drafter, pictures, up to 1M context, tool calls and Qwen4's off / low / high / xhigh effort levels ([docs/QWEN4.md](docs/QWEN4.md)).
 
 Every default can be turned off, and a request's own settings always win
@@ -233,7 +233,7 @@ The server checks GitHub for a newer release in the background (anonymous, never
 | [docs/SPEEDY_DEFAULTS.md](docs/SPEEDY_DEFAULTS.md), [docs/CONFIGS.md](docs/CONFIGS.md) | the built-in defaults and every flag |
 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | full speed tables, coding-agent and quality results, method, noise floor |
 | [docs/INKLING.md](docs/INKLING.md) | Inkling 2 Mini: build, presets, numbers, switches |
-| [docs/MODELS.md](docs/MODELS.md) | every supported model and file size (DeepSeek V4.1-Flash and Qwen3.6 too) |
+| [docs/MODELS.md](docs/MODELS.md) | every supported model and file size (DeepSeek-V4.1-Flash and Qwen3.6 too) |
 | [CHANGELOG.md](CHANGELOG.md) | what changed in each release |
 | [docs/DETAILS.md](docs/DETAILS.md) | API routes, clients, images, server options |
 | [docs/MULTI_GPU.md](docs/MULTI_GPU.md), [docs/TUNING-HISTORY.md](docs/TUNING-HISTORY.md) | using two or more cards; everything tried, adopted and rejected |
