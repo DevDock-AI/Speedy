@@ -733,6 +733,8 @@ def install_qwen4(a) -> int:
         fail("Qwen4-35B-A3B is installed from a source checkout of Speedy",
              "git clone https://github.com/DevDock-AI/Speedy.git && ./setup.sh --family qwen4 (Windows: SETUP.bat "
              "--family qwen4); docs/QWEN4.md")
+    if not getattr(a, "dry_run", False):               # #51: the pack step needs numpy (iq_pack), as the other paths do
+        pip_install(runtime_packages(), "numpy, jinja2, regex, pyyaml, tqdm, requests, pillow, psutil, textual (the screens)")
     return subprocess.run(qwen4_cmd(a)).returncode
 
 

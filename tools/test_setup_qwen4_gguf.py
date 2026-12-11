@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from gguf_reader import GGUF_MAGIC  # noqa: E402
 import setup_qwen4 as sq  # noqa: E402
 
-TYPES = {"Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "IQ4_XS": 23, "Q8_0": 8, "F16": 1, "MXFP4": 39, "Q4_0_4_4": 31}
+TYPES = {"Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "IQ4_XS": 23, "Q8_0": 8, "F16": 1, "MXFP4": 39, "Q4_0_4_4": 31, "IQ2_XXS": 16, "IQ3_XXS": 18, "IQ1_S": 19, "IQ3_S": 21}
 
 
 def _str(s: str) -> bytes:
@@ -50,6 +50,15 @@ class EngineTypes(unittest.TestCase):
         self.assertEqual(sq.ENGINE_EXPERT_TYPES_Q6K, with_q6k - without)
         self.assertIn("-DSTRATA_Q6K_EXPERTS=ON", sq.ENGINE_FLAGS)     # the Q6_K extra is only valid with it
 
+    def test_role_lists_match_kernel_macros(self):
+        """#51: gate/up and down are checked against the kernels' own lists (the Q6K build's)."""
+        src = (ROOT / "src" / "kernels" / "cuda" / "iq_kernels.cu").read_text(encoding="utf-8")
+        for macro, have in (("STRATA_GU_FMTS", sq.ENGINE_GU_TYPES), ("STRATA_D_FMTS", sq.ENGINE_DOWN_TYPES)):
+            m = re.search(r"#ifdef STRATA_Q6K_EXPERTS[^\n]*\n#define " + macro + r"\(X\)([^\n]*)", src)
+            self.assertTrue(m, macro)
+            self.assertEqual(have, {int(x) for x in re.findall(r"X\((\d+)\)", m.group(1))}, macro)
+            self.assertLessEqual(have, sq.ENGINE_EXPERT_TYPES | sq.ENGINE_EXPERT_TYPES_Q6K)
+
 
 class OwnGguf(unittest.TestCase):
     def setUp(self):
@@ -65,6 +74,24 @@ class OwnGguf(unittest.TestCase):
             sq.check_gguf(f)
         self.assertIn("blk.0.ffn_down_exps.weight", str(e.exception))
         self.assertIn("MXFP4", str(e.exception))
+
+    def test_refuses_down_type_engine_lacks_issue_51(self):
+        """GSQ-RCO IQ3_XXS: IQ3_XXS / IQ2_XXS downs pass is_iq() but have no down kernel; IQ3_XXS gate/up is fine."""
+        for d in ("IQ3_XXS", "IQ2_XXS"):
+            f = write_gguf(self.tmp / f"d{d}.gguf", expert_type="IQ3_XXS", down_type=d)
+            with self.assertRaises(SystemExit) as e:
+                sq.check_gguf(f)
+            msg = str(e.exception)
+            self.assertIn("blk.0.ffn_down_exps.weight", msg)
+            self.assertIn(d, msg)
+            self.assertIn("down", msg)
+        self.assertEqual(sq.check_gguf(write_gguf(self.tmp / "ok.gguf", expert_type="IQ3_XXS", down_type="IQ3_S"))["experts"], 6)
+
+    def test_refuses_iq1_s(self):
+        with self.assertRaises(SystemExit) as e:
+            sq.check_gguf(write_gguf(self.tmp / "s.gguf", expert_type="IQ1_S", down_type="Q4_K"))
+        self.assertIn("blk.0.ffn_gate_exps.weight", str(e.exception))
+        self.assertIn("IQ1_S", str(e.exception))
 
     def test_refuses_other_arch(self):
         with self.assertRaises(SystemExit) as e:
@@ -88,6 +115,8 @@ class OwnGguf(unittest.TestCase):
         self.assertEqual(a[a.index("--pack") + 1], str(pack))
         self.assertEqual(cfg["vision"]["model"], str(model))
         self.assertNotIn("UD-Q4_K_XL", json.dumps(cfg))
+        self.assertEqual(cfg["tokenizer"], str(pack / "tokenizer"))     # #51: not the Unsloth pack's
+        self.assertNotIn("pack-ud-q4kxl", json.dumps(cfg))
         sq.write_source(pack, model)
         src = json.loads((pack / "source.json").read_text(encoding="utf-8"))
         self.assertEqual((src["gguf"], src["size"]), (str(model), model.stat().st_size))
@@ -123,6 +152,50 @@ class OwnGguf(unittest.TestCase):
         with self.assertRaises(SystemExit) as e:
             self.run_main(["--gguf", str(model), "--gpus", "a,b", "--models-dir", str(self.tmp / "m")])
         self.assertIn("blk.0.ffn_gate_exps.weight", str(e.exception))
+
+
+class OwnVenv(unittest.TestCase):
+    """#51: `python3 tools/setup_qwen4.py` with a system Python makes / uses .venv and runs again there."""
+    def test_inside_venv_or_dry_run_does_nothing(self):
+        with mock.patch.object(sq.subprocess, "run") as run, mock.patch.object(sq.os, "execv") as ex:
+            with mock.patch.object(sq.sys, "prefix", str(sq.ROOT / ".venv")):
+                sq.ensure_venv(["--gguf", "x"])
+            with mock.patch.object(sq.sys, "prefix", "/usr"):
+                sq.ensure_venv(["--dry-run"])
+        run.assert_not_called()
+        ex.assert_not_called()
+
+    def test_system_python_bootstraps_and_reexecs(self):
+        tmp = Path(tempfile.mkdtemp())
+        calls = []
+        def fake_run(cmd, **kw):
+            calls.append([str(c) for c in cmd])
+            if "venv" in cmd:
+                sq.venv_python().parent.mkdir(parents=True)
+                sq.venv_python().touch()
+            return mock.Mock(returncode=0)
+        with mock.patch.object(sq, "ROOT", tmp), mock.patch.object(sq.sys, "prefix", "/usr"), \
+                mock.patch.object(sq.subprocess, "run", fake_run), mock.patch.object(sq.os, "execv") as ex, \
+                mock.patch.object(sq.sys, "exit") as ex_win, mock.patch.dict("os.environ", {}, clear=False), redirect_stdout(io.StringIO()):
+            sq.os.environ.pop("SPEEDY_QWEN4_NO_VENV", None)
+            sq.ensure_venv(["--gguf", "m.gguf", "--yes"])
+        self.assertTrue(any("venv" in c for c in calls), calls)
+        self.assertTrue(any("-r" in c and c[-1].endswith("requirements.txt") for c in calls), calls)
+        tail = (ex.call_args or ex_win.call_args)
+        self.assertTrue(tail, "not run again under .venv")
+        if ex.call_args:
+            self.assertEqual(ex.call_args[0][1][-3:], ["--gguf", "m.gguf", "--yes"])
+            self.assertEqual(ex.call_args[0][0], str(tmp / ".venv" / "bin" / "python"))
+
+    def test_clear_message_when_venv_fails(self):
+        tmp = Path(tempfile.mkdtemp())
+        err = sq.subprocess.CalledProcessError(1, "venv")
+        with mock.patch.object(sq, "ROOT", tmp), mock.patch.object(sq.sys, "prefix", "/usr"), \
+                mock.patch.object(sq.subprocess, "run", side_effect=err), redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as e:
+                sq.ensure_venv(["--yes"])
+        self.assertIn("python3-venv", str(e.exception))
+        self.assertIn("requirements.txt", str(e.exception))
 
 
 class ConfigPath(unittest.TestCase):

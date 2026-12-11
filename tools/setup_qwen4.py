@@ -76,6 +76,11 @@ QWEN4_EXPERTS = 256
 ENGINE_EXPERT_TYPES = frozenset({16, 17, 18, 20, 21, 22, 23, 29, 42, 11, 12, 13, 7, 6, 2, 3, 8, 40,
                                  144, 145, 146, 147, 148, 149})
 ENGINE_EXPERT_TYPES_Q6K = frozenset({14})
+# #51: is_iq() is not enough: the grouped expert kernels have one list of gate/up types and another of down types
+# (STRATA_GU_FMTS / STRATA_D_FMTS in iq_kernels.cu, the -DSTRATA_Q6K_EXPERTS=ON variant); a file with e.g. an IQ2_XXS
+# or IQ3_XXS down passes is_iq() but the engine refuses it at load.  tools/test_setup_qwen4_gguf.py parses both lists.
+ENGINE_GU_TYPES = frozenset({16, 17, 18, 21, 22, 23, 29, 42, 12, 13, 14, 6, 2, 3, 8, 40, 144, 145, 147, 148, 149})
+ENGINE_DOWN_TYPES = frozenset({20, 21, 23, 42, 12, 7, 6, 2, 3, 8, 13, 14, 40, 144, 146, 147, 148, 149})
 EXPERT_TENSOR = re.compile(r"^blk\.\d+\.ffn_(gate|up|down)_exps\.weight$")
 
 
@@ -95,16 +100,18 @@ def check_gguf(path: Path) -> dict:
     n_exp = g.metadata.get(f"{QWEN4_ARCH}.expert_count")
     if n_exp is not None and int(n_exp) != QWEN4_EXPERTS:
         raise SystemExit(f"--gguf {path}: {n_exp} experts per layer, the Qwen4-35B-A3B presets need {QWEN4_EXPERTS}")
-    ok = ENGINE_EXPERT_TYPES | ENGINE_EXPERT_TYPES_Q6K
     experts = [t for t in g.tensors if EXPERT_TENSOR.match(t.name)]
     if not experts:
         raise SystemExit(f"--gguf {path}: no expert tensors (blk.N.ffn_{{gate,up,down}}_exps.weight); with a split "
                          "model pass shard 1 (...-00001-of-0000N.gguf)")
     for t in experts:
+        down = EXPERT_TENSOR.match(t.name).group(1) == "down"
+        ok = ENGINE_DOWN_TYPES if down else ENGINE_GU_TYPES
         if t.type_id not in ok:
             names = ", ".join(sorted(GGML_TYPES.get(i, str(i)) for i in ok))
             raise SystemExit(f"--gguf {path}: expert tensor {t.name} is {t.type_name} (ggml type {t.type_id}), which the "
-                             f"Speedy engine cannot run. Supported expert types: {names}. Pick another quant of the model")
+                             f"Speedy engine cannot run as an expert {'down' if down else 'gate/up'} projection. Supported "
+                             f"{'down' if down else 'gate/up'} types: {names}. Pick another quant of the model")
     return {"arch": arch, "experts": len(experts)}
 
 
@@ -149,6 +156,8 @@ def set_model_paths(cfg: dict, model: Path, ple_path: Path, pack: Path) -> dict:
     _set(a, "--native", model)
     _set(a, "--ple-gguf", ple_path)
     _set(a, "--pack", pack)
+    if "tokenizer" in cfg:                     # #51: the preset's tokenizer is the Unsloth pack's; iq_pack writes one into this pack
+        cfg["tokenizer"] = str(pack / "tokenizer")
     if "vision" in cfg:
         cfg["vision"]["model"] = str(model)
     return cfg
@@ -1195,5 +1204,34 @@ def _entry(argv=None) -> int:
         raise SystemExit("\nstopped; run this again to go on (finished and partial downloads are kept)") from None
 
 
+def venv_python() -> Path:
+    return ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def ensure_venv(argv: list) -> None:
+    """Run under the project's .venv (numpy for the pack, pip for the CUDA wheels), as ./setup.sh does: a plain
+    `python3 tools/setup_qwen4.py` makes .venv if needed, installs requirements.txt into it and runs again there."""
+    vpy = venv_python()
+    if "--dry-run" in argv or os.environ.get("SPEEDY_QWEN4_NO_VENV") == "1" or Path(sys.prefix).resolve() == (ROOT / ".venv").resolve():
+        return
+    fix = ("python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && "
+           ".venv/bin/python tools/setup_qwen4.py ...  (or just ./setup.sh --gguf FILE)")
+    try:
+        if vpy.exists() and subprocess.run([str(vpy), "-m", "pip", "--version"], capture_output=True).returncode != 0:
+            shutil.rmtree(ROOT / ".venv")                  # half-made by an earlier run: no pip in it
+        if not vpy.exists():
+            print(f"Making .venv with {sys.executable} ...", flush=True)
+            subprocess.run([sys.executable, "-m", "venv", str(ROOT / ".venv")], check=True)
+        print("Installing the Python packages (requirements.txt) into .venv ...", flush=True)
+        subprocess.run([str(vpy), "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+                        "-r", str(ROOT / "requirements.txt")], check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise SystemExit(f"could not set up .venv ({e}). Debian/Ubuntu: sudo apt install python3-venv, then run: {fix}") from None
+    if os.name == "nt":
+        sys.exit(subprocess.run([str(vpy), str(Path(__file__).resolve()), *argv]).returncode)
+    os.execv(str(vpy), [str(vpy), str(Path(__file__).resolve()), *argv])
+
+
 if __name__ == "__main__":
+    ensure_venv(sys.argv[1:])
     sys.exit(_entry())
