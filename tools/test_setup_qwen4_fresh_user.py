@@ -148,6 +148,25 @@ class SetupHandOver(unittest.TestCase):
                            capture_output=True, text=True, timeout=120)
         self.assertIn("goes with --gguf", r.stderr)
 
+    def test_install_qwen4_installs_requirements_issue_51(self):
+        """./setup.sh --gguf on a fresh clone: the pack step needs numpy, so .venv gets requirements.txt first."""
+        import setup
+        from unittest import mock
+        ns = argparse.Namespace(yes=True, models_dir=None, build=False, gpus=None, gpu=None, quant=None, reuse_from=[],
+                                gguf_dir=None, gguf="/m/A.gguf", ple_gguf=None, dry_run=False)
+        order = []
+        with mock.patch.object(setup, "pip_install", lambda pk, what, *a: order.append(("pip", tuple(pk)))), \
+                mock.patch.object(setup.subprocess, "run", lambda cmd, **k: order.append(("run", cmd)) or mock.Mock(returncode=0)):
+            self.assertEqual(setup.install_qwen4(ns), 0)
+        self.assertEqual([o[0] for o in order], ["pip", "run"])
+        self.assertTrue(any(p.startswith("numpy") for p in order[0][1]), order[0][1])
+        order.clear()
+        ns.dry_run = True
+        with mock.patch.object(setup, "pip_install", lambda pk, what, *a: order.append(("pip",))), \
+                mock.patch.object(setup.subprocess, "run", lambda cmd, **k: order.append(("run",)) or mock.Mock(returncode=0)):
+            setup.install_qwen4(ns)
+        self.assertEqual(order, [("run",)])                     # --dry-run changes nothing
+
     def test_reuse_from_is_searched(self):
         import setup_qwen4 as sq2
         with tempfile.TemporaryDirectory() as t:
