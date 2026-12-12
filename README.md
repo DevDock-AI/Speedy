@@ -21,7 +21,7 @@ Run strong open models at home, on gaming cards or a Mac, and plug them into the
 
 - 🍎 **Speedy runs on Apple Silicon Macs.** Qwen4-35B-A3B at **47 tok/s with 200K context** on a 32 GB M2 Pro.
 - 🧩 **New model: GLM-5.3-Flash** (experimental). Text, pictures and tool calls on two gaming cards plus system RAM.
-- 🎯 **More accurate Qwen4 on small cards.** A speed shortcut that hurt answers on cards up to 13 GB is now off by default.
+- 🎯 **More accurate Qwen4 on small cards.** A shortcut that hurt answers on cards up to 13 GB is now off by default; writing is slower there.
 
 ## Speed
 

@@ -14,7 +14,8 @@
   It never blocks a call (`STRATA_TOOL_LOOP_NUDGE=0` turns it off).
 
 **Fixed**
-- **Qwen4 answers on cards up to 13 GB:** the route prior is off by default for Qwen4 on every card. It traded accuracy for speed (#64).
+- **Qwen4 answers on cards up to 13 GB:** the route prior is off by default for Qwen4 on every card. It traded accuracy for speed (#64):
+  without it Qwen4 writes slower on these cards (about 183 -> 144 tok/s on our RTX 3080 10 GB), and answers follow the model more closely.
   `STRATA_ROUTE_PRIOR` still turns it on, and `STRATA_UPSTREAM_DEFAULTS=1` now turns it off for every model.
 - **Qwen4 setup with your own GGUF** skips the draft block inside files like UD-Q8_K_XL (#63).
 - The thinking limit for tool steps now also works for Qwen4.

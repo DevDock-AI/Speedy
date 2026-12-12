@@ -316,12 +316,12 @@ jobs:
       - name: Qwen3.8 / own-folder / installer tests from a path with spaces
         working-directory: ${{ env.SP }}
         run: |
+          .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.txt   # setup's packages step (after its GPU check)
           .venv\Scripts\python.exe -m unittest tools.test_setup_ownfiles tools.test_setup_choices tools.test_setup_pins tools.test_setup_qwen4 tools.test_setup_qwen4_mtp_ft tools.test_setup_qwen4_fresh_user tools.test_setup_qwen4_dl_retry
           if ($LASTEXITCODE -ne 0) { throw "tests" }
       - name: The server starts (imports, argument parsing)
         working-directory: ${{ env.SP }}
         run: |
-          .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.txt   # setup's packages step (after its GPU check)
           $out = & .venv\Scripts\python.exe serve\server.py --help 2>&1 | Out-String
           Write-Host $out.Substring(0, [Math]::Min(600, $out.Length))
           if ($LASTEXITCODE -ne 0 -or $out -match "Traceback") { throw "serve/server.py --help failed" }
