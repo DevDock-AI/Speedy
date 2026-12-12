@@ -41,7 +41,7 @@ env:
   FLAGS: -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_PORTABLE=ON -DSTRATA_MMQ_KQUANTS=ON -DSTRATA_MMQ_TQ_OVERLAY=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_Q6K_EXPERTS=ON
 
 jobs:
-  # Linux: the one-engine strata (flash_next + qwen4_35b + inkling + dsv41, engines/one) and the Qwen4 picture reader
+  # Linux: the one-engine strata (flash_next + qwen4_35b + inkling + dsv41 + glm53, engines/one) and the Qwen4 picture reader
   # built against the first upstream llama.cpp that knows Qwen4 (QWEN4_LLAMA_CPP_COMMIT in tools/setup_qwen4.py)
   linux:
     name: Linux engine (one binary)
@@ -76,7 +76,7 @@ jobs:
         run: |
           SRC="$PWD" PYTHON=python3 .ci-tools/tools/ci/release_python_tests.sh
           python3 .ci-tools/tools/ci/release_preflight.py --online --src "$PWD"
-      # the four parts one after another, each with every core (engines/one/CMakeLists.txt)
+      # the five parts one after another, each with every core (engines/one/CMakeLists.txt)
       - run: cmake -S engines/one -B build-one -G Ninja "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS" "-DSTRATA_ONE_JOBS=$(nproc)"
       - run: cmake --build build-one
       - name: The one binary starts and knows every engine (no GPU, the CUDA stub stands in for libcuda.so.1)
@@ -87,7 +87,7 @@ jobs:
           export LD_LIBRARY_PATH=/tmp/stub${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
           test -L build-one/strata-inkling
           build-one/strata --engines | tee /tmp/engines.txt
-          for e in flash_next qwen4_35b inkling dsv41; do grep -q "$e" /tmp/engines.txt; done
+          for e in flash_next qwen4_35b inkling dsv41 glm53; do grep -q "$e" /tmp/engines.txt; done
           build-one/strata --version
       - run: |
           curl -fsSL -o llama.zip https://github.com/ggml-org/llama.cpp/archive/$QWEN4_LLAMA.zip

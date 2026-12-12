@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Final link of the one-engine strata (engines/one/CMakeLists.txt).
 
-final_link.py --cxx CXX --out OUT [--alias NAME ...] <dispatcher objects> -- <part.o files>
+final_link.py --cxx CXX --out OUT [--alias NAME ...] [--objcopy OBJCOPY --lazy-init PART=TAG ...] <dispatcher objects> -- <part.o files>
 
 Links the dispatcher with every part, adding the shared libraries / system flags each part recorded in <part>.link
 (tools/one/part_link.py), each once, in first-seen order.  --alias makes a symlink beside OUT (strata-inkling: the serve
 layer recognises the Inkling engine by its program name).
+--lazy-init PART=TAG: the static initializers of the part file named PART (basename) do not run at program start: its
+.init_array becomes the section strata_lazy_init_TAG (a copy of the part, beside OUT), which one_main.cpp runs only when
+it picks that part.  So a part's CUDA kernel registrations, environment reads and static objects cost nothing in a
+process that runs another engine (with CUDA_MODULE_LOADING=EAGER, a registered module is loaded into every GPU context).
 """
 import os
 import subprocess
@@ -14,7 +18,8 @@ import sys
 
 def main(argv):
     cxx = out = None
-    aliases, objs, parts = [], [], []
+    objcopy = None
+    aliases, objs, parts, lazy = [], [], [], {}
     i, seen_sep = 0, False
     while i < len(argv):
         a = argv[i]
@@ -22,10 +27,15 @@ def main(argv):
             parts.append(a)
         elif a == "--":
             seen_sep = True
-        elif a in ("--cxx", "--out", "--alias"):
+        elif a in ("--cxx", "--out", "--alias", "--objcopy", "--lazy-init"):
             v = argv[i + 1]
             i += 1
-            if a == "--cxx":
+            if a == "--objcopy":
+                objcopy = v
+            elif a == "--lazy-init":
+                k, _, t = v.partition("=")
+                lazy[k] = t
+            elif a == "--cxx":
                 cxx = v
             elif a == "--out":
                 out = v
@@ -46,7 +56,20 @@ def main(argv):
     # libraries after every object that needs them; the system ones last
     tail = [f for f in flags if f in ("-pthread", "-lpthread", "-ldl", "-lrt", "-lm")]
     flags = [f for f in flags if f not in tail]
-    cmd = [cxx, "-o", out + ".tmp"] + objs + parts + flags + tail
+    linked = []
+    for p in parts:
+        tag = lazy.pop(os.path.basename(p), None)
+        if tag is None:
+            linked.append(p)
+            continue
+        if not objcopy:
+            sys.exit("final_link.py: --lazy-init needs --objcopy")
+        lz = os.path.join(os.path.dirname(os.path.abspath(out)), os.path.basename(p) + ".lazy.o")
+        subprocess.run([objcopy, "--rename-section", ".init_array=strata_lazy_init_" + tag, p, lz], check=True)
+        linked.append(lz)
+    if lazy:
+        sys.exit("final_link.py: --lazy-init: no part file named " + ", ".join(lazy))
+    cmd = [cxx, "-o", out + ".tmp"] + objs + linked + flags + tail
     subprocess.run(cmd, check=True)
     os.replace(out + ".tmp", out)
     for a in aliases:

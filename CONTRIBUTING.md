@@ -53,6 +53,21 @@ ctest --test-dir build -j 1 --output-on-failure      # serial: GPU parity tests 
 On Windows, use the same CMake lines from an **x64 Native Tools Command Prompt** (VS 2022 Build Tools + CUDA 13.x).
 See [docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md#from-source-windows). Stop any running server before the GPU tests.
 
+## Release checklist: GPU test gate (required before tagging)
+
+CI runs only the CPU tests. GPU-only tests (parity, prefill, MMQ) run nowhere unless someone runs them, so a release
+tag needs a passing GPU gate on an NVIDIA card first:
+
+```bash
+tools/gpu_gate.sh                # tests-on portable CUDA build (sm_86) in build-gpugate/, then ctest -j 1
+tools/gpu_gate.sh --dry-run      # print the commands only
+```
+
+The script exits non-zero on any configure, build or test failure. Do not tag until it prints `gpu_gate: PASS`.
+Tests run serially on purpose: in parallel, GPU tests run out of VRAM and fail falsely. Stop any running server
+first. `--arch`, `--shape qwen4_35b` and `--build-dir` change the build; `--cpu-only` only checks the script and is
+not a valid gate.
+
 ## Adding a GPU card
 
 Tuned presets for a card you own are welcome even if they change nothing in the engine. Follow

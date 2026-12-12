@@ -1836,9 +1836,9 @@ MoeBufs moe_bufs(size_t T, int64_t n_expert, bool fused) {
     const bool f16 = fused::f16_on();
     // (n_expert + 1: the layer split's fused help and the TP / DP reads group the other card's pairs under a dummy
     // expert; CUDA builds keep the old size unless one of those opt-in paths is requested)
-    return {std::max(ts * K * GU2, (fused::group_bytes((int64_t) (T * K), (int) n_expert + (pf_dummy_expert() ? 1 : 0)) + 3) / 4),
-            std::max({ts * K * FF, (fused::act_bytes((int64_t) (T * K), FF) + 3) / 4, f16 ? T * K * FF / 2 : (size_t) 0}),
-            std::max({mmq::q8_bytes((int64_t) (ts * K), N), fused::act_bytes((int64_t) T, N), f16 ? T * N * 2 : (size_t) 0}),
+    return {std::max<size_t>(ts * K * GU2, (fused::group_bytes((int64_t) (T * K), (int) n_expert + (pf_dummy_expert() ? 1 : 0)) + 3) / 4),
+            std::max<size_t>({ts * K * FF, (fused::act_bytes((int64_t) (T * K), FF) + 3) / 4, f16 ? T * K * FF / 2 : (size_t) 0}),
+            std::max<size_t>({mmq::q8_bytes((int64_t) (ts * K), N), fused::act_bytes((int64_t) T, N), f16 ? T * N * 2 : (size_t) 0}),
             mmq::q8_bytes((int64_t) (ts * K), FF)};
 }
 uint64_t moe_set_bytes(size_t T, int64_t n_expert, bool fused) {
@@ -1856,7 +1856,8 @@ uint64_t moe_set_bytes(size_t T, int64_t n_expert, bool fused) {
         a.take<uint8_t>(mb.xq, ok);
         a.take<float>(mb.h, ok);
         a.take<uint8_t>(mb.hq, ok);
-        a.take<float>(T * K, ok); a.take<float>(T * K, ok); a.take<float>(MMQ_GROUP * 4, ok);
+        // carve's Xscale / Hscale, with their llama.cpp #33136 pad: counted here too, or the MoE set outgrows the region
+        a.take<float>(T * K + 128, ok); a.take<float>(T * K + 128, ok); a.take<float>(MMQ_GROUP * 4, ok);
         a.take<float>(T * K, ok);
         // APR: the rotated copy of `mixed` for the MMQ path (carve's m.Xr) - it must be counted here too, or the MoE
         // set outgrows the region `carve` sizes from this, and `init` fails with "do not fit" at any chunk
@@ -2231,7 +2232,9 @@ bool Prefill::carve(size_t T, void* alloc) {
             m.Xq = c.take<uint8_t>(mb.xq, ok);
             m.H = c.take<float>(mb.h, ok);
             m.Hq = c.take<uint8_t>(mb.hq, ok);
-            m.Xscale = c.take<float>(T * K, ok); m.Hscale = c.take<float>(T * K, ok);
+            // llama.cpp #33136: the W4A4 stream-k fixup reads y_scale for all J (mmq_x <= 128) columns of the last tile, up to J-1
+            // floats past the rows written; pad both so the read stays inside its own buffer (the values only reach unwritten columns)
+            m.Xscale = c.take<float>(T * K + 128, ok); m.Hscale = c.take<float>(T * K + 128, ok);
             m.grp_tail = c.take<float>(MMQ_GROUP * 4, ok);
             m.row_sd = c.take<float>(T * K, ok);
             // APR: the rotated expert input (only for Hadamard-folded packs)

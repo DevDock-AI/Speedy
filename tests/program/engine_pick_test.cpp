@@ -109,6 +109,21 @@ int main() {
         EnginePart back{};
         CHECK(engine_part_from_name(engine_part_name(p), back) && back == p);
     }
+    // GLM-5.3-Flash (engines/glm53): GGUF arch glm5-next / glm5next (its shape: 4096 / 288 experts / 45 layers) -> glm53
+    {
+        const ModelHeader h = read_model_header(gguf("ep_glm.gguf", "glm5-next", 4096, 288, 45, true));
+        CHECK(h.kind == ModelFileKind::Gguf && h.arch == "glm5-next" && h.n_embd == 4096 && h.n_expert == 288 && h.n_layers == 45);
+        CHECK(pick_engine_part(h) == EnginePart::Glm53);
+    }
+    CHECK(pick_engine_part(read_model_header(gguf("ep_glm2.gguf", "glm5next", 4096, 288, 45, false))) == EnginePart::Glm53);
+    CHECK(pick_engine_part(read_model_header(gguf("ep_glm3.gguf", "glm4moe", 4096, 128, 46, false))) == EnginePart::FlashNext);
+    CHECK(engine_part_from_name("glm53", e) && e == EnginePart::Glm53);
+    CHECK(engine_part_from_name("glm", e) && e == EnginePart::Glm53);
+    {
+        EnginePart back{};
+        CHECK(std::string(engine_part_name(EnginePart::Glm53)) == "glm53");
+        CHECK(engine_part_from_name(engine_part_name(EnginePart::Glm53), back) && back == EnginePart::Glm53);
+    }
     if (failures) { std::fprintf(stderr, "engine_pick_test: %d failure(s)\n", failures); return 1; }
     std::printf("engine_pick_test: ok\n");
     return 0;

@@ -82,6 +82,11 @@ ENGINE_EXPERT_TYPES_Q6K = frozenset({14})
 ENGINE_GU_TYPES = frozenset({16, 17, 18, 21, 22, 23, 29, 42, 12, 13, 14, 6, 2, 3, 8, 40, 144, 145, 147, 148, 149})
 ENGINE_DOWN_TYPES = frozenset({20, 21, 23, 42, 12, 7, 6, 2, 3, 8, 13, 14, 40, 144, 146, 147, 148, 149})
 EXPERT_TENSOR = re.compile(r"^blk\.\d+\.ffn_(gate|up|down)_exps\.weight$")
+# #63: the trunk's projections the native forward reads straight from the GGUF (src/core/verify.cpp native_of) must be
+# a type of native_mmvq_supported (src/kernels/cuda/native_mmvq.cu); BF16 / F16 ones (UD-Q8_K_XL) it cannot run
+ENGINE_DENSE_TYPES = frozenset({2, 6, 7, 8, 11, 12, 13, 14, 20, 23, 42, 16, 17, 18, 21, 22, 29})
+DENSE_TENSOR = re.compile(r"^blk\.\d+\.(attn_qkv_gate|attn_qkv|attn_gate|ssm_out|attn_q|attn_k|attn_v|attn_output|"
+                          r"ffn_gate_shexp|ffn_up_shexp|ffn_down_shexp)\.weight$")
 
 
 def check_gguf(path: Path) -> dict:
@@ -101,6 +106,14 @@ def check_gguf(path: Path) -> dict:
     if n_exp is not None and int(n_exp) != QWEN4_EXPERTS:
         raise SystemExit(f"--gguf {path}: {n_exp} experts per layer, the Qwen4-35B-A3B presets need {QWEN4_EXPERTS}")
     experts = [t for t in g.tensors if EXPERT_TENSOR.match(t.name)]
+    # #63: the in-file MTP block (block_count 41, nextn_predict_layers 1 -> blk.40) is not run from this file: the
+    # trunk loader and iq_pack skip it and the drafter comes from its own GGUF, so its type (BF16 in UD-Q8_K_XL) is moot
+    n_mtp = int(g.metadata.get(f"{QWEN4_ARCH}.nextn_predict_layers", 0) or 0)
+    n_blk = g.metadata.get(f"{QWEN4_ARCH}.block_count")
+    trunk = None
+    if n_mtp > 0 and n_blk is not None:
+        trunk = int(n_blk) - n_mtp
+        experts = [t for t in experts if int(t.name.split(".")[1]) < trunk]
     if not experts:
         raise SystemExit(f"--gguf {path}: no expert tensors (blk.N.ffn_{{gate,up,down}}_exps.weight); with a split "
                          "model pass shard 1 (...-00001-of-0000N.gguf)")
@@ -112,6 +125,13 @@ def check_gguf(path: Path) -> dict:
             raise SystemExit(f"--gguf {path}: expert tensor {t.name} is {t.type_name} (ggml type {t.type_id}), which the "
                              f"Speedy engine cannot run as an expert {'down' if down else 'gate/up'} projection. Supported "
                              f"{'down' if down else 'gate/up'} types: {names}. Pick another quant of the model")
+    for t in g.tensors:
+        if DENSE_TENSOR.match(t.name) and (trunk is None or int(t.name.split(".")[1]) < trunk) \
+                and t.type_id not in ENGINE_DENSE_TYPES:
+            names = ", ".join(sorted(GGML_TYPES.get(i, str(i)) for i in ENGINE_DENSE_TYPES))
+            raise SystemExit(f"--gguf {path}: {t.name} is {t.type_name} (ggml type {t.type_id}); the Speedy engine runs "
+                             f"the attention / shared-expert projections only as {names}. Pick another quant of the "
+                             f"model (Q8_0: ./setup.sh --family qwen4 --quant Q8_0)")
     return {"arch": arch, "experts": len(experts)}
 
 
@@ -1186,7 +1206,7 @@ def main(argv=None) -> int:
         "configs live in configs/mine/, there is no model.json)")
     if gen:
         say("\nTip: point an AI coding agent at this repository to tune this preset for your cards (README: "
-            "\"Tune it for your hardware with an AI agent\", docs/TUNING.md).")
+            "\"Make it faster on your hardware\", docs/TUNING.md).")
     return 0
 
 
@@ -1208,7 +1228,7 @@ def venv_python() -> Path:
     return ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
-def ensure_venv(argv: list) -> None:
+def ensure_venv(argv: list, script=__file__) -> None:
     """Run under the project's .venv (numpy for the pack, pip for the CUDA wheels), as ./setup.sh does: a plain
     `python3 tools/setup_qwen4.py` makes .venv if needed, installs requirements.txt into it and runs again there."""
     vpy = venv_python()
@@ -1228,8 +1248,8 @@ def ensure_venv(argv: list) -> None:
     except (OSError, subprocess.CalledProcessError) as e:
         raise SystemExit(f"could not set up .venv ({e}). Debian/Ubuntu: sudo apt install python3-venv, then run: {fix}") from None
     if os.name == "nt":
-        sys.exit(subprocess.run([str(vpy), str(Path(__file__).resolve()), *argv]).returncode)
-    os.execv(str(vpy), [str(vpy), str(Path(__file__).resolve()), *argv])
+        sys.exit(subprocess.run([str(vpy), str(Path(script).resolve()), *argv]).returncode)
+    os.execv(str(vpy), [str(vpy), str(Path(script).resolve()), *argv])
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@ import json
 import os
 import random
 import sys
+import contextlib
+import io
 import unittest
 from pathlib import Path
 
@@ -416,6 +418,34 @@ class Qwen4Pre(unittest.TestCase):
         t = ST.Tokenizer(tokens, ["a b", "ab c"], [1] * len(tokens), "qwen4")
         probe = "abc ab ba x y"
         self.assertEqual(t.decode(t.encode(probe)), probe)
+
+
+class GlmPre(unittest.TestCase):
+    """`pre` = "glm4" / "glm5": numbers are cut in runs of three digits, and a run that is a vocabulary entry is that id."""
+
+    def test_digit_runs(self):
+        tokens = list("0123456789") + ["255", "128", "201", "r", ","]
+        for pre in ("glm4", "glm5"):
+            t = ST.Tokenizer(tokens, [], [1] * len(tokens), pre)
+            got = lambda s: [t.decode([i]) for i in t.encode(s)]
+            self.assertEqual(got("255,255"), ["255", ",", "255"])
+            self.assertEqual(got("r128"), ["r", "128"])
+            self.assertEqual(got("2010"), ["201", "0"])
+            self.assertEqual(got("999"), ["9", "9", "9"])
+
+    def test_qwen_still_splits_single_digits(self):
+        tokens = ["2", "5", "255"]
+        for pre in ("qwen35", "qwen4"):
+            self.assertEqual(ST.Tokenizer(tokens, [], [1] * 3, pre).encode("255"), [0, 1, 1])
+
+    def test_unknown_rule_is_said(self):
+        for pre, said in (("qwen35", False), ("qwen4", False), ("glm4", False), ("deepseek3", False),
+                          ("o200k", False), ("some-new-model", True)):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                ST.Tokenizer(["a"], [], [1], pre)
+            self.assertEqual("WARNING" in err.getvalue(), said, pre)
+
 
 if __name__ == "__main__":
     unittest.main()

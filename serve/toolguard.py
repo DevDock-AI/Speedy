@@ -7,6 +7,10 @@
 - Old thinking dropped at long context (STRATA_DROP_THINKING_ABOVE=N tokens): the thinking of older assistant turns is
   left out of the prompt.  Which turns is fixed in blocks (STRATA_DROP_THINKING_STEP turns), so the prompt prefix only
   changes once per block and the conversation cache is not lost on every request.
+- Tool-loop nudge (STRATA_TOOL_LOOP_NUDGE, on unless 0): the 3rd identical call in a row (name and arguments) whose
+  result is also the same gets one short note after its result, once per run (mark_loop_nudge).  The call itself is
+  never blocked or changed.  UI input tools (press_key, click, type ...) repeat legitimately, so with this flag on the
+  args-only repeat backstop also counts them only when their result is the same too.
 - Repeat warning (STRATA_REPEAT_WARN=1): an assistant tool call identical (name and arguments) to one of the previous
   STRATA_REPEAT_WARN_WINDOW (3) calls gets a short note after its result.
 
@@ -350,7 +354,7 @@ def _append_note(msg: dict, note: str) -> None:
 
 
 def mark_repeats(messages, window: int = REPEAT_WINDOW, note: str = REPEAT_NOTE, min_times: int = 2,
-                 skip_noted: bool = False, poll_note: str | None = None) -> list[dict]:
+                 skip_noted: bool = False, poll_note: str | None = None, ui_same_result: bool = False) -> list[dict]:
     """Every assistant tool call identical to one of the `window` calls before it gets `note` after its result (the
     last tool message that follows that turn).  It is a function of the history alone, so the same turns get the same
     note on every request and the prompt prefix stays stable.  Returns the repeats of the latest assistant turn (the
@@ -358,20 +362,28 @@ def mark_repeats(messages, window: int = REPEAT_WINDOW, note: str = REPEAT_NOTE,
     `min_times`: only a call seen at least this often in the conversation counts.  `skip_noted`: a turn whose last result
     already ends with a note (the loop breaker's) gets no second one (0.5.1 backstop).  `poll_note`: a turn whose
     repeats are all polls (is_poll) gets this note instead (0.5.4: waiting again is no reason to "do something
-    different")."""
+    different").  `ui_same_result` (12-12): a UI input call (is_ui_input) counts only when its result is the same as the
+    previous same call's (arrow keys / Tab pressed again with a changing screen are not a loop)."""
     window = max(1, int(window))
     history: list[tuple[str, str]] = []
+    last_res: dict[tuple[str, str], str | None] = {}
     latest: list[dict] = []
     last_asst = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"), default=-1)
     for i, m in enumerate(messages):
         if m.get("role") != "assistant" or not m.get("tool_calls"):
             continue
         reps = []
-        for call in m["tool_calls"]:
+        results = _turn_results(messages, i) if ui_same_result else None
+        for k, call in enumerate(m["tool_calls"]):
             sig = call_signature(call)
             if sig is None:
                 continue
-            if sig in history[-window:] and history.count(sig) + 1 >= min_times:
+            ui_ok = True
+            if ui_same_result and is_ui_input(sig[0]):
+                res = results[k] if k < len(results) else None
+                ui_ok = res is not None and last_res.get(sig) == res
+                last_res[sig] = res
+            if ui_ok and sig in history[-window:] and history.count(sig) + 1 >= min_times:
                 reps.append({"name": sig[0], "arguments": sig[1], "times": history.count(sig) + 1,
                              "poll": poll_note is not None and is_poll(sig)})
             history.append(sig)
@@ -531,6 +543,80 @@ def mark_loops(messages, window: int = REPEAT_WINDOW, note: str = LOOP_NOTE,
         _append_note(messages[j - 1], note)
         if i == last_asst and j == len(messages):
             latest = reps
+    return latest
+
+
+# ------------------------------------------------------------------------------------- tool-loop nudge (12-12, idea 5)
+LOOP_NUDGE_AT = 3
+LOOP_NUDGE_NOTE = ("This is the same call with the same result several times in a row; repeating it will not change "
+                   "anything. Change the arguments, try another approach, or give the final answer.")
+_UI_INPUT = re.compile(r"(?:^|[_.:-])(?:press_?key|key_?press|keys?|type|type_?text|send_?keys|click|double_?click|"
+                       r"right_?click|tap|scroll|hover|mouse_?move|drag)$", re.I)
+
+
+def is_ui_input(name: str) -> bool:
+    """A UI input tool (key press, typing, click, scroll ...): repeating it with a changing result is normal use."""
+    return bool(_UI_INPUT.search(str(name or "")))
+
+
+def _turn_results(messages, i: int) -> list:
+    """Normalized result text of each tool call of assistant message `i` (None where there is no result yet)."""
+    m = messages[i]
+    j = i + 1
+    while j < len(messages) and messages[j].get("role") == "tool":
+        j += 1
+    results = messages[i + 1:j]
+    by_id = {r.get("tool_call_id"): r for r in results if r.get("tool_call_id")}
+    out = []
+    for k, call in enumerate(m.get("tool_calls") or ()):
+        cid = call.get("id") if isinstance(call, dict) else None
+        r = by_id.get(cid) if cid in by_id else (results[k] if k < len(results) else None)
+        out.append(norm_result(_result_text(r)) if r is not None else None)
+    return out
+
+
+def mark_loop_nudge(messages, at: int = LOOP_NUDGE_AT, note: str = LOOP_NUDGE_NOTE) -> list[dict]:
+    """Idea 5 (12-12): `at` consecutive tool calls with the same name, arguments AND (normalized) result -> one note after
+    the result of the call that completes the run; the run gets no second note however long it lasts (a different call
+    or result starts a new run).  A turn that already ends with a note (loop breaker / cycle) is not noted again but the
+    run still counts as nudged.  Never blocks or changes a call.  Requiring the same result also covers UI input tools
+    (press_key with a changing screen is never a run).  A function of the history alone (cache-stable).  Returns the
+    nudges of the latest assistant turn (when only tool results follow it) as {"name", "arguments", "run"}."""
+    at = max(2, int(at))
+    run_key = None
+    run_n = 0
+    latest: list[dict] = []
+    last_asst = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"), default=-1)
+    for i, m in enumerate(messages):
+        if m.get("role") != "assistant":
+            continue
+        calls = m.get("tool_calls") or []
+        if not calls:
+            if (m.get("content") or "").strip() if isinstance(m.get("content"), str) else m.get("content"):
+                run_key, run_n = None, 0          # a reply in words between calls ends a run
+            continue
+        results = _turn_results(messages, i)
+        fired = []
+        for k, call in enumerate(calls):
+            sig = call_signature(call)
+            res = results[k] if k < len(results) else None
+            if sig is None or res is None:
+                run_key, run_n = None, 0
+                continue
+            key = (sig, res)
+            run_n = run_n + 1 if key == run_key else 1
+            run_key = key
+            if run_n == at:
+                fired.append({"name": sig[0], "arguments": sig[1], "run": run_n})
+        if not fired:
+            continue
+        j = i + 1
+        while j < len(messages) and messages[j].get("role") == "tool":
+            j += 1
+        if not _NOTE_TAIL.search(_raw_text(messages[j - 1])):
+            _append_note(messages[j - 1], note)
+        if i == last_asst and j == len(messages):
+            latest = fired
     return latest
 
 

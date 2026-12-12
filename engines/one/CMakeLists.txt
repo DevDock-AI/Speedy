@@ -6,7 +6,8 @@
 # Each engine is built by its own normal configure of this source tree (an ExternalProject per part), with
 # -DSTRATA_ONE_PART=<name>, so its kernels and constants are exactly those of the stand-alone executable of the same
 # flags: flash_next (default shape), qwen4_35b (-DSTRATA_SHAPE=qwen4_35b), inkling (engines/inkling2/src/inkling2),
-# dsv41 (DeepSeek-V4.1-Flash, src/dsv41, -DSTRATA_BUILD_DSV41=ON as packaging/build_dsv41_cuda.sh).
+# dsv41 (DeepSeek-V4.1-Flash, src/dsv41, -DSTRATA_BUILD_DSV41=ON as packaging/build_dsv41_cuda.sh),
+# glm53 (GLM-5.3-Flash: Project Maya's GLM engine vendored in engines/glm53, its own configure).
 # src/program/one_main.cpp then picks the part per run.  Linux / GNU ld only (cmake/one_engine_part.cmake).
 cmake_minimum_required(VERSION 3.24)
 project(strata_one LANGUAGES CXX)
@@ -28,6 +29,11 @@ set(STRATA_ONE_FLAGS "-DSTRATA_ENABLE_CUDA=ON;-DSTRATA_PORTABLE=ON;-DSTRATA_MMQ_
 set(STRATA_ONE_DSV41_FLAGS "-DSTRATA_ENABLE_CUDA=ON;-DSTRATA_PORTABLE=ON;-DSTRATA_NATIVE_EXPERTS=ON;-DSTRATA_BUILD_DSV41=ON"
     CACHE STRING "CMake flags of the DeepSeek-V4.1 part (;-list)")
 set(STRATA_ONE_INK_FLAGS "-DSTRATA_ENABLE_CUDA=ON" CACHE STRING "CMake flags of the Inkling part (;-list)")
+set(STRATA_ONE_GLM53_FLAGS "-DMAYA_ENABLE_CUDA=ON;-DMAYA_PORTABLE=ON;-DMAYA_BUILD_TESTS=OFF"
+    CACHE STRING "CMake flags of the GLM-5.3-Flash part (engines/glm53, ;-list)")
+# the llama.cpp checkout (pinned commit, third_party/ggml/VERSION.txt) the glm53 part takes ggml from; empty: the part
+# fetches the pinned commit at configure time (MAYA_GGML_DIR)
+set(STRATA_ONE_GGML_DIR "" CACHE PATH "llama.cpp checkout for the glm53 part's ggml (empty: fetch the pinned commit)")
 set(STRATA_ONE_JOBS "" CACHE STRING "Parallel jobs of each part's build (empty: the generator's default)")
 # -fno-gnu-unique: g++ gives the static locals of inline functions and template statics STB_GNU_UNIQUE binding, which
 # objcopy cannot make local; the final link would then merge them across parts (one part reading another part's
@@ -45,7 +51,7 @@ if(STRATA_ONE_JOBS)
 endif()
 
 # name, source dir, target, output file, extra flags
-set(_parts flash_next qwen4_35b inkling dsv41)
+set(_parts flash_next qwen4_35b inkling dsv41 glm53)
 set(_src_flash_next ${_root})
 set(_tgt_flash_next strata)
 set(_flags_flash_next ${STRATA_ONE_FLAGS} -DSTRATA_SHAPE=flash_next)
@@ -59,6 +65,13 @@ set(_flags_inkling ${STRATA_ONE_INK_FLAGS} "-DSTRATA_INK_CUDA_ARCHS=${CMAKE_CUDA
 set(_src_dsv41 ${_root})
 set(_tgt_dsv41 strata-dsv41)
 set(_flags_dsv41 ${STRATA_ONE_DSV41_FLAGS})
+
+set(_src_glm53 ${_root}/engines/glm53)
+set(_tgt_glm53 strata-glm53)
+set(_flags_glm53 ${STRATA_ONE_GLM53_FLAGS})
+if(STRATA_ONE_GGML_DIR)
+  list(APPEND _flags_glm53 "-DMAYA_GGML_DIR=${STRATA_ONE_GGML_DIR}")
+endif()
 
 set(_part_files)
 set(_prev)
@@ -87,11 +100,15 @@ add_library(strata_one_main OBJECT ${_root}/src/program/one_main.cpp)
 target_include_directories(strata_one_main PRIVATE ${_root}/include)
 target_compile_definitions(strata_one_main PRIVATE STRATA_ONE_REVISION="${_rev}")
 
+find_program(STRATA_OBJCOPY NAMES objcopy REQUIRED)
+# glm53's static initializers (102 CUDA module registrations, ~86 MB of kernels) run only when the glm53 part is picked:
+# with the Qwen parts' CUDA_MODULE_LOADING=EAGER they were loaded into every GPU context of every engine
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/strata
   COMMAND ${Python3_EXECUTABLE} ${_root}/tools/one/final_link.py --cxx ${CMAKE_CXX_COMPILER} --out ${CMAKE_BINARY_DIR}/strata
+          --objcopy ${STRATA_OBJCOPY} --lazy-init strata-glm53.part.o=glm53
           --alias strata-inkling $<TARGET_OBJECTS:strata_one_main> -- ${_part_files}
-  DEPENDS strata_one_main $<TARGET_OBJECTS:strata_one_main> ${_part_files} part_flash_next part_qwen4_35b part_inkling part_dsv41
+  DEPENDS strata_one_main $<TARGET_OBJECTS:strata_one_main> ${_part_files} part_flash_next part_qwen4_35b part_inkling part_dsv41 part_glm53
           ${_root}/tools/one/final_link.py
   COMMAND_EXPAND_LISTS
-  COMMENT "Linking the one-engine strata (flash_next + qwen4_35b + inkling + dsv41)")
+  COMMENT "Linking the one-engine strata (flash_next + qwen4_35b + inkling + dsv41 + glm53)")
 add_custom_target(strata_one ALL DEPENDS ${CMAKE_BINARY_DIR}/strata)

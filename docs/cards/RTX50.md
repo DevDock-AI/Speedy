@@ -41,7 +41,7 @@ round 13.70 -> 12.23 ms with the same text.
 - **`STRATA_SM120_PERF=0`** turns the whole set off (the defaults every other card has). Each switch's own variable still wins
   in both directions (`=0` off, `=1` / `=2` on).
 - Also on for every sm_80+ CUDA card: `STRATA_PROMPT_ATTN_IMMA`. On a discrete card of 13 GiB or less (RTX 5070 12 GB):
-  `STRATA_ROUTE_PRIOR=1.5` (residency-biased routing, changes which experts run; measured on an RTX 3060 12 GB only).
+  `STRATA_ROUTE_PRIOR=1.5` (residency-biased routing, changes which experts run; measured on an RTX 3060 12 GB only); off for Qwen4-35B.
 - `STRATA_GDN_TC=1` (used in the RTX 30 production presets): sm_120 uses the same split shared-memory plan as sm_86
   (97,808 B within the 101,376 B per-block opt-in); it needs at least 48 SMs. Not measured on this card family.
 

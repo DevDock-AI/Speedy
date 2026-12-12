@@ -439,6 +439,120 @@ class UpdateFlow(unittest.TestCase):
         self.assertFalse([w for w in self.warned if "not installed here" in w], self.warned)
 
 
+class Qwen4(unittest.TestCase):
+    """Qwen4-35B-A3B on a Mac (metal/qwen4_mac.py): updates reach its engine, interrupted runs leave nothing broken."""
+
+    def setUp(self):
+        import qwen4_mac
+        self.Q4 = qwen4_mac
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.dir = Path(t.name).resolve()
+        self.ran, self.built, self.started, self.warned = [], [], [], []
+        self.stop_at = None
+
+    # ---- the files
+    def fake_run(self, cmd, env=None):
+        cmd = [str(c) for c in cmd]
+        out, tool = Path(cmd[cmd.index("--out") + 1]), Path(cmd[1]).name
+        self.ran.append(tool)
+        if tool == "iq_pack.py":
+            out.mkdir(parents=True, exist_ok=True)
+            out = out / "native_experts.txt"
+        out.write_text("half")
+        if tool == self.stop_at:
+            raise SystemExit("interrupted")
+        out.write_text("whole")
+
+    def prepare(self, gguf_dir=None):
+        def download(url, dst, *a):
+            self.ran.append("download " + dst.name)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text("whole")
+        Q = self.Q4.Q
+        with mock.patch.object(self.Q4, "run", self.fake_run), mock.patch.object(Q, "download", download), \
+                mock.patch.object(Q, "get_llama_cpp", lambda dry: self.dir / "llama"), \
+                mock.patch.object(Q, "get_mtp_ft", lambda mdir, dry: True), mock.patch.object(self.Q4, "say", lambda *a: None):
+            return self.Q4.prepare("Q3_K_XL", self.dir / "m", gguf_dir)
+
+    def test_an_interrupted_drafter_is_made_again(self):
+        self.stop_at = "qwen4_mtp_metal.py"
+        with self.assertRaises(SystemExit):
+            self.prepare()
+        self.stop_at = None
+        f = self.prepare()
+        for d in (f["mtp_rt"], f["mtp_rt"].with_name(f["mtp_rt"].name.replace("-tuned", ""))):
+            self.assertEqual((d / "mtp-q2_0.gguf").read_text(), "whole")
+            self.assertFalse((d / "mtp-q2_0.gguf.part").exists())
+
+    def test_a_second_run_does_nothing_and_shard_1_may_be_deleted(self):
+        f = self.prepare()
+        f["shard1"].unlink()
+        self.ran.clear()
+        self.prepare()
+        self.assertFalse([r for r in self.ran if "00001-of" in r or r.endswith(".py")], self.ran)
+
+    def test_a_deleted_trunk_is_made_again(self):
+        self.prepare()["trunk"].unlink()
+        self.assertTrue(self.prepare()["trunk"].exists())
+
+    def test_own_files_shard_1_is_needed_only_until_it_is_converted(self):
+        own = self.dir / "own"
+        own.mkdir()
+        for i in (1, 2):
+            (own / Path(self.Q4.Q.shard("Q3_K_XL", i)).name).write_text("whole")
+        f = self.prepare(own)
+        f["shard1"].unlink()
+        self.assertTrue(self.prepare(own)["trunk"].exists())
+        f["trunk"].unlink()
+        with self.assertRaises(SystemExit):
+            self.prepare(own)
+
+    def test_disk_space_counts_what_is_not_there_yet(self):
+        self.assertGreater(self.Q4.missing_gb("Q3_K_XL", self.dir / "m"), 50)
+        self.prepare()
+        self.assertEqual(self.Q4.missing_gb("Q3_K_XL", self.dir / "m"), 0)
+
+    # ---- the engine
+    def main(self, *argv, current=False, configs=("qwen4",)):
+        paths = []
+        for c in configs:
+            p = self.dir / f"strata-{c}.json"
+            shape = "qwen4_35b" if c == "qwen4" else "flash_next"
+            p.write_text(M.json.dumps({"backend": "metal", "exe": str(M.SHAPE_DIRS[shape] / "strata"), "args": []}))
+            paths.append(p)
+        with mock.patch.object(M, "mac_configs", lambda: paths), \
+                mock.patch.object(M, "engine_current", lambda shape="flash_next": current), \
+                mock.patch.object(M, "build_engine", lambda llama, jobs=None, shape="flash_next": self.built.append(shape)), \
+                mock.patch.object(M, "start", lambda cfg, *a: self.started.append(cfg.name) or 0), \
+                mock.patch.object(M.S, "get_llama_cpp", lambda: self.dir / "llama"), \
+                mock.patch.object(M.S, "data_folder_for", lambda a: (self.dir, [])), \
+                mock.patch.object(M.S, "say", lambda *a, **k: None), \
+                mock.patch.object(M.S, "download", side_effect=AssertionError("an update must not download")):
+            return M.main(list(argv))
+
+    def test_an_update_builds_the_qwen4_engine_and_starts_nothing(self):
+        for argv in (("--update",), ("--update", "--family", "qwen4")):
+            self.built.clear()
+            self.assertEqual(self.main(*argv), 0)
+            self.assertEqual((self.built, self.started), (["qwen4_35b"], []), argv)
+
+    def test_a_start_after_git_pull_builds_the_engine_first(self):
+        self.main()
+        self.assertEqual((self.built, self.started), (["qwen4_35b"], ["strata-qwen4.json"]))
+        self.built.clear()
+        self.main(current=True)
+        self.assertEqual(self.built, [])
+
+    def test_flash_next_starts_as_before(self):
+        self.main(configs=("flash",))
+        self.assertEqual((self.built, self.started), ([], ["strata-flash.json"]))
+
+    def test_another_models_size_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.main("--family", "qwen4", "--model", "IQ3_S")
+
+
 class Source(unittest.TestCase):
     """setup.py hands a Mac over before its own parser runs, so the Mac parser has to know --source:
     source_hint() recommends it on every platform (#2363)."""

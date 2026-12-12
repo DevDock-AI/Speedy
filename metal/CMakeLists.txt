@@ -30,7 +30,14 @@ get_filename_component(STRATA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 set(GGML_COMMON "${STRATA_ROOT}/third_party/ggml/ggml-common.h")
 
 # ---- the kernel tree (mac-kern) ------------------------------------------------------------------------------------
-add_library(mtl_rt STATIC src/mtl_rt.mm src/ref_quant.cpp src/gguf_lite.cpp)
+# the shape the kernels and the host are compiled for: Speedy's STRATA_SHAPE (include/strata/core/geometry.hpp), as in ../CMakeLists.txt
+set(STRATA_SHAPE "flash_next" CACHE STRING "Model shape: flash_next or qwen4_35b")
+if(STRATA_SHAPE STREQUAL "qwen4_35b")
+  add_compile_definitions(STRATA_SHAPE_QWEN4_35B=1)
+elseif(NOT STRATA_SHAPE STREQUAL "flash_next")
+  message(FATAL_ERROR "STRATA_SHAPE must be flash_next or qwen4_35b, not '${STRATA_SHAPE}'")
+endif()
+add_library(mtl_rt STATIC src/mtl_rt.mm src/ref_quant.cpp src/gguf_lite.cpp src/gguf_geometry_ref.cpp)
 target_include_directories(mtl_rt PUBLIC src ${STRATA_ROOT}/third_party/ggml ${STRATA_ROOT}/include)
 target_compile_options(mtl_rt PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 target_compile_definitions(mtl_rt PRIVATE
@@ -94,6 +101,7 @@ set(STRATA_METAL_HOST_SOURCES
   ${S}/core/native_head.cpp ${S}/core/native_dense.cpp ${S}/core/verify.cpp ${S}/core/mtp.cpp
   ${S}/core/conversation_snapshot.cpp ${S}/core/conversation_state.cpp ${S}/core/conversation_memory.cpp
   ${S}/core/peer_experts.cpp ${S}/core/arch_defaults.cpp ${S}/core/vmm.cpp ${S}/core/conversation_file.cpp
+  ${S}/core/lora.cpp ${S}/core/sdma_copy.cpp ${S}/core/tp.cpp ${S}/core/arena_shm.cpp
   ${S}/kernels/ngram.cpp ${S}/ngram/ple_reader.cpp ${S}/platform/direct_file.cpp
   ${S}/prefill/prefill.cpp
   ${S}/spec/suffix_drafter.cpp ${S}/spec/controller.cpp ${S}/spec/draft_policy.cpp ${S}/spec/draft_source.cpp
@@ -147,12 +155,12 @@ set_source_files_properties(${DS4}/ds4_gg_cpu.cpp PROPERTIES COMPILE_DEFINITIONS
 # strata::gpu, ...) live in mtl_rt.mm and gpu/runtime.cpp behind STRATA_DS4_RUNTIME.  strata_ds4 compiles its own copy of these two
 # files with it; the Qwen engine (strata) and every other target keep the code of 0.2.7 (the macro is off there, so the files read
 # exactly as they did).  The copies are linked as objects, so they win over the same symbols in the libraries.
-add_library(ds4_rt_mm OBJECT src/mtl_rt.mm)
+add_library(ds4_rt_mm OBJECT src/mtl_rt_ds4.mm)   # the runtime DeepSeek was tested on (upstream dropped its DeepSeek code)
 target_include_directories(ds4_rt_mm PRIVATE src ${STRATA_ROOT}/third_party/ggml ${STRATA_ROOT}/include)
 target_compile_options(ds4_rt_mm PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 target_compile_definitions(ds4_rt_mm PRIVATE STRATA_DS4_RUNTIME=1 STRATA_GGML_COMMON_DEFAULT="${GGML_COMMON}"
   STRATA_METAL_KERNELS_DEFAULT="${CMAKE_CURRENT_SOURCE_DIR}/kernels")
-add_library(ds4_rt_gpu OBJECT src/gpu/runtime.cpp)
+add_library(ds4_rt_gpu OBJECT src/gpu/runtime_ds4.cpp)   # as ds4_rt_mm: the runtime DeepSeek was tested on
 target_include_directories(ds4_rt_gpu BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/metal_compat
                            ${CMAKE_CURRENT_SOURCE_DIR}/include ${STRATA_ROOT}/include)
 target_include_directories(ds4_rt_gpu SYSTEM PRIVATE ${METAL_CPP_DIR})

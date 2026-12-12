@@ -1042,7 +1042,10 @@ __global__ void head_argmax_combine_kernel(const float* __restrict__ own, const 
     if (t >= n_rows) return;
     const float v1 = own[t * 4], v0 = peer[t * 4];
     const int i1 = __float_as_int(own[t * 4 + 1]), i0 = __float_as_int(peer[t * 4 + 1]);
-    out[t] = v0 > v1 ? i0 : i1;   // a tie: the own (lower) slice's id
+    // a tie: the own (lower) slice's id.  Neither slice above -inf (an all -inf row: both ids are the sentinel, never a
+    // NaN since a NaN never wins): 0, as argmax_rows and the unsplit head (llama.cpp #33974)
+    const float ninf = __int_as_float(0xff800000);
+    out[t] = v0 > v1 ? i0 : (v1 > ninf ? i1 : 0);
     if (flags != nullptr && peer[t * 4 + 2] != 0.0f) flags[t * kNonfiniteBlocks + kNonfiniteBlocks - 1] = 1u;
 }
 }  // namespace

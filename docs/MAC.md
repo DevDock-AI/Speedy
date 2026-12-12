@@ -12,6 +12,9 @@ own engine, separate from the Qwen one described on this page.
 
 ## Quick start
 
+**Speedy on a Mac: build from source with `./setup.sh`.** Speedy has no ready-made Mac app or engine package yet; the app and Terminal
+described below are upstream Strata's.
+
 There are two ways in:
 
 - **The Strata app (`.dmg`) and the Terminal (`strata launch`).** The Metal engine comes ready-made: the `.dmg` has it inside and
@@ -82,7 +85,7 @@ For everyday use follow [the app or Terminal installation](INSTALL.md). The comm
 builds the Metal engine locally.
 
 ```sh
-git clone https://github.com/Niko1221/Strata && cd Strata
+git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
 ./setup.sh                 # asks the size; --yes takes the recommended answers
 ```
 
@@ -203,6 +206,47 @@ one token per step, no draft layer. Decode story, 120 tokens, 5 interleaved pair
 dense-weight tiles off). Prompt of 4,065 tokens: **109 tok/s**. The engine held 18.6 GB of the 32 GB. Against the CUDA engine on
 the same Gyro-S file (5 text segments, 4,995 positions, RTX 3060) the Mac is as far from either CUDA run as the two CUDA runs are
 from each other: top-1 agreement 95.4% against 95.8%, mean KL 0.0207 against 0.0186.
+
+## Qwen4-35B-A3B on a Mac (32 GB and up)
+
+Qwen4-35B-A3B runs on Speedy's own Metal engine, built for the model's shape (`-DSTRATA_SHAPE=qwen4_35b`, in
+`build-metal-qwen4/`). Setup builds it and prepares the model:
+
+```sh
+./setup.sh --family qwen4 --model Q3_K_XL
+```
+
+`--model Q2_K_XL` picks the smaller file. Setup downloads shard 1 of Unsloth's UD GGUF (16 GB for Q2, 19 GB for Q3) and
+the per-layer embedding table (11.5 GB, shared by both sizes, read from the SSD a few rows at a time). It splits the
+trunk out of the GGUF, packs it, and builds two MTP draft layers: Speedy's tuned drafter (the default) and the one inside
+the GGUF. After that, shard 1 may be deleted. The context is 200K tokens on 32 GB. Pass `--models-dir` to use files you
+already have.
+
+Measured on an Apple M2 Pro (19 GPU cores), 32 GB, macOS 27.2.1, on the charger with Low Power Mode off, context 204,800,
+tuned drafter, `--spec 2`:
+
+| | Q2_K_XL | Q3_K_XL |
+|---|---|---|
+| server, 1,200-token coding answer (median of 3) | 48.2 tok/s | 47.3 tok/s |
+| 200-token coding answer, short prompt (median of 3) | 47 tok/s | 43 tok/s |
+| 200-token prose answer, short prompt (median of 3) | 43 tok/s | 39 tok/s |
+
+- **Turn Low Power Mode off** (System Settings, Battery). With it on, the same answers ran about 13% slower.
+- Q3 is the default from 30 GB. It keeps more of the model's precision, at about the same speed.
+- The speed depends on the text, because drafts are guessed better for some answers than for others.
+- A short prompt that is not cached takes about 1.5 to 2 seconds before the first word, and about 5 seconds for the first
+  request after a start.
+- A 190,281-token prompt (Q3) took about 10 minutes at 325 tok/s. The model found the fact hidden in the
+  middle, and macOS swapped nothing out.
+- Below 48 GB, setup pins the expert memory (`STRATA_METAL_ARENA_GB`: 14 GB for Q2, 16 GB for Q3). The engine's own
+  plan gave Q3 a 12 GB arena at 200K context and 18 tok/s. 17 GB made macOS swap. Close big apps before a long prompt.
+- `"mtp_drafter": "stock"` in the config switches to the GGUF's own drafter.
+- Setup needs about 55 GB of free disk for Q3 and 48 GB for Q2. Pictures are not set up for Qwen4 on a Mac yet.
+- `./update.sh` builds the Qwen4 engine again; so does `./setup.sh` after a plain `git pull`. `run-qwen4-*.sh` starts the engine
+  as it is and does not build, so use `./setup.sh` once after an update. An interrupted setup continues where it stopped: run
+  the same command again.
+- Chat, streaming, prompt caching, and tool calls through the OpenAI and the Anthropic APIs were checked through the server
+  for both sizes. `--api-monitor` adds a live page at `/api-monitor`.
 
 ## Limits (this version)
 

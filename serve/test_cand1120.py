@@ -11,9 +11,10 @@ from serve import toolguard
 
 
 class ThinkCap(unittest.TestCase):
-    def run_case(self, after_tool=True, outputs=None, sampling=None, **attrs):
+    def run_case(self, after_tool=True, outputs=None, sampling=None, qwen4=False, **attrs):
         tok = Tokenizer()
-        tail = ('<|im_start|>user\n<tool_response>\nFAIL 0 passed\n</tool_response><|im_end|>\n' if after_tool
+        tail = ('<|im_start|>tool\nFAIL 0 passed\n<|im_end|>\n' if qwen4 else
+                '<|im_start|>user\n<tool_response>\nFAIL 0 passed\n</tool_response><|im_end|>\n' if after_tool
                 else '<|im_start|>user\nfix it<|im_end|>\n')
         ids = tok.encode('<|im_start|>user\nfix it<|im_end|>\n' + tail + '<|im_start|>assistant\n<think>\n', parse_special=True)
         engine = RecordingEngine(tok, outputs or ['EOF\n' * 200 + '</think>\nok', '\n</think>\nanswer', 'answer'])
@@ -32,6 +33,22 @@ class ThinkCap(unittest.TestCase):
         self.assertIn("tool step think cap: 100", log)
         self.assertIn("thinking budget reached", log)
         self.assertGreaterEqual(len(engine.calls), 2)       # the wrap-up is another pass
+
+    def test_cap_on_qwen4_tool_turn(self):
+        # idea4 12-12: Qwen4's template renders a tool result as a turn of its own (<|im_start|>tool), not <tool_response>
+        engine, log = self.run_case(qwen4=True, tool_step_think_cap=100)
+        self.assertIn("tool step think cap: 100", log)
+        self.assertIn("thinking budget reached", log)
+
+    def test_after_tool_result_detection(self):
+        from serve.server import after_tool_result
+        tok = Tokenizer()
+        enc = lambda s: tok.encode(s, parse_special=True)
+        gen = '<|im_start|>assistant\n<think>\n'
+        self.assertTrue(after_tool_result(tok, enc('<|im_start|>user\ngo<|im_end|>\n<|im_start|>tool\n' + 'x' * 500
+                                                   + '\n<|im_end|>\n' + gen)))     # a long result: past the 48-token tail
+        self.assertFalse(after_tool_result(tok, enc('<|im_start|>tool\nok\n<|im_end|>\n<|im_start|>user\nnow fix it<|im_end|>\n' + gen)))
+        self.assertFalse(after_tool_result(tok, enc('<|im_start|>tool\nok\n<|im_end|>\n<|im_start|>assistant\n')))   # no thinking
 
     def test_cap_off_and_not_after_tool(self):
         for after, attrs in ((True, {"tool_step_think_cap": 0}), (False, {"tool_step_think_cap": 100}), (True, {"think_floor_cap": 100, "tool_step_think_cap": 0})):

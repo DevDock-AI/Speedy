@@ -21,7 +21,7 @@ import zipfile
 from pathlib import Path
 
 ARCH_OF_FAMILY = {"rtx20": 75, "rtx30": 86, "rtx40": 89, "rtx50": 120}
-ONE_ENGINES = ["flash_next", "qwen4_35b", "inkling", "dsv41"]
+ONE_ENGINES = ["flash_next", "qwen4_35b", "inkling", "dsv41", "glm53"]
 KINDS_OF_OS = {"linux": ("one",), "windows": ("main", "qwen4")}   # what release.yml builds per OS
 
 

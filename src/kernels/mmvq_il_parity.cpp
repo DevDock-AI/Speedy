@@ -458,7 +458,13 @@ int check_tables() {
             std::printf("FAIL table: the sm_80 table is not the CMP 170HX's\n");
         }
     }
-    if (native_mmvq_il_rows_for(89, 99, 2, 2560) != 0 || native_mmvq_il_rows_for(89, 12, 5, 2560) != 0 ||
+    // sm_89 5-8 columns (Strata #9332, RTX 4070): Q4_K at 5 columns, 2560 rows (class 1) is {0, 2, 2, 2, 2}[1] = 2 and Q5_K at 6
+    // columns is {1, 4, 4, 4, 4}[1] = 4 with the sm_89 tables on, 0 with them off
+    if (native_mmvq_il_rows_for(89, 12, 5, 2560) != (opt89 ? 2 : 0) || native_mmvq_il_rows_for(89, 13, 6, 2560) != (opt89 ? 4 : 0)) {
+        ++bad;
+        std::printf("FAIL table: the sm_89 5-8 column table is not the RTX 4070's\n");
+    }
+    if (native_mmvq_il_rows_for(89, 99, 2, 2560) != 0 || native_mmvq_il_rows_for(89, 12, 9, 2560) != 0 ||
         native_mmvq_il_rows_for(86, 12, 5, 2560) != 0 || native_mmvq_il_rows_for(120, 12, 9, 2560) != 0) {
         ++bad;
         std::printf("FAIL table: an unknown type or ncols must be 0\n");

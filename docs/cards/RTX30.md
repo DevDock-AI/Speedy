@@ -27,7 +27,7 @@ Sources: [configs/cards/rtx3080-10gb/CARD.md](../../configs/cards/rtx3080-10gb/C
   `STRATA_GR_UP75=1`, `STRATA_GU_SWIGLU=1`, `STRATA_QSA_ROWS=1`, `STRATA_B6_MMVQ_ROWS=1`. `STRATA_SM86_PERF=0` turns the set off.
 - Other defaults that apply to RTX 30 (include/strata/core/sm120_series.hpp): `STRATA_PROMPT_ATTN_IMMA` (int8 tensor-core
   prompt attention) is on for every CUDA card of compute capability 8.0 or newer; `STRATA_ROUTE_PRIOR` defaults to 1.5 on a
-  discrete CUDA card of 13 GiB or less (a 10 GB or 12 GB card), 0 on larger cards; `STRATA_PREFILL_LAYER_MAJOR` is on for a
+  discrete CUDA card of 13 GiB or less (a 10 GB or 12 GB card), 0 on larger cards and for Qwen4-35B; `STRATA_PREFILL_LAYER_MAJOR` is on for a
   CUDA layer split of 2+ cards.
 
 ## 2. Which preset to use

@@ -67,6 +67,13 @@ reference functions in `libstrata_kernels_cpu.a` flagged by the ISA lint under G
 fused native prompt kernels use 48 bytes of stack on sm_86 with nvcc 13.4). Running ctest with `-j 6` on a 10 GB card
 fails ~80 GPU tests with `out of memory`; that is the parallelism, not a bug.
 
+## One engine for every model
+
+On Linux one `strata` runs every model and picks the engine from the model file. `strata --engines` lists them, `--which-engine` shows the
+pick, `--engine NAME` (or `STRATA_ENGINE`) forces one. Build it with
+`cmake -S engines/one -B build-one -G Ninja -DCMAKE_CUDA_ARCHITECTURES=86 && cmake --build build-one`
+(75 for RTX 20, 86 for RTX 30, 89 for RTX 40, 120 for RTX 50).
+
 ## See also
 [CONFIGS.md](CONFIGS.md) (presets), [SPEEDY_DEFAULTS.md](SPEEDY_DEFAULTS.md) (built-in defaults),
 [TUNING-HISTORY.md](TUNING-HISTORY.md) (what was tried), [GPU-UNLOCK.md](GPU-UNLOCK.md) (optional FP16 unlock),

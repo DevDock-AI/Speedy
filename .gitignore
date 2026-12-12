@@ -115,3 +115,5 @@ api_key*
 clients.json
 .speedy-update/
 engine-v*/
+/third_party/metal-cpp/
+/third_party/llama.cpp-qwen4-*/

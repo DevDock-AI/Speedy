@@ -35,6 +35,11 @@ On integration branches (integ/v02-prs, integ/v02-prs2): opt-in, not in main unt
   #3309          STRATA_WARM_PROMPT                                                        gopinath87607
   #4226          persistent disk conversation cache                                        G0-0000
 
+Taken from upstream Strata commit 7db5058 (MIT, (c) Niko1221 and the Strata contributors; files stay MIT, Speedy's changes marked):
+  metal/ - the Metal engine, its kernels, tests and tools, ported onto Speedy's host (SPEEDY.md, "metal-qwen4")
+  (its own sources name two earlier ones: the loop pass in metal/src/engine/loop.inc follows alesha-pro/Strata, a fork of Strata; the row-dot and
+  FWHT-128 packing in metal/kernels/{sk_codes,q4m_moe}.metal follows Ling's ling32_core.metal)
+
 Taken from Strata v0.2.28 (MIT, (c) Niko1221 and the Strata contributors; files stay MIT, Speedy's changes marked):
   src/prefill/moe_fused_iq.cu, moe_f16_kq.cu/.hpp, moe_f16_common.cuh, moe_p1a.hpp, tests/cuda/prefill_fused_iq_test.cpp,
   include/strata/prefill/{moe_fused_iq,fused_tile_rule,fused_tq_default,fused_tq_hip,nvfp4_prefill_mode,
@@ -84,6 +89,17 @@ of each file stays MIT.
   engines/inkling2/notices/INKLING-2-MINI-DFLASH2-APACHE-2.0.txt.
 - engines/inkling2/third_party/zstd-dec (BSD-3-Clause or GPLv2; used under BSD-3-Clause) and
   engines/inkling2/third_party/stb (MIT or public domain) keep their own LICENSE files.
+
+-------------------------------------------------------------------------------------------------------------------
+GLM-5.3-Flash engine (engines/glm53)
+-------------------------------------------------------------------------------------------------------------------
+engines/glm53 is Project Maya's GLM engine, taken from https://github.com/mw00/project-maya (release v1.2.11,
+commit f509cbac, plus the GLM fixes of Maya PRs #1666 and #1667 and the opt-in kernels of #1664 and #1662), MIT License, Copyright (c) 2026 Peasant Smith and the Project Maya contributors, Copyright (c) 2026
+Niko1221 and the Strata contributors. License text: engines/glm53/LICENSE, licenses/Maya-MIT.txt. Changes made in
+Speedy (the trimmed CMakeLists.txt, the one-engine entry name in src/program/generate.cpp, cmake/maya_old_names.cmake)
+are marked "Speedy:" in those files.
+engines/glm53/third_party/ggml (ggml-common.h, a patch) is from llama.cpp / ggml (MIT, its LICENSE beside it).
+Project Maya's Qwen4 MoE engine (Maya Attribution License) is NOT included.
 
 -------------------------------------------------------------------------------------------------------------------
 Not bundled
