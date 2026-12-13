@@ -3,6 +3,7 @@
 // q8_1 quantization as two kernels over all cap_entries).  Synthetic blobs, no model.
 //
 //     build/native_grouped_parity           the checks (a ctest; needs the GPU)
+//     build/native_grouped_parity --kq      only the K-quant / Q8_0 experts at 2048 x 512: exp mode 8 against mode 0
 //     build/native_grouped_parity --bench   the checks, then v1/new timings of 48 calls in a graph (a window's layers)
 //
 // Every gate/up format with every down format; calls of 0..cap groups of 1..T entries each (an empty call is what the
@@ -81,10 +82,10 @@ std::vector<uint8_t> random_rows(int t, int64_t rows, int64_t n, std::mt19937& r
             const uint8_t nib = (uint8_t) ((sgn(rng) ? 0x8 : 0x0) | (1 + (byte(rng) & 1)));
             w[o + 55] = (uint8_t) ((w[o + 55] & 0x0F) | (nib << 4));
         } else {   // the other formats start their block with the fp16 scale: 2^-13 .. 2^-6
-            // (Q4_K / Q5_K: 2^-14 .. 2^-11, their 6-bit sub-scales multiply it by up to 63)
-            const int e = (t == 12 || t == 13) ? 1 + ex(rng) % 4 : ex(rng);
+            // (Q4_K / Q5_K / Q6_K: 2^-14 .. 2^-11, their sub-scales multiply it by up to 63 / 127; Q6_K's is the block's last)
+            const int e = (t == 12 || t == 13 || t == 14) ? 1 + ex(rng) % 4 : ex(rng);
             const uint16_t h = (uint16_t) ((sgn(rng) ? 0x8000 : 0) | (e << 10) | man(rng));
-            std::memcpy(&w[o], &h, 2);
+            std::memcpy(&w[o + (t == 14 ? bs - 2 : 0)], &h, 2);
             if (t == 12 || t == 13 || t == 7) {   // Q4_K / Q5_K: dmin, Q5_1: m - the second fp16, as small
                 const int em = (t == 7) ? ex(rng) : 1 + ex(rng) % 4;
                 const uint16_t m = (uint16_t) ((sgn(rng) ? 0x8000 : 0) | (em << 10) | man(rng));
@@ -243,6 +244,51 @@ void check(int gu, int dt, int64_t H, int64_t FF, cudaStream_t s, std::mt19937& 
     g_fail += bad;
 }
 
+#ifdef STRATA_Q4_OPT
+// Mode 8's K-quant / Q8_0 kernels (gate/up + SwiGLU + q8_1 fused, down) against mode 0's, which is what STRATA_EXP_MODE=0
+// runs: the same output and q8_1 bits.  Mode 8 must really take both halves, and the outputs must be finite.
+void check_kq(int gu, int dt, cudaStream_t s, std::mt19937& rng) {
+    Setup S(gu, dt, 2048, 512, 6, 4, 9, rng, s);
+    int calls = 0, bad = 0;
+    bool g8 = false, d8 = false;
+    size_t written = 0, odd = 0;
+    k::native_expert_set_mode(0, 0);
+    if (k::native_expert_kq_mode8(S.L, g8, d8)) { std::printf("  mode 0 takes a mode 8 kernel  FAIL\n"); ++bad; }
+    k::native_expert_set_mode(8, 0);
+    k::native_expert_kq_mode8(S.L, g8, d8);
+    if (!g8 || !d8) { std::printf("  mode 8 does not take gate/up %d, down %d  FAIL\n", (int) g8, (int) d8); ++bad; }
+    for (const int base : {0, 7}) {
+        for (const int groups : {0, 1, 2, 3, 5, 8, 24}) {
+            const int ng = S.plan(groups, base, rng);
+            k::native_expert_set_mode(0, 0);
+            const auto ref = S.result(false, 0, 0x00, s);
+            for (size_t i = 0; i < S.out_floats; ++i) {
+                if (ref[i] == 0xFFFFFFFFu) continue;
+                ++written;
+                odd += (ref[i] & 0x7F800000u) == 0x7F800000u || (ref[i] & 0x7FFFFFFFu) == 0;
+            }
+            k::native_expert_set_mode(8, 0);
+            for (const int64_t gy : {(int64_t) 0, (int64_t) 2, (int64_t) S.cap + 3}) {   // 2: a strided call, the CUDA layout
+                const auto got = S.result(false, gy, (calls & 1) ? 0x7F : 0x00, s);
+                ++calls;
+                size_t diff = 0;
+                for (size_t i = 0; i < ref.size(); ++i) diff += ref[i] != got[i];
+                if (diff) {
+                    std::printf("  %s/%s base %d, %d groups, grid_groups %lld: %zu of %zu output/Q8 words differ  FAIL\n",
+                                name_of(gu), name_of(dt), base, ng, (long long) gy, diff, ref.size());
+                    ++bad;
+                }
+            }
+        }
+    }
+    k::native_expert_set_mode(-1, 0);
+    if (written == 0 || odd * 100 > written) { std::printf("  %zu floats written, %zu zero or not finite  FAIL\n", written, odd); ++bad; }
+    std::printf("mode 8 %-5s/%-5s 2048 x 512  %d calls: %s (%zu output floats, %zu zero or not finite)\n", name_of(gu),
+                name_of(dt), calls, bad ? "FAIL" : "bitwise equal to mode 0", written, odd);
+    g_fail += bad;
+}
+#endif
+
 // ------------------------------------------------------------------------------------------------ --bench
 // A window's 48 calls, one per layer, each with ITS OWN experts as the layers have: copies of the Setup's blobs in one
 // arena, so the weights stream from DRAM as in the engine.  (48 calls re-reading the same 28 experts - 73 MB, about an
@@ -350,9 +396,29 @@ void bench(cudaStream_t s, std::mt19937& rng) {
 
 int main(int argc, char** argv) {
     const bool do_bench = argc > 1 && std::string(argv[1]) == "--bench";
+    const bool kq_only = argc > 1 && std::string(argv[1]) == "--kq";
     cudaStream_t s;
     ck(cudaStreamCreate(&s), "stream");
     std::mt19937 rng(316);
+    if (kq_only) {
+#ifdef STRATA_Q4_OPT
+        bool g8 = false, d8 = false;
+        k::native_expert_kq_mode8(k::native_expert_layout(12, 12, 2048, 512), g8, d8);
+        std::printf("this card and environment: Q4_K gate/up mode %d, down mode %d\n", g8 ? 8 : 0, d8 ? 8 : 0);
+        const std::vector<int> types = {8, 12, 13,
+#ifdef STRATA_Q6K_EXPERTS
+                                        14,
+#endif
+        };
+        for (int gu : types)
+            for (int dt : types) check_kq(gu, dt, s, rng);
+#else
+        std::printf("not the Qwen4-35B CUDA build: no mode 8 K-quant kernels, nothing to check\n");
+#endif
+        std::printf("native_grouped_parity --kq: %d failures\n", g_fail);
+        cudaStreamDestroy(s);
+        return g_fail ? 1 : 0;
+    }
     for (int gu : {16, 17, 18, 21, 22, 23, 29, 42, 12, 13,
 #ifdef STRATA_Q6K_EXPERTS
                    14,
