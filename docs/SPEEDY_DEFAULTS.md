@@ -28,6 +28,9 @@ decode speed gain when many experts miss the GPU cache: upstream saw x1.29 decod
 This is separate from the route prior, which stays on in the presets.
 
 **Upstream behaviour:** `STRATA_UPSTREAM_DEFAULTS=1` sets none of them (byte-identical to the Strata control).
+It also turns the small-card route prior default off (`STRATA_ROUTE_PRIOR` unset = 0 on every card, as upstream since v0.2.8;
+issue #64); an explicit `STRATA_ROUTE_PRIOR` still wins.
+For Qwen4-35B the route prior is off by default on every card, with or without this switch.
 Any single switch can be turned off on its own by exporting it, e.g. `STRATA_VERIFY_DEFER_CPU=0` (the only default
 that changes decode output; the others are speed switches checked for parity or by the quality gate).
 Engine log line: `speedy: N of 12 production defaults applied`.

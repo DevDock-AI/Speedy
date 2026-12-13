@@ -78,6 +78,8 @@ class ChatTemplate:
         env.globals["raise_exception"] = raise_exception
         self.source = normalize_baked_chat_template(Path(path).read_text(encoding="utf-8"))
         self._is_inkling2 = "<|content_invoke_tool_json|>" in self.source or "tool_declare<|content_xml|>" in self.source
+        from serve import glm as _glm
+        self._is_glm = not self._is_inkling2 and _glm.is_glm_template(self.source)   # GLM-5.3 (serve/glm.py)
         self.template = env.from_string(self.source)
         # opt-in (the server sets it from STRATA_SKIP_EMPTY_THINK): a history turn without thinking renders no
         # thinking block instead of an empty one (a template that does not know the variable ignores it)
@@ -99,6 +101,12 @@ class ChatTemplate:
             from serve import inkling_dialect
             messages = inkling_dialect.prepare_messages(messages)
             kwargs = inkling_dialect.template_kwargs(kwargs)
+        elif self._is_glm:                      # GLM-5.3 (serve/glm.py): its effort words, thinking off = an empty block
+            from serve import glm
+            kwargs, off = glm.template_kwargs(kwargs)
+            return glm.finish_prompt(self.template.render(messages=messages, tools=tools,
+                                                          add_generation_prompt=add_generation_prompt, **kwargs),
+                                     off, add_generation_prompt)
         elif self._is_qwen4:
             messages = _qwen4_prepare_messages(messages)
             kwargs = _qwen4_template_kwargs(kwargs, strict_effort=self._qwen4_strict_effort)
@@ -107,7 +115,7 @@ class ChatTemplate:
 
     def _detect_qwen4(self) -> tuple[bool, bool]:
         """Detect Qwen4's compact `<think></think>` template and whether it rejects `reasoning_effort='medium'`."""
-        if getattr(self, "_is_hy4", False) or self._is_inkling2:
+        if getattr(self, "_is_hy4", False) or self._is_inkling2 or getattr(self, "_is_glm", False):
             return False, False
         probe_msgs = [{"role": "user", "content": "x"}]
         try:
@@ -164,6 +172,19 @@ class ChatTemplate:
 
         history = [user, {"role": "assistant", "content": "strata_caps_answer",
                           "reasoning_content": "strata_caps_reasoning"}, user]
+        if self._is_glm:                        # GLM-5.3: its own call spelling (serve/glm.py)
+            def glm_calls(count):
+                calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}} for i in range(count)]
+                messages = [user, {"role": "assistant", "content": "", "tool_calls": [{"function": call} for call in calls]}]
+                messages += [{"role": "tool", "content": f"strata_caps_result_{i}"} for i in range(count)] + [user]
+                prompt = render(messages, tools)
+                return all(f"<tool_call>strata_caps_call_{i}<arg_key>arg</arg_key><arg_value>strata_caps_arg_{i}</arg_value>"
+                           f"</tool_call>" in prompt and f"strata_caps_result_{i}" in prompt for i in range(count))
+            return {"supports_tools": all(s in tool_prompt for s in ("strata_caps_call_0", "strata_caps_description", "<arg_key>")),
+                    "supports_tool_calls": glm_calls(1),
+                    "supports_system_role": "strata_caps_system" in render([{"role": "system", "content": "strata_caps_system"}, user]),
+                    "supports_parallel_tool_calls": glm_calls(2),
+                    "supports_preserve_reasoning": "strata_caps_reasoning" in render(history)}
         if self._is_inkling2:                   # Inkling 2 Mini: its own spelling of the same capabilities (Strata 0.2.23)
             def inkling_calls(count):
                 calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}} for i in range(count)]
@@ -238,6 +259,11 @@ def use_family(family: str | None) -> None:
     if family == "inkling2":                     # Inkling 2 Mini: its template's level words (serve/inkling_dialect.py)
         from serve import inkling_dialect
         EFFORT.update(inkling_dialect.EFFORT)
+        _NUMERIC_EFFORT = False
+        return
+    if family == "glm5":                         # GLM-5.3: Low, High, Max (serve/glm.py)
+        from serve import glm
+        EFFORT.update(glm.EFFORT)
         _NUMERIC_EFFORT = False
         return
     EFFORT.update(EFFORT_DEEPSEEK if family == "deepseek41" else _EFFORT_QWEN)

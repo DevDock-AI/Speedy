@@ -530,7 +530,7 @@ __global__ void k_argmax(const float* x, int n, int32_t* out, float* pv, int32_t
         __syncthreads();
     }
     if (threadIdx.x == 0) {
-        if (stage2) *out = bi[0];
+        if (stage2) *out = bi[0] == 0x7fffffff ? 0 : bi[0];   // llama.cpp #33974: an all -inf (or NaN) row has no candidate: 0, not INT_MAX
         else { pv[blockIdx.x] = bv[0]; pi[blockIdx.x] = bi[0]; }
     }
 }

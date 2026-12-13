@@ -7,12 +7,13 @@ or more (512K); other setups get a generated preset (below). Measured on one PC 
 
 ## Speed
 
-Decode in tok/s, one stream, MTP drafter on. llama.cpp was measured in the same test, on the same PC and file.
+Decode in tok/s, one stream, MTP drafter on. llama.cpp was measured on the same PC and file. The two-card numbers for the short and
+~113K prompts use our tuned drafter (0.7.0); the others the stock drafter.
 
 | Prompt | 20 GB + 10 GB | one 20 GB card | llama.cpp (20 GB + 10 GB) |
 |:---|---:|---:|---:|
-| short | **~173** | ~150 | 110 |
-| ~113K tokens | **142** | 99 | 91 |
+| short | **~206-211** | ~150 | 110 |
+| ~113K tokens | **~160** | 99 | 91 |
 | ~442K tokens | **133** | 111 | 58 |
 | ~700K tokens (1M preset) | **120** | | |
 | ~950K tokens (1M preset) | **113** | | |
@@ -29,8 +30,19 @@ Other files on the same two cards:
 | Q8_0 (512K, smoke test) | ~119 | 125 at ~28K | |
 | Orca abliterated Mix-33G (1M) | ~174 | 147 | |
 
-In a real coding session (OpenCode, temperature 1.0, tools, 64K-256K context, two cards): median 164 tok/s over
-1,797 requests, peak 267.
+**Orca file, two cards, temperature 0.6 (0.7.2):** ~227 tok/s on 40 real coding-agent requests; prompts of 8K / 32K / 128K tokens are
+read at ~4700 / 6900 / 7160 tok/s.
+
+**The tuned drafter** against the stock one (same run, UD-Q4_K_XL): real coding-agent turns 172.4 -> 189.2 tok/s (**+9.7 %**), ~113K
++6.4 %, ~442K +4.1 %, the same 24/24 on our coding suite. Drafter v1.1 (0.7.2) adds another +4.9 % on replayed coding-agent turns.
+
+A real coding session (0.7.0, OpenCode building a 3D game, temperature 1.0, tools), 1,797 requests on two cards:
+
+| Context in the request | Peak tok/s | Median tok/s |
+|:---|---:|---:|
+| under 64K | 267 | 173 |
+| 64K-256K | 260 | 164 |
+| 256K-512K | 238 | 156 |
 
 Quality checks: the engine's top predicted token matches llama.cpp's at 98.3% of positions (top-1 agreement 0.983;
 Q3_K_XL 0.988 and Q2_K_XL 0.992 against llama.cpp on the same file), and a fact hidden in a long prompt was found 3 of

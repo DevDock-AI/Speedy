@@ -147,7 +147,7 @@ jobs:
           S=build-one/strata
           test -L build-one/strata-inkling
           $S --engines | tee /tmp/engines.txt
-          for e in flash_next qwen4_35b inkling dsv41; do grep -q "$e" /tmp/engines.txt; done
+          for e in flash_next qwen4_35b inkling dsv41 glm53; do grep -q "$e" /tmp/engines.txt; done
           $S --version
           python3 - <<'PY'
           import struct
@@ -169,6 +169,7 @@ jobs:
           check inkling --model /tmp/ink.gguf
           check inkling --model /tmp/m.strata
           check dsv41 --model /tmp/ds.gguf
+          check glm53 --glm-pack /tmp/pack
           check flash_next
           check qwen4_35b --engine qwen4 --model /tmp/fn.gguf
           got=$(build-one/strata-inkling --which-engine --model /tmp/q4.gguf | cut -f1); test "$got" = inkling
@@ -182,10 +183,10 @@ jobs:
               __libc_csu_init __libc_csu_fini __TMC_END__ __GNU_EH_FRAME_HDR \
               __cpu_model __cpu_features2; } | sort -u > /tmp/allowed.txt
           nm -g --defined-only build-one/strata | awk '{print $NF}' | sort -u > /tmp/globals.txt
-          for e in strata_entry_flash_next strata_entry_qwen4_35b strata_entry_inkling strata_entry_dsv41; do
+          for e in strata_entry_flash_next strata_entry_qwen4_35b strata_entry_inkling strata_entry_dsv41 strata_entry_glm53; do
             grep -qx "$e" /tmp/globals.txt || { echo "missing entry $e"; exit 1; }; echo "$e" >> /tmp/allowed.txt
           done
-          extra=$(comm -23 /tmp/globals.txt <(sort -u /tmp/allowed.txt) | grep -v '@' || true)
+          extra=$(comm -23 /tmp/globals.txt <(sort -u /tmp/allowed.txt) | grep -v '@' | grep -vE '^__(start|stop)_strata_' || true)
           if [ -n "$extra" ]; then echo "unexpected global symbols:"; echo "$extra" | head -50; echo "$(echo "$extra" | wc -l) total"; exit 1; fi
           echo "symbols ok: $(wc -l < /tmp/globals.txt) globals, all entries/dispatcher/crt"
 
@@ -315,12 +316,12 @@ jobs:
       - name: Qwen3.8 / own-folder / installer tests from a path with spaces
         working-directory: ${{ env.SP }}
         run: |
+          .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.txt   # setup's packages step (after its GPU check)
           .venv\Scripts\python.exe -m unittest tools.test_setup_ownfiles tools.test_setup_choices tools.test_setup_pins tools.test_setup_qwen4 tools.test_setup_qwen4_mtp_ft tools.test_setup_qwen4_fresh_user tools.test_setup_qwen4_dl_retry
           if ($LASTEXITCODE -ne 0) { throw "tests" }
       - name: The server starts (imports, argument parsing)
         working-directory: ${{ env.SP }}
         run: |
-          .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.txt   # setup's packages step (after its GPU check)
           $out = & .venv\Scripts\python.exe serve\server.py --help 2>&1 | Out-String
           Write-Host $out.Substring(0, [Math]::Min(600, $out.Length))
           if ($LASTEXITCODE -ne 0 -or $out -match "Traceback") { throw "serve/server.py --help failed" }

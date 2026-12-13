@@ -103,12 +103,17 @@ def tool(name: str) -> str:
     return str(p) if p.exists() else (shutil.which(name) or name)
 
 
-def engine_current() -> bool:
+# one build folder per model shape (metal/CMakeLists.txt STRATA_SHAPE): build-metal is Flash-Next, as before
+SHAPE_DIRS = {"flash_next": BUILD_DIR, "qwen4_35b": ROOT / "build-metal-qwen4"}
+
+
+def engine_current(shape: str = "flash_next") -> bool:
+    d = SHAPE_DIRS[shape]
     try:
-        meta = json.loads((BUILD_DIR / "BUILD.json").read_text(encoding="utf-8"))
+        meta = json.loads((d / "BUILD.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return EXE.exists() and meta.get("version") == S.source_version() and meta.get("source") == source_digest()
+    return (d / "strata").exists() and meta.get("version") == S.source_version() and meta.get("source") == source_digest()
 
 
 def source_digest() -> str:
@@ -123,20 +128,24 @@ def source_digest() -> str:
     return h.hexdigest()
 
 
-def build_engine(llama: Path, jobs: int | None = None) -> Path:
+def build_engine(llama: Path, jobs: int | None = None, shape: str = "flash_next") -> Path:
     """The Metal engine from source: cmake + ninja (pip's), Apple's clang from the Command Line Tools."""
-    if engine_current():
-        S.ok(f"Metal engine: {EXE} (built for this source)")
-        return EXE
+    build_dir = SHAPE_DIRS[shape]
+    exe = build_dir / "strata"
+    if engine_current(shape):
+        S.ok(f"Metal engine: {exe} (built for this source)")
+        return exe
     mcpp = metal_cpp()
     S.ensure_build_tools()                                # cmake and ninja are in requirements-build.txt, not requirements.txt (#3403)
     S.say("  Building the Metal engine from source (5-15 minutes the first time) ...")
-    BUILD_DIR.mkdir(exist_ok=True)
-    log = BUILD_DIR / "build.log"
+    build_dir.mkdir(exist_ok=True)
+    log = build_dir / "build.log"
     env = dict(os.environ, PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", ""))
-    cfg = [tool("cmake"), "-S", str(ROOT / "metal"), "-B", str(BUILD_DIR), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+    cfg = [tool("cmake"), "-S", str(ROOT / "metal"), "-B", str(build_dir), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
            f"-DCMAKE_MAKE_PROGRAM={tool('ninja')}", f"-DMETAL_CPP_DIR={mcpp}", f"-DSTRATA_GGML_DIR={llama}"]
-    build = [tool("ninja"), "-C", str(BUILD_DIR), "strata"] + (["-j", str(jobs)] if jobs else [])
+    if shape != "flash_next":
+        cfg.append(f"-DSTRATA_SHAPE={shape}")
+    build = [tool("ninja"), "-C", str(build_dir), "strata"] + (["-j", str(jobs)] if jobs else [])
     with open(log, "w", encoding="utf-8") as f:
         for cmd in (cfg, build):
             rc = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, env=env)
@@ -144,10 +153,10 @@ def build_engine(llama: Path, jobs: int | None = None) -> Path:
                 S.fail(f"the Metal engine did not build (see {log})",
                        "the last lines of the log name the problem; the Command Line Tools must be up to date "
                        "(softwareupdate --list)")
-    (BUILD_DIR / "BUILD.json").write_text(json.dumps({"version": S.source_version(), "source": source_digest(),
-                                                      "backend": "metal"}, indent=1), encoding="utf-8")
-    S.ok(f"Metal engine built: {EXE}")
-    return EXE
+    (build_dir / "BUILD.json").write_text(json.dumps({"version": S.source_version(), "source": source_digest(),
+                                                      "backend": "metal", "shape": shape}, indent=1), encoding="utf-8")
+    S.ok(f"Metal engine built: {exe}")
+    return exe
 
 
 # ------------------------------------------------------------------------------------------------ the config
@@ -323,13 +332,100 @@ def start(cfg_path: Path, port: int | None, open_browser: bool = True) -> int:
     return subprocess.call(cmd)
 
 
+# ------------------------------------------------------------------------------------------------ Qwen4-35B-A3B
+QWEN4_MODELS = ("Q2_K_XL", "Q3_K_XL")
+
+
+def qwen4_config(cfg_path: Path) -> bool:
+    """This config starts the Qwen4 engine built here (not Flash-Next's, not a packaged engine)."""
+    try:
+        exe = json.loads(cfg_path.read_text(encoding="utf-8-sig")).get("exe", "")
+    except (OSError, ValueError):
+        return False
+    return bool(exe) and Path(exe) == SHAPE_DIRS["qwen4_35b"] / "strata"
+
+
+def update_qwen4(rebuild: bool = False) -> int:
+    """The Qwen4 engine built again for the source that is here now. A source build reads its Metal kernels from the source
+    folder when it starts, so an engine older than the source must not be started. Model files are not touched."""
+    if rebuild:
+        (SHAPE_DIRS["qwen4_35b"] / "BUILD.json").unlink(missing_ok=True)
+    if not engine_current("qwen4_35b"):
+        build_engine(S.get_llama_cpp(), shape="qwen4_35b")
+    return 0
+
+
+def main_qwen4(a) -> int:
+    """Qwen4-35B-A3B on its own Metal engine (metal/qwen4_mac.py): Unsloth's UD-Q3_K_XL (default from 30 GB) or UD-Q2_K_XL."""
+    if a.model and a.model not in QWEN4_MODELS:
+        S.fail(f"--family qwen4 has no {a.model} on a Mac", "use --model Q3_K_XL or --model Q2_K_XL")
+    if a.update:
+        return update_qwen4(a.build)
+    import qwen4_mac as Q4
+    data, _ = S.data_folder_for(a)
+    mdir = Path(a.models_dir) if a.models_dir else data / "models" / "qwen4-35b-a3b"
+    S.step(1, "checking your Mac")
+    info = mac_info()
+    S.ok(f"{info['chip']}, {info['ram_gb']:.0f} GB unified memory, macOS {info['macos'] or '?'}")
+    problems = mac_problems(info)
+    for p in problems:
+        S.warn(p)
+    if a.check:
+        return 1 if problems else 0
+    if problems:
+        S.fail(problems[0])
+    S.step(2, "your choices")
+    if a.model in QWEN4_MODELS:
+        quant = a.model
+    else:
+        S.say("  1) UD-Q2_K_XL  16 GB, for a Mac under 32 GB")
+        S.say("  2) UD-Q3_K_XL  19 GB, better and faster with MTP (37 against 34 tok/s on an M2 Pro 32 GB)")
+        quant = QWEN4_MODELS[int(S.ask("Which size?", ["1", "2"], "2" if info["ram_gb"] >= 30 else "1", a.yes)) - 1]
+    ctx = a.context or (204800 if info["ram_gb"] >= 32 else 32768)
+    S.ok(f"Qwen4-35B-A3B UD-{quant}, context {ctx}")
+    if a.vision in ("yes", "gpu", "cpu"):
+        S.warn("pictures are not set up for Qwen4 on a Mac yet: this model will read text only")
+    need = Q4.missing_gb(quant, mdir, Path(a.gguf_dir) if a.gguf_dir else None)
+    free = S.free_gb(mdir)
+    if free < need:
+        S.warn(f"about {need:.0f} GB are needed on the disk ({free:.0f} GB free): kept as you chose; it may run out")
+    S.step(3, "Python packages")
+    S.pip_install(S.requirement_lines() if S.REQUIREMENTS.exists() else S.PY_PACKAGES, "numpy, jinja2, ...")
+    S.step(4, "the Metal engine, built for the Qwen4-35B-A3B shape")
+    if a.build:
+        (SHAPE_DIRS["qwen4_35b"] / "BUILD.json").unlink(missing_ok=True)
+    exe = build_engine(S.get_llama_cpp(), shape="qwen4_35b")
+    S.step(5, "the model files, the pack and the draft layer")
+    f = Q4.prepare(quant, mdir, Path(a.gguf_dir) if a.gguf_dir else None)
+    S.step(6, "writing the start script")
+    port = a.port or 8080
+    tag = "qwen4-" + quant.lower()
+    cfg = mac_config(exe, Q4.engine_args(f, ctx), f["pack"], "qwen4-35b-a3b-" + quant.lower(), tag, port)
+    if env := Q4.engine_env(quant, info["ram_gb"]):
+        cfg["env"] = env
+    if a.host:
+        cfg["host"] = a.host
+    if a.api_key:
+        cfg["api_key"] = a.api_key
+    if a.browser is not None:
+        cfg["open_browser"] = a.browser
+    cfg_path = ROOT / f"strata-{tag}.json"
+    S.write_config(cfg_path, cfg)
+    script = S.write_run_script(tag, cfg_path, port, cfg.get("open_browser") is not False)
+    S.ok(f"start script: {script.name}")
+    S.say(f"  API (OpenAI):     http://127.0.0.1:{port}/v1")
+    if a.no_start:
+        return 0
+    return start(cfg_path, port, a.browser is not False)
+
+
 # ------------------------------------------------------------------------------------------------ main
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--family", choices=["qwen", "unsloth", "gyro"], default=None,
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
+    ap.add_argument("--family", choices=["qwen", "unsloth", "gyro", "qwen4"], default=None,
                     help="qwen = Qwen3.8-Flash-Next (GSQ-RCO), unsloth = Unsloth's UD-*_K_XL, gyro = agentionai's Gyro-S / Gyro-M "
-                         "(follows --model)")
-    ap.add_argument("--model", choices=list(MAC_MODELS))
+                         "(follows --model), qwen4 = Qwen4-35B-A3B (Unsloth's UD-Q2_K_XL / UD-Q3_K_XL, --model Q2_K_XL|Q3_K_XL)")
+    ap.add_argument("--model", choices=list(MAC_MODELS) + list(QWEN4_MODELS))
     ap.add_argument("--context", type=int)
     ap.add_argument("--port", type=int)
     ap.add_argument("--host")
@@ -362,12 +458,21 @@ def main(argv=None) -> int:
     if a.source:
         os.environ["STRATA_SOURCE"] = a.source
     S.say("Strata on a Mac (Apple Silicon, Metal)")
+    if a.family == "qwen4" or a.model in QWEN4_MODELS:
+        return main_qwen4(a)
     data, elsewhere = S.data_folder_for(a)
     roots = [data, *elsewhere]
     models_root = Path(a.models_dir) if a.models_dir else data / "models"
 
     have = mac_configs()
+    qwen4 = [p for p in have if qwen4_config(p)]
+    if a.update and qwen4:
+        update_qwen4(a.build)
+        if len(qwen4) == len(have) and not a.model:    # only Qwen4 is installed: there is no Flash-Next engine to update
+            return 0
     if have and not (a.setup or a.model or a.check or a.no_start or a.update or a.build):
+        if have[0] in qwen4:
+            update_qwen4()
         return start(have[0], a.port, a.browser is not False)
 
     # ---- 1. the Mac

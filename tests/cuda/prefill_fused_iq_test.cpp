@@ -1177,6 +1177,7 @@ int main(int argc, char** argv) {
             }
         }
         int pairs_run = 0;   // (the pairs whose kernels this device has; --turing insists on at least one)
+        int shape_skips = 0; // the "kqd:" pairs in a build whose model shape has no K-quant down kernels (STRATA_SHAPE=flash_next: n_ff 640)
         cudaStream_t s = nullptr;
         ck(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
         bool bits = false;
@@ -1202,6 +1203,12 @@ int main(int argc, char** argv) {
             // other entry runs what it ran
             if (!only && ((p.d == GGML_TYPE_Q8_0 && !kq_gu(p)) || tq_type(p.gu) || nvfp4_pair(p))) continue;   // (and the trellis pairs: _tq; the NVFP4 pair: _nvfp4)
             if (!fused::native_supported((int) p.gu, (int) p.d)) {
+                // the "kqd:" pairs exist only where K of down (n_ff) is whole 256-value super-blocks (kKqDownGeo: STRATA_SHAPE=qwen4_35b);
+                // the flash_next shape compiles no kernel for them, on any card: skipped, --only=kqd: included
+                if (std::strncmp(p.name, "kqd:", 4) == 0 && fused::kMoeFF % 256 != 0) {
+                    std::printf("%s: not in this build's model shape (n_ff %d; STRATA_SHAPE=qwen4_35b has them) (skipped)\n", p.name, fused::kMoeFF);
+                    ++shape_skips; continue;
+                }
                 // the Q2_0 / Q2_0 pair is the Turing opt-in's (STRATA_PF_FUSED_SM75=1; the only pair set up there) or, on sm_80+,
                 // STRATA_PF_FUSED_Q2N=1's: skip what this device does not take (--only=NAME still insists)
                 const bool turing_pair = p.gu == GGML_TYPE_Q2_0 && p.d == GGML_TYPE_Q2_0;
@@ -1223,6 +1230,7 @@ int main(int argc, char** argv) {
                 if (edge) reference_part(p, s, 640, 16, 300);   // five 64-row tiles an expert: the paired-tile (128-row) kernels
             }
         }
+        if (only && pairs_run == 0 && shape_skips > 0) { std::printf("--only=%s: no pair of it is in this build's model shape (skipped)\n", only); ck(cudaStreamDestroy(s), "destroy"); return 77; }
         if (turing_only && pairs_run == 0) throw std::runtime_error("--turing: no pair has kernels on this device (the Turing set was not set up)");
         if (timing) {
             // the IQ2_XS pack's layers (34 of 48 IQ2_S / Q2_0, 11 IQ2_XXS / Q2_0), the IQ3_S pack's most common, IQ3_XXS's

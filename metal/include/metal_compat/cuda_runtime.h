@@ -105,7 +105,8 @@ enum cudaStreamCaptureMode { cudaStreamCaptureModeGlobal = 0, cudaStreamCaptureM
 // (the compute capability is asked by the 0.1.45 Turing defaults in verify.cpp: no answer here, which reads as "not a Turing card")
 enum cudaDeviceAttr {
     cudaDevAttrClockRate = 13, cudaDevAttrMultiProcessorCount = 16, cudaDevAttrIntegrated = 18,
-    cudaDevAttrComputeCapabilityMajor = 75, cudaDevAttrComputeCapabilityMinor = 76
+    cudaDevAttrComputeCapabilityMajor = 75, cudaDevAttrComputeCapabilityMinor = 76,
+    cudaDevAttrCanUseHostPointerForRegisteredMem = 91   // asked by the elastic K/V (layer.cpp): no answer, so it stays off
 };
 
 // ---- errors, devices
@@ -126,7 +127,8 @@ inline cudaError_t cudaDeviceGetAttribute(int* v, cudaDeviceAttr a, int d) {
         case cudaDevAttrMultiProcessorCount: return strata::gpu::device_sm_count(v, d);
         case cudaDevAttrClockRate: return strata::gpu::device_clock_khz(v, d);
         case cudaDevAttrComputeCapabilityMajor:
-        case cudaDevAttrComputeCapabilityMinor: return strata::gpu::compat_detail::bad();
+        case cudaDevAttrComputeCapabilityMinor:
+        case cudaDevAttrCanUseHostPointerForRegisteredMem: return strata::gpu::compat_detail::bad();
     }
     return strata::gpu::compat_detail::bad();
 }

@@ -297,6 +297,21 @@ int main() {
         CHECK(route_prior_default(false, false, 12.0 * GiB, false) == 1.5f);
         CHECK(route_prior_default(false, false, 12.0 * GiB, true) == 0.0f);
         CHECK(route_prior_default(false, false, 8.0 * GiB, true) == 0.0f);
+        // #64: STRATA_UPSTREAM_DEFAULTS=1 -> 0; an explicit STRATA_ROUTE_PRIOR still wins; switch off -> unchanged default
+        CHECK(upstream_defaults_token("1") && upstream_defaults_token("yes"));
+        CHECK(!upstream_defaults_token(nullptr) && !upstream_defaults_token("") && !upstream_defaults_token("0"));
+        CHECK(route_prior_resolve(nullptr, false, false, 8.0 * GiB, false, true) == 0.0f);
+        CHECK(route_prior_resolve(nullptr, false, false, 12.0 * GiB, false, true) == 0.0f);
+        CHECK(route_prior_resolve("1.5", false, false, 8.0 * GiB, false, true) == 1.5f);
+        CHECK(route_prior_resolve("2", false, false, 24.0 * GiB, false, true) == 2.0f);
+        CHECK(route_prior_resolve("0", false, false, 8.0 * GiB, false, false) == 0.0f);
+        CHECK(route_prior_resolve(nullptr, false, false, 8.0 * GiB, false, false) == kRoutePriorSmallCard);
+        CHECK(route_prior_resolve(nullptr, false, false, 12.0 * GiB, false, false) == 1.5f);
+        CHECK(route_prior_resolve(nullptr, false, false, 16.0 * GiB, false, false) == 0.0f);
+        // #64: the Qwen4-35B engine: 0 on every card unless set
+        CHECK(route_prior_resolve(nullptr, false, false, 8.0 * GiB, false, false, true) == 0.0f);
+        CHECK(route_prior_resolve(nullptr, false, false, 12.0 * GiB, false, false, true) == 0.0f);
+        CHECK(route_prior_resolve("1.5", false, false, 8.0 * GiB, false, false, true) == 1.5f);
         // the wide HC up read: on for a 12.0 card on CUDA, off under 026, off in HIP, off on sm_86 / sm_121
         CHECK(gr_up_wide_default(false, 12, 0));
         CHECK(!gr_up_wide_default(false, 12, 0, true));

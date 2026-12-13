@@ -345,7 +345,7 @@ inline int g_side_mixer() {
 // Measured on an RTX 3060 12 GB only (IQ3_XXS, 5 interleaved pairs at 2.0: +37.6% / +35.2% decode; at 1.5 story +15%, code +37%); the owner approved the
 // quality trade for 12 GB cards (it changes which experts run).  Not a default in a HIP build (a 12 GB Radeon, or a
 // Strix Halo whose reported VRAM is a small carve-out of unified memory: unmeasured there) and not on an integrated GPU.
-// STRATA_ROUTE_PRIOR=0 turns it off, any other value wins everywhere.  The default is read from the device properties
+// STRATA_ROUTE_PRIOR=0 turns it off, any other value wins everywhere; STRATA_UPSTREAM_DEFAULTS=1 and the Qwen4-35B engine make the unset default 0 (#64).  The default is read from the device properties
 // (no allocation, no stream work), and Verifier::init asks once per card, so the first ask is never inside a graph capture.
 inline float g_route_prior() {
     static const char* const env_s = std::getenv("STRATA_ROUTE_PRIOR");
@@ -361,7 +361,13 @@ inline float g_route_prior() {
         cudaDeviceProp p;
         const bool ok = cudaGetDeviceProperties(&p, dev) == cudaSuccess;
         if (!ok) cudaGetLastError();
-        per_dev[dev] = 1.0f + (ok ? strata::route_prior_default(false, p.integrated != 0, (double) p.totalGlobalMem, strata::qwen_defaults_026()) : 0.0f);
+#ifdef STRATA_SHAPE_QWEN4_35B
+        constexpr bool kQwen4 = true;    // off by default for Qwen4-35B on every card (#64)
+#else
+        constexpr bool kQwen4 = false;
+#endif
+        static const bool upstream = strata::upstream_defaults_token(std::getenv("STRATA_UPSTREAM_DEFAULTS"));   // #64: upstream has it off
+        per_dev[dev] = 1.0f + (ok ? strata::route_prior_resolve(nullptr, false, p.integrated != 0, (double) p.totalGlobalMem, strata::qwen_defaults_026(), upstream, kQwen4) : 0.0f);
     }
     return per_dev[dev] - 1.0f;
 #endif
@@ -5981,6 +5987,20 @@ bool Verifier::capture_all(std::string& err) {
         for (int T = 1; T <= max_t_; ++T)
             if (!capture(T, err)) return false;
     }
+    // Strata #9342: a stage that starts with every expert in VRAM captured only the zero-doorbell graphs above.  A
+    // prompt loan, a shrink or a swap can take some of its experts out of VRAM while pipelined windows run (a prompt
+    // read beside them, STRATA_PIPED_CONCURRENT), and those windows then need the doorbell graph (exec_nr_), as run()
+    // takes.  Nothing can be captured once pipelined windows are in flight, so the doorbell variants are captured here.
+    if (all_resident_) {
+        const bool off0 = ar_off_;
+        ar_off_ = true;
+        for (int sl = 0; sl < (select_long_on() ? 2 : 1); ++sl) {
+            sel_long_ = sl;
+            for (int T = 1; T <= max_t_; ++T)
+                if (!capture(T, err)) { ar_off_ = off0; sel_long_ = 0; return false; }
+        }
+        ar_off_ = off0;
+    }
     sel_long_ = 0;
     // STRATA_TOPK_SPLIT_MIN's long twins (exec_l_, the ones pl_launch runs past the threshold) are captured
     // here too, while nothing is in flight - captured on first use inside the pipelined loop (the other stage's window
@@ -5995,6 +6015,10 @@ bool Verifier::capture_all(std::string& err) {
             ar_off_ = false;
             bool ok = true;
             for (int T = 1; ok && T <= max_t_; ++T) ok = capture(T, err);
+            if (all_resident_) {   // Strata #9342: the doorbell twins too (a loan in flight, see above)
+                ar_off_ = true;
+                for (int T = 1; ok && T <= max_t_; ++T) ok = capture(T, err);
+            }
             long_ = long_was;
             ar_off_ = ar_was;
             if (!ok) return false;
@@ -6066,17 +6090,20 @@ bool Verifier::pl_launch(int T, const int32_t* tokens, int64_t pos0, std::string
     SessionState& ss = *ss_;
     if (pos0 + T > ss.qsa_states[ss.qsa_primary()].max_cells) { err = "verify: the window runs past the context"; return false; }
     const int sl = select_long_on() && pos0 + T >= select_long_at() ? 1 : 0;   // the variant this window's context pays off with
-    if (exec_[sl][T] == nullptr || commit_exec_ == nullptr || ev_done_ == nullptr || pl_ple_rows_.empty()) {
+    // Strata #9342: the graph this window runs is chosen as run() chooses it: the zero-doorbell graph only while every
+    // expert of the stage is in VRAM now, else the doorbell graph (a prompt loan, a shrink or a swap in flight).
+    // service() serves the window by the graph launched here (fl_ar_), not by what refresh_ar() says later.  Before,
+    // the pipelined path always launched the zero-doorbell graph while service() followed ar_on(): with a loan in
+    // flight the host waited for a doorbell that graph never rings ("verify: timed out at layer 0", #267).
+    refresh_ar();
+    const bool ar = ar_on();
+    if ((ar_off_ ? exec_nr_[sl][T] : exec_[sl][T]) == nullptr || commit_exec_ == nullptr || ev_done_ == nullptr || pl_ple_rows_.empty()) {
         err = "verify: pipelined window not prepared (capture_all)";
         return false;
     }
-    {   // STRATA_TOPK_SPLIT_MIN: the pipelined windows run exec_ (never the doorbell variant); its long twin on first use
-        const bool ar_was = ar_off_;
-        ar_off_ = false;
+    {   // STRATA_TOPK_SPLIT_MIN: the long twin of the variant chosen above (captured by capture_all, else on first use)
         refresh_long(pos0);
-        const bool ok_l = !long_ || capture(T, err);
-        ar_off_ = ar_was;
-        if (!ok_l) return false;
+        if (long_ && !capture(T, err)) return false;
     }
     if (pre_launch_ && !pre_launch_(cs_, err)) return false;
     const Clock::time_point t0 = Clock::now();
@@ -6096,7 +6123,8 @@ bool Verifier::pl_launch(int T, const int32_t* tokens, int64_t pos0, std::string
     std::atomic_thread_fence(std::memory_order_seq_cst);
     trace_ev("WINDOW (pipelined)", -1, -1, pos0 * 16 + T);
     ms_host += ms_since(t0);
-    const cudaError_t le = cudaGraphLaunch(long_ ? exec_l_[T] : exec_[sl][T], cs_);
+    fl_ar_ = ar;
+    const cudaError_t le = cudaGraphLaunch(long_ ? (ar_off_ ? exec_nr_l_[T] : exec_l_[T]) : (ar_off_ ? exec_nr_[sl][T] : exec_[sl][T]), cs_);
     trace_ev("LAUNCHED", -1, -1, (int64_t) le);
     if (le != cudaSuccess) { err = std::string("verify: launch: ") + cudaGetErrorString(le); return false; }
     if (fl_prof_) cudaMemcpyAsync(prof_pin_, prof_, prof_h_.size() * 8, cudaMemcpyDeviceToHost, cs_);
@@ -6115,7 +6143,7 @@ int Verifier::service(PoolMultiFn pool, void* user, std::string& err) {
     // and the device switch (OnDevice: cudaGetDevice and two cudaSetDevice) made that a few driver calls each time:
     // 919 million passes before the host stalled inside one of those cudaSetDevice calls with both stages waiting
     // on it (0.1.41, Windows, an RTX 3060 + RTX 5070 Ti split).  The same answer as the loop below gives.
-    if (!ar_on() && *(volatile uint32_t*) h_seq_ < (uint32_t) (fl_k_ + 1)) {
+    if (!fl_ar_ && *(volatile uint32_t*) h_seq_ < (uint32_t) (fl_k_ + 1)) {
         const double now = now_ms();
         if (now - fl_flush_ms_ <= 2.0 && now - fl_since_ms_ <= 20000.0) return 0;
     }
@@ -6133,7 +6161,7 @@ int Verifier::service(PoolMultiFn pool, void* user, std::string& err) {
         ms_host += ms_since(tp);
         return true;
     };
-    if (ar_on()) {   // the zero-doorbell graph never rings: it waits only for flag 1 (stage 0's PLE rows).
+    if (fl_ar_) {   // the zero-doorbell graph never rings: it waits only for flag 1 (stage 0's PLE rows).
         // Per-window: with a loan in flight (ar_off_) the doorbell graph needs the per-layer service below.
         if (!gather_ple()) return -1;
         *(volatile uint32_t*) h_flag_ = 1;

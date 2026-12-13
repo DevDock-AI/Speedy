@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from gguf_reader import GGUF_MAGIC  # noqa: E402
 import setup_qwen4 as sq  # noqa: E402
 
-TYPES = {"Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "IQ4_XS": 23, "Q8_0": 8, "F16": 1, "MXFP4": 39, "Q4_0_4_4": 31, "IQ2_XXS": 16, "IQ3_XXS": 18, "IQ1_S": 19, "IQ3_S": 21}
+TYPES = {"BF16": 30, "Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "IQ4_XS": 23, "Q8_0": 8, "F16": 1, "MXFP4": 39, "Q4_0_4_4": 31, "IQ2_XXS": 16, "IQ3_XXS": 18, "IQ1_S": 19, "IQ3_S": 21}
 
 
 def _str(s: str) -> bytes:
@@ -24,15 +24,26 @@ def _str(s: str) -> bytes:
     return struct.pack("<Q", len(b)) + b
 
 
-def write_gguf(path: Path, arch="qwen4exp", expert_type="Q4_K", down_type=None, layers=2, experts=256) -> Path:
-    """A tiny GGUF v3 with a true header (tools/gguf_reader.py's format; no tensor data is read)."""
+def write_gguf(path: Path, arch="qwen4exp", expert_type="Q4_K", down_type=None, layers=2, experts=256,
+               mtp_type=None, n_mtp=1, dense_type=None) -> Path:
+    """A tiny GGUF v3 with a true header (tools/gguf_reader.py's format; no tensor data is read).  mtp_type: add
+    n_mtp in-file MTP blocks after the trunk with that expert type, and block_count / nextn_predict_layers (#63)."""
     kv = (_str("general.architecture") + struct.pack("<I", 8) + _str(arch)
           + _str(f"{arch}.expert_count") + struct.pack("<II", 4, experts))
+    n_kv = 2
+    if mtp_type:
+        kv += (_str(f"{arch}.block_count") + struct.pack("<II", 4, layers + n_mtp)
+               + _str(f"{arch}.nextn_predict_layers") + struct.pack("<II", 4, n_mtp))
+        n_kv += 2
     tensors = [("token_embd.weight", "F16")]
-    for b in range(layers):
+    for b in range(layers + (n_mtp if mtp_type else 0)):
+        et = mtp_type if b >= layers else expert_type
+        dt = mtp_type if b >= layers else (down_type or expert_type)
         for r in ("gate", "up", "down"):
-            tensors.append((f"blk.{b}.ffn_{r}_exps.weight", (down_type or expert_type) if r == "down" else expert_type))
-    body = struct.pack("<IIQQ", GGUF_MAGIC, 3, len(tensors), 2) + kv
+            tensors.append((f"blk.{b}.ffn_{r}_exps.weight", dt if r == "down" else et))
+        if dense_type:
+            tensors.append((f"blk.{b}.ssm_out.weight", dense_type))
+    body = struct.pack("<IIQQ", GGUF_MAGIC, 3, len(tensors), n_kv) + kv
     for name, t in tensors:
         body += _str(name) + struct.pack("<I3QIQ", 3, 256, 8, experts, TYPES[t], 0)
     path.write_bytes(body + b"\0" * ((-len(body)) % 32))
@@ -86,6 +97,35 @@ class OwnGguf(unittest.TestCase):
             self.assertIn(d, msg)
             self.assertIn("down", msg)
         self.assertEqual(sq.check_gguf(write_gguf(self.tmp / "ok.gguf", expert_type="IQ3_XXS", down_type="IQ3_S"))["experts"], 6)
+
+    def test_skips_mtp_block_issue_63(self):
+        """#63: UD-Q8_K_XL keeps the MTP block (blk.40) in BF16; the trunk (Q8_0) passes, the MTP block is not checked."""
+        with tempfile.TemporaryDirectory() as d:
+            p = write_gguf(Path(d) / "m.gguf", expert_type="Q8_0", layers=40, mtp_type="BF16")
+            self.assertEqual(sq.check_gguf(p)["experts"], 120)
+
+    def test_refuses_bf16_projections_issue_63(self):
+        """#63: UD-Q8_K_XL's attention / shared-expert projections are BF16, which the native forward cannot run."""
+        with tempfile.TemporaryDirectory() as d:
+            p = write_gguf(Path(d) / "m.gguf", expert_type="Q8_0", layers=4, mtp_type="BF16", dense_type="BF16")
+            with self.assertRaises(SystemExit) as e:
+                sq.check_gguf(p)
+            self.assertIn("blk.0.ssm_out.weight is BF16", str(e.exception))
+            self.assertIn("--quant Q8_0", str(e.exception))
+            ok = write_gguf(Path(d) / "ok.gguf", expert_type="Q8_0", layers=4, mtp_type="BF16", dense_type="Q8_0")
+            self.assertEqual(sq.check_gguf(ok)["experts"], 12)
+
+    def test_dense_list_matches_kernel(self):
+        src = (ROOT / "src" / "kernels" / "cuda" / "native_mmvq.cu").read_text(encoding="utf-8")
+        body = re.search(r"bool native_mmvq_supported\(int ggml_type\) noexcept \{(.*?)\n\}", src, re.S).group(1)
+        self.assertEqual(sq.ENGINE_DENSE_TYPES, {int(x) for x in re.findall(r"ggml_type == (\d+)", body)})
+
+    def test_trunk_bf16_still_refused_issue_63(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = write_gguf(Path(d) / "m.gguf", expert_type="Q8_0", down_type="BF16", layers=4, mtp_type="BF16")
+            with self.assertRaises(SystemExit) as e:
+                sq.check_gguf(p)
+            self.assertIn("blk.0.ffn_down_exps.weight is BF16", str(e.exception))
 
     def test_refuses_iq1_s(self):
         with self.assertRaises(SystemExit) as e:

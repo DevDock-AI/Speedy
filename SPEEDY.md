@@ -19,6 +19,7 @@ Debian 13, CUDA 13.4.
 | harness | `bench/speedbench.py` and `bench/suffix.py` (90 % reuse gate) | Speedy | - | mock-server check | - |
 | presets | `configs/make_configs.py`, `configs/generic/` (5 packs) | Speedy | - | - | see docs/BENCHMARKS.md |
 | lora | Load-time GGUF LoRA adapters (2D dense, fused Qwen4 splits, head/embed, 3D MoE experts) | Speedy (requested in upstream Strata #8232) | `--lora`, `--lora-scaled`, config `"lora"`; off | `lora_test`, `serve.test_lora` | zero decode overhead, 41 ms dense / 1.60 s 3D expert merge on RTX 4090 ([docs/LORA.md](docs/LORA.md)) |
+| metal-qwen4 | Metal engine of upstream Strata 7db5058 on Speedy's host; Qwen4-35B-A3B on Apple Silicon (setup, MTP drafters, GEMV and expert tiles for chips before the M5) | Strata (MIT); Qwen4 setup and tiles Speedy | build shape `-DSTRATA_SHAPE=qwen4_35b`; `STRATA_METAL_QWEN4_TILES=0`, `STRATA_METAL_MOE_GU=32,1,4` give the old tiles | the parity programs in `metal/tests` | tiles: Q3 +8 %, Q2 +16 % decode on an M2 Pro; same output on 200-token answers, not bitwise in general (another sum order) ([docs/MAC.md](docs/MAC.md), [metal/NOTES-qwen4.md](metal/NOTES-qwen4.md)) |
 
 ## Upstream PRs in main (A/B on Q2_0, IQ3_S and UD-IQ4_XS at 60/120/200K; docs/BENCHMARKS.md)
 | PR | Author | Switch | Port notes | A/B | Status |

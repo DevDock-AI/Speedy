@@ -63,6 +63,18 @@ inline float route_prior_default(bool hip, bool integrated, double total_bytes, 
     return !v026 && !hip && !integrated && total_bytes > 0.0 && total_bytes / 1073741824.0 <= kSmallCardGiB ? kRoutePriorSmallCard : 0.0f;
 }
 
+/// STRATA_UPSTREAM_DEFAULTS as speedy::apply_env_defaults reads it: set, non-empty and not "0" means upstream defaults.
+inline bool upstream_defaults_token(const char* v) { return v != nullptr && *v != '\0' && *v != '0'; }
+
+/// The route prior the engine uses: an explicit STRATA_ROUTE_PRIOR (`env_s`) wins everywhere; otherwise route_prior_default(), which
+/// answers 0 under STRATA_DEFAULTS=026 and under STRATA_UPSTREAM_DEFAULTS=1 (`upstream`: upstream Strata has it off by default since
+/// v0.2.8, #4402; Speedy issue #64), and 0 in the Qwen4-35B engine (`qwen4`): there the prior moves the answers away from the model's own
+/// (top-1 agreement with llama.cpp 0.887 -> 0.966 without it), most of all on an 8 GB card that holds few experts (#64).
+inline float route_prior_resolve(const char* env_s, bool hip, bool integrated, double total_bytes, bool v026, bool upstream, bool qwen4 = false) {
+    if (env_s != nullptr) return (float) std::atof(env_s);
+    return route_prior_default(hip, integrated, total_bytes, v026 || upstream || qwen4);
+}
+
 /// STRATA_GR_V3 (the stream-split hyper-connection read, another summation order) when the user set nothing: ON for a discrete compute capability
 /// 12.0 card (STRATA_SM120_PERF=0 turns the set off) with more than 13 GiB, CUDA builds only.  Measured: RTX PRO 5000 72 GB +1.2% decode clean,
 /// -3.0% / -5.9% on 2x RTX A4000 (sm_86), +1.0% / -3.4% on an RTX 3060 (sm_86): so not those; a 12 GB sm_120 card is unmeasured.

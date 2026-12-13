@@ -1,5 +1,34 @@
 # Changelog
 
+## Speedy 0.7.3: Macs, and GLM-5.3-Flash
+
+**New**
+- **Apple Silicon Macs (32 GB and up) run Qwen4-35B-A3B**, with 200K context, our tuned drafter and tool calls:
+  `./setup.sh --family qwen4 --model Q3_K_XL`. On an M2 Pro with 32 GB: 47.3 tok/s (Q3_K_XL) and 48.2 (Q2_K_XL) on a 1,200-token coding
+  answer, medians of three runs. A 190K-token prompt was read at 325 tok/s and the fact hidden in it was found. Text only for now; only
+  the M2 Pro was tested ([docs/MAC.md](docs/MAC.md)). The Metal engine is now upstream Strata's at 7db5058 (MIT), for Qwen3.8-Flash-Next
+  on the Mac too.
+- **GLM-5.3-Flash (experimental, Linux):** text, pictures and tool calls. About 30 tok/s on RTX 3080 20 GB + 10 GB with about 82 GB of
+  RAM. `tools/setup_glm53.py` sets it up ([docs/GLM53.md](docs/GLM53.md)). The engine is Project Maya's (MIT).
+- **Loop nudge:** when an agent makes the same tool call three times in a row and gets the same result, the server adds one short note.
+  It never blocks a call (`STRATA_TOOL_LOOP_NUDGE=0` turns it off).
+
+**Fixed**
+- **Qwen4 answers on cards up to 13 GB:** the route prior is off by default for Qwen4 on every card. It traded accuracy for speed (#64):
+  without it Qwen4 writes slower on these cards (about 183 -> 144 tok/s on our RTX 3080 10 GB), and answers follow the model more closely.
+  `STRATA_ROUTE_PRIOR` still turns it on, and `STRATA_UPSTREAM_DEFAULTS=1` now turns it off for every model.
+- **Qwen4 setup with your own GGUF** skips the draft block inside files like UD-Q8_K_XL (#63).
+- The thinking limit for tool steps now also works for Qwen4.
+- A tokenizer whose number rule Speedy does not know prints a warning instead of quietly using Qwen's.
+- From upstream projects: a prompt chunk size set by hand stays inside CUDA's limit; speculative decoding keeps running while a prompt
+  borrows memory; a row of invalid scores gives a valid token; a larger buffer for 4-bit prompt kernels on RTX 50 (compiled only, not
+  run on one).
+
+**Mac setup**
+- Shortened flags (`--mod` for `--model`) are now errors.
+- An interrupted setup leaves no half-written drafter, deleted files are made again, and setup warns when the disk is too small. The
+  engine refuses a model file that is cut short.
+
 ## Speedy 0.7.2: one engine for every model (2026-12-11)
 Measured on 2x RTX 3080 (20 GB + 10 GB), Qwen4 Orca, the 0.7.2 engine and server code, drafter v1.1, temperature 0.6: decode ~227 tok/s on 40 real agent
 requests; prompt 8K / 32K / 128K ~4700 / 6900 / 7160 tok/s.

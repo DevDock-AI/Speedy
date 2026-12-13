@@ -13,3 +13,12 @@ Changes made while porting into Strata are listed in the git history of the `src
 Later changes taken from Project Maya releases v1.1.18 to v1.1.26 (the same approach re-written onto Strata's engine,
 for example the long-prompt layer skip, the thinking budget, conversation slots) are covered by the same copyright
 and permission notice, in `LICENSE` beside this file.
+
+# Project Maya, GLM-5.3-Flash engine (engines/glm53)
+
+The files under `engines/glm53/` come from https://github.com/mw00/project-maya (release v1.2.11, commit f509cbac):
+its GLM engine (`include/maya`, `src/{core,kernels,prefill,program,platform,spec,ngram,plan,artifact}`, two headers
+of `src/mm3` and `src/ds4` they include, `cmake/glm_dsa*`, the packer in `tools/`, `data/expert-profile-glm.bin`)
+and `serve/glm5_chat_template.jinja`. Copyright (c) 2026 Peasant Smith and the Project Maya contributors, MIT License
+(`engines/glm53/LICENSE`, also `LICENSE` beside this file). The Qwen4 MoE engine of Project Maya (Maya Attribution
+License) is not part of this copy.

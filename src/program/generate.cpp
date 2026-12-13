@@ -3369,6 +3369,13 @@ int main(int argc, char** argv) {
                                          "#1630); 7500 and below were stable. Kept as asked; a bare --prefill auto stops at %lld\n",
                                  v.c_str(), (long long) strata::platform::host_limits::kWinHipAutoChunkCap);
             }
+            // llama.cpp #33162: the prompt kernels put a chunk's tokens on gridDim.y (native_moe, shared_expert, the GDN
+            // norms, verify_kernels' per-token launches ...), which CUDA caps at 65535: a bigger chunk fails to launch.
+            if (o.prefill_chunk > 65280) {   // 255 x 256: under the limit, a multiple of the 256-token tiles
+                std::fprintf(stderr, "strata: --prefill %s: prompt chunks are capped at 65280 tokens (the CUDA grid's y limit is 65535); using 65280\n",
+                             v.c_str());
+                o.prefill_chunk = 65280;
+            }
         }
         else if (a == "--prefill-pipe") o.prefill_pipe = std::max(0.0, std::atof(next("--prefill-pipe")));
         else if (a == "--no-split-rows") o.no_split_rows = true;

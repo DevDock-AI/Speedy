@@ -89,9 +89,22 @@ O200K_PATTERN = (
     r"|\s+"
 )
 O200K_PRES = ("o200k", "o200k_base", "gpt-4o", "inkling", "inkling2")
+# GLM-5.3 (`glm4` / `glm5`; llama.cpp LLAMA_VOCAB_PRE_TYPE_CHATGLM4): digit runs of 1..3 ("255" is one token), letters
+# and punctuation without \p{M}, and ignore_merges.
+GLM_PATTERN = (
+    r"(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])"
+    r"|[^\r\n\p{L}\p{N}]?\p{L}+"
+    r"|\p{N}{1,3}"
+    r"| ?[^\s\p{L}\p{N}]+[\r\n]*"
+    r"|\s*[\r\n]+"
+    r"|\s+(?!\S)"
+    r"|\s+"
+)
+GLM_PRES = ("glm4", "glm5")
+QWEN_PRES = ("qwen35", "qwen4")
 # Qwen4 (`tokenizer.ggml.pre` = "qwen4"): the qwen35 splitting rule with ignore_merges (llama.cpp src/llama-vocab.cpp;
 # Strata #7784).
-IGNORE_MERGES_PRES = O200K_PRES + ("qwen4",)
+IGNORE_MERGES_PRES = O200K_PRES + ("qwen4",) + GLM_PRES
 
 
 def _sequence_findall(patterns, text: str) -> list[str]:
@@ -142,7 +155,14 @@ class Tokenizer:
         elif pre in O200K_PRES:
             self._re = regex.compile(O200K_PATTERN)
             self._split = self._re.findall
+        elif pre in GLM_PRES:
+            self._re = regex.compile(GLM_PATTERN)
+            self._split = self._re.findall
         else:
+            if pre not in QWEN_PRES:    # another model's text split by Qwen's rule gives ids it was not trained on
+                print("[strata] WARNING: the tokenizer rule %r is not known here; text is split with Qwen's rule, so "
+                      "numbers and words may reach the model wrongly and its answers may be damaged" % (pre,),
+                      file=sys.stderr, flush=True)
             self._re = regex.compile(QWEN35_PATTERN)
             self._split = self._re.findall
 

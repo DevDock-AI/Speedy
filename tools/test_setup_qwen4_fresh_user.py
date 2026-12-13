@@ -372,8 +372,12 @@ def sparse_reuse_folder(root: Path) -> Path:
     for n, size in names:
         f = old / n
         f.parent.mkdir(parents=True, exist_ok=True)
-        with open(f, "wb") as fh:
-            fh.truncate(size)
+        f.touch()
+        if sys.platform == "win32":                    # else NTFS allocates the whole size
+            subprocess.run(["fsutil", "sparse", "setflag", str(f)], check=True, capture_output=True)
+        with open(f, "r+b") as fh:                    # one byte at the end: truncate() on Windows writes all the zeros
+            fh.seek(size - 1)
+            fh.write(b"\0")
     return old
 
 

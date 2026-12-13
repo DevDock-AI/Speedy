@@ -595,6 +595,14 @@ endif()
     add_test(NAME qsa_nr_parity COMMAND qsa_nr_parity)
     set_tests_properties(qsa_nr_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   endif()
+  # llama.cpp #33974: the TP head split's greedy pick of an all -inf row is 0, not the sentinel (GPU, synthetic; 77 without a GPU)
+  if(STRATA_BUILD_TESTS AND STRATA_ENABLE_CUDA)
+    add_executable(head_argmax_ninf_test tests/cuda/head_argmax_ninf_test.cpp)
+    target_include_directories(head_argmax_ninf_test PRIVATE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
+    target_link_libraries(head_argmax_ninf_test PRIVATE strata_kernels CUDA::cudart)
+    add_test(NAME head_argmax_ninf_test COMMAND head_argmax_ninf_test)
+    set_tests_properties(head_argmax_ninf_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  endif()
   # PR #3943: STRATA_PATTN_SM60's score and value kernels against the decode kernels' output (the Daily's chunk kernel and
   # the merge), bitwise, on random int8 K/V (GPU, synthetic, no model).  Only in the experimental sm_60 build; it skips
   # (77) on a build without the kernels.

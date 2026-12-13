@@ -76,6 +76,7 @@ from strata_control import hipblaslt_tuning  # noqa: E402
 from strata_control import vision_reader  # noqa: E402
 from serve.ds_pictures import DsPictures  # noqa: E402
 from serve import inkling_kind  # noqa: E402
+from serve import glm  # noqa: E402
 from serve import inkling_dialect  # noqa: E402
 from strata_control import draft_layer  # noqa: E402
 from strata_control import drafting  # noqa: E402
@@ -1268,8 +1269,10 @@ class StrataEngine:
         self.inkling_engine = inkling_kind.is_inkling_exe(exe)   # Inkling 2 Mini's engine (serve/inkling_kind.py): its own sampling keys
         self.tail_role_token = inkling_dialect.tail_role_token_of(args)   # --tail-role-token (-1: none): where an Inkling prompt checkpoint sits
         self.session_save_reclaim = '--session-save-reclaim' in args
-        paths = {k: v for k, v in zip(args, args[1:]) if k in ("--native", "--pack")}
-        self.model_path = paths.get("--native") or paths.get("--pack", "pack/full")
+        paths = {k: v for k, v in zip(args, args[1:]) if k in ("--native", "--pack", "--glm-pack")}
+        # GLM-5.3's runner (--glm-pack, Maya's glm5-next path): no SAVE / RESTORE (it answers "ERR unsupported command")
+        self.glm_engine = "--glm-pack" in paths
+        self.model_path = paths.get("--native") or paths.get("--glm-pack") or paths.get("--pack", "pack/full")
         self.log_path = log
         self.proc, self.pump, self.log = None, None, None
         self.ended, self.unloaded = True, True
@@ -2947,6 +2950,9 @@ class StrataEngine:
         that never ends is still ended."""
         if action not in ("save", "restore") or any(c in path for c in "\r\n\0"):
             raise ValueError("invalid session command")
+        if getattr(self, "glm_engine", False):
+            # the GLM runner has no session files: its "ERR unsupported command" would be read as out of step and end it
+            raise SessionRefused("invalid", "session files are not supported by the GLM-5.3 engine")
         try:
             self.proc.stdin.write(f"{'SAVE' if action == 'save' else 'RESTORE'} {path}\n")
             self.proc.stdin.flush()
@@ -4465,6 +4471,31 @@ QWEN4_TAGS = ("<think>", "</think>", "<tool_call>", "</tool_call>")
 TAG_MARK = "\ue000"                                    # a spelled tag's '<' while the parser reads it (private use)
 
 
+AFTER_TOOL_SCAN = 1 << 18      # idea4: how far back after_tool_result looks for the turn before the reply
+
+
+def after_tool_result(tok, ids) -> bool:
+    """The prompt ends with a reply that opens its thinking right after a tool result (what the tool think floor and
+    STRATA_TOOL_STEP_THINK_CAP look for).  Qwen3.x renders a tool result as <tool_response>...</tool_response> in a
+    user turn; Qwen4 as a turn of its own, <|im_start|>tool ... <|im_end|> (idea4 12-12: only the first was seen, so the
+    cap never engaged on Qwen4)."""
+    tail = tok.decode(list(ids[-48:]))
+    if not tail.rstrip().endswith("<think>"):
+        return False
+    if "</tool_response>" in tail:
+        return True
+    start = tok.encode("<|im_start|>", parse_special=True)
+    if len(start) != 1:
+        return False
+    start, seen = start[0], 0
+    for i in range(len(ids) - 1, max(-1, len(ids) - 1 - AFTER_TOOL_SCAN), -1):
+        if ids[i] == start:
+            seen += 1
+            if seen == 2:           # the turn before the reply's own <|im_start|>assistant
+                return tok.decode(list(ids[i:i + 8])).startswith("<|im_start|>tool")
+    return False
+
+
 def qwen4_tag_ids(tok) -> frozenset:
     """STRATA_QWEN4_TAG_IDS (default on since 0.7.0; =0 off): the control ids of Qwen4's think / tool-call tags in this tokenizer
     (all four must be single control tokens), else an empty set (the guard is off)."""
@@ -4853,6 +4884,11 @@ class Service:
             self.stop_ids = {int(eos)}
             self.parser_cls = dsml.DsmlOutputParser
             self._force_text = dsml.to_dsml_force
+        if family == "glm5":                             # GLM-5.3 (serve/glm.py): role-token ends, <arg_key> calls
+            from serve import glm
+            self.stop_ids = glm.stop_ids(self.tok)
+            self.parser_cls = glm.GlmOutputParser
+            self._force_text = glm.to_glm_force
         if family == "inkling2":                         # Inkling 2 Mini (serve/inkling_dialect.py, serve/inkling_kind.py)
             from serve.frontend import InklingOutputParser
             self.inkling = True
@@ -5793,6 +5829,8 @@ class Service:
             rendered = self.template.render(inkling_dialect.prepare_messages(messages, has_tools=bool(tools), thinking=on),
                                             tools=tools, **tk)
             return inkling_dialect.finish_prompt(rendered + tail, has_tools=bool(tools), thinking=on)
+        if getattr(self.template, "_is_glm", False):     # GLM-5.3: its effort is the template's own system line
+            return self.template.render(messages, tools=tools, **kwargs)
         effort = kwargs.get("reasoning_effort")
         off = kwargs.get("enable_thinking") is False
         is_qwen4 = getattr(self.template, "_is_qwen4", False)
@@ -5980,8 +6018,10 @@ class Service:
                 self.embeddings.keys = None
                 images, ds_pics = [], True
         if images:
-            pad = self.tok.encode(IMAGE_PAD, parse_special=True)[0]
-            start = self.tok.encode(VISION_START, parse_special=True)[0]
+            # GLM-5.3 writes a picture with its own markers (<|begin_of_image|><|image|><|end_of_image|>)
+            image_pad, image_start = (glm.IMAGE_PAD, glm.IMAGE_START) if self.family == glm.FAMILY else (IMAGE_PAD, VISION_START)
+            pad = self.tok.encode(image_pad, parse_special=True)[0]
+            start = self.tok.encode(image_start, parse_special=True)[0]
             # Encode only while the engine is idle: the engine and the image encoder (a separate process) must not
             # run on the GPU at the same time - an encode during a running request left that request stuck at
             # "reading the prompt" with CPU and GPU busy, for good (reproduced).  So encoding takes its turn in the
@@ -5996,7 +6036,7 @@ class Service:
             # one <|image_pad|> per image -> one per image token.  Only the markers the template writes for an image
             # (right after <|vision_start|>) are images: the same text inside a message (an agent reading these docs,
             # #150) is kept as plain text, or it took an image's place and the counts no longer matched.
-            literal = self.tok.encode(IMAGE_PAD, parse_special=False)
+            literal = self.tok.encode(image_pad, parse_special=False)
             out, k = [], 0
             for j, t in enumerate(ids):
                 if t == pad and j > 0 and ids[j - 1] == start:
@@ -6335,6 +6375,10 @@ class Service:
         # STRATA_LOOP_BREAKER_POLL_EXEMPT is 0 / false / off
         lp = g.env_value("STRATA_LOOP_BREAKER_POLL_EXEMPT", cfg_env)
         self.loop_poll_exempt = True if lp is None or str(lp).strip() == "" else g.flag(lp)
+        # 12-12 (idea 5): one note on the 3rd identical call in a row with the same result; also makes the repeat
+        # backstop count UI input tools only with the same result.  On unless STRATA_TOOL_LOOP_NUDGE is 0 / false / off
+        ln = g.env_value("STRATA_TOOL_LOOP_NUDGE", cfg_env)
+        self.tool_loop_nudge = True if ln is None or str(ln).strip() == "" else g.flag(ln)
         self.think_floor_cap = g.int_setting(g.env_value("STRATA_THINK_FLOOR_CAP", cfg_env), 0)
         self.tool_step_think_cap = g.int_setting(g.env_value("STRATA_TOOL_STEP_THINK_CAP", cfg_env),
                                                   g.TOOL_STEP_THINK_CAP)
@@ -6388,6 +6432,18 @@ class Service:
                         self.totals["loop_poll_exempt"] = self.totals.get("loop_poll_exempt", 0) + 1
                 print(f"[strata] loop breaker: {r['name']} same call + same result (streak {r['streak']})"
                       f"{' poll-exempt, no mask' if r.get('poll') else ''}: note added", flush=True)
+        if getattr(self, "tool_loop_nudge", False):
+            # 12-12 (idea 5): after the loop / cycle notes (a turn never gets two), before the repeat backstop
+            try:
+                nudges = toolguard.mark_loop_nudge(messages)
+            except Exception as e:              # noqa: BLE001 - a guard never fails a request
+                nudges = []
+                print(f"[strata] tool-loop nudge skipped: {e}", flush=True)
+            for r in nudges:
+                with self.status_lock:
+                    self.totals["tool_loop_nudges"] = self.totals.get("tool_loop_nudges", 0) + 1
+                print(f"[strata] tool-loop nudge: {r['name']} same call + same result {r['run']} times in a row: "
+                      f"note added", flush=True)
         if getattr(self, "loop_breaker", False) or getattr(self, "repeat_warn", False):
             # 0.5.1: with the loop breaker on, the plain repeat note stays as a backstop for a call made 3+ times
             # (turns the loop breaker already noted get no second note)
@@ -6396,7 +6452,8 @@ class Service:
                 reps = toolguard.mark_repeats(messages, self.repeat_window,
                                               min_times=toolguard.REPEAT_BACKSTOP if lb_on else 2, skip_noted=lb_on,
                                               poll_note=(getattr(self, "loop_note", toolguard.LOOP_NOTE)
-                                                         if lb_on and getattr(self, "loop_poll_exempt", True) else None))
+                                                         if lb_on and getattr(self, "loop_poll_exempt", True) else None),
+                                              ui_same_result=getattr(self, "tool_loop_nudge", False))
             except Exception as e:              # noqa: BLE001 - a guard never fails a request
                 reps = []
                 print(f"[strata] repeat warning skipped: {e}", flush=True)
@@ -7091,11 +7148,10 @@ class Service:
                     fcap = int(getattr(self, "think_floor_cap", 0) or 0)
                     if (tfl > 0 or tcap > 0) and thinking is not False:
                         try:
-                            tail_txt = self.tok.decode(list(ids[-48:]))
+                            after_tool = after_tool_result(self.tok, ids)
                         except Exception:       # noqa: BLE001 - a test guard never fails a request
-                            tail_txt = ""
+                            after_tool = False
                         close_ids = [self._think_close_id] if getattr(self, "_think_close_id", None) is not None else list(self.tok.encode("</think>", parse_special=True))
-                        after_tool = "</tool_response>" in tail_txt and tail_txt.rstrip().endswith("<think>")
                         if after_tool and tfl > 0 and len(close_ids) == 1:
                             floor_left = tfl
                             print(f"[strata] tool think floor: </think> held until {tfl} thinking tokens", flush=True)
@@ -11205,6 +11261,8 @@ MODEL_CARD_SAMPLING = {
     "deepseek41": {"thinking": {"temperature": 1.0, "top_p": 1.0}, "instruct": {"temperature": 1.0, "top_p": 1.0}},
     # Inkling 2 Mini: its generation_config.json names temperature 1.0 and nothing else (Strata #7092)
     **{a: {"thinking": {"temperature": 1.0}, "instruct": {"temperature": 1.0}} for a in inkling_kind.ARCHS},
+    # GLM-5.3: temperature 1.0, top_p 0.95 (its generation_config.json)
+    **{a: {"thinking": {"temperature": 1.0, "top_p": 0.95}, "instruct": {"temperature": 1.0, "top_p": 0.95}} for a in glm.ARCHS},
 }
 
 
@@ -11216,6 +11274,8 @@ def model_card_sampling(arch, thinking) -> dict:
 
 def default_model_name(cfg: dict) -> str:
     """The config's "model_name", else its family's name ("arch": qwen4exp, qwen35moe), else Flash-Next's."""
+    if not cfg.get("model_name") and glm.is_glm_arch(cfg.get("arch")):   # GLM-5.3 (serve/glm.py)
+        return glm.MODEL_NAME
     return cfg.get("model_name") or FAMILY_MODEL_NAMES.get(cfg.get("arch") or "qwen4exp", "qwen3.8-flash-next")
 
 
@@ -11789,6 +11849,8 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
         default_sampling_source = "none"
     # the model's own chat template (exported with its tokenizer), else the original model's
     tpl = tpath / "chat_template.jinja"
+    if glm.is_glm_arch(cfg.get("arch")):                # GLM-5.3: the pack's template when it is GLM's, else ours
+        tpl = glm.pick_template(tpl)
     if (cfg.get("arch") or "") == "deepseek41":
         from serve import dsml
         tpl, swapped = dsml.pick_template(tpl)
@@ -11815,7 +11877,8 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
     if a.engine == "strata":                            # the model card's sampling when nothing else is said (see MODEL_CARD_SAMPLING)
         svc.model_arch = cfg.get("arch") or "qwen4exp"
         svc.set_family(svc.model_arch if svc.model_arch == "deepseek41" else
-                       "inkling2" if inkling_kind.is_inkling(cfg) else None)
+                       "inkling2" if inkling_kind.is_inkling(cfg) else
+                       glm.FAMILY if glm.is_glm_arch(svc.model_arch) else None)
         if svc.inkling and cfg.get("inkling_thinking_budget") is not None:   # Inkling: one default thinking budget (0 = none)
             v = cfg["inkling_thinking_budget"]
             if isinstance(v, bool) or not isinstance(v, int) or v < 0:
