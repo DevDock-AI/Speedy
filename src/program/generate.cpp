@@ -2295,9 +2295,18 @@ bool load_control_vectors(const Options& o, const strata::core::ModelGeometry& g
     return true;
 }
 
-/// 0.1.43 (HIP, opt-in STRATA_PCIE_AUTO_SPLIT=1): PcieAuto also refines a layer split's shares, each stage by its own probed link.
+/// PcieAuto also refines a layer split's shares, each stage by its own probed link.  Default on for Qwen4-35B on CUDA (0.7.4:
+/// replayed agent requests, RTX 3080 20+10 GB, UD-Q4_K_XL, decode +3%), opt-in elsewhere; STRATA_PCIE_AUTO_SPLIT=0/1 always wins.
 static bool pcie_auto_split_ok() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_PCIE_AUTO_SPLIT"); return v != nullptr && std::atoi(v) != 0; }();   // opt-in until measured (HIP)
+    static const bool on = [] {
+        if (const char* v = std::getenv("STRATA_PCIE_AUTO_SPLIT")) return std::atoi(v) != 0;
+#if defined(STRATA_Q4_OPT)
+        const char* up = std::getenv("STRATA_UPSTREAM_DEFAULTS");
+        return up == nullptr || std::atoi(up) == 0;
+#else
+        return false;
+#endif
+    }();
     return on;
 }
 
