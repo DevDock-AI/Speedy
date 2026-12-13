@@ -101,6 +101,10 @@ bool native_expert_nib_variant_attr(int v, int gu_type, int* regs, int* local_by
 /// (0 all, 1 gate/up + SwiGLU + quantize, 2 down, 3 gate/up only).
 void native_expert_set_mode(int mode, int phase);
 
+/// Whether an unstrided call on this layout takes mode 8's K-quant / Q8_0 kernels (types 8 / 12 / 13 / 14 at 2048 x 512,
+/// the CUDA Qwen4-35B build) for its gate/up and its down: the mode in force, or the card's default.  Same bits either way.
+bool native_expert_kq_mode8(const NativeExpertLayout& L, bool& gu, bool& down);
+
 /// APR (prism.hadamard): y = H_block (signs * x) per block of `block` values of each of `rows` rows of `width`
 /// (x == y allowed).  `signs`: a device vector of `width` signs, or nullptr (identity).  The same floats as the CPU's
 /// hadamard_rotate.  The f16 form rotates in place, computing in float.
