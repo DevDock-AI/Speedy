@@ -184,5 +184,23 @@ class Stay(unittest.TestCase):
         self.assertEqual(cfg.read_bytes(), before)
 
 
+class StartPort(unittest.TestCase):
+    """A plain ./setup.sh opens the port the README names: the server's own default is another one."""
+
+    def port(self, text, asked=None):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(setup, "say", lambda *a, **k: None), \
+                mock.patch.object(setup.subprocess, "run") as run:
+            cfg = Path(d) / "strata-qwen4-x.json"
+            cfg.write_text(text)
+            setup.start_qwen4(cfg, asked)
+            cmd = run.call_args[0][0]
+            return cmd[cmd.index("--port") + 1]
+
+    def test_the_port(self):
+        self.assertEqual(self.port("{}"), "8080")
+        self.assertEqual(self.port('{"port": 9000}'), "9000")
+        self.assertEqual(self.port('{"port": 9000}', 8123), "8123")
+
+
 if __name__ == "__main__":
     unittest.main()

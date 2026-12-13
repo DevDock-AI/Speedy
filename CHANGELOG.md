@@ -7,6 +7,8 @@
   replace it. If the download or the build fails, the old engine stays and the updater says so. Thanks to a user for the report.
 - **Model files stay where your config expects them:** after an install with `tools/setup_qwen4.py`, the next `./setup.sh` moved the
   models to `Strata-data` and the config no longer found them. Setup now leaves them in place and repairs a config this already broke.
+- **Qwen4 starts on port 8080** with a plain `./setup.sh`, as the README says and as the other models do. It used 8095. A `port` in the
+  config or `--port` still wins.
 - **Mac setup** stops before the download when the disk is too small (Q3_K_XL needs about 55 GB), says so when the disk is full, and
   prints where the model goes.
 

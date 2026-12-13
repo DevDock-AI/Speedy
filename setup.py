@@ -721,9 +721,12 @@ def qwen4_installed() -> list:
 def start_qwen4(cfg: Path, port=None) -> int:
     """Start an installed Qwen4 config, as setup_qwen4.py prints it (the server, this config)."""
     say(f"  Starting Qwen4-35B-A3B ({cfg.name}); ./setup.sh --setup installs or changes a model")
-    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg)]
-    if port:
-        cmd += ["--port", str(port)]
+    if not port:                                       # as every other model: the config's port, else 8080 (the server's own is 8095)
+        try:
+            port = json.loads(cfg.read_text(encoding="utf-8-sig")).get("port")
+        except (OSError, ValueError):
+            port = None
+    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg), "--port", str(port or 8080)]
     return subprocess.run(cmd).returncode
 
 
