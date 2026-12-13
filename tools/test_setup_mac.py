@@ -511,7 +511,43 @@ class Qwen4(unittest.TestCase):
     def test_disk_space_counts_what_is_not_there_yet(self):
         self.assertGreater(self.Q4.missing_gb("Q3_K_XL", self.dir / "m"), 50)
         self.prepare()
+        for f in (self.dir / "m").rglob("*.gguf"):      # the real download writes these markers
+            f.with_name(f.name + ".done").write_text("ok")
         self.assertEqual(self.Q4.missing_gb("Q3_K_XL", self.dir / "m"), 0)
+
+    def test_disk_space_does_not_count_a_half_written_file_again(self):
+        before = self.Q4.missing_gb("Q3_K_XL", self.dir / "m")
+        part = self.dir / "m" / self.Q4.Q.shard("Q3_K_XL", 1)
+        part.parent.mkdir(parents=True, exist_ok=True)
+        part.write_bytes(b"x")
+        with mock.patch.object(self.Q4, "held_gb", lambda f: 10.0 if f == part else 0.0):
+            self.assertAlmostEqual(self.Q4.missing_gb("Q3_K_XL", self.dir / "m"), before - 10.0, places=3)
+
+    def install(self, free, prepare=None):
+        said = []
+        with mock.patch.object(M, "mac_info", lambda run=None: {"chip": "Apple M2 Pro", "ram_gb": 32.0, "macos": "26.6.2",
+                                                               "arm64": True, "clt": True}), \
+                mock.patch.object(M, "mac_problems", lambda info: []), \
+                mock.patch.object(M.S, "data_folder_for", lambda a: (self.dir / "d", [])), \
+                mock.patch.object(M.S, "free_gb", lambda p: free.pop(0) if len(free) > 1 else free[0]), \
+                mock.patch.object(M.S, "say", lambda *a, **k: said.append(" ".join(str(x) for x in a))), \
+                mock.patch.object(M.S, "pip_install", lambda *a, **k: None), \
+                mock.patch.object(M.S, "get_llama_cpp", lambda: self.dir / "llama"), \
+                mock.patch.object(M, "build_engine", lambda llama, jobs=None, shape="flash_next": self.built.append(shape)), \
+                mock.patch.object(self.Q4, "prepare", prepare or mock.Mock(side_effect=AssertionError("nothing may be downloaded"))):
+            with self.assertRaises(SystemExit):
+                M.main(["--family", "qwen4", "--model", "Q3_K_XL", "--yes", "--no-start", "--no-browser"])
+        return "\n".join(said)
+
+    def test_too_little_disk_space_stops_before_the_build_and_the_download(self):
+        said = self.install([29.0])
+        self.assertIn("not enough disk space", said)
+        self.assertIn(str(self.dir / "d"), said)
+        self.assertEqual(self.built, [])
+
+    def test_a_disk_that_fills_up_is_named(self):
+        said = self.install([500.0, 0.2], mock.Mock(side_effect=SystemExit("failed (1): qwen4_split_gguf.py")))
+        self.assertIn("the disk is full", said)
 
     # ---- the engine
     def main(self, *argv, current=False, configs=("qwen4",)):

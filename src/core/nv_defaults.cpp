@@ -50,7 +50,8 @@ std::vector<std::pair<std::string, std::string>> nv_default_env(int major, int m
             // Strata 0.2.28's sm_86 table (0.2.19 / 0.2.20 rows), the prompt-path switches only: the PLE rows up raw +
             // on their own stream (IQ4_NL PLE tables), the fused K-quant prompt
             // kernels, the hyper-connection read's fused up projection + mix (33+ token chunks).  Each NAME=0 turns it off.
-            // Not taken: LFUSE / EXP_MODE (decode; A/B first on the Speedy verify path), Q80_ROWS1 / PREFILL_CPU_SHARE_NT (no code here).
+            // Not taken: LFUSE / EXP_MODE (decode; A/B first on the Speedy verify path; the Qwen4-35B K-quant experts take mode 8 by
+            // themselves, iq_kernels.cu kq_exp_mode), Q80_ROWS1 / PREFILL_CPU_SHARE_NT (no code here).
             // STRATA_DEQUANT_SIDE stays off: off as in the tested 20GB+10GB Qwen4 setup (opt in with =1).
             {"STRATA_PLE_COMPACT", "1"},
             {"STRATA_PLE_COPY_STREAM", "1"},

@@ -5,7 +5,9 @@
 // MIT license, third_party/ggml/LICENSE).  The block structs and codebook grids come from its ggml-common.h,
 // included unchanged.
 #include "strata/kernels/iq_kernels.hpp"
+#include "strata/core/defaults_026.hpp"
 #include "strata/core/expert_nibble.hpp"
+#include "strata/core/q4_opt.hpp"
 #include "strata/core/sm75_series.hpp"
 #include "strata/core/sm120_series.hpp"
 #include "strata/kernels/gfx_arch.hpp"
@@ -1402,6 +1404,37 @@ template<> struct S27<8> {   // Q8_0
         for (int i = 0; i < VDR_Q8_0; ++i) sumi = ggml_cuda_dp4a(r.q[i], get_int_b4(bq8_1->qs, iqs + i), sumi);
         const float d8_1 = __low2float(bq8_1->ds);
         return r.d * d8_1 * ((float) sumi);
+    }
+};
+template<> struct S27<14> {   // Q6_K: vec_dot_q6_K_q8_1's operations and order (mode 8's kernels only)
+    struct W { int vi[QR6_K]; int sc[QR6_K]; float d; };
+    __device__ static W load(const void* __restrict__ vbq, int kbx, int iqs) {
+        const block_q6_K* b = (const block_q6_K*) vbq + kbx;
+        const int scale_offset = (QI6_K / 4) * (iqs / (QI6_K / 2)) + (iqs % (QI6_K / 2)) / (QI6_K / 8);
+        const int vh_shift = 2 * ((iqs % (QI6_K / 2)) / (QI6_K / 4));
+        const int vl = get_int_b2(b->ql, iqs);
+        const int vh = get_int_b2(b->qh, (QI6_K / 4) * (iqs / (QI6_K / 2)) + iqs % (QI6_K / 4)) >> vh_shift;
+        W r;
+#pragma unroll
+        for (int i = 0; i < QR6_K; ++i) {
+            r.sc[i] = b->scales[scale_offset + 4 * i];
+            const int vil = (vl >> (4 * i)) & 0x0F0F0F0F;
+            const int vih = ((vh >> (4 * i)) << 4) & 0x30303030;
+            r.vi[i] = __vsubss4(vil | vih, 0x20202020);
+        }
+        r.d = __half2float(b->d);
+        return r;
+    }
+    __device__ static float apply(const W& r, const block_q8_1* __restrict__ bq8_1, int iqs) {
+        const int bq8_offset = 2 * QR6_K * (iqs / (QI6_K / 2)) + (iqs % (QI6_K / 2)) / (QI6_K / 4);
+        float sumf = 0.0f;
+#pragma unroll
+        for (int i = 0; i < QR6_K; ++i) {
+            const int u = get_int_b4(bq8_1[bq8_offset + 2 * i].qs, iqs % QI8_1);
+            const float d8 = __low2float(bq8_1[bq8_offset + 2 * i].ds);
+            sumf += d8 * (STRATA_DP4A(r.vi[i], u, 0) * r.sc[i]);
+        }
+        return r.d * sumf;
     }
 };
 // K-quants and Q5_1 / Q8_0 (UD-Q4_K_XL): the S27 load / apply (below the same file used them first for the V2K
@@ -5870,6 +5903,16 @@ template<int SG> struct DotG<16, SG> { __device__ static __forceinline__ float f
 template<int SG> struct DotG<23, SG> { __device__ static __forceinline__ float f(const void* vbq, const block_q8_1* bq8_1, int kbx, int iqs,
                                                       const uint32_t*) { return vec_dot_iq4_xs_q8_1(vbq, bq8_1, kbx, iqs); } };
 
+// Mode 8 for the K-quant / Q8_0 experts (Strata 0.2.30; the CUDA Qwen4-35B build, 2048 x 512 only): the weight part
+// decoded once per call (S27 load), applied to every entry.  Every row has a multiple of 32 calls there, so the sums
+// are row_dot's own: the CUDA layout's bits.
+#if defined(STRATA_Q4_OPT) && !defined(__HIPCC__)
+#define STRATA_KQ_LDS 1
+#else
+#define STRATA_KQ_LDS 0
+#endif
+template<int TY> inline constexpr bool kKqLds = STRATA_KQ_LDS && (TY == 8 || TY == 12 || TY == 13 || TY == 14);
+
 constexpr int LDS_RB = 64;    // gate/up rows per block (4 R2 passes of 16)
 constexpr int LDS_NT = 4;     // entries whose activations sit in LDS at once
 
@@ -5968,14 +6011,17 @@ __global__ void __launch_bounds__(256) native_gu_lds_kernel(const unsigned long 
 
 // ---- 7 (down): the group's q8_1 h rows in LDS, the tokens inside the k loop, the R2 row pairs of mode 2 -
 // the same per-(row, entry) sums in the same order: bitwise the mode-2 output.
-template<int TD>
-__global__ void __launch_bounds__(256) native_down_lds_kernel(const unsigned long long* __restrict__ grp_ptr,
+// NT = 512 (K-quant / Q8_0, gu_nt512): the same rows over 16 warps.
+template<int TD, int NT = 256>
+__global__ void __launch_bounds__(NT) native_down_lds_kernel(const unsigned long long* __restrict__ grp_ptr,
                                                               const int32_t* __restrict__ grp_start,
                                                               const int32_t* __restrict__ n_groups,
                                                               const int32_t* __restrict__ ent_dst,
                                                               const block_q8_1* __restrict__ hq, NativeExpertLayout L,
                                                               float* __restrict__ out) {
     using F = Fmt<TD>;
+    static_assert(NT == 256 || (NT == 512 && kKqLds<TD>), "native_down_lds_kernel: NT = 512 is for the K-quant / Q8_0 rows");
+    constexpr int kWarps = NT / 32;
     extern __shared__ int sh_raw[];   // LDS_NT entries x hb blocks of q8_1
     const int g = blockIdx.y;
     if (g >= *n_groups) return;
@@ -5990,11 +6036,11 @@ __global__ void __launch_bounds__(256) native_down_lds_kernel(const unsigned lon
         __syncthreads();
         {
             const int* src = (const int*) (hq + (size_t) c0 * hb);   // the chunk's entries are contiguous
-            for (int i = tid; i < cn * hb * 9; i += 256) sh_raw[i] = src[i];
+            for (int i = tid; i < cn * hb * 9; i += NT) sh_raw[i] = src[i];
         }
         __syncthreads();
-        for (int p = 0; p < LDS_RB / 16; ++p) {
-            const int r0 = blockIdx.x * LDS_RB + p * 16 + warp, r1 = r0 + 8;
+        for (int p = 0; p < LDS_RB / (2 * kWarps); ++p) {
+            const int r0 = blockIdx.x * LDS_RB + p * (2 * kWarps) + warp, r1 = r0 + kWarps;
             if (r0 >= nrow) break;
             const bool two = r1 < nrow;
             const uint8_t* w0 = blob + L.down_off + (size_t) r0 * L.d_row;
@@ -6006,13 +6052,23 @@ __global__ void __launch_bounds__(256) native_down_lds_kernel(const unsigned lon
                 for (int j = 0; j < NTC; ++j) { s0[j] = 0.0f; s1[j] = 0.0f; }
                 for (int k = lane; k < nb * F::ipb; k += 32) {
                     const int kbx = k / F::ipb, iqs = F::step * (k % F::ipb);
+                    if constexpr (kKqLds<TD>) {
+                        const auto rw0 = S27<TD>::load(w0, kbx, iqs), rw1 = S27<TD>::load(w1, kbx, iqs);
 #pragma unroll
-                    for (int j = 0; j < NTC; ++j) {
-                        const block_q8_1* xk = sh + (size_t) j * hb + kbx * (F::qk / 32);
-                        const float a = F::dot(w0, xk, kbx, iqs);
-                        const float b = F::dot(w1, xk, kbx, iqs);
-                        s0[j] += a;
-                        s1[j] += b;
+                        for (int j = 0; j < NTC; ++j) {
+                            const block_q8_1* xk = sh + (size_t) j * hb + kbx * (F::qk / 32);
+                            s0[j] += S27<TD>::apply(rw0, xk, iqs);
+                            s1[j] += S27<TD>::apply(rw1, xk, iqs);
+                        }
+                    } else {
+#pragma unroll
+                        for (int j = 0; j < NTC; ++j) {
+                            const block_q8_1* xk = sh + (size_t) j * hb + kbx * (F::qk / 32);
+                            const float a = F::dot(w0, xk, kbx, iqs);
+                            const float b = F::dot(w1, xk, kbx, iqs);
+                            s0[j] += a;
+                            s1[j] += b;
+                        }
                     }
                 }
 #pragma unroll
@@ -6038,23 +6094,29 @@ __global__ void __launch_bounds__(256) native_down_lds_kernel(const unsigned lon
 // [r0, r0 + 32): gate rows r0.. and up rows r0.. (64 weight rows, the same per-(row, entry) sums as mode 7), so
 // one 32-lane warp per entry holds exactly one q8_1 block of h and runs quantize_q8_1_kernel's own code on it -
 // bitwise the separate kernels' hq, two launches fewer per call.
-template<int TG>
-__global__ void __launch_bounds__(256) native_gu_fused_kernel(const unsigned long long* __restrict__ grp_ptr,
+// NT = 512 (K-quant / Q8_0, gu_nt512): the same rows over 16 warps.
+template<int TG, int NT = 256>
+__global__ void __launch_bounds__(NT) native_gu_fused_kernel(const unsigned long long* __restrict__ grp_ptr,
                                                               const int32_t* __restrict__ grp_start,
                                                               const int32_t* __restrict__ n_groups,
                                                               const int32_t* __restrict__ ent_tok,
                                                               const block_q8_1* __restrict__ xq, NativeExpertLayout L,
                                                               block_q8_1* __restrict__ hq) {
-    using GT = typename GridOf<TG>::T;
+    using GO = GridOf<kKqLds<TG> ? 23 : TG>;   // the K-quants have no grid, as IQ4_XS
+    using GT = typename GO::T;
     using F = Fmt<TG>;
-    __shared__ GT sgrid[GridOf<TG>::N];
+    static_assert(NT == 256 || (NT == 512 && kKqLds<TG>), "native_gu_fused_kernel: NT = 512 is for the K-quant / Q8_0 rows");
+    constexpr int kWarps = NT / 32;
+    __shared__ GT sgrid[GO::N];
     __shared__ float res[LDS_NT][64];
     extern __shared__ int sx_raw[];
     const int g = blockIdx.y;
     if (g >= *n_groups) return;
     const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
-    const GT* gsrc = GridOf<TG>::src();
-    for (int i = tid; i < GridOf<TG>::N; i += 256) sgrid[i] = gsrc[i];
+    if constexpr (!kKqLds<TG>) {
+        const GT* gsrc = GO::src();
+        for (int i = tid; i < GO::N; i += 256) sgrid[i] = gsrc[i];
+    }
     const uint8_t* blob = (const uint8_t*) grp_ptr[g];
     const int nb = (int) (L.n_embd / F::qk), xb = (int) (L.n_embd / 32), hb = (int) (L.n_ff / 32);
     const int e0 = grp_start[g], e1 = grp_start[g + 1];
@@ -6068,11 +6130,11 @@ __global__ void __launch_bounds__(256) native_gu_fused_kernel(const unsigned lon
         __syncthreads();
         for (int j = 0; j < cn; ++j) {
             const int* src = (const int*) (xq + (size_t) ent_tok[c0 + j] * xb);
-            for (int i = tid; i < xb * 9; i += 256) sx_raw[j * xb * 9 + i] = src[i];
+            for (int i = tid; i < xb * 9; i += NT) sx_raw[j * xb * 9 + i] = src[i];
         }
         __syncthreads();
-        for (int p = 0; p < 4; ++p) {
-            const int i0 = p * 16 + warp, i1 = i0 + 8;
+        for (int p = 0; p < 32 / kWarps; ++p) {
+            const int i0 = p * (2 * kWarps) + warp, i1 = i0 + kWarps;
             const uint8_t* w0 = wrow(i0);
             const uint8_t* w1 = wrow(i1);
             auto pass = [&](auto ntc) {
@@ -6082,13 +6144,23 @@ __global__ void __launch_bounds__(256) native_gu_fused_kernel(const unsigned lon
                 for (int j = 0; j < NTC; ++j) { s0[j] = 0.0f; s1[j] = 0.0f; }
                 for (int k = lane; k < nb * F::ipb; k += 32) {
                     const int kbx = k / F::ipb, iqs = F::step * (k % F::ipb);
+                    if constexpr (kKqLds<TG>) {
+                        const auto rw0 = S27<TG>::load(w0, kbx, iqs), rw1 = S27<TG>::load(w1, kbx, iqs);
 #pragma unroll
-                    for (int j = 0; j < NTC; ++j) {
-                        const block_q8_1* xk = sx + (size_t) j * xb + kbx * (F::qk / 32);
-                        const float a = DotG<TG, 1>::f(w0, xk, kbx, iqs, sgrid);
-                        const float b = DotG<TG, 1>::f(w1, xk, kbx, iqs, sgrid);
-                        s0[j] += a;
-                        s1[j] += b;
+                        for (int j = 0; j < NTC; ++j) {
+                            const block_q8_1* xk = sx + (size_t) j * xb + kbx * (F::qk / 32);
+                            s0[j] += S27<TG>::apply(rw0, xk, iqs);
+                            s1[j] += S27<TG>::apply(rw1, xk, iqs);
+                        }
+                    } else {
+#pragma unroll
+                        for (int j = 0; j < NTC; ++j) {
+                            const block_q8_1* xk = sx + (size_t) j * xb + kbx * (F::qk / 32);
+                            const float a = DotG<TG, 1>::f(w0, xk, kbx, iqs, sgrid);
+                            const float b = DotG<TG, 1>::f(w1, xk, kbx, iqs, sgrid);
+                            s0[j] += a;
+                            s1[j] += b;
+                        }
                     }
                 }
 #pragma unroll
@@ -6107,7 +6179,10 @@ __global__ void __launch_bounds__(256) native_gu_fused_kernel(const unsigned lon
         __syncthreads();
         if (warp < cn) {   // swiglu_entries_kernel + quantize_q8_1_kernel, one block of 32 h values per entry
             const float gg = res[warp][lane], uu = res[warp][32 + lane];
-            const float xi = (gg / (1.0f + __expf(-gg))) * uu;
+            float xi;
+            // rounded on its own, as swiglu_q8_1_entries_kernel: it must not contract into the block sum below
+            if constexpr (kKqLds<TG>) xi = __fmul_rn(gg / (1.0f + __expf(-gg)), uu);
+            else xi = (gg / (1.0f + __expf(-gg))) * uu;
             float amax = fabsf(xi), sum = xi;
 #pragma unroll
             for (int o = 16; o > 0; o >>= 1) {
@@ -6212,6 +6287,70 @@ bool g_grouped_v1 = env_on("STRATA_GROUPED_V1");
 }  // namespace
 
 void native_grouped_set_v1(bool v1) { g_grouped_v1 = v1; }
+
+#if STRATA_KQ_LDS
+namespace {
+// The K-quant / Q8_0 experts' mode: exp_mode(), except that mode 8 is their default (nothing set) on the cards where
+// Strata 0.2.30 has it on: sm_86, sm_89, sm_120, sm_121 (and sm_60 / sm_61 by exp_mode()).  The card tables' switches
+// (STRATA_SM86_PERF=0, ..., STRATA_DEFAULTS=026) and STRATA_Q4_OPT=0 leave it out.
+int kq_exp_mode() {
+    if (g_grouped_v1 || g_old_kernels) return 0;
+    const int m = exp_mode();
+    if (m != 0 || g_exp_mode >= 0 || std::getenv("STRATA_EXP_MODE") != nullptr) return m;
+    static int per_dev[64];   // 0 unknown, else mode + 1
+    int dev = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return m;
+    if (!per_dev[dev]) {
+        int major = 0, minor = 0;
+        cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
+        cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
+        const auto on = [](const char* name) { const char* v = std::getenv(name); return v == nullptr || v[0] != '0'; };
+        const bool v026 = strata::qwen_defaults_026();
+        const int cc = 10 * strata::cc_major_of(major) + strata::cc_minor_of(minor);
+        const bool def = strata::core::q4_opt_enabled() &&
+                         ((cc == 86 && on("STRATA_SM86_PERF")) || (cc == 89 && on("STRATA_SM89_PERF") && !v026) ||
+                          (cc == 120 && on("STRATA_SM120_PERF") && !v026) || (cc == 121 && on("STRATA_SM121_PERF") && !v026));
+        per_dev[dev] = 1 + (def ? 8 : 0);
+    }
+    return per_dev[dev] - 1;
+}
+// STRATA_GU_NT512: mode 8's K-quant kernels with 16 warps a block, the same bits.  1 / 0 = on / off; unset = on for
+// sm_120 and sm_89 (Strata's measurement: RTX 5090 +4.6 % / +8.4 %, RTX 4090 +1.9 % / +6.1 % decode), off elsewhere.
+bool gu_nt512() {
+    static const int env = [] { const char* v = std::getenv("STRATA_GU_NT512"); return v == nullptr || v[0] == '\0' ? -1 : (v[0] != '0' ? 1 : 0); }();
+    if (env >= 0) return env == 1;
+    static int per_dev[64];   // 0 unknown, 1 off, 2 on
+    int dev = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;
+    if (!per_dev[dev]) {
+        int major = 0, minor = 0;
+        cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
+        cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
+        per_dev[dev] = (major == 12 && minor == 0) || (major == 8 && minor == 9) ? 2 : 1;
+    }
+    return per_dev[dev] == 2;
+}
+bool kq_lds_type(int t) {
+#ifdef STRATA_Q6K_EXPERTS
+    if (t == 14) return true;
+#endif
+    return t == 8 || t == 12 || t == 13;
+}
+}  // namespace
+#endif
+
+bool native_expert_kq_mode8(const NativeExpertLayout& L, bool& gu, bool& down) {
+    gu = down = false;
+#if STRATA_KQ_LDS
+    if (L.n_embd != 2048 || L.n_ff != 512 || L.tail_off != 0 || nib_layout(L)) return false;
+    const int m = kq_exp_mode();
+    gu = (m == 8 || m == 9) && kq_lds_type(L.gu_type) && L.had_block == 0;
+    down = m == 8 && kq_lds_type(L.d_type);
+#else
+    (void) L;
+#endif
+    return gu || down;
+}
 
 void native_expert_set_expdec(int on) { g_expdec = on ? 1 : 0; }
 int native_expert_expdec() { return expdec_mode(); }
@@ -6335,10 +6474,30 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
 #endif
 #endif
 #if STRATA_EXP_LAYOUTS
+    bool kq_gu = false, kq_down = false;   // the K-quant / Q8_0 rows; a strided call keeps the CUDA layout, as em0
+    if (grid_groups <= 0 || grid_groups >= cap_groups) native_expert_kq_mode8(L, kq_gu, kq_down);
+#if STRATA_KQ_LDS
+    if (kq_gu && g_exp_phase != 2) {
+        const dim3 gl((unsigned) (L.n_ff / 32), (unsigned) cap_groups);
+        const size_t sh = (size_t) LDS_NT * (size_t) (L.n_embd / 32) * sizeof(block_q8_1);
+#define STRATA_KQ_GU(T) \
+    case T: if (gu_nt512()) native_gu_fused_kernel<T, 512><<<gl, 512, sh, s>>>(grp_ptr, grp_start, n_groups, ent_tok, X, L, hq); \
+            else native_gu_fused_kernel<T><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_tok, X, L, hq); break;
+        switch (L.gu_type) {
+            STRATA_KQ_GU(8) STRATA_KQ_GU(12) STRATA_KQ_GU(13)
+#ifdef STRATA_Q6K_EXPERTS
+            STRATA_KQ_GU(14)
+#endif
+        }
+#undef STRATA_KQ_GU
+        check("native_expert_grouped/gu fused kq");
+    }
+#endif
     // 9: mode 8's fused gate/up + SwiGLU + q8_1 with the default down kernel (opt-in exp mode; ported from the RDNA3 fork)
-    const bool fused_gu = !nib_layout(L) && (em0 == 8 || em0 == 9) && ((kExpLds16 && L.gu_type == 16) || L.gu_type == 18 || L.gu_type == 21 || L.gu_type == 22 || L.gu_type == 23) &&
+    const bool iq_fused_gu = !nib_layout(L) && (em0 == 8 || em0 == 9) && ((kExpLds16 && L.gu_type == 16) || L.gu_type == 18 || L.gu_type == 21 || L.gu_type == 22 || L.gu_type == 23) &&
                           L.n_ff % 32 == 0;
-    if (fused_gu && g_exp_phase != 2) {
+    const bool fused_gu = iq_fused_gu || kq_gu;
+    if (iq_fused_gu && g_exp_phase != 2) {
         const dim3 gl((unsigned) (L.n_ff / 32), (unsigned) cap_groups);
         const size_t sh = (size_t) LDS_NT * (size_t) (L.n_embd / 32) * sizeof(block_q8_1);
         switch (L.gu_type) {
@@ -6450,6 +6609,24 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
     if (down_ws_on(L)) {   // STRATA_DOWN_WS=1 (cc 6.0): the staged down rows, bitwise native_down_multi_kernel's
         launch_down_ws(L, gy, cap_groups, s, grp_ptr, grp_start, n_groups, ent_dst, hq, out);
         check("native_expert_grouped/down ws");
+        return;
+    }
+#endif
+#if STRATA_KQ_LDS
+    if (kq_down) {
+        const dim3 gl((unsigned) ((L.n_embd + LDS_RB - 1) / LDS_RB), (unsigned) cap_groups);
+        const size_t sh = (size_t) LDS_NT * (size_t) (L.n_ff / 32) * sizeof(block_q8_1);
+#define STRATA_KQ_DOWN(T) \
+    case T: if (gu_nt512()) native_down_lds_kernel<T, 512><<<gl, 512, sh, s>>>(grp_ptr, grp_start, n_groups, ent_dst, hq, L, out); \
+            else native_down_lds_kernel<T><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_dst, hq, L, out); break;
+        switch (L.d_type) {
+            STRATA_KQ_DOWN(8) STRATA_KQ_DOWN(12) STRATA_KQ_DOWN(13)
+#ifdef STRATA_Q6K_EXPERTS
+            STRATA_KQ_DOWN(14)
+#endif
+        }
+#undef STRATA_KQ_DOWN
+        check("native_expert_grouped/down kq");
         return;
     }
 #endif

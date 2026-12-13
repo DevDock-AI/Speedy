@@ -17,6 +17,7 @@ explicit `export` always wins. Source: `src/program/speedy_defaults.hpp` (test: 
 | `STRATA_PROMPT_ATTN_IMMA` | 1 | 0 | A4: INT8-KV prompt attention on IMMA tensor cores (architectds/Strata `best`, MIT); Q2 32K prefill +2.0 %, decode +2.1 %; parity + suite + needle 3/3 (89.6K, 127.3K) |
 | `STRATA_KV_PREFETCH` | 1 | 0 | E25: KV prefetch in prefill; Q2 32K prefill 2557 -> 2595 (+1.5 %), 128K 2490 -> 2525 (+1.4 %), decode flat |
 | `STRATA_PF_GROUP_SCRATCH`, `STRATA_PF_HC_REGION` | 1 | 0 | Strata PR #4039 (merbanan), bitwise per the PR's parity check (re-verified by Speedy's short quality gate, not by a Speedy parity test): the MMQ scratch holds one expert group and the hc read shares the region, so `--prefill auto` picks bigger chunks (IQ4_XS 3584 -> 5632, IQ3_S 4864 -> 7680, Q2 7168 -> 8192). ABBA prefill: IQ4_XS +29-33 %, IQ3_S +22-24 %, Q2 +5 %; decode unchanged; short gate passed |
+| `STRATA_PCIE_AUTO_SPLIT` (Qwen4-35B on two or more NVIDIA cards) | 1 | 0 | the share of missed experts read over PCIe follows the CPU's measured speed on each card: decode +3 % on UD-Q4_K_XL (RTX 3080 20 + 10 GB), about +1 % on a smaller mix. The split between CPU and GPU rounds differently, so near-tie tokens can change; coding suite unchanged |
 
 **Route tail skip (lossy, off in Speedy).** `STRATA_ROUTE_TAIL_SKIP` drops a missed expert that every token of a
 verify window routes at rank 7 or lower: it is neither copied nor computed, so the answers change (upstream measured
@@ -31,8 +32,8 @@ This is separate from the route prior, which stays on in the presets.
 It also turns the small-card route prior default off (`STRATA_ROUTE_PRIOR` unset = 0 on every card, as upstream since v0.2.8;
 issue #64); an explicit `STRATA_ROUTE_PRIOR` still wins.
 For Qwen4-35B the route prior is off by default on every card, with or without this switch.
-Any single switch can be turned off on its own by exporting it, e.g. `STRATA_VERIFY_DEFER_CPU=0` (the only default
-that changes decode output; the others are speed switches checked for parity or by the quality gate).
+Any single switch can be turned off on its own by exporting it, e.g. `STRATA_VERIFY_DEFER_CPU=0`. Which settings
+change the answers: [What is lossy](QWEN4.md#what-is-lossy-besides-the-quant).
 Engine log line: `speedy: N of 12 production defaults applied`.
 
 Not defaulted (they depend on the pack, the GPU's VRAM or the context target, so they live in the presets,

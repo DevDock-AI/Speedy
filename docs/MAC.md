@@ -241,7 +241,9 @@ tuned drafter, `--spec 2`:
 - Below 48 GB, setup pins the expert memory (`STRATA_METAL_ARENA_GB`: 14 GB for Q2, 16 GB for Q3). The engine's own
   plan gave Q3 a 12 GB arena at 200K context and 18 tok/s. 17 GB made macOS swap. Close big apps before a long prompt.
 - `"mtp_drafter": "stock"` in the config switches to the GGUF's own drafter.
-- Setup needs about 55 GB of free disk for Q3 and 48 GB for Q2. Pictures are not set up for Qwen4 on a Mac yet.
+- Setup needs about 55 GB of free disk for Q3 and 48 GB for Q2. It stops before the download when there is less.
+  The files go to `Strata-data` beside the Speedy folder, or to the data folder an earlier install saved; setup prints which, and
+  `--data-dir DIR` picks another. Pictures are not set up for Qwen4 on a Mac yet.
 - `./update.sh` builds the Qwen4 engine again; so does `./setup.sh` after a plain `git pull`. `run-qwen4-*.sh` starts the engine
   as it is and does not build, so use `./setup.sh` once after an update. An interrupted setup continues where it stopped: run
   the same command again.

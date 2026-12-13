@@ -48,6 +48,23 @@ Quality checks: the engine's top predicted token matches llama.cpp's at 98.3% of
 Q3_K_XL 0.988 and Q2_K_XL 0.992 against llama.cpp on the same file), and a fact hidden in a long prompt was found 3 of
 3 times at every length, up to 950K tokens. Pictures work with the model's own encoder.
 
+## What is lossy besides the quant
+
+Some settings trade a little exactness for memory or speed. These are the ones the Qwen4 setup uses on NVIDIA cards:
+
+| Setting | What it does | Why | Turn it off |
+|:---|:---|:---|:---|
+| 8-bit context memory (`--kv int8`) | stores the conversation's working memory with less precision | long contexts fit in VRAM | part of the memory plan: leave it on |
+| Late CPU experts (`STRATA_VERIFY_DEFER_CPU`) | adds the least important experts computed on the CPU one layer late | the GPU does not wait for the CPU | `"STRATA_VERIFY_DEFER_CPU": "0"` |
+| 8-bit mixing layers (`STRATA_HC_Q8`) | reads some internal layers with less precision; near-tie tokens can change | faster writing | `"STRATA_HC_Q8": "0"` |
+| Cards sharing prompt work (`STRATA_PREFILL_HELP`, two or more cards) | a second card computes part of the first one's work; rounding differs | faster prompt reading | `"STRATA_PREFILL_HELP": "0"` |
+| Experts shared between GPU and CPU | the two round slightly differently, and the split follows the PC's speed | the model is bigger than most cards | only by fitting every expert in VRAM |
+
+Set them in the `env` part of your config in `configs/mine`. The quality checks above were measured with the setup's settings.
+
+Not lossy: the drafter, because the main model checks every drafted token. Off by default because they cost accuracy: skipping
+low-weight experts (`STRATA_ROUTE_TAIL_SKIP`) and favouring experts already in VRAM (`STRATA_ROUTE_PRIOR`).
+
 ## What you get
 
 - **MTP drafter**: Unsloth's MTP sidecar, converted to the engine's drafter form (`tools/mtp_qwen4_rt.py`).
@@ -124,6 +141,9 @@ Each engine build is compiled for one model shape, so Qwen4 has its own engine (
 Linux release zip `strata-linux-x64-<family>.zip` carries one `strata` that holds every engine (Qwen3.8-Flash-Next,
 Qwen4, Inkling 2, DeepSeek-V4.1) and picks the right one from the model file; on Windows the Qwen4 engine is still
 `strata-qwen4` in `strata-windows-x64-<family>-qwen4.zip`.
+`./speedy-update`, `./setup.sh --update` and running the Qwen4 setup again bring it and the picture reader to the installed
+Speedy version (`strata.speedy.json` beside each says which one it is from): compiled again when you compiled it, else
+downloaded. If that fails the old engine stays; an `--engine` of your own is never touched.
 
 ## Bigger files (`--quant Q6_K`, `--quant Q8_0`)
 

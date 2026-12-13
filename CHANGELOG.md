@@ -1,5 +1,30 @@
 # Changelog
 
+## Speedy 0.7.4: updates that really update, and faster Qwen4
+
+**Fixed**
+- **Updating Qwen4:** `./speedy-update` and running setup again kept the old Qwen4 engine, while the updater said "Updated". Both now
+  replace it. If the download or the build fails, the old engine stays and the updater says so. Thanks to a user for the report.
+- **Model files stay where your config expects them:** after an install with `tools/setup_qwen4.py`, the next `./setup.sh` moved the
+  models to `Strata-data` and the config no longer found them. Setup now leaves them in place and repairs a config this already broke.
+- **Qwen4 starts on port 8080** with a plain `./setup.sh`, as the README says and as the other models do. It used 8095. A `port` in the
+  config or `--port` still wins.
+- **Mac setup** stops before the download when the disk is too small (Q3_K_XL needs about 55 GB), says so when the disk is full, and
+  prints where the model goes.
+
+**Faster**
+- **Qwen4 writes faster on NVIDIA cards** (UD-Q4_K_XL, 40 replayed agent requests, two runs each): about 3% on RTX 3080 20 GB + 10 GB
+  (220.8 -> 227.4 tok/s) and about 2% on one RTX 3080 20 GB (161.5 -> 164.6).
+  - Q4_K, Q5_K, Q6_K and Q8_0 experts have new GPU kernels, ported from Strata (MIT), that give bit-identical results. On by default on
+    RTX 30, 40 and 50 cards; we could only run them on RTX 30.
+  - With two or more cards, the share of experts sent over PCIe now follows your PC's speed (`STRATA_PCIE_AUTO_SPLIT=0` turns it off).
+
+**Docs**
+- [What is lossy besides the quant](docs/QWEN4.md#what-is-lossy-besides-the-quant): one list, and how to turn the settings off.
+
+**Updating:** run `./speedy-update`. If another model is installed beside Qwen4 and its engine was compiled on your PC, run it twice this
+one time: the first run still uses the old updater.
+
 ## Speedy 0.7.3: Macs, and GLM-5.3-Flash
 
 **New**

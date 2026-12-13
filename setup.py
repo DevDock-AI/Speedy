@@ -721,10 +721,23 @@ def qwen4_installed() -> list:
 def start_qwen4(cfg: Path, port=None) -> int:
     """Start an installed Qwen4 config, as setup_qwen4.py prints it (the server, this config)."""
     say(f"  Starting Qwen4-35B-A3B ({cfg.name}); ./setup.sh --setup installs or changes a model")
-    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg)]
-    if port:
-        cmd += ["--port", str(port)]
+    if not port:                                       # as every other model: the config's port, else 8080 (the server's own is 8095)
+        try:
+            port = json.loads(cfg.read_text(encoding="utf-8-sig")).get("port")
+        except (OSError, ValueError):
+            port = None
+    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg), "--port", str(port or 8080)]
     return subprocess.run(cmd).returncode
+
+
+def qwen4_models_dir(roots: list) -> Path | None:
+    """The models folder an installed Qwen4 config uses, when it is one of these data folders': installing again goes
+    there, so nothing is downloaded twice."""
+    for cfg in qwen4_installed():
+        for root in roots:
+            if config_paths(cfg, root) and (root / "models" / "qwen4-35b-a3b").is_dir():
+                return root / "models"
+    return None
 
 
 def install_qwen4(a) -> int:
@@ -735,7 +748,20 @@ def install_qwen4(a) -> int:
              "--family qwen4); docs/QWEN4.md")
     if not getattr(a, "dry_run", False):               # #51: the pack step needs numpy (iq_pack), as the other paths do
         pip_install(runtime_packages(), "numpy, jinja2, regex, pyyaml, tqdm, requests, pillow, psutil, textual (the screens)")
+    a.models_dir = qwen4_models_dir(getattr(a, "_data_roots", [])) or a.models_dir
     return subprocess.run(qwen4_cmd(a)).returncode
+
+
+def qwen4_engine_used() -> bool:
+    """A config that runs the engine tools/setup_qwen4.py installs (build-qwen4/): a Qwen4 one, or GLM-5.3-Flash's."""
+    return (ROOT / "tools" / "setup_qwen4.py").exists() and \
+        bool(qwen4_installed() or (ROOT / "configs" / "mine" / "strata-glm53-flash.json").exists())
+
+
+def update_qwen4_engine() -> bool:
+    """The installed Qwen4 engine and picture reader brought to this version by the installer itself (nothing else is
+    touched); False when they stayed old (it says why)."""
+    return subprocess.run([sys.executable, str(ROOT / "tools" / "setup_qwen4.py"), "--update-engine"]).returncode == 0
 
 
 def own_folder_aliases(a) -> None:
@@ -6599,6 +6625,45 @@ def repoint_config(cfg_file: Path, old: Path, new: Path) -> None:
         write_config(cfg_file, new_cfg)
 
 
+def mine_configs(folder: Path) -> list:
+    """The configs of configs/mine (Qwen4's, GLM-5.3-Flash's, your own): they name their model files where they are, which
+    can be <folder>/models, and setup never rewrites them when it gathers model files."""
+    return sorted(model_config_files(folder / "configs" / "mine"))
+
+
+def config_paths(cfg_file: Path, folder: Path) -> list:
+    """The paths a config names inside `folder`'s models / packs / mtp ([] when the config cannot be read)."""
+    try:
+        todo, found = [json.loads(cfg_file.read_text(encoding="utf-8-sig"))], []
+    except (OSError, ValueError):
+        return []
+    roots = [os.path.normcase(os.path.join(b, d)) + os.sep for b in {str(folder), os.path.realpath(folder)} for d in DATA_ITEMS]
+    while todo:
+        v = todo.pop()
+        if isinstance(v, dict):
+            todo += v.values()
+        elif isinstance(v, list):
+            todo += v
+        elif isinstance(v, str) and os.path.isabs(v) and any(
+                os.path.normcase(x).startswith(r) for x in (v, os.path.realpath(v)) for r in roots):   # realpath: a link into it
+            found.append(v)
+    return found
+
+
+def repair_moved_configs() -> None:
+    """Up to 0.7.3 setup could move <this folder>/models into the data folder under a config of configs/mine.  Such a
+    config is pointed at the files there, only when every file it misses is there."""
+    new = data_folder_in_place()[0]
+    for f in mine_configs(home()):
+        gone = [Path(p) for p in config_paths(f, home()) if not Path(p).exists()]
+        if not gone or not all(p.is_relative_to(home()) and (new / p.relative_to(home())).exists() for p in gone):
+            continue
+        bak = f.with_name(f"{f.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+        shutil.copy2(f, bak)
+        repoint_config(f, home(), new)
+        ok(f"{f.name}: its model files were moved to {new} earlier; it names them there now (the old config: {bak.name})")
+
+
 def library_size_gb(folder: Path) -> float:
     """The GB of model files (models, packs, mtp) in a data folder."""
     total = 0
@@ -6678,6 +6743,7 @@ def data_folder(requested: str | None, move: bool = False, yes: bool = True, set
         if not held:
             move = True                                 # nothing to lose track of: the new folder becomes the default
     seen = set()
+    mine = [c for f in dict.fromkeys([home(), *other_installs(settings)]) for c in mine_configs(f)]
     for folder in sources:
         key = os.path.normcase(str(folder))
         if key in seen:
@@ -6687,6 +6753,11 @@ def data_folder(requested: str | None, move: bool = False, yes: bool = True, set
             continue
         if not same_drive(folder, dest):
             elsewhere.append(folder)                    # another drive: used where it is (no 70 GB copy)
+            continue
+        user = next((c for c in mine if config_paths(c, folder)), None)
+        if user is not None:                            # moving them would break that config: used where they are too
+            elsewhere.append(folder)
+            say(f"  The model files in {folder} stay there: {user.name} uses them.")
             continue
         # the downloads merge file by file (the same file wherever it came from); a prepared pack or MTP layer moves
         # whole or not at all, so two copies are never mixed
@@ -7392,14 +7463,26 @@ def update_install(have: list, a) -> int:
     an install before it starts the model, without starting it - the Python packages, the ready-made engine when this
     setup needs a newer one (MIN_ENGINE; a compiled engine when its source changed), each installed model's config
     upgrades and its draft subset.  No question is asked and the model files are not touched; a model still running
-    keeps its engine (update_installed_engine says to close it and run this again)."""
+    keeps its engine (update_installed_engine says to close it and run this again).  Returns 1 when an engine stayed
+    old, so speedy-update does not call that an update."""
     have = [p for p in have if model_config(p)]        # #549: a strata-*.json that is no model config is skipped
-    if not have:
+    q4 = qwen4_engine_used()
+    start, again = ("START-HERE.bat", "UPDATE.bat") if WIN else ("./setup.sh", "./update.sh")
+    if not have and not q4:
         say("  No model is installed in this Strata folder yet: run START-HERE.bat (Linux: ./setup.sh) to set it up -")
         say("  it finds an earlier install's model files next to it and reuses them.")
         return 0
     pip_install(runtime_packages(),
                 "numpy, jinja2, regex, pyyaml, tqdm, requests, pillow, psutil, textual (the screens)")
+    q4_ok = update_qwen4_engine() if q4 else True
+    if not have:
+        say()
+        if q4_ok:
+            ok(f"Strata is updated. Start the model with {start} when you want it.")
+        else:
+            warn("Strata's files are updated, but the Qwen4 engine was NOT (the reason is above). The model still starts "
+                 "with the old engine.")
+        return 0 if q4_ok else 1
     if not a.build:
         update_installed_engine(a.prebuilt)
     mtp_done: set = set()
@@ -7418,16 +7501,17 @@ def update_install(have: list, a) -> int:
         ok(f"{cfg.get('model_name', cfg_path.stem)}: up to date")
     ver = engine_version(Path(json.loads(have[0].read_text(encoding="utf-8-sig"))["exe"]))
     say()
-    start = "START-HERE.bat" if WIN else "./setup.sh"
+    if not q4_ok:
+        warn("the Qwen4 engine was NOT updated (the reason is above): Qwen4 still starts with the old one.")
     if any(ver) and tuple(ver) < MIN_ENGINE:             # #3653: the engine step failed above; "updated" would be untrue
         warn(f"Strata's files are updated, but the engine was NOT: it is still {'.'.join(map(str, ver))} and this Strata wants "
              f"{'.'.join(map(str, MIN_ENGINE))} or newer. The model still starts with the old engine.")
-        say(f"  Next step: check the internet connection (and that the model window is closed), then run {'UPDATE.bat' if WIN else './update.sh'} again; "
+        say(f"  Next step: check the internet connection (and that the model window is closed), then run {again} again; "
             "the line above this one says why the engine was not fetched.")
-        return 0
-    ok("Strata is updated" + (f" (engine {'.'.join(map(str, ver))})" if any(ver) else "") +
+        return 1
+    ok(("Strata is updated" if q4_ok else "The other models are updated") + (f" (engine {'.'.join(map(str, ver))})" if any(ver) else "") +
        f". Start the model with {start} when you want it.")
-    return 0
+    return 0 if q4_ok else 1
 
 
 def settings_summary(cfg: dict, port=None) -> str:
@@ -9588,11 +9672,17 @@ def main() -> int:
     # A plain start of an installed model finds everything where it already is: it creates, moves and copies nothing
     # (the model paths are in the run config; the data folder is the one settings.json remembers).  Setting up, checking,
     # tuning and updating look for and gather the model files (data_folder).
-    plain_start = bool(have) and not (a.setup or a.model or a.family or a.check or a.no_start or a.update
+    if not a.check:
+        repair_moved_configs()
+    plain_start = bool(have or qwen4_installed()) and not (a.setup or a.model or a.family or a.check or a.no_start or a.update
                                       or a.calibrate or a.rollback_engine or a.data_dir)
     models_dir_given = a.models_dir is not None
-    data, elsewhere = data_folder_in_place() if plain_start else data_folder_for(a)   # the model files
+    # An update beside a Qwen4 install gathers nothing: its config (configs/mine) names the model files where they are,
+    # and moving them would break it.
+    in_place = plain_start or (a.update and qwen4_engine_used())
+    data, elsewhere = data_folder_in_place() if in_place else data_folder_for(a)   # the model files
     roots = [data, *elsewhere]
+    a._data_roots = [] if models_dir_given else roots
     if a.models_dir is None:
         a.models_dir = str(data / "models")
 
@@ -9679,6 +9769,7 @@ def main() -> int:
                            "vram_reserve_mib": a.vram_reserve_mib, "open_browser": a.browser})
         data, elsewhere = data_folder_for(a)      # "install another model": now the model files are gathered
         roots = [data, *elsewhere]
+        a._data_roots = [] if models_dir_given else roots
         if not models_dir_given:
             a.models_dir = str(data / "models")
 
