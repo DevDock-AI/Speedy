@@ -52,6 +52,19 @@ All tables and methods: <a href="docs/QWEN4.md">Qwen4</a>, <a href="docs/MAC.md"
 
 A fact hidden in the prompt was found 3 out of 3 times at every length, up to 950K tokens.
 
+### 🍎 On a Mac
+
+Qwen4-35B-A3B on an **M2 Pro with 32 GB**, 200K context, our tuned drafter:
+
+| | UD-Q3_K_XL | UD-Q2_K_XL |
+|:---|---:|---:|
+| Writing, 1,200-token coding answer | **47 tok/s** | **48 tok/s** |
+| Writing, short coding answer | 43 tok/s | 47 tok/s |
+| Writing, short prose answer | 39 tok/s | 43 tok/s |
+| Reading, 190K-token prompt | 325 tok/s | |
+
+The fact hidden in that 190K-token prompt was found. Medians of three runs for writing; other Macs are not tested yet ([details](docs/MAC.md)).
+
 ## Install
 
 | Your machine | What works |
@@ -82,7 +95,7 @@ git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
 Needs about 55 GB of free disk. Turn Low Power Mode off for full speed.
 
 **That's it.** Setup downloads the model (about 39 GB on a PC, 31 GB on a Mac) and writes a config for your hardware.
-On a Mac it then starts the server. On a PC, run `./setup.sh` (Windows: `START-HERE.bat`) once more to start it.
+On a Mac it then starts the server. On a PC, start it with `./setup.sh --port 8080` (Windows: `START-HERE.bat --port 8080`).
 
 Already have the files? Add `--reuse-from DIR` on a PC.
 
