@@ -20,7 +20,7 @@ Run strong open models at home, on gaming cards or a Mac, and plug them into the
 ## New in 0.7.4
 
 - 🔄 **Updates that really update.** `./speedy-update` now also replaces the Qwen4 engine; before, it kept the old one.
-- ⚡ **Qwen4 writes about 3% faster** on two or more NVIDIA cards (UD-Q4_K_XL).
+- ⚡ **Qwen4 writes 2-3% faster** on our RTX 3080 cards (UD-Q4_K_XL).
 - 🔍 **[What is lossy](docs/QWEN4.md#what-is-lossy-besides-the-quant)**: one honest list, and how to turn the settings off.
 
 <sub>New in 0.7.3: Apple Silicon Macs, GLM-5.3-Flash (experimental), more accurate Qwen4 on small cards.</sub>
