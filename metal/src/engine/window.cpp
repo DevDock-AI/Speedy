@@ -17,6 +17,7 @@
 #include "resource_path.h"
 #include "ref_quant.h"
 #include "arena_budget.h"
+#include "full_layers.h"
 #include "ple_conv_kw.h"
 #include "stream.h"
 #include "geo.h"
@@ -429,6 +430,7 @@ private:
     bool r_live_ = false;   // R_ already holds the last sublayer's write: the next read applies nothing
     std::vector<int>* cut_l_ = nullptr;             // encoding: the physical layer of each streaming cut
     const std::vector<int>* run_cut_l_ = nullptr;   // running: the same, read by at_cut
+    std::vector<int> need_cuts_, need_l_;           // the stops this window still needs (full_layers.h)
     bool loop_open(std::string& err);
     int loop_gi(int l) const;
     int loop_qi(int l) const;
@@ -605,8 +607,10 @@ private:
 public:
     bool prompt_gemm_on(int64_t n) const;
     bool prompt_gemm_init(std::string& err);
-    bool prompt_chunk(const int32_t* tokens, int Tn, int64_t pos0, std::string& err);
+    // next_tokens: the chunk that follows in the same prompt (its host rows are computed while this one runs on the GPU)
+    bool prompt_chunk(const int32_t* tokens, int Tn, int64_t pos0, std::string& err, const int64_t* next_tokens = nullptr, int next_n = 0);
     int prompt_chunk_rows() const;
+    void prompt_host_drop() { if (pc_next_.valid()) pc_next_.get(); }   // rows of a chunk that will not run
     void prompt_region(bool hold) { if (stream_ && st_ && st_->ready()) st_->hold_region(hold); }
     void stream_report(FILE* f) const {
         if (!st_) return;
@@ -2011,6 +2015,17 @@ bool Window::finish_rows(int Tn, const int32_t* tokens, int32_t* out, double t0)
 
 double Window::run_ds(Cached& c) {
     if (!stream_) return cx_->run_graph(c.ds);
+    if (st_->full_on()) {   // STRATA_METAL_FULL_LAYERS: no stop at a layer whose experts are all in the arena
+        needed_cuts(c.cuts, c.cut_l, st_->begin_window(), st_->ahead1() > 0, need_cuts_, need_l_);
+        st_->count_turns(need_cuts_.size());
+        if (need_cuts_.empty()) return cx_->run_graph(c.ds);
+        run_cut_l_ = &need_l_;
+        cx_->set_seg_tail_spin(true);
+        const double r = cx_->run_graph_seg(c.ds, need_cuts_, [](void* u, int s) { ((Window*) u)->at_cut(s); }, this);
+        cx_->set_seg_tail_spin(false);
+        run_cut_l_ = nullptr;
+        return r;
+    }
     run_cut_l_ = c.cut_l.empty() ? nullptr : &c.cut_l;
     const double r = cx_->run_graph_seg(c.ds, c.cuts, [](void* u, int s) { ((Window*) u)->at_cut(s); }, this);
     run_cut_l_ = nullptr;
@@ -2395,6 +2410,7 @@ void Window::print_prof(bool periodic) {
     }
     line("commit", cprof_);
     line("draft", dprof_);
+    if (stream_ && st_ && st_->ready()) st_->report(stderr);   // (--serve ends without the report at exit)
 }
 
 bool Window::finish(int Tn, const int32_t* tokens, int64_t pos0, bool head, int32_t* out, double t0) {
@@ -3503,7 +3519,7 @@ bool Window::prompt_gemm_init(std::string& err) {
     return true;
 }
 
-bool Window::prompt_chunk(const int32_t* tokens, int Tn, int64_t pos0, std::string& err) {
+bool Window::prompt_chunk(const int32_t* tokens, int Tn, int64_t pos0, std::string& err, const int64_t* next_tokens, int next_n) {
     PromptGemm& p = *pg_;
     // p.meta's indirect grids are mm_scan's to write, one layer's worth per layer (it knows the tile count, and the
     // plan carries the grid x of that layer's tiles): the gate/up grid is not one number for the whole chunk, since
@@ -3520,6 +3536,16 @@ bool Window::prompt_chunk(const int32_t* tokens, int Tn, int64_t pos0, std::stri
         pend_fold_ = 0;
     }
     const int T = Tn;
+    // STRATA_METAL_STREAM_HOSTPIPE=1: the embedding and PLE rows of the next chunk on a thread while the GPU runs this one,
+    // as the resident path does (pc_chunk).  The same values at the same cells.
+    static const bool hostpipe = std::getenv("STRATA_METAL_STREAM_HOSTPIPE") && std::string(std::getenv("STRATA_METAL_STREAM_HOSTPIPE")) == "1";
+    const double th0 = now_ms();
+    PcHost ready;
+    bool have = false;
+    if (pc_next_.valid()) {
+        ready = pc_next_.get();
+        have = ready.ok && ready.pos0 == pos0 && ready.nT == T && (!ple_on_ || ready.ple.size() == (size_t) T * N);
+    }
     // ---- the embeddings into every stream, the PLE rows
     {
         const gguf::Tensor& te = TN("token_embd.weight");
@@ -3528,12 +3554,14 @@ bool Window::prompt_chunk(const int32_t* tokens, int Tn, int64_t pos0, std::stri
         for (int t = 0; t < T; ++t) {
             float* r = p.R.as<float>() + (size_t) t * HC * N;
             if (const float* img = img_row(pos0 + t)) std::memcpy(r, img, (size_t) N * 4);
+            else if (have) std::memcpy(r, ready.emb.data() + (size_t) t * N, (size_t) N * 4);
             else ref::dequant(te.type, (const uint8_t*) W_.ptr + te.offset + (size_t) tokens[t] * rb, r, N);
             for (int c = 1; c < HC; ++c) std::memcpy(r + (size_t) c * N, r, (size_t) N * 4);
         }
     }
     strata::core::SessionState& ss = *ss_;
-    if (ple_on_) {
+    if (ple_on_ && have) std::memcpy(p.emb.as<float>(), ready.ple.data(), (size_t) T * N * 4);
+    else if (ple_on_) {
         std::vector<uint32_t> rows((size_t) T * strata::kernels::PLE_N_HEADS);
         int32_t prev[2] = {ss.ple_prev[0], ss.ple_prev[1]};
         for (int t = 0; t < T; ++t) {
@@ -3543,6 +3571,7 @@ bool Window::prompt_chunk(const int32_t* tokens, int Tn, int64_t pos0, std::stri
         }
         if (!ss.ple.table->gather_batch(rows.data(), (size_t) T, p.emb.as<float>(), err)) return false;
     }
+    const double host_ms = now_ms() - th0;
     std::vector<mtl::Dispatch> ds;
     std::vector<int> cuts;
     nb_ = false;
@@ -3828,6 +3857,16 @@ bool Window::prompt_chunk(const int32_t* tokens, int Tn, int64_t pos0, std::stri
         if (sbad)
             std::fprintf(stderr, "strata metal: #879 chunk start: cleared %zu non-finite words from the running GDN state\n", sbad);
     }
+    if (hostpipe && stream_ && next_tokens != nullptr && next_n > 0 && g_embd_rows == nullptr) {
+        const int32_t pv0 = T >= 2 ? tokens[T - 2] : ss.ple_prev[1], pv1 = tokens[T - 1];
+        const int64_t npos = pos0 + T;
+        pc_next_ = std::async(std::launch::async, [this, next_tokens, next_n, npos, pv0, pv1] {
+            PcHost h;
+            const int32_t pv[2] = {pv0, pv1};
+            pc_host_rows(next_tokens, next_n, npos, pv, h);
+            return h;
+        });
+    }
     const double t0 = now_ms();
     if (stream_) {
         seg_T_ = T;
@@ -3839,8 +3878,9 @@ bool Window::prompt_chunk(const int32_t* tokens, int Tn, int64_t pos0, std::stri
     }
     pg_ms_ += now_ms() - t0;
     pg_tok_ += T;
-    static const bool trace = std::getenv("STRATA_METAL_TRACE") != nullptr;
-    if (trace) std::fprintf(stderr, "strata metal: prompt chunk pos %lld, %d rows: %.0f ms\n", (long long) pos0, T, now_ms() - t0);
+    static const bool trace = std::getenv("STRATA_METAL_TRACE") != nullptr || std::getenv("STRATA_METAL_PROFILE") != nullptr;
+    if (trace) std::fprintf(stderr, "strata metal: prompt chunk pos %lld, %d rows: %.0f ms (host rows before it %.1f ms%s)\n",
+                            (long long) pos0, T, now_ms() - t0, host_ms, have ? ", computed beside the last chunk" : "");
     // the window's state after the chunk: the conv history turned, the PLE history and token window advanced
     hp_ = 1 - hp_;
     if (ple_on_) {
@@ -4146,8 +4186,11 @@ bool prompt_run_rows(const int64_t* tokens, int64_t n, int64_t pos0,
             for (int64_t c = 0; c < n && ok; c += C) {
                 const int k = (int) std::min<int64_t>(C, n - c);
                 for (int i = 0; i < k; ++i) tk32[(size_t) i] = (int32_t) tokens[c + i];
-                ok = g_window->prompt_chunk(tk32.data(), k, pos0 + c, err) && (!on_chunk || on_chunk(nullptr, k, pos0 + c, err));
+                const int nk = (int) std::min<int64_t>(C, n - c - k);
+                ok = g_window->prompt_chunk(tk32.data(), k, pos0 + c, err, nk > 0 ? tokens + c + k : nullptr, nk) &&
+                     (!on_chunk || on_chunk(nullptr, k, pos0 + c, err));
             }
+            g_window->prompt_host_drop();
             g_window->prompt_region(false);
             return ok;
         }

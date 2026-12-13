@@ -1058,7 +1058,9 @@ double Context::run_graph_seg(const std::vector<Dispatch>& ds, const std::vector
         }
         impl_->ev_v = base + 2 * cuts.size() + 2;
         const double t_wait0 = now_s();
-        [cb waitUntilCompleted];
+        if (seg_tail_spin_)
+            while (cb.status < MTLCommandBufferStatusCompleted && now_s() - t_wait0 < 20e-3) {}
+        if (cb.status < MTLCommandBufferStatusCompleted) [cb waitUntilCompleted];
         seg_tm_.wait_ms += (now_s() - t_wait0) * 1e3;
         if (cb.status != MTLCommandBufferStatusCompleted) {
             std::fprintf(stderr, "mtl: command buffer failed: %s\n", [[cb.error localizedDescription] UTF8String]);

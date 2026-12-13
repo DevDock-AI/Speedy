@@ -301,6 +301,8 @@ For testing. All are off unless set; the defaults are described above.
 | `STRATA_METAL_PARTIAL=1`, `STRATA_METAL_ROUTE=1` | Two decode variants that measured no faster. `ROUTE` is also wrong on an M1 Max (stale routing logits) |
 | `STRATA_METAL_PROMPT_EXPERTS=v3` | The M5 layout for the prompt's expert GEMMs. Fails on an M1 Max, so it is off there (default v2) |
 | `STRATA_METAL_STREAM=1` / `=0` | Stream the experts from the SSD even when the pack fits / never (the default decides by size) |
+| `STRATA_METAL_FULL_LAYERS=1` | Streaming, when the arena holds 98% of the experts or more: whole layers stay in memory and the GPU does not wait for the host at them. Same numbers. Not measured on a Mac yet |
+| `STRATA_METAL_STREAM_HOSTPIPE=1` | Streaming: the next prompt chunk's table rows are read while the GPU runs this one. Same numbers. Not measured on a Mac yet |
 | `STRATA_METAL_CONTIG=0` | Streaming: read the model file even when the experts' copy is there |
 | `STRATA_METAL_ARENA_GB=N`, `STRATA_METAL_KEEP_FREE_GB=N` | Streaming: the arena's size, or the memory left to macOS |
 | `STRATA_METAL_LEAVE_SHARE=0.4` | Streaming, 64 GB or more: the share of the RAM left to macOS when the footprint cap is set |

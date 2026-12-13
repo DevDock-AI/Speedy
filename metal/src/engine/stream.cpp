@@ -3,6 +3,7 @@
 #include "stream.h"
 
 #include "arena_budget.h"
+#include "full_layers.h"
 
 #include <sys/sysctl.h>
 
@@ -145,7 +146,10 @@ bool ExpertStream::open(const gguf::File& f, const std::vector<std::string>& blo
     // the slice sizes the file actually has, so a new quantisation needs no table here.
     {
         const char* ew = std::getenv("STRATA_METAL_CLASS_WASTE");
-        const double waste = ew ? std::atof(ew) : 0.15;
+        // whole layers want exact slots: Qwen4 Q3's two expert sizes (1.49 and 1.70 MB) share one class at 0.15, which
+        // wastes 1.3 GB of the arena
+        full_want_ = env_int("STRATA_METAL_FULL_LAYERS", 0) != 0;
+        const double waste = ew ? std::atof(ew) : full_want_ ? 0.05 : 0.15;
         std::vector<uint64_t> pages_of((size_t) nl_);
         std::vector<uint64_t> sizes;
         for (int l = 0; l < nl_; ++l) {
@@ -180,6 +184,9 @@ bool ExpertStream::open(const gguf::File& f, const std::vector<std::string>& blo
     pre_mru_ = env_int("STRATA_METAL_PREFETCH_MRU", big ? 0 : 1) != 0;
     // timing only (WRONG answers): every missing expert is pointed at slot 0, nothing is read
     fake_ = env_int("STRATA_METAL_STREAM_FAKE", 0) != 0;
+    if (fake_) full_want_ = false;
+    fill_max_ = std::max(1, env_int("STRATA_METAL_FULL_FILL", 32));
+    fill_threads_ = std::max(1, std::min(nio_ - 1, 4));
     return true;
 }
 
@@ -292,11 +299,16 @@ void ExpertStream::lru_front(int s) {
 
 int ExpertStream::victim(int ci) {
     Cls& k = cls_[(size_t) ci];
+    // With whole layers on, a decode window takes its slots from the other layers: first pass over every layer to be
+    // kept whole, then over those that are (the GPU runs through them without asking the host).  A prompt takes any.
+    const bool keep = full_on_ && mode_ != 2;
     // Not evictable: a slot with a read queued or running (state != 0, its bytes are being written), and a slot the
     // GPU was handed within the last fence_lag_ + 1 handshakes (stream.h: set_fence_lag).
+    for (int pass = keep ? 0 : 1; pass < 2; ++pass)
     for (int s = k.tail; s >= 0; s = slots_[(size_t) s].prev)
         if (slots_[(size_t) s].state.load() == 0 && slots_[(size_t) s].pin + (uint64_t) fence_lag_ < stamp_) {
             Slot& x = slots_[(size_t) s];
+            if (keep && x.layer >= 0 && (pass == 0 ? target_ : whole_)[(size_t) x.layer]) continue;
             if (x.layer >= 0) {
                 const int key = x.layer * NE + x.e;
                 where_[(size_t) key] = -1;
@@ -348,10 +360,11 @@ void ExpertStream::io_main() {
         Job j;
         {
             std::unique_lock<std::mutex> g(mu_);
-            cv_.wait(g, [&] { return stop_ || !urgent_q_.empty() || !pre_q_.empty(); });
+            cv_.wait(g, [&] { return stop_ || !urgent_q_.empty() || !pre_q_.empty() || (!fill_q_.empty() && fill_run_ < fill_threads_); });
             if (stop_) return;
             if (!urgent_q_.empty()) { j = urgent_q_.front(); urgent_q_.pop_front(); }
-            else { j = pre_q_.front(); pre_q_.pop_front(); }
+            else if (!pre_q_.empty()) { j = pre_q_.front(); pre_q_.pop_front(); }
+            else { j = fill_q_.front(); fill_q_.pop_front(); ++fill_run_; }
             slots_[(size_t) j.slot].state = 2;
         }
         read_part(j.slot, j.layer, j.e, j.part);
@@ -359,7 +372,9 @@ void ExpertStream::io_main() {
         {
             std::lock_guard<std::mutex> g(mu_);
             Slot& x = slots_[(size_t) j.slot];
+            if (j.fill) --fill_run_;
             if (--x.left == 0) {
+                if (x.fill) { x.fill = false; --fill_flight_; ++filled_; }
                 smap_.as<uint32_t>()[j.layer * NE + j.e] = code_[(size_t) j.slot];
                 x.state = 0;
                 --outstanding_;
@@ -393,6 +408,11 @@ void ExpertStream::submit(int s, int l, int e, bool urgent) {
 void ExpertStream::cancel_slot(int s) {
     Slot& x = slots_[(size_t) s];
     for (auto it = pre_q_.begin(); it != pre_q_.end();) it = it->slot == s ? pre_q_.erase(it) : it + 1;
+    if (x.fill) {
+        for (auto it = fill_q_.begin(); it != fill_q_.end();) it = it->slot == s ? fill_q_.erase(it) : it + 1;
+        x.fill = false;
+        --fill_flight_;
+    }
     where_[(size_t) (x.layer * NE + x.e)] = -1;
     x.layer = x.e = -1;
     x.state = 0;
@@ -409,6 +429,11 @@ void ExpertStream::promote_slot(int s) {
     for (auto it = pre_q_.begin(); it != pre_q_.end();)
         if (it->slot == s) { mine.push_back(*it); it = pre_q_.erase(it); }
         else ++it;
+    if (slots_[(size_t) s].fill) {
+        for (auto it = fill_q_.begin(); it != fill_q_.end();)
+            if (it->slot == s) { mine.push_back(*it); mine.back().fill = false; it = fill_q_.erase(it); }
+            else ++it;
+    }
     for (auto it = mine.rbegin(); it != mine.rend(); ++it) urgent_q_.push_front(*it);
 }
 
@@ -615,6 +640,18 @@ bool ExpertStream::make_arena(mtl::Context& cx, uint64_t budget, const std::stri
         std::fprintf(stderr, "strata metal stream: the arena's fill stopped after %.2f GB: macOS's free memory reached what it "
                              "keeps; %.2f GB of the arena (%zu slots) stay unused\n", filled / 1e9, retired_bytes / 1e9, nretired);
     arena_live_ = arena_bytes_ - retired_bytes;
+    target_.assign((size_t) nl_, 0);
+    whole_.assign((size_t) nl_, 0);
+    if (full_want_) {
+        std::vector<int> cls((size_t) nl_), usable(cls_.size(), 0);
+        for (int l = 0; l < nl_; ++l) cls[(size_t) l] = lay_[(size_t) l].cls;
+        for (size_t c = 0; c < cls_.size(); ++c)
+            for (int s = cls_[c].base; s < cls_[c].base + cls_[c].n; ++s) usable[c] += retired_[(size_t) s] ? 0 : 1;
+        target_ = full_targets(cls, usable, ne_);
+        full_on_ = full_targets_n() > 0;
+        std::fprintf(stderr, "strata metal stream: whole layers %s: %d of %d layers kept whole, %zu size classes\n",
+                     full_on_ ? "on" : "asked for but off (the arena is too small)", full_targets_n(), nl_, cls_.size());
+    }
     fill_s_ = (now_ms() - t0) / 1e3;
     fill_bytes_ = bytes_read_.load();
     uint64_t pairs = 0;
@@ -726,7 +763,7 @@ void ExpertStream::begin_layer(int l, int T, int topk, const int32_t* ids, const
     const double t0 = now_ms();
     const bool prompt = T > 8;   // a prompt chunk (the GEMM path): nearly every expert of the layer is used
     mode_ = prompt ? 2 : 1;
-    if (l == 0) { if (prompt) ++p_chunks_; else ++windows_; }
+    if (l == 0) { if (prompt) ++p_chunks_; else if (!full_on_) ++windows_; }   // (whole layers: begin_window counts them)
     ++stamp_;                    // the slots this layer uses are pinned until the next handshake
     bool used[NE] = {};
     int want[NE];
@@ -756,6 +793,7 @@ void ExpertStream::begin_layer(int l, int T, int topk, const int32_t* ids, const
     bool& any_miss = pend_any_miss_;   // the wait includes a read the demand path started itself (not only late read-aheads)
     {
         std::lock_guard<std::mutex> g(mu_);
+        if (prompt && full_on_) unlock_whole();   // a prompt chunk may take any slot
         // read-aheads of this layer (or older) that were not started and are not wanted: dropped (the slot goes free)
         {
             std::vector<int> drop;
@@ -913,14 +951,98 @@ uint8_t* ExpertStream::standalone_region(uint64_t bytes) {
     return region_;
 }
 
+int ExpertStream::full_targets_n() const { return (int) std::count(target_.begin(), target_.end(), (uint8_t) 1); }
+int ExpertStream::full_layers_n() const { return (int) std::count(whole_.begin(), whole_.end(), (uint8_t) 1); }
+
+const std::vector<uint8_t>& ExpertStream::begin_window() {
+    if (!full_on_) return whole_;
+    bool more = false;
+    {
+        std::lock_guard<std::mutex> g(mu_);
+        ++windows_;
+        mode_ = 1;
+        for (int l = 0; l < nl_; ++l) {
+            if (!target_[(size_t) l] || whole_[(size_t) l]) continue;
+            bool all = true;
+            for (int e = 0; e < ne_ && all; ++e) {
+                const int s = where_[(size_t) (l * NE + e)];
+                all = s >= 0 && slots_[(size_t) s].state.load() == 0;
+            }
+            whole_[(size_t) l] = all;
+        }
+        fill_whole();
+        more = !fill_q_.empty();
+    }
+    if (more) cv_.notify_all();
+    return whole_;
+}
+
+// The layers nearest to whole first, so that their stops go soonest.  Slots: free ones and those of the layers that
+// give way; never one in use or being read.
+void ExpertStream::fill_whole() {
+    if (fill_flight_ >= fill_max_) return;
+    std::vector<std::pair<int, int>> todo;   // (missing, layer)
+    for (int l = 0; l < nl_; ++l) {
+        if (!target_[(size_t) l] || whole_[(size_t) l]) continue;
+        int miss = 0;
+        for (int e = 0; e < ne_; ++e) miss += where_[(size_t) (l * NE + e)] < 0;
+        if (miss > 0) todo.push_back({miss, l});
+    }
+    std::sort(todo.begin(), todo.end());
+    for (const auto& [miss, l] : todo) {
+        const Cls& k = cls_[(size_t) lay_[(size_t) l].cls];
+        int s = k.tail;
+        for (int e = 0; e < ne_; ++e) {
+            if (where_[(size_t) (l * NE + e)] >= 0) continue;
+            if (fill_flight_ >= fill_max_) return;
+            for (; s >= 0; s = slots_[(size_t) s].prev) {
+                const Slot& x = slots_[(size_t) s];
+                if (x.state.load() == 0 && x.pin + (uint64_t) fence_lag_ < stamp_ && (x.layer < 0 || !target_[(size_t) x.layer])) break;
+            }
+            if (s < 0) break;
+            const int take = s;
+            s = slots_[(size_t) s].prev;
+            Slot& x = slots_[(size_t) take];
+            if (x.layer >= 0) {
+                const int key = x.layer * NE + x.e;
+                where_[(size_t) key] = -1;
+                smap_.as<uint32_t>()[key] = 0xFFFFFFFFu;
+            }
+            const int m = mode_;
+            mode_ = 0;   // not decode's own reads (arena_byte_hit_rate)
+            submit(take, l, e, false);
+            mode_ = m;
+            // submit queued its pieces as read-ahead: they move to the background queue
+            const int parts = x.left;
+            for (int p = 0; p < parts; ++p) {
+                Job j = pre_q_[pre_q_.size() - (size_t) parts + (size_t) p];
+                j.fill = true;
+                fill_q_.push_back(j);
+            }
+            pre_q_.erase(pre_q_.end() - parts, pre_q_.end());
+            x.pre = false;
+            x.fill = true;
+            ++fill_flight_;
+            lru_front(take);
+        }
+    }
+}
+
+void ExpertStream::quiesce() {
+    std::unique_lock<std::mutex> g(mu_);
+    done_cv_.wait(g, [&] { return outstanding_ == 0; });
+}
+
 void ExpertStream::hold_region(bool hold) {
     std::unique_lock<std::mutex> g(mu_);
     if (hold) {
+        if (full_on_) unlock_whole();   // the region's slots are emptied below, and the prompt takes others
         // nothing may be reading into those slots: the queued read-aheads are dropped, the running ones waited for
         std::vector<int> drop;
-        for (const Job& j : pre_q_)
-            if (slots_[(size_t) j.slot].state.load() == 1 && std::find(drop.begin(), drop.end(), j.slot) == drop.end())
-                drop.push_back(j.slot);
+        for (const auto* q : {&pre_q_, &fill_q_})
+            for (const Job& j : *q)
+                if (slots_[(size_t) j.slot].state.load() == 1 && std::find(drop.begin(), drop.end(), j.slot) == drop.end())
+                    drop.push_back(j.slot);
         for (int s : drop) cancel_slot(s);
         done_cv_.wait(g, [&] { return outstanding_ == 0; });
         for (int s : region_slots_) {
@@ -940,6 +1062,10 @@ void ExpertStream::hold_region(bool hold) {
             slots_[(size_t) s].state = 0;
             if (!retired_[(size_t) s]) lru_back(s);   // a retired slot's memory serves the prompt only
         }
+        if (full_on_) {
+            fill_whole();   // at once, not at the first window
+            cv_.notify_all();
+        }
     }
 }
 
@@ -953,6 +1079,7 @@ void ExpertStream::reset_stats() {
     wait_ms_ = host_ms_ = 0;
     miss_wait_ms_ = late_wait_ms_ = 0;
     miss_cuts_ = late_cuts_ = 0;
+    filled_ = turns_ = 0;
 }
 
 // The arena's structural invariants, as the stress test asserts them between windows (the failure it looks for is a
@@ -962,6 +1089,9 @@ void ExpertStream::reset_stats() {
 std::string ExpertStream::check_invariants() const {
     if (!ready()) return {};
     const uint32_t* sm = smap_.as<uint32_t>();
+    for (int l = 0; l < nl_; ++l)
+        for (int e = 0; whole_[(size_t) l] && e < ne_; ++e)
+            if (where_[(size_t) (l * NE + e)] < 0) return "layer " + std::to_string(l) + " is called whole and misses an expert";
     std::vector<int> seen((size_t) slots_.size(), -1);
     for (int l = 0; l < nl_; ++l)
         for (int e = 0; e < ne_; ++e) {
@@ -1025,6 +1155,10 @@ void ExpertStream::report(FILE* f) const {
         std::fprintf(f, "expert stream wait       per window: %.2f ms at %.1f cuts with a demand miss, %.2f ms at %.1f cuts "
                         "waiting only for late read-aheads; host work besides waiting %.2f ms\n",
                      miss_wait_ms_ / w, miss_cuts_ / w, late_wait_ms_ / w, late_cuts_ / w, (host_ms_ - wait_ms_) / w);
+    if (full_on_)
+        std::fprintf(f, "expert stream whole      %d of %d layers whole now (%d wanted); %.2f host stops per window instead of %d; "
+                        "%llu experts read in the background\n", full_layers_n(), nl_, full_targets_n(), turns_ / w, nl_,
+                     (unsigned long long) filled_);
     // The two numbers the arena is judged by: the BYTE hit rate, and the read-ahead's yield - how many of the
     // experts it fetched a window then asked for.  Both are 0 until a decode window has run.
     if (windows_)

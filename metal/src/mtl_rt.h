@@ -212,6 +212,9 @@ public:
     double run_graph_seg(const std::vector<Dispatch>& ds, const std::vector<int>& cuts, const std::vector<int>& waits,
                          void (*at_cut)(void*, int), void* user);
 
+    // The wait after the last segment spins for up to 20 ms before it blocks, as run_graph's does (off unless asked for).
+    void set_seg_tail_spin(bool on) { seg_tail_spin_ = on; }
+
     // WHERE run_graph_seg's WALL TIME GOES, which `gpu` alone cannot say.  The value it returns is
     // `GPUEndTime - GPUStartTime` of the one command buffer, and that span CONTAINS the host's turns: at every
     // cut the GPU signals a shared event and stalls until the host answers, so the returned span is not the time
@@ -294,6 +297,7 @@ private:
     uint64_t allocated_ = 0;
     SegTiming seg_tm_;
     int cut_period_ = 0;
+    bool seg_tail_spin_ = false;
     bool safe_math_locked_ = false;
 };
 

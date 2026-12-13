@@ -447,6 +447,17 @@ if(STRATA_BUILD_TESTS)
   add_test(NAME memory_pressure_test COMMAND memory_pressure_test)
   add_executable(speedy_defaults_test src/program/speedy_defaults_test.cpp)
   add_test(NAME speedy_defaults_test COMMAND speedy_defaults_test)
+  # the Mac engine's whole expert layers: the rules, and the real arena on Linux with memory standing in for Metal buffers
+  add_executable(metal_full_layers_test metal/tests/full_layers_test.cpp)
+  add_test(NAME metal_full_layers_test COMMAND metal_full_layers_test)
+  if(UNIX AND NOT APPLE)
+    find_package(Threads REQUIRED)
+    add_executable(metal_arena_whole_test metal/tests/host/arena_whole_test.cpp metal/src/engine/stream.cpp metal/src/gguf_lite.cpp)
+    target_include_directories(metal_arena_whole_test PRIVATE metal/tests/host/shim include metal/src)
+    target_compile_definitions(metal_arena_whole_test PRIVATE F_NOCACHE=F_GETFD F_RDAHEAD=F_GETFD)
+    target_link_libraries(metal_arena_whole_test PRIVATE Threads::Threads)
+    add_test(NAME metal_arena_whole_test COMMAND metal_arena_whole_test)
+  endif()
 endif()
 
 # ---- strata_plan ----------------------------------------------------------

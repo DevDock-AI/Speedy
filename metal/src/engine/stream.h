@@ -26,6 +26,7 @@
 #include "gguf_lite.h"
 #include "mtl_rt.h"
 
+#include <algorithm>
 #include <functional>
 #include <atomic>
 #include <condition_variable>
@@ -102,6 +103,15 @@ public:
         return s < 0 ? 0xFFFFFFFFu : code_[(size_t) s];
     }
     int ahead1() const { return prefetch_ ? pre_k_ : 0; }
+    // ---- whole layers (full_layers.h, STRATA_METAL_FULL_LAYERS=1): set by make_arena when the arena is big enough
+    bool full_on() const { return full_on_; }
+    // Before a decode window: the layers that cannot miss in it (1 = whole; none of their experts is evicted until the
+    // next prompt), and the next few missing experts of the others read in the background.
+    const std::vector<uint8_t>& begin_window();
+    void count_turns(size_t n) { turns_ += n; }   // the stops the window kept (report)
+    int full_targets_n() const;
+    int full_layers_n() const;                    // whole right now
+    void quiesce();                               // waits for every read queued or running (tests)
     // A model's own default read-ahead depth, for when STRATA_METAL_PREFETCH is not set (that variable always
     // wins).  Call after open(), before make_arena().  A model that never calls it keeps open()'s expert-size rule.
     void default_read_ahead(int k);
@@ -189,9 +199,9 @@ private:
     struct Lay { uint64_t g, gs, u, us, d, ds; int cls; };
     // `mode` is what the arena was doing when this slot's read was submitted: 0 the initial fill, 1 a decode
     // window, 2 a prompt chunk.  It is what lets the decode-only byte counter exist (arena_byte_hit_rate).
-    struct Slot { int16_t layer = -1; int16_t e = -1; int prev = -1, next = -1; bool pre = false; uint8_t mode = 0; int left = 0; uint64_t pin = 0; std::atomic<int> state{0}; };  // 0 idle, 1 queued, 2 reading
+    struct Slot { int16_t layer = -1; int16_t e = -1; int prev = -1, next = -1; bool pre = false; uint8_t mode = 0; int left = 0; bool fill = false; uint64_t pin = 0; std::atomic<int> state{0}; };  // 0 idle, 1 queued, 2 reading
     struct Cls { uint64_t pages = 0; int n = 0; int base = 0; int head = -1, tail = -1; };  // slot range [base, base+n)
-    struct Job { int slot; int layer, e, part; };   // part: slice * split_ + piece
+    struct Job { int slot; int layer, e, part; bool fill = false; };   // part: slice * split_ + piece
     void lru_unlink(int s);
     void lru_front(int s);
     void lru_back(int s);
@@ -204,6 +214,8 @@ private:
     void ahead(int ln, int T, const float* pred, int K);
     void submit(int slot, int l, int e, bool urgent);
     void wait_slot(int s);
+    void fill_whole();   // (mu_ held) tops up the background reads of the layers to be kept whole
+    void unlock_whole() { std::fill(whole_.begin(), whole_.end(), (uint8_t) 0); }
     uint8_t* standalone_region(uint64_t bytes);   // the prompt's buffers as their own allocation, when no region of the arena's slots takes them
 
     int fd_ = -1;
@@ -232,6 +244,13 @@ private:
     std::condition_variable cv_, done_cv_;
     std::deque<Job> urgent_q_, pre_q_;
     bool stop_ = false;
+    // whole layers: the layers to keep whole, the ones that are, and the background reads that complete them (their own
+    // queue: taken only when nothing else waits, by at most fill_threads_ threads, fill_max_ experts in flight)
+    bool full_want_ = false, full_on_ = false;
+    std::vector<uint8_t> target_, whole_;
+    std::deque<Job> fill_q_;
+    int fill_run_ = 0, fill_flight_ = 0, fill_max_ = 32, fill_threads_ = 4;
+    uint64_t filled_ = 0, turns_ = 0;
     int outstanding_ = 0;
     int nio_ = 6, pre_k_ = 10, pre_k2_ = 0, split_ = 2;
     int nl_ = 0;         // expert ordinals of this model (48 for Qwen, 41 for hy4-flash's trunk), from open()
