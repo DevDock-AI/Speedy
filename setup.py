@@ -738,6 +738,18 @@ def install_qwen4(a) -> int:
     return subprocess.run(qwen4_cmd(a)).returncode
 
 
+def qwen4_engine_used() -> bool:
+    """A config that runs the engine tools/setup_qwen4.py installs (build-qwen4/): a Qwen4 one, or GLM-5.3-Flash's."""
+    return (ROOT / "tools" / "setup_qwen4.py").exists() and \
+        bool(qwen4_installed() or (ROOT / "configs" / "mine" / "strata-glm53-flash.json").exists())
+
+
+def update_qwen4_engine() -> bool:
+    """The installed Qwen4 engine and picture reader brought to this version by the installer itself (nothing else is
+    touched); False when they stayed old (it says why)."""
+    return subprocess.run([sys.executable, str(ROOT / "tools" / "setup_qwen4.py"), "--update-engine"]).returncode == 0
+
+
 def own_folder_aliases(a) -> None:
     """--gguf-dir and --reuse-from mean the same, "my model files are in another folder", for every family: Qwen3.8 /
     Qwen3.6 / DeepSeek read --gguf-dir, the Qwen4 installer --reuse-from (Inkling has no installer: its preset points at
@@ -7392,14 +7404,26 @@ def update_install(have: list, a) -> int:
     an install before it starts the model, without starting it - the Python packages, the ready-made engine when this
     setup needs a newer one (MIN_ENGINE; a compiled engine when its source changed), each installed model's config
     upgrades and its draft subset.  No question is asked and the model files are not touched; a model still running
-    keeps its engine (update_installed_engine says to close it and run this again)."""
+    keeps its engine (update_installed_engine says to close it and run this again).  Returns 1 when an engine stayed
+    old, so speedy-update does not call that an update."""
     have = [p for p in have if model_config(p)]        # #549: a strata-*.json that is no model config is skipped
-    if not have:
+    q4 = qwen4_engine_used()
+    start, again = ("START-HERE.bat", "UPDATE.bat") if WIN else ("./setup.sh", "./update.sh")
+    if not have and not q4:
         say("  No model is installed in this Strata folder yet: run START-HERE.bat (Linux: ./setup.sh) to set it up -")
         say("  it finds an earlier install's model files next to it and reuses them.")
         return 0
     pip_install(runtime_packages(),
                 "numpy, jinja2, regex, pyyaml, tqdm, requests, pillow, psutil, textual (the screens)")
+    q4_ok = update_qwen4_engine() if q4 else True
+    if not have:
+        say()
+        if q4_ok:
+            ok(f"Strata is updated. Start the model with {start} when you want it.")
+        else:
+            warn("Strata's files are updated, but the Qwen4 engine was NOT (the reason is above). The model still starts "
+                 "with the old engine.")
+        return 0 if q4_ok else 1
     if not a.build:
         update_installed_engine(a.prebuilt)
     mtp_done: set = set()
@@ -7418,16 +7442,17 @@ def update_install(have: list, a) -> int:
         ok(f"{cfg.get('model_name', cfg_path.stem)}: up to date")
     ver = engine_version(Path(json.loads(have[0].read_text(encoding="utf-8-sig"))["exe"]))
     say()
-    start = "START-HERE.bat" if WIN else "./setup.sh"
+    if not q4_ok:
+        warn("the Qwen4 engine was NOT updated (the reason is above): Qwen4 still starts with the old one.")
     if any(ver) and tuple(ver) < MIN_ENGINE:             # #3653: the engine step failed above; "updated" would be untrue
         warn(f"Strata's files are updated, but the engine was NOT: it is still {'.'.join(map(str, ver))} and this Strata wants "
              f"{'.'.join(map(str, MIN_ENGINE))} or newer. The model still starts with the old engine.")
-        say(f"  Next step: check the internet connection (and that the model window is closed), then run {'UPDATE.bat' if WIN else './update.sh'} again; "
+        say(f"  Next step: check the internet connection (and that the model window is closed), then run {again} again; "
             "the line above this one says why the engine was not fetched.")
-        return 0
-    ok("Strata is updated" + (f" (engine {'.'.join(map(str, ver))})" if any(ver) else "") +
+        return 1
+    ok(("Strata is updated" if q4_ok else "The other models are updated") + (f" (engine {'.'.join(map(str, ver))})" if any(ver) else "") +
        f". Start the model with {start} when you want it.")
-    return 0
+    return 0 if q4_ok else 1
 
 
 def settings_summary(cfg: dict, port=None) -> str:
@@ -9591,7 +9616,10 @@ def main() -> int:
     plain_start = bool(have) and not (a.setup or a.model or a.family or a.check or a.no_start or a.update
                                       or a.calibrate or a.rollback_engine or a.data_dir)
     models_dir_given = a.models_dir is not None
-    data, elsewhere = data_folder_in_place() if plain_start else data_folder_for(a)   # the model files
+    # An update beside a Qwen4 install gathers nothing: its config (configs/mine) names the model files where they are,
+    # and moving them would break it.
+    in_place = plain_start or (a.update and qwen4_engine_used())
+    data, elsewhere = data_folder_in_place() if in_place else data_folder_for(a)   # the model files
     roots = [data, *elsewhere]
     if a.models_dir is None:
         a.models_dir = str(data / "models")

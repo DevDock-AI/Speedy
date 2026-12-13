@@ -7,3 +7,4 @@ tools.test_setup_qwen4_fresh_user
 tools.test_setup_qwen4_gguf
 tools.test_release_one_zip
 tools.test_setup_glm53
+tools.test_setup_qwen4_update

@@ -7,8 +7,10 @@
   ./speedy-update --rollback go back to what ran before the last update
 
 A git checkout fetches the tags, checks out the release tag (a fast-forward when main already contains it) and
-rebuilds the engine in the existing build dir (the arch it was configured for); the old commit and a copy of the old
-binary are kept for --rollback.  A ready-made (zip) install downloads the release's engine zip for this OS and card
+rebuilds the engine in the existing build dir (the arch it was configured for); an installed Qwen4 engine
+(build-qwen4/, tools/setup_qwen4.py) is brought to the release too.  The old commit and copies of the old binaries are
+kept for --rollback.  When an engine could not be updated this exits 1 and says what to run; the next ./speedy-update
+tries the Qwen4 engine again.  A ready-made (zip) install downloads the release's engine zip for this OS and card
 family, checks it (SHA256SUMS when the release has one, else GitHub's size and digest) and unpacks it beside the old
 one in engine-vX.Y.Z/; the running engine is never overwritten.
 """
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -34,6 +37,7 @@ ROOT = HERE.parent
 STATE = ".speedy-update"                     # <root>/.speedy-update/previous.json + the kept binaries
 WIN = sys.platform == "win32"
 EXE = "strata.exe" if WIN else "strata"
+SETUP_UPDATE = "START-HERE.bat --update" if WIN else "./setup.sh --update"
 FAMILY = {75: "rtx20", 86: "rtx30", 89: "rtx40", 120: "rtx50"}
 
 
@@ -136,6 +140,36 @@ def engine_binary(root=ROOT) -> Path | None:
     return None
 
 
+def qwen4_setup(root=ROOT):
+    """The checkout's tools/setup_qwen4.py, which knows the Qwen4 engine (as it is on disk now), or None."""
+    tool = root / "tools" / "setup_qwen4.py"
+    if not tool.exists():
+        return None
+    spec = importlib.util.spec_from_file_location("speedy_setup_qwen4", tool)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def qwen4_needs_update(root=ROOT) -> bool:
+    q = qwen4_setup(root)
+    return hasattr(q, "needs_update") and q.needs_update()
+
+
+def qwen4_files(root=ROOT) -> list:
+    """The installed Qwen4 engine, picture reader and their version stamps (there or not), for --rollback."""
+    q = qwen4_setup(root)
+    if not hasattr(q, "part_exe"):
+        return []
+    return [f for e in map(q.part_exe, q.PARTS) if e.exists() for f in (e, q.stamp_path(e))]
+
+
+def python(root=ROOT) -> str:
+    """The install's own Python (.venv), as setup.sh / START-HERE.bat use, else this one."""
+    p = root / ".venv" / ("Scripts/python.exe" if WIN else "bin/python")
+    return str(p) if p.exists() else sys.executable
+
+
 def save_state(root: Path, state: dict) -> None:
     d = root / STATE
     d.mkdir(exist_ok=True)
@@ -149,11 +183,28 @@ def load_state(root: Path) -> dict | None:
         return None
 
 
-def rebuild(root: Path) -> None:
+def step(cmd, root: Path) -> bool:
+    try:
+        return run(cmd, cwd=root, check=False).returncode == 0
+    except OSError as e:                               # e.g. no cmake
+        say(f"{cmd[0]}: {e}")
+        return False
+
+
+def update_qwen4(root: Path) -> bool:
+    return step([python(root), "tools/setup_qwen4.py", "--update-engine"], root)
+
+
+def rebuild(root: Path) -> list:
+    """Bring the engines to the checked out release; the commands to run again for what failed ([]: all done)."""
     if (root / "build" / "CMakeCache.txt").exists():   # the arch and options it was configured with stay
-        run(["cmake", "--build", "build", "--target", "strata", "-j", str(os.cpu_count() or 4)], cwd=root)
-    else:
-        run([sys.executable, "setup.py", "--update"], cwd=root)
+        cmd = ["cmake", "--build", "build", "--target", "strata", "-j", str(os.cpu_count() or 4)]
+        todo = [] if step(cmd, root) else [" ".join(cmd)]
+        q = qwen4_setup(root)                          # its own process compares versions: this one still has the old number
+        if hasattr(q, "used_parts") and any(q.used_parts()) and not update_qwen4(root):
+            todo.append(SETUP_UPDATE)
+        return todo
+    return [] if step([python(root), "setup.py", "--update"], root) else [SETUP_UPDATE]
 
 
 def update_git(latest: dict, yes: bool, root=ROOT, build=True) -> int:
@@ -175,14 +226,24 @@ def update_git(latest: dict, yes: bool, root=ROOT, build=True) -> int:
         (root / STATE).mkdir(exist_ok=True)
         shutil.copy2(exe, keep)
         state.update(binary=str(exe), binary_backup=str(keep))
+    for f in qwen4_files(root):
+        keep = None
+        if f.exists():
+            keep = root / STATE / f"{f.relative_to(root).as_posix().replace('/', '_')}.{head[:8]}"
+            keep.parent.mkdir(exist_ok=True)
+            shutil.copy2(f, keep)
+        state.setdefault("qwen4", []).append([str(f), str(keep) if keep else None])
     save_state(root, state)
     ff = branch and subprocess.run(["git", "merge-base", "--is-ancestor", "HEAD", tag], cwd=root).returncode == 0
     if ff:
         run(["git", "merge", "--ff-only", tag], cwd=root)
     else:
         run(["git", "checkout", "--detach", tag], cwd=root)
-    if build:
-        rebuild(root)
+    todo = rebuild(root) if build else []
+    if todo:
+        say(f"The files are at {tag}, but an engine was NOT updated (the reason is above); it is still the old one. Run:\n  "
+            + "\n  ".join(todo) + f"\nor go back to {head[:8]}: ./speedy-update --rollback")
+        return 1
     say(f"Updated to {tag}. Restart the server to use it; ./speedy-update --rollback goes back to {head[:8]}.")
     return 0
 
@@ -198,6 +259,7 @@ def rollback(root=ROOT, yes=False) -> int:
         return 0
     if not confirm(f"Go back to {st['commit'][:8]} (v{st.get('from')})?", yes):
         return 1
+    qwen4_there = bool(qwen4_files(root))
     if st.get("branch"):
         run(["git", "checkout", st["branch"]], cwd=root)
         run(["git", "reset", "--keep", st["commit"]], cwd=root)
@@ -206,6 +268,17 @@ def rollback(root=ROOT, yes=False) -> int:
     if st.get("binary_backup") and Path(st["binary_backup"]).exists():
         shutil.copy2(st["binary_backup"], st["binary"])
         say(f"Engine binary restored from {st['binary_backup']}.")
+    for f, keep in st.get("qwen4") or []:
+        if keep is None:                               # an engine from before the version stamps
+            Path(f).unlink(missing_ok=True)
+        elif Path(keep).exists():                      # moved into place: the old one may still be running
+            new = Path(f).with_name(Path(f).name + ".rollback")
+            shutil.copy2(keep, new)
+            os.replace(new, f)
+            say(f"{f} restored.")
+    if not st.get("qwen4") and qwen4_there:
+        say("The Qwen4 engine was not kept by that update: the one in build-qwen4/ stays. For the older one, delete "
+            f"build-qwen4/{EXE} and run the Qwen4 setup again.")
     say("Rolled back. Restart the server.")
     return 0
 
@@ -268,7 +341,19 @@ def main(argv=None, opener=None) -> int:
         say(f"Could not reach GitHub ({type(e).__name__}): nothing checked.")
         return 2
     if not update_check.is_newer(latest["version"], SPEEDY_VERSION):
-        say(f"Speedy v{SPEEDY_VERSION} is up to date (latest release: v{latest['version']}).")
+        if not qwen4_needs_update(ROOT):
+            say(f"Speedy v{SPEEDY_VERSION} is up to date (latest release: v{latest['version']}).")
+            return 0
+        say(f"Speedy's files are v{SPEEDY_VERSION} (the latest release), but the Qwen4 engine is from an earlier version.")
+        if a.check:
+            return 10
+        if not confirm("Update the Qwen4 engine?", a.yes):
+            say("Nothing changed.")
+            return 1
+        if not update_qwen4(ROOT):
+            say(f"The Qwen4 engine was NOT updated (the reason is above). Run: {SETUP_UPDATE}")
+            return 1
+        say("Updated the Qwen4 engine. Restart the server to use it.")
         return 0
     say(f"Speedy v{latest['version']} is available (you run v{SPEEDY_VERSION}): {latest['url']}")
     if a.check:

@@ -35,6 +35,7 @@ class Update(unittest.TestCase):
         with mock.patch.object(setup, "pip_install") as pip, \
                 mock.patch.object(setup, "update_installed_engine") as eng, \
                 mock.patch.object(setup, "refresh_draft_vocab") as dv, \
+                mock.patch.object(setup, "qwen4_engine_used", return_value=False), \
                 mock.patch.object(setup, "start") as start, \
                 mock.patch("subprocess.call") as call, \
                 contextlib.redirect_stdout(out):

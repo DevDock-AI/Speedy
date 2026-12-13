@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import urllib.error
 import zipfile
 from pathlib import Path
@@ -226,7 +227,8 @@ class Updater(unittest.TestCase):
 
     def test_check_exit_codes(self):
         self.assertEqual(upd.main(["--check"], opener=Opener({uc.LATEST_URL: release("v99.0.0")})), 10)
-        self.assertEqual(upd.main(["--check"], opener=Opener({uc.LATEST_URL: release("v0.0.1")})), 0)
+        with mock.patch.object(upd, "qwen4_needs_update", return_value=False):
+            self.assertEqual(upd.main(["--check"], opener=Opener({uc.LATEST_URL: release("v0.0.1")})), 0)
         self.assertEqual(upd.main(["--check"], opener=Opener({uc.LATEST_URL: urllib.error.URLError("x")})), 2)
 
     def test_git_update_and_rollback(self):

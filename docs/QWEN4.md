@@ -124,6 +124,9 @@ Each engine build is compiled for one model shape, so Qwen4 has its own engine (
 Linux release zip `strata-linux-x64-<family>.zip` carries one `strata` that holds every engine (Qwen3.8-Flash-Next,
 Qwen4, Inkling 2, DeepSeek-V4.1) and picks the right one from the model file; on Windows the Qwen4 engine is still
 `strata-qwen4` in `strata-windows-x64-<family>-qwen4.zip`.
+`./speedy-update`, `./setup.sh --update` and running the Qwen4 setup again bring it and the picture reader to the installed
+Speedy version (`strata.speedy.json` beside each says which one it is from): compiled again when you compiled it, else
+downloaded. If that fails the old engine stays; an `--engine` of your own is never touched.
 
 ## Bigger files (`--quant Q6_K`, `--quant Q8_0`)
 

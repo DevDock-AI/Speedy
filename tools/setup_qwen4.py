@@ -595,14 +595,193 @@ def release_digest(version: str, asset: str) -> tuple | None:
     return None
 
 
-def prebuilt(arch: str, dry: bool) -> bool:
+# -- which release the engine and the picture reader came from -----------------------------------------------------
+# A stamp beside each file (strata.speedy.json) says which Speedy version installed it and how.  No stamp (an install from
+# before the stamps), another version, or a file of another size: the file is not this release's and is replaced.
+PARTS = ("engine", "vision")
+UPDATE_CMD = "START-HERE.bat --update" if WIN else "./setup.sh --update"
+
+
+def speedy_version() -> str:
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from serve.version import SPEEDY_VERSION
+    return SPEEDY_VERSION
+
+
+def part_exe(part: str) -> Path:
+    return (ROOT / "build-qwen4" / ("strata" + EXE) if part == "engine"
+            else ROOT / "build-vision-qwen4" / "bin" / ("strata-vision" + EXE))
+
+
+def part_build_dir(part: str) -> Path:
+    return ROOT / ("build-qwen4" if part == "engine" else "build-vision-qwen4")
+
+
+def stamp_path(exe: Path) -> Path:
+    return exe.with_name(exe.name + ".speedy.json")
+
+
+def read_stamp(exe: Path) -> dict:
+    """{"version", "source", "size"}, or {} when there is none for this very file."""
+    try:
+        s = json.loads(stamp_path(exe).read_text(encoding="utf-8"))
+        return s if s["size"] == exe.stat().st_size else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def write_stamp(exe: Path, source: str) -> None:
+    stamp_path(exe).write_text(json.dumps({"version": speedy_version(), "source": source, "size": exe.stat().st_size})
+                               + "\n", encoding="utf-8")
+
+
+def part_current(part: str) -> bool:
+    return read_stamp(part_exe(part)).get("version") == speedy_version()
+
+
+def compiled_here(part: str) -> bool:
+    """Was it compiled in this folder (then it is compiled again, not replaced by a download)?"""
+    s = read_stamp(part_exe(part))
+    return s.get("source") == "compiled" if s else (part_build_dir(part) / "CMakeCache.txt").exists()
+
+
+def locked(exe: Path) -> bool:
+    """Windows keeps a running program's file locked; Linux lets it be replaced (the running one goes on)."""
+    if not WIN or not exe.exists():
+        return False
+    try:
+        with open(exe, "r+b"):
+            return False
+    except OSError:
+        return True
+
+
+def compile_part(part: str, dry: bool, llama: Path | None = None) -> None:
+    """Compile into the part's build folder; a build that fails leaves the file that was there."""
+    exe, bdir = part_exe(part), part_build_dir(part)
+    configured = exe.exists() and (bdir / "CMakeCache.txt").exists()     # its generator, cards and options stay
+    keep = exe.with_name(exe.name + ".keep")
+    have = exe.exists() and not dry
+    if have:
+        shutil.copy2(exe, keep)
+    try:
+        if part == "vision":
+            run(["cmake", "-S", ROOT / "tools" / "vision", "-B", bdir, f"-DLLAMA_DIR={llama or get_llama_cpp(dry)}",
+                 *([] if configured else ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DSTRATA_PORTABLE=OFF"])], dry)
+        elif not configured:
+            run(["cmake", "-S", ROOT, "-B", bdir, "-G", "Ninja", *ENGINE_FLAGS,
+                 f"-DCMAKE_CUDA_ARCHITECTURES={cuda_arch()}"], dry)
+        run(["cmake", "--build", bdir, "--target", "strata" if part == "engine" else "strata-vision", "-j"], dry)
+        if not dry:
+            write_stamp(exe, "compiled")
+    except BaseException:                                # Ctrl+C too
+        if have:
+            os.replace(keep, exe)
+        raise
+    if have:
+        keep.unlink(missing_ok=True)
+
+
+def refresh(part: str, dry: bool, build: bool = False, llama: Path | None = None) -> bool:
+    """Make the engine or the picture reader this Speedy version's: nothing to do when its stamp says so, compiled again
+    when it was compiled here (or `build`), else the release's ready-made one.  False: an older one was there, could not be
+    replaced and is kept (said here).  With none there, a failure stops the setup."""
+    exe, version = part_exe(part), speedy_version()
+    name = "Qwen4 engine" if part == "engine" else "picture reader"
+    if part_current(part):
+        say(f"  have the {name} of v{version}")
+        return True
+    if not exe.exists():
+        if part == "vision" or build or not prebuilt(cuda_arch(), dry):
+            compile_part(part, dry, llama)
+        return True
+    old = read_stamp(exe).get("version")
+    say(f"  the installed {name} is from {'v' + old if old else 'an earlier version'}: updating it to v{version}")
+    compiled = build or compiled_here(part)
+    try:
+        # the zip brings both: a reader compiled here is left to its own step
+        parts = [part] if part == "vision" or compiled_here("vision") else list(PARTS)
+        if not dry and any(locked(part_exe(p)) for p in ([part] if compiled else parts)):
+            raise SystemExit("it is running: stop the model (close its window) first")
+        if compiled:
+            compile_part(part, dry, llama)
+            return True
+        if not compute_caps():                           # cuda_arch() would guess a card
+            raise SystemExit("nvidia-smi did not answer, so the card is not known")
+        drv = driver_version()
+        if drv is not None and drv < MIN_DRIVER:
+            raise SystemExit(f"it needs NVIDIA driver {MIN_DRIVER} or newer, this PC has {drv}")
+        if not prebuilt(cuda_arch(), dry, parts):
+            raise SystemExit(f"the ready-made one of v{version} could not be fetched")
+        return True
+    except (Exception, SystemExit) as e:                 # noqa: BLE001 - whatever it was, the old one still works
+        say(f"  WARNING: the {name} was NOT updated: {e}\n  The old one is kept and still works: {exe}")
+        if compiled and not build and not read_stamp(exe):
+            say(f"  (To use the ready-made one instead of compiling, delete {part_build_dir(part) / 'CMakeCache.txt'})")
+        return False
+
+
+def used_parts() -> tuple:
+    """(the parts the configs in configs/mine use from this folder, the engines of your own they name instead)."""
+    def key(p) -> str:
+        p = os.path.join(ROOT, str(p))                   # an absolute path stays as it is
+        n = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+        return os.path.normcase(n[:-4] if n.lower().endswith(".exe") else n)
+    ours = {key(part_exe(p)): p for p in PARTS}
+    used, own = set(), []
+    for f in sorted((ROOT / "configs" / "mine").glob("strata-*.json")):
+        try:
+            cfg = json.loads(f.read_text(encoding="utf-8-sig"))
+            exes = [cfg["exe"], (cfg.get("vision") or {}).get("exe")]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        used |= {ours[key(x)] for x in exes if x and key(x) in ours}
+        if key(exes[0]) not in ours and f.name.startswith("strata-qwen4-"):
+            own.append(exes[0])
+    return used, list(dict.fromkeys(own))
+
+
+def needs_update() -> bool:
+    """An installed config uses an engine or picture reader of this folder that is not this version's."""
+    return any(not part_current(p) for p in used_parts()[0])
+
+
+def update_engine(dry: bool = False) -> int:
+    """--update-engine (setup.py --update, speedy-update): only the engine and picture reader the installed configs use.
+    No question, no model file, no config is written.  1: something stayed old."""
+    used, own = used_parts()
+    for exe in own:
+        say(f"  {exe}: your own engine, not touched (build it again yourself when you want this version's)")
+    stale = [p for p in PARTS if p in used and not part_current(p)]
+    if used and not stale:
+        say(f"  the Qwen4 engine is v{speedy_version()}'s already")
+    failed = False
+    try:
+        if "engine" in stale and not compiled_here("engine"):
+            pip_cuda_libs(dry)                           # first: the new engine may need newer ones than the old
+        for p in stale:
+            if part_current(p):                          # came in the engine's zip
+                continue
+            if failed and not compiled_here(p):          # the same zip: said once
+                continue
+            failed = not refresh(p, dry) or failed
+    except (Exception, SystemExit) as e:                 # noqa: BLE001
+        say(f"  WARNING: the Qwen4 engine was NOT updated: {e}")
+        failed = True
+    if failed:
+        say(f"  To try again: {UPDATE_CMD}")
+    return int(failed)
+
+
+def prebuilt(arch: str, dry: bool, parts=PARTS) -> bool:
     """The release's Qwen4 engine + strata-vision-qwen4 into build-qwen4/ and build-vision-qwen4/bin/ (False: none fits).
-    The engine is the zip's strata-qwen4 (Windows, Linux up to 0.7.1) or its one-engine strata (Linux 0.7.2+)."""
+    The engine is the zip's strata-qwen4 (Windows, Linux up to 0.7.1) or its one-engine strata (Linux 0.7.2+).  They are
+    unpacked aside and moved into place, so an installed (even running) engine is there until the new one is complete."""
     fam = FAMILY_OF_ARCH.get(arch)
     if fam is None:
         return False
-    sys.path.insert(0, str(ROOT))
-    from serve.version import SPEEDY_VERSION
+    SPEEDY_VERSION = speedy_version()
     urls = [RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam)]
     if not WIN:
         urls.append(LEGACY_RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam))
@@ -624,7 +803,7 @@ def prebuilt(arch: str, dry: bool) -> bool:
         try:
             download(url, z, *(pub or (None, None)), dry)
         except OSError as e:
-            say(f"  not available ({e}): compiling instead")
+            say(f"  not available ({e})")
             return False
         except SystemExit:
             drop = [z, z.with_name(z.name + ".done")]
@@ -635,18 +814,28 @@ def prebuilt(arch: str, dry: bool) -> bool:
         break
     else:
         return False
-    with zipfile.ZipFile(z) as f:
-        names = set(f.namelist())
-        eng = "strata-qwen4" + EXE if "strata-qwen4" + EXE in names else "strata" + EXE   # one-engine zip: strata
-        f.extract(eng, z.parent)
-        f.extract("strata-vision-qwen4" + EXE, z.parent)
-    if eng != "strata" + EXE:
-        (z.parent / eng).replace(z.parent / ("strata" + EXE))
-    vbin = ROOT / "build-vision-qwen4" / "bin"
-    vbin.mkdir(parents=True, exist_ok=True)
-    (z.parent / ("strata-vision-qwen4" + EXE)).replace(vbin / ("strata-vision" + EXE))
-    for p in (z.parent / ("strata" + EXE), vbin / ("strata-vision" + EXE)):
-        p.chmod(0o755)
+    new = z.parent / "new"
+    try:
+        shutil.rmtree(new, ignore_errors=True)
+        with zipfile.ZipFile(z) as f:
+            names = set(f.namelist())
+            eng = "strata-qwen4" + EXE if "strata-qwen4" + EXE in names else "strata" + EXE   # one-engine zip: strata
+            member = {"engine": eng, "vision": "strata-vision-qwen4" + EXE}
+            for p in parts:
+                f.extract(member[p], new)
+        for p in parts:
+            exe = part_exe(p)
+            exe.parent.mkdir(parents=True, exist_ok=True)
+            (new / member[p]).chmod(0o755)
+            os.replace(new / member[p], exe)
+            write_stamp(exe, "prebuilt")
+    except (zipfile.BadZipFile, KeyError) as e:          # damaged, or not the zip we know: never reused
+        for f in (z, z.with_name(z.name + ".done")):
+            f.unlink(missing_ok=True)
+        raise SystemExit(f"the ready-made engine's zip is not usable ({e}): it was deleted. Run this again; if it "
+                         "repeats, use --build") from e
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
     return True
 
 
@@ -1041,9 +1230,14 @@ def main(argv=None) -> int:
                          "expert types are checked against what the engine runs")
     ap.add_argument("--ple-gguf", metavar="PATH",
                     help="with --gguf: the per-layer-embedding file (default: shard 2 next to shard 1, or the file itself)")
+    ap.add_argument("--update-engine", action="store_true",
+                    help="only bring the installed engine and picture reader to this Speedy version (setup.py --update "
+                         "runs it): no model download, no config change")
     ap.add_argument("--dry-run", action="store_true", help="print the steps only")
     ap.add_argument("--yes", action="store_true", help="no questions")
     a = ap.parse_args(argv)
+    if a.update_engine:
+        return update_engine(a.dry_run)
     dry, vision = a.dry_run, not a.no_vision
     mdir = Path(a.models_dir).resolve() / "qwen4-35b-a3b"
     SEARCH_DIRS[:] = [Path(a.models_dir).resolve(), *(Path(d).expanduser().resolve() for d in a.reuse_from), hf_cache_dir()]
@@ -1113,11 +1307,10 @@ def main(argv=None) -> int:
     env = {**os.environ, "STRATA_GGUF_PY": str(llama / "gguf-py")}
 
     say("3. engine (Qwen4 shape)")
-    engine = Path(a.engine) if a.engine else ROOT / "build-qwen4" / ("strata" + EXE)
-    if not engine.exists() and (a.build or not prebuilt(cuda_arch(), dry)):
-        run(["cmake", "-S", ROOT, "-B", ROOT / "build-qwen4", "-G", "Ninja", *ENGINE_FLAGS,
-             f"-DCMAKE_CUDA_ARCHITECTURES={cuda_arch()}"], dry)
-        run(["cmake", "--build", ROOT / "build-qwen4", "--target", "strata", "-j"], dry)
+    engine = Path(a.engine) if a.engine else part_exe("engine")
+    kept = []                                    # what stayed an earlier version's (an --engine of your own is never touched)
+    if (not a.engine or not engine.exists()) and not refresh("engine", dry, a.build):
+        kept.append("engine")
     if not a.engine:
         say("  NVIDIA cuBLAS + CUDA runtime (pip, ~0.4 GB; the engine loads them)")
         pip_cuda_libs(dry)
@@ -1137,11 +1330,10 @@ def main(argv=None) -> int:
 
     if vision:
         say("5. picture reader (strata-vision, CPU)")
-        vexe = ROOT / "build-vision-qwen4" / "bin" / ("strata-vision" + EXE)
-        if not vexe.exists():
-            run(["cmake", "-S", ROOT / "tools" / "vision", "-B", ROOT / "build-vision-qwen4", "-G", "Ninja",
-                 "-DCMAKE_BUILD_TYPE=Release", f"-DLLAMA_DIR={llama}", "-DSTRATA_PORTABLE=OFF"], dry)
-            run(["cmake", "--build", ROOT / "build-vision-qwen4", "--target", "strata-vision", "-j"], dry)
+        if kept and part_exe("vision").exists() and not compiled_here("vision"):
+            say("  kept as it is, like the engine (they come in one zip)")
+        elif not refresh("vision", dry, llama=llama):
+            kept.append("picture reader")
 
     say("6. config")
     preset, used = (None, []) if a.generate else pick_preset(cards, a.context)
@@ -1204,6 +1396,9 @@ def main(argv=None) -> int:
             "--conversation-cache-mib in the config")
     say(f"\nYour config: {out.resolve()} (start it with ./setup.sh, or the command above; "
         "configs live in configs/mine/, there is no model.json)")
+    if kept:
+        say(f"\nWARNING: the {' and the '.join(kept)} could NOT be updated to v{speedy_version()} (the reason is above); the "
+            f"old one is kept and used. To try again: {UPDATE_CMD}")
     if gen:
         say("\nTip: point an AI coding agent at this repository to tune this preset for your cards (README: "
             "\"Make it faster on your hardware\", docs/TUNING.md).")
