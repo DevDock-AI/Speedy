@@ -17,11 +17,13 @@ Run strong open models at home, on gaming cards or a Mac, and plug them into the
 
 </div>
 
-## New in 0.7.3
+## New in 0.7.4
 
-- 🍎 **Speedy runs on Apple Silicon Macs.** Qwen4-35B-A3B at **47 tok/s with 200K context** on a 32 GB M2 Pro.
-- 🧩 **New model: GLM-5.3-Flash** (experimental). Text, pictures and tool calls on two gaming cards plus system RAM.
-- 🎯 **More accurate Qwen4 on small cards.** A shortcut that hurt answers on cards up to 13 GB is now off by default; writing is slower there.
+- 🔄 **Updates that really update.** `./speedy-update` now also replaces the Qwen4 engine; before, it kept the old one.
+- ⚡ **Qwen4 writes about 3% faster** on two or more NVIDIA cards (UD-Q4_K_XL).
+- 🔍 **[What is lossy](docs/QWEN4.md#what-is-lossy-besides-the-quant)**: one honest list, and how to turn the settings off.
+
+<sub>New in 0.7.3: Apple Silicon Macs, GLM-5.3-Flash (experimental), more accurate Qwen4 on small cards.</sub>
 
 ## Speed
 
