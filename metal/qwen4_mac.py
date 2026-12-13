@@ -37,15 +37,26 @@ def run(cmd, env=None):
 
 
 def missing_gb(quant: str, mdir: Path, gguf_dir: Path | None = None) -> float:
-    """Disk space (GB) the files that are not there yet will take: the downloads, the trunk copy, the pack, the drafters."""
+    """Disk space (GB) the files that are not there yet will take: the downloads, the trunk copy, the pack, the drafters.
+    What an interrupted setup already wrote is on the disk, so it is not counted again."""
     shard_gb, ple_gb = Q.QUANTS[quant][0] / 1e9, Q.ple(quant)[0] / 1e9
     s1 = (gguf_dir / Path(Q.shard(quant, 1)).name) if gguf_dir else mdir / Q.shard(quant, 1)
     trunk = trunk_of(s1)
-    need = 0.0 if made(trunk) else shard_gb
+    def left(f: Path, gb: float) -> float:
+        return 0.0 if made(f) or gb - held_gb(f) < 0.05 else gb - held_gb(f)
+    need = left(trunk, shard_gb)
     if not gguf_dir:
-        need += 0.0 if s1.exists() or made(trunk) else shard_gb
-        need += 0.0 if any((mdir / Q.shard(q, 2)).exists() for q in Q.QUANTS) else ple_gb
+        need += 0.0 if made(trunk) else left(s1, shard_gb)
+        need += min(left(mdir / Q.shard(q, 2), ple_gb) for q in Q.QUANTS)
     return need + (4.0 if need else 0.0)   # the pack and the two draft layers
+
+
+def held_gb(f: Path) -> float:
+    """What a half-written file takes on the disk now (its blocks: a sparse file counts for what was written)."""
+    try:
+        return f.stat().st_blocks * 512 / 1e9
+    except OSError:
+        return 0.0
 
 
 def trunk_of(s1: Path) -> Path:

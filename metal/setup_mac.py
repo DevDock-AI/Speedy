@@ -387,8 +387,11 @@ def main_qwen4(a) -> int:
         S.warn("pictures are not set up for Qwen4 on a Mac yet: this model will read text only")
     need = Q4.missing_gb(quant, mdir, Path(a.gguf_dir) if a.gguf_dir else None)
     free = S.free_gb(mdir)
+    S.ok(f"model files go to {mdir} (--data-dir picks another folder)")
     if free < need:
-        S.warn(f"about {need:.0f} GB are needed on the disk ({free:.0f} GB free): kept as you chose; it may run out")
+        S.confirm_risk(f"about {need:.0f} GB more are needed on that disk and {free:.0f} GB are free: it would run out of space", False, a.yes,
+                       f"not enough disk space: {need:.0f} GB needed, {free:.0f} GB free in {mdir}",
+                       "free some space, or put the model on another disk with --data-dir DIR, then run the same command again")
     S.step(3, "Python packages")
     S.pip_install(S.requirement_lines() if S.REQUIREMENTS.exists() else S.PY_PACKAGES, "numpy, jinja2, ...")
     S.step(4, "the Metal engine, built for the Qwen4-35B-A3B shape")
@@ -396,7 +399,12 @@ def main_qwen4(a) -> int:
         (SHAPE_DIRS["qwen4_35b"] / "BUILD.json").unlink(missing_ok=True)
     exe = build_engine(S.get_llama_cpp(), shape="qwen4_35b")
     S.step(5, "the model files, the pack and the draft layer")
-    f = Q4.prepare(quant, mdir, Path(a.gguf_dir) if a.gguf_dir else None)
+    try:
+        f = Q4.prepare(quant, mdir, Path(a.gguf_dir) if a.gguf_dir else None)
+    except (OSError, SystemExit):
+        if S.free_gb(mdir) < 1.0:
+            S.fail(f"the disk is full ({mdir})", "free some space, then run the same command again: it continues where it stopped")
+        raise
     S.step(6, "writing the start script")
     port = a.port or 8080
     tag = "qwen4-" + quant.lower()
