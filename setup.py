@@ -727,6 +727,16 @@ def start_qwen4(cfg: Path, port=None) -> int:
     return subprocess.run(cmd).returncode
 
 
+def qwen4_models_dir(roots: list) -> Path | None:
+    """The models folder an installed Qwen4 config uses, when it is one of these data folders': installing again goes
+    there, so nothing is downloaded twice."""
+    for cfg in qwen4_installed():
+        for root in roots:
+            if config_paths(cfg, root) and (root / "models" / "qwen4-35b-a3b").is_dir():
+                return root / "models"
+    return None
+
+
 def install_qwen4(a) -> int:
     """Hand over to tools/setup_qwen4.py (a source checkout: the packaged Terminal does not carry the Qwen4 installer)."""
     if not (ROOT / "tools" / "setup_qwen4.py").exists():
@@ -735,6 +745,7 @@ def install_qwen4(a) -> int:
              "--family qwen4); docs/QWEN4.md")
     if not getattr(a, "dry_run", False):               # #51: the pack step needs numpy (iq_pack), as the other paths do
         pip_install(runtime_packages(), "numpy, jinja2, regex, pyyaml, tqdm, requests, pillow, psutil, textual (the screens)")
+    a.models_dir = qwen4_models_dir(getattr(a, "_data_roots", [])) or a.models_dir
     return subprocess.run(qwen4_cmd(a)).returncode
 
 
@@ -6611,6 +6622,45 @@ def repoint_config(cfg_file: Path, old: Path, new: Path) -> None:
         write_config(cfg_file, new_cfg)
 
 
+def mine_configs(folder: Path) -> list:
+    """The configs of configs/mine (Qwen4's, GLM-5.3-Flash's, your own): they name their model files where they are, which
+    can be <folder>/models, and setup never rewrites them when it gathers model files."""
+    return sorted(model_config_files(folder / "configs" / "mine"))
+
+
+def config_paths(cfg_file: Path, folder: Path) -> list:
+    """The paths a config names inside `folder`'s models / packs / mtp ([] when the config cannot be read)."""
+    try:
+        todo, found = [json.loads(cfg_file.read_text(encoding="utf-8-sig"))], []
+    except (OSError, ValueError):
+        return []
+    roots = [os.path.normcase(os.path.join(b, d)) + os.sep for b in {str(folder), os.path.realpath(folder)} for d in DATA_ITEMS]
+    while todo:
+        v = todo.pop()
+        if isinstance(v, dict):
+            todo += v.values()
+        elif isinstance(v, list):
+            todo += v
+        elif isinstance(v, str) and os.path.isabs(v) and any(
+                os.path.normcase(x).startswith(r) for x in (v, os.path.realpath(v)) for r in roots):   # realpath: a link into it
+            found.append(v)
+    return found
+
+
+def repair_moved_configs() -> None:
+    """Up to 0.7.3 setup could move <this folder>/models into the data folder under a config of configs/mine.  Such a
+    config is pointed at the files there, only when every file it misses is there."""
+    new = data_folder_in_place()[0]
+    for f in mine_configs(home()):
+        gone = [Path(p) for p in config_paths(f, home()) if not Path(p).exists()]
+        if not gone or not all(p.is_relative_to(home()) and (new / p.relative_to(home())).exists() for p in gone):
+            continue
+        bak = f.with_name(f"{f.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+        shutil.copy2(f, bak)
+        repoint_config(f, home(), new)
+        ok(f"{f.name}: its model files were moved to {new} earlier; it names them there now (the old config: {bak.name})")
+
+
 def library_size_gb(folder: Path) -> float:
     """The GB of model files (models, packs, mtp) in a data folder."""
     total = 0
@@ -6690,6 +6740,7 @@ def data_folder(requested: str | None, move: bool = False, yes: bool = True, set
         if not held:
             move = True                                 # nothing to lose track of: the new folder becomes the default
     seen = set()
+    mine = [c for f in dict.fromkeys([home(), *other_installs(settings)]) for c in mine_configs(f)]
     for folder in sources:
         key = os.path.normcase(str(folder))
         if key in seen:
@@ -6699,6 +6750,11 @@ def data_folder(requested: str | None, move: bool = False, yes: bool = True, set
             continue
         if not same_drive(folder, dest):
             elsewhere.append(folder)                    # another drive: used where it is (no 70 GB copy)
+            continue
+        user = next((c for c in mine if config_paths(c, folder)), None)
+        if user is not None:                            # moving them would break that config: used where they are too
+            elsewhere.append(folder)
+            say(f"  The model files in {folder} stay there: {user.name} uses them.")
             continue
         # the downloads merge file by file (the same file wherever it came from); a prepared pack or MTP layer moves
         # whole or not at all, so two copies are never mixed
@@ -9613,7 +9669,9 @@ def main() -> int:
     # A plain start of an installed model finds everything where it already is: it creates, moves and copies nothing
     # (the model paths are in the run config; the data folder is the one settings.json remembers).  Setting up, checking,
     # tuning and updating look for and gather the model files (data_folder).
-    plain_start = bool(have) and not (a.setup or a.model or a.family or a.check or a.no_start or a.update
+    if not a.check:
+        repair_moved_configs()
+    plain_start = bool(have or qwen4_installed()) and not (a.setup or a.model or a.family or a.check or a.no_start or a.update
                                       or a.calibrate or a.rollback_engine or a.data_dir)
     models_dir_given = a.models_dir is not None
     # An update beside a Qwen4 install gathers nothing: its config (configs/mine) names the model files where they are,
@@ -9621,6 +9679,7 @@ def main() -> int:
     in_place = plain_start or (a.update and qwen4_engine_used())
     data, elsewhere = data_folder_in_place() if in_place else data_folder_for(a)   # the model files
     roots = [data, *elsewhere]
+    a._data_roots = [] if models_dir_given else roots
     if a.models_dir is None:
         a.models_dir = str(data / "models")
 
@@ -9707,6 +9766,7 @@ def main() -> int:
                            "vram_reserve_mib": a.vram_reserve_mib, "open_browser": a.browser})
         data, elsewhere = data_folder_for(a)      # "install another model": now the model files are gathered
         roots = [data, *elsewhere]
+        a._data_roots = [] if models_dir_given else roots
         if not models_dir_given:
             a.models_dir = str(data / "models")
 
