@@ -1,0 +1,41 @@
+name: Mac build
+
+on:
+  push:
+    branches: [exp/fast-mac]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metal:
+    name: Metal engine (${{ matrix.shape }})
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shape: [qwen4_35b, flash_next]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python packages
+        run: python -m pip install -r requirements.txt -r requirements-build.txt
+      - name: Build as setup does
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path[:0] = ["metal", "."]
+          import setup_mac as m
+          m.build_engine(m.S.get_llama_cpp(), shape="${{ matrix.shape }}")
+          PY
+      - name: Rules test
+        run: |
+          D=$([ "${{ matrix.shape }}" = qwen4_35b ] && echo build-metal-qwen4 || echo build-metal)
+          ninja -C "$D" full_layers_test && "$D/full_layers_test"
+      - name: Build log on failure
+        if: failure()
+        run: tail -n 120 build-metal*/build.log
