@@ -1,5 +1,5 @@
 // src/prefill/gdn_c16.cuh - the prompt path's DeltaNet recurrence in chunks of 16 tokens on the tensor cores
-// (STRATA_GDN_FUSED16=1, opt-in), sm_80+, about 38 KB of shared memory a block: it fits the 99-KB cards (sm_86).
+// (SPEEDY_GDN_FUSED16=1, opt-in), sm_80+, about 38 KB of shared memory a block: it fits the 99-KB cards (sm_86).
 //
 // Derived from NInfer (https://github.com/Neroued/ninfer, commit dc60e8e9), Copyright (c) Neroued and the NInfer
 // contributors, licensed under the Apache License, Version 2.0 (licenses/NInfer-Apache-2.0.txt):
@@ -16,7 +16,7 @@
 //     global memory between them (and between prompt chunks, as with every other path).
 //
 // Included inside the anonymous namespace of src/prefill/kernels.cu after gdn_tc.cuh (it uses S, HK, HV, C, VPK and
-// STRATA_GDN_TC_SM80 from there).  Numerics: q, k and the state enter the products as BF16 (the products accumulate in
+// SPEEDY_GDN_TC_SM80 from there).  Numerics: q, k and the state enter the products as BF16 (the products accumulate in
 // FP32), the triangular solves as TF32; gdn_c16_parity holds it to 3e-2 of the FP32 recurrence (largest |difference|
 // over largest |value|, the output and the state).
 #if !defined(__HIPCC__)
@@ -57,7 +57,7 @@ __device__ constexpr int g16_frag(int row, int col) {
     return (col / 8 * 32 + lane) * 4 + (col % 2) * 2 + row / 8;
 }
 
-#if STRATA_GDN_TC_SM80
+#if SPEEDY_GDN_TC_SM80
 __device__ __forceinline__ unsigned g16_sa(const void* p) { return (unsigned) __cvta_generic_to_shared(p); }
 __device__ __forceinline__ void g16_ldm_x2(unsigned& r0, unsigned& r1, unsigned a) {
     asm volatile("ldmatrix.sync.aligned.m8n8.x2.shared.b16 {%0,%1}, [%2];\n" : "=r"(r0), "=r"(r1) : "r"(a));
@@ -136,7 +136,7 @@ __device__ __forceinline__ void g16_warp_product(float (&c)[4], const float (&v)
 __global__ void __launch_bounds__(256, 2) gdn_c16_prep_kernel(const float* __restrict__ h, const float* __restrict__ gate,
                                                               const float* __restrict__ beta, G16Qk* __restrict__ qkw,
                                                               G16Ctl* __restrict__ ctlw, int tokens, int chunks) {
-#if STRATA_GDN_TC_SM80
+#if SPEEDY_GDN_TC_SM80
     __shared__ __align__(16) uint16_t sq[G16_CH * S];
     __shared__ __align__(16) uint16_t sk[G16_CH * S];
     __shared__ float kk[G16_CH * G16_CH], qkd[G16_CH * G16_CH], pre[2][G16_CH], bet[2][G16_CH], low[2][G16_CH * G16_CH];
@@ -242,7 +242,7 @@ __global__ void __launch_bounds__(G16_THREADS, 2) gdn_c16_scan_kernel(float* __r
                                                                        const G16Qk* __restrict__ qkw,
                                                                        const G16Ctl* __restrict__ ctlw, float* __restrict__ y,
                                                                        int tokens, int chunks) {
-#if STRATA_GDN_TC_SM80
+#if SPEEDY_GDN_TC_SM80
     extern __shared__ __align__(256) unsigned char g16_backing[];
     G16Shared& sm = *reinterpret_cast<G16Shared*>(g16_backing);
     constexpr int consumers = G16_DV / 8;
@@ -373,7 +373,7 @@ inline G16Scratch gdn_c16_scratch() {
     return bufs[dev];
 }
 
-// STRATA_GDN_FUSED16=1: the whole recurrence of T tokens (y unnormalized, [T][HV][S]; the state updated in place).  An
+// SPEEDY_GDN_FUSED16=1: the whole recurrence of T tokens (y unnormalized, [T][HV][S]; the state updated in place).  An
 // error return means nothing was launched: the card is below sm_80, its shared memory is too small, or the scratch
 // could not be had.
 cudaError_t gdn_rec_c16(float* state, const float* h, const float* gate, const float* beta, float* y, int64_t T,
@@ -387,7 +387,7 @@ cudaError_t gdn_rec_c16(float* state, const float* h, const float* gate, const f
             cudaGetLastError();
             return cudaErrorNotSupported;
         }
-        if (strata::cc_major_of(major) < 8 || (size_t) strata::smem_optin_of(smem) < kG16ScanSmem) return cudaErrorNotSupported;
+        if (speedy::cc_major_of(major) < 8 || (size_t) speedy::smem_optin_of(smem) < kG16ScanSmem) return cudaErrorNotSupported;
     }
     const G16Scratch sc = gdn_c16_scratch();
     if (sc.qk == nullptr) return cudaErrorMemoryAllocation;

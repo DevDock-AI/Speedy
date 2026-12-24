@@ -1,4 +1,4 @@
-// ink_metal_vision.metal - Native Apple Silicon Metal ViT for Inkling-2-Mini-Vision.strata
+// ink_metal_vision.metal - Native Apple Silicon Metal ViT for Inkling-2-Mini-Vision.speedy
 // Exact architecture (vision_config):
 //   - 23-layer BF16 ViT, hidden=1024, 16 heads x 64, mlp_ratio=4.0 (ffn=4096), native_patch_size=20
 //   - class_embedding [1024] + cls_position_embedding [1024] + bilinear 32x32 position_embedding [1024, 1024]

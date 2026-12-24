@@ -11,14 +11,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from serve import inkling_dialect  # noqa: E402
-from serve.server import StrataEngine  # noqa: E402
+from serve.server import SpeedyEngine  # noqa: E402
 
 SYS = 9000            # the tail role token (<|message_system|>)
 LEVEL = [SYS, 501, 502, 503]   # a trailing level turn
 
 
 def engine(batch=2, tail=SYS, inkling=True):
-    e = object.__new__(StrataEngine)
+    e = object.__new__(SpeedyEngine)
     e.batch = batch
     e.slot_order = list(range(batch))
     e.slot_busy = [False] * batch
@@ -74,7 +74,7 @@ class SlotChoice(unittest.TestCase):
         e = engine(tail=-1)                                      # no --tail-role-token: checkpoint at prompt_len - 1
         hist = list(range(1, 2001))
         hold(e, 1, hist + LEVEL, [42])
-        self.assertEqual(StrataEngine.pick_slot(e, hist + [600] + LEVEL), 0)  # no held prefix: least recent/empty
+        self.assertEqual(SpeedyEngine.pick_slot(e, hist + [600] + LEVEL), 0)  # no held prefix: least recent/empty
 
     def test_default_level_follow_up(self):
         e = engine()

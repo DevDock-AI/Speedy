@@ -1,15 +1,15 @@
 // metal/src/engine/mmvq_host.cpp - the host-side helpers of src/kernels/cuda/native_mmvq.cu the shared host code reads
 // (which GGUF types the dense projections take, their byte sizes).  Copied from native_mmvq.cu; keep in step.  The
 // kernels are not ported: on Metal the decode window runs mac-kern's GEMVs (metal/src/engine/window.cpp).
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/native_mmvq.hpp"
+#include "speedy/kernels/iq_kernels.hpp"
+#include "speedy/kernels/native_mmvq.hpp"
 
 #include <cstddef>
 #include <cstdlib>
 #include <limits>
 #include <stdexcept>
 
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 constexpr int Q8K = 32;
 constexpr std::size_t kQ81Block = 4 + 32;   // half2 ds + int8 qs[32]
@@ -63,4 +63,4 @@ bool native_q8_0_packed_eligible(int, int) { return false; }
 bool native_q8_0_packed_enabled() { return false; }
 bool native_q6_k_packed_enabled() { return false; }
 
-}  // namespace strata::kernels
+}  // namespace speedy::kernels

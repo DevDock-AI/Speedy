@@ -14,7 +14,7 @@
 #include <random>
 #include <vector>
 
-using namespace strata::ink;
+using namespace speedy::ink;
 
 static double e2m1_host(uint8_t nib) {
     static constexpr double lut[16] = {

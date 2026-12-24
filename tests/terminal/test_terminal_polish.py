@@ -1,4 +1,4 @@
-"""Terminal polish (0.2.1): "already downloaded" instead of a fake download, and `strata monitor` finding a running launch."""
+"""Terminal polish (0.2.1): "already downloaded" instead of a fake download, and `speedy monitor` finding a running launch."""
 
 import io
 import json
@@ -7,8 +7,8 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from strata_cli.cli import main
-from strata_cli.launch.runner import download_text
+from speedy_cli.cli import main
+from speedy_cli.launch.runner import download_text
 
 
 class AlreadyDownloaded(unittest.TestCase):
@@ -25,9 +25,9 @@ class AlreadyDownloaded(unittest.TestCase):
 class MonitorFindsLaunch(unittest.TestCase):
     def _run(self, argv, info, env=None):
         with mock.patch.dict(os.environ, env or {}, clear=False), \
-                mock.patch("strata_cli.launch.cmd.launch_info", return_value=info), \
-                mock.patch("strata_cli.monitor_commands.Endpoint") as endpoint:
-            os.environ.pop("STRATA_URL", None) if not env else None
+                mock.patch("speedy_cli.launch.cmd.launch_info", return_value=info), \
+                mock.patch("speedy_cli.monitor_commands.Endpoint") as endpoint:
+            os.environ.pop("SPEEDY_URL", None) if not env else None
             endpoint.return_value.snapshot.return_value = {"schema_version": 1}
             out = io.StringIO()
             with redirect_stdout(out):
@@ -37,7 +37,7 @@ class MonitorFindsLaunch(unittest.TestCase):
     def test_no_url_uses_the_running_launch_and_its_key(self):
         info = {"running": True, "url": "http://127.0.0.1:8080", "key": "launch-key"}
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("STRATA_API_KEY", None)
+            os.environ.pop("SPEEDY_API_KEY", None)
             endpoint = self._run(["monitor", "--once", "--quiet"], info)
         args = endpoint.call_args[0]
         self.assertEqual(args[0], "http://127.0.0.1:8080")

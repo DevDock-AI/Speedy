@@ -3,10 +3,10 @@
 #   dual_ab.sh s1 dual-q2-ctl dual-q2-split dual-q2-split dual-q2-ctl      (ABBA vs single GPU1, same build-dual exe)
 # Per arm: cold 60K, 120K (+warm 2K), 200K; then per-card VRAM (GPU1 first) + split/helper/peer planner lines. Under GPU.lock.
 TAG=$1; shift; S=<CONFIG_DIR>; L=<SCRIPTS_DIR>; B=<BENCH_DIR>; T=$S/tune
-EXE=<SPEEDY_DIR>/build/strata
+EXE=<SPEEDY_DIR>/build/speedy
 [ -x $EXE ] || { echo "no $EXE"; exit 1; }
 exec 9>$B/GPU.lock; flock 9
-trap 'systemctl stop strata-llm; $L/clean.sh >/dev/null; systemctl start llama-swap; echo "llama-swap restored"; flock -u 9' EXIT
+trap 'systemctl stop speedy-llm; $L/clean.sh >/dev/null; systemctl start llama-swap; echo "llama-swap restored"; flock -u 9' EXIT
 $B/phase/idle.sh || exit 1; systemctl stop llama-swap
 echo "engine sha256 $(sha256sum $EXE | cut -c1-16) ($(git -C <SPEEDY_DIR> rev-parse --short HEAD))"
 nvidia-smi --query-gpu=index,uuid,pci.bus_id,power.limit,clocks.max.sm,pcie.link.gen.current,pcie.link.width.current --format=csv,noheader

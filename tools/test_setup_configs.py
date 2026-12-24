@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import setup  # noqa: E402
 
-CONFIG = {"exe": "engine/strata.exe", "args": ["--max-context", "131072"]}
+CONFIG = {"exe": "engine/speedy.exe", "args": ["--max-context", "131072"]}
 SHARED = {"reasoning_effort": "high", "temperature": 0.6}
 
 
@@ -36,7 +36,7 @@ class ModelConfigs(unittest.TestCase):
         self.dir = Path(tmp.name)
         self.config = write(self.dir, "strata-iq3_s.json", CONFIG)
         self.shared = write(self.dir, "strata-iq3_s.shared-settings.json", SHARED)
-        # previous_config also looks into the Strata folders next to this checkout: keep the real ones out
+        # previous_config also looks into the Speedy folders next to this checkout: keep the real ones out
         patch = mock.patch.object(setup, "other_installs", return_value=[])
         patch.start()
         self.addCleanup(patch.stop)

@@ -39,7 +39,7 @@ Regenerate (byte-identical):
         --out tests/fixtures/ple/ple_ref.bin
 
 ## Running the test
-Configure a CUDA test build with `-DSTRATA_PLE_GGUF=<shard 2> -DSTRATA_PLE_PACK=<pack dir>` (or set the
-`STRATA_PLE_GGUF` / `STRATA_PLE_PACK` environment variables, or pass `--gguf` / `--pack`; shard 1 is found beside
-shard 2, else `--gguf-main` / `STRATA_PLE_GGUF_MAIN`). Absent model files -> Skipped (77); present but wrong
+Configure a CUDA test build with `-DSPEEDY_PLE_GGUF=<shard 2> -DSPEEDY_PLE_PACK=<pack dir>` (or set the
+`SPEEDY_PLE_GGUF` / `SPEEDY_PLE_PACK` environment variables, or pass `--gguf` / `--pack`; shard 1 is found beside
+shard 2, else `--gguf-main` / `SPEEDY_PLE_GGUF_MAIN`). Absent model files -> Skipped (77); present but wrong
 -> Failed. `ple_parity --check-fixtures ...` validates the inputs on the CPU only.

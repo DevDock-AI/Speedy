@@ -8,13 +8,13 @@
 // incoai/Inkling-2-Mini-DFlash2 (Apache-2.0) and tjm8874's implementation of it (MIT). The two kernels k_df2_tile_part and k_df2_select are adapted
 // from that implementation, so its MIT notice is kept in notices/DFLASH2-TJM8874-MIT.txt.
 //
-// The kernels here are written for Strata's runner (fp32 activations, Q8 row-scaled weights, cuBLAS for the BF16 matrices). Nothing here changes what the target model computes: a draft only
+// The kernels here are written for Speedy's runner (fp32 activations, Q8 row-scaled weights, cuBLAS for the BF16 matrices). Nothing here changes what the target model computes: a draft only
 // decides which tokens are verified, and the verification is the target's own greedy argmax.
 #pragma once
 
 #include "ink_runner.cuh"
 
-namespace strata::ink {
+namespace speedy::ink {
 namespace df2 {
 
 constexpr int kLayers = 5;
@@ -268,7 +268,7 @@ __global__ void __launch_bounds__(256) k_df2_gemv_q4(const uint8_t* __restrict__
 }
 
 
-// ---- SF4 (Strata's FMT_SF4 layout): [N][K/2] bytes of E2M1 x 2 (low nibble first), [N][K/16] UE4M3 block scales, one fp32 tensor scale (w_outer) ------------------------------
+// ---- SF4 (Speedy's FMT_SF4 layout): [N][K/2] bytes of E2M1 x 2 (low nibble first), [N][K/16] UE4M3 block scales, one fp32 tensor scale (w_outer) ------------------------------
 // value = E2M1(nibble) * e4m3(block scale) * w_outer. w_outer = amax / (6 * 448), block scale = amax_block / (6 * w_outer) rounded to E4M3.
 __global__ void __launch_bounds__(256) k_df2_amax_bf16(const uint16_t* __restrict__ src, size_t n, uint32_t* __restrict__ out) {
     float am = 0.0f;
@@ -1381,4 +1381,4 @@ inline void register_pdl_kernels() {
 }
 
 }  // namespace df2
-}  // namespace strata::ink
+}  // namespace speedy::ink

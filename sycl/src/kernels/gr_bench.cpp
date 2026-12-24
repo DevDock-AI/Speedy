@@ -1,7 +1,7 @@
 // sycl/src/kernels/gr_bench.cpp - SYCL port: time fused_gr_read_multi (norm + down + up) for 1-6 tokens on random
 // weights at the Coder's shapes; prints a checksum of every output so two builds/switches can be compared bitwise.
-// Both GR decompositions: STRATA_GR_MORE_GROUPS=0 / =1 (default: on for Arc A-series only); STRATA_GR_LARGE_GRF the same.
-#include "strata/kernels/fused_gr.hpp"
+// Both GR decompositions: SPEEDY_GR_MORE_GROUPS=0 / =1 (default: on for Arc A-series only); SPEEDY_GR_LARGE_GRF the same.
+#include "speedy/kernels/fused_gr.hpp"
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
 #include <chrono>
@@ -9,7 +9,7 @@
 #include <cstring>
 #include <vector>
 int main() {
-    using namespace strata::kernels;
+    using namespace speedy::kernels;
     sycl::queue* s = &dpct::get_in_order_queue();
     constexpr int N = 2560, HC = 4, D = N * HC, LR = 320, TM = kFusedGrMaxT;
     auto bf16 = [](float f) { uint32_t u; std::memcpy(&u, &f, 4); return (uint16_t) (u >> 16); };

@@ -1,5 +1,5 @@
 // metal/src/engine/loop.inc - the Looped Qwen3.8-Flash-Next recurrent-core adapter on Metal (--loop-adapter FILE
-// [--loop-passes T]), included by window.cpp.  The same math as the CUDA fork's (alesha-pro/Strata feat/looped-qwen4exp,
+// [--loop-passes T]), included by window.cpp.  The same math as the CUDA fork's (alesha-pro/Speedy feat/looped-qwen4exp,
 // engine/src/kernels/cuda/loop_adapter.cu): after the prelude [0, core_start) and core pass 0, the core
 // [core_start, core_end) runs T - 1 more times on the same base weights and routed experts, each extra pass with its own
 // GDN / QSA running state (extra slots after the model's own in gst_ / kq_ ...), an HCWorkspaceEntry before its first
@@ -27,7 +27,7 @@ const char* const kLoopSuffix[kLoopT] = {"linear_attn.in_proj_qkv", "linear_attn
                                          "self_attn.k_proj", "self_attn.v_proj", "self_attn.o_proj", "mlp.gate",
                                          "mlp.shared_expert.gate_proj", "mlp.shared_expert.up_proj",
                                          "mlp.shared_expert.down_proj", "(dual attn)", "(dual mlp)"};
-std::string g_loop_coda = "universal";   // --loop-coda (strata_dual_coda_loop_v1 only): universal | compact
+std::string g_loop_coda = "universal";   // --loop-coda (speedy_dual_coda_loop_v1 only): universal | compact
 
 // a number after "key": in the JSON text (the checkpoint's flat loop_config); false when absent or not a number
 bool loop_json_num(const std::string& s, const char* key, double& v) {
@@ -61,7 +61,7 @@ bool loop_adapter_wanted() { return !g_loop_path.empty(); }
 void loop_coda_set(const char* sel) { g_loop_coda = sel ? sel : "universal"; }
 
 struct Window::LoopA {
-    // strata_dual_coda_loop_v1 (Qwen4-35B-A3B-Loop.safetensors, trainer 03_train_dual_coda_loop.py): attn / mlp LoRAs (scale 0.25) on the
+    // speedy_dual_coda_loop_v1 (Qwen4-35B-A3B-Loop.safetensors, trainer 03_train_dual_coda_loop.py): attn / mlp LoRAs (scale 0.25) on the
     // block outputs, mixer R = x + sigmoid(gate) * up(silu(down(rms(m_prev - x) * (1 + norm)))), the entry of an extra pass is the anchor,
     // the coda LoRA delta is scaled by cd_omega[layer] from the first </think> on
     bool dual = false;
@@ -93,12 +93,12 @@ struct Window::LoopA {
 
 // the adapter read and folded into one shared buffer (loop_adapter.cu upload_to_store, the same folds)
 bool Window::loop_open(std::string& err) {
-    using strata::image::StFile;
+    using speedy::image::StFile;
     StFile sf;
-    std::string e = strata::image::st_read_header(g_loop_path, sf);
+    std::string e = speedy::image::st_read_header(g_loop_path, sf);
     if (!e.empty()) { err = "loop adapter: " + e; return false; }
     std::vector<unsigned char> raw;
-    e = strata::image::st_read_all(g_loop_path, sf, raw);
+    e = speedy::image::st_read_all(g_loop_path, sf, raw);
     if (!e.empty()) { err = "loop adapter: " + e; return false; }
     auto lp = std::make_unique<LoopA>();
     LoopA& L = *lp;
@@ -323,9 +323,9 @@ bool Window::loop_open(std::string& err) {
     L.rms = cx_->alloc((size_t) 4 * MAXT * HC); L.tmp = cx_->alloc((size_t) 4 * MAXT * kLoopMaxRank);
     L.flag = cx_->alloc((size_t) 4 * MAXT);
     std::memset(L.flag.ptr, 0, (size_t) 4 * MAXT);
-    L.lib = cx_->compile(strata_metal::lib_loop(engine_msl_dir()).files, strata_metal::lib_loop(engine_msl_dir()).prelude);
+    L.lib = cx_->compile(speedy_metal::lib_loop(engine_msl_dir()).files, speedy_metal::lib_loop(engine_msl_dir()).prelude);
     if (L.lib < 0) { err = "loop adapter: loop.metal did not compile"; return false; }
-    std::fprintf(stderr, "strata metal: loop adapter %s: T=%d core=[%d,%d) coda=%d hooks=%d entry rank %d mixer rank %d (%.1f MB)\n",
+    std::fprintf(stderr, "speedy metal: loop adapter %s: T=%d core=[%d,%d) coda=%d hooks=%d entry rank %d mixer rank %d (%.1f MB)\n",
                  g_loop_path.c_str(), L.T, L.core_start, L.core_end, L.coda, L.hooks, L.entry_rank, L.mixer_rank,
                  (double) blob.size() * 4 / 1e6);
     lp_ = lp.release();
@@ -387,7 +387,7 @@ void Window::loop_lora(std::vector<mtl::Dispatch>& ds, int l, int t, const mtl::
     d2.grid[0] = (q->out + 255) / 256; d2.grid[1] = (uint32_t) ntok; d2.tg[0] = 256;
     push(ds, d2);
 }
-// the window rows' after-</think> flags (strata_dual_coda_loop_v1): row t is 1 from the first </think> token of the sequence on.  The sequence's
+// the window rows' after-</think> flags (speedy_dual_coda_loop_v1): row t is 1 from the first </think> token of the sequence on.  The sequence's
 // first </think> position is kept across windows; a window starting at or before it (a rewind, a new prompt) forgets it first.
 void Window::loop_flags(const int32_t* tokens, int Tn, int64_t pos0) {
     if (!lp_ || !lp_->dual) return;

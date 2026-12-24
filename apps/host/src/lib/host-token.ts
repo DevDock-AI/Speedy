@@ -1,12 +1,12 @@
 /**
- * The host puts this launch's secret in the page it serves (<meta name="strata-token">), and refuses any change a browser sends to /api without it
+ * The host puts this launch's secret in the page it serves (<meta name="speedy-token">), and refuses any change a browser sends to /api without it
  * (server/request-guard.mjs, #7130). Every request the page makes goes through fetch, so one wrapper adds the header to the page's own /api
  * requests that change something; reads need nothing. A request to any other address never gets the secret.
  */
 export const TOKEN_HEADER = 'x-strata-token';
 
 export function hostToken(doc: Pick<Document, 'querySelector'> | undefined = typeof document === 'undefined' ? undefined : document): string {
-  return doc?.querySelector('meta[name="strata-token"]')?.getAttribute('content') ?? '';
+  return doc?.querySelector('meta[name="speedy-token"]')?.getAttribute('content') ?? '';
 }
 
 /** True for a request this page sends to its own host's /api that is not a read. */
@@ -21,7 +21,7 @@ export function needsToken(input: RequestInfo | URL, init: RequestInit | undefin
 }
 
 export function installHostToken(): void {
-  if (typeof window === 'undefined' || (window.fetch as { strataToken?: boolean }).strataToken) return;
+  if (typeof window === 'undefined' || (window.fetch as { speedyToken?: boolean }).speedyToken) return;
   const original = window.fetch.bind(window);
   const wrapped = ((input: RequestInfo | URL, init?: RequestInit) => {
     const token = hostToken();
@@ -29,7 +29,7 @@ export function installHostToken(): void {
     const headers = new Headers(init?.headers ?? (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined));
     headers.set(TOKEN_HEADER, token);
     return original(input, { ...init, headers });
-  }) as typeof window.fetch & { strataToken?: boolean };
-  wrapped.strataToken = true;
+  }) as typeof window.fetch & { speedyToken?: boolean };
+  wrapped.speedyToken = true;
   window.fetch = wrapped;
 }

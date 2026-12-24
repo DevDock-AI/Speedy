@@ -1,39 +1,39 @@
 
 // src/core/layer.cpp - the GDN layer, composed.  See the header for the operation order and its traps.
-#include "strata/core/layer.hpp"
-#include "strata/core/pin_budget.hpp"
-#include "strata/core/native_dense.hpp"
-#include "strata/core/native_head.hpp"
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/kernels/gdn.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/fuse_decode.hpp"
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/router_top10.hpp"
-#include "strata/kernels/s2_gemv_q8.hpp"
-#include "strata/kernels/s_gemv.hpp"
-#include "strata/kernels/shared_expert.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_moe.hpp"
-#include "strata/kernels/native_gdn.hpp"
-#include "strata/kernels/native_gdn_preprocess.hpp"
-#include "strata/kernels/native_router.hpp"
-#include "strata/core/q4_opt.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/native_qsa_indexer.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/native_rope.hpp"
-#include "strata/kernels/native_flash_attn.hpp"
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/cvec.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/fused_gdn.hpp"
-#include "strata/kernels/qsa_select.hpp"
+#include "speedy/core/layer.hpp"
+#include "speedy/core/pin_budget.hpp"
+#include "speedy/core/native_dense.hpp"
+#include "speedy/core/native_head.hpp"
+#include "speedy/kernels/bf16_bits.hpp"
+#include "speedy/kernels/bf16_gemv.hpp"
+#include "speedy/kernels/elementwise.hpp"
+#include "speedy/kernels/gdn.hpp"
+#include "speedy/kernels/qsa.hpp"
+#include "speedy/kernels/kv_q4.hpp"
+#include "speedy/kernels/kv_q8.hpp"
+#include "speedy/kernels/quantize_act.hpp"
+#include "speedy/kernels/fuse_decode.hpp"
+#include "speedy/kernels/rope.hpp"
+#include "speedy/kernels/router_top10.hpp"
+#include "speedy/kernels/s2_gemv_q8.hpp"
+#include "speedy/kernels/s_gemv.hpp"
+#include "speedy/kernels/shared_expert.hpp"
+#include "speedy/kernels/native_mmvq.hpp"
+#include "speedy/kernels/native_moe.hpp"
+#include "speedy/kernels/native_gdn.hpp"
+#include "speedy/kernels/native_gdn_preprocess.hpp"
+#include "speedy/kernels/native_router.hpp"
+#include "speedy/core/q4_opt.hpp"
+#include "speedy/kernels/native_qsa.hpp"
+#include "speedy/kernels/native_qsa_indexer.hpp"
+#include "speedy/kernels/mrope.hpp"
+#include "speedy/kernels/native_rope.hpp"
+#include "speedy/kernels/native_flash_attn.hpp"
+#include "speedy/kernels/fused_gr.hpp"
+#include "speedy/kernels/cvec.hpp"
+#include "speedy/kernels/qsa_decode_attn.hpp"
+#include "speedy/kernels/fused_gdn.hpp"
+#include "speedy/kernels/qsa_select.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <exception>
@@ -48,7 +48,7 @@
 #endif
 #include <memory>
 #include <vector>
-namespace strata::core {
+namespace speedy::core {
 namespace { bool g_shared_early = true; bool g_fused_gr = false; bool g_fast_attn = true; bool g_publish_kernel = true; bool g_fused_gdn = true; bool g_fast_select = true; }
 namespace {constexpr int Q8K_BYTES_PER_BLOCK = 292;
 constexpr int Q8K_ELEMS_PER_BLOCK = 256;
@@ -60,7 +60,7 @@ uint64_t q8k_bytes(int64_t n) { return (uint64_t) (n / Q8K_ELEMS_PER_BLOCK) * Q8
 /// `s_gemv_q8k` takes the canonical-form attributes; a `WeightRef` carries them, and a tensor that is NOT
 /// quantized has none.  Returns false and names the tensor rather than building a form out of zeroes - which
 /// would decode every code as `0 + bias` and produce a perfectly finite wrong answer.
-bool sform_of(const WeightRef& r, strata::kernels::SForm& f, const std::string& name, std::string& err) {    if (!r.quantized()) {        err = name + " is not a quantized tensor, so it has no S-form";        return false;    }    f.code_bits = r.code_bits;    f.code_bias = r.code_bias;    f.group_elems = r.group_elems;    f.codebook = r.codebook_iq4nl ? strata::kernels::Codebook::Iq4Nl : strata::kernels::Codebook::Affine;    f.has_offset = r.has_offset;    f.act_kind = r.act_kind;
+bool sform_of(const WeightRef& r, speedy::kernels::SForm& f, const std::string& name, std::string& err) {    if (!r.quantized()) {        err = name + " is not a quantized tensor, so it has no S-form";        return false;    }    f.code_bits = r.code_bits;    f.code_bias = r.code_bias;    f.group_elems = r.group_elems;    f.codebook = r.codebook_iq4nl ? speedy::kernels::Codebook::Iq4Nl : speedy::kernels::Codebook::Affine;    f.has_offset = r.has_offset;    f.act_kind = r.act_kind;
 // carried, not derived - see the note on `SForm::act_kind`
 return true;}
 /// The three canonical planes of a quantized tensor, located INSIDE the loaded region.
@@ -103,19 +103,19 @@ bool native_flash_attn_short = false;
 
 void project_bf16(const float* x, const uint16_t* x_bf16, const uint16_t* weights, float* out,
                   int64_t n_in, int64_t n_out, bool split, void* stream) {
-    using namespace strata::kernels;
+    using namespace speedy::kernels;
     if (native_bf16_projections) bf16_gemv_fp32_mmvf(x, weights, out, n_in, n_out, stream);
     else if (split) bf16_gemv_split(x_bf16, weights, out, n_in, n_out, TPR, stream);
     else bf16_gemv(x_bf16, weights, out, n_in, n_out, stream);
 }
-#if defined(STRATA_EXPERIMENTAL_SM60)
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
 // TWO BF16 projections of the SAME x in ONE kernel (`ssm_alpha`/`ssm_beta`, `indexer.q`/`indexer.k`).
 // `bf16_gemv_pair` reproduces the warp-per-row accumulation, which is what `bf16_gemv_split` at TPR 32
 // always runs and what plain `bf16_gemv` runs at n_out >= 64 - below that the plain entry uses the naive
 // one-thread-per-row sum and the pair would round differently, so those shapes keep two calls.
 void project_bf16_pair(const float* x, const uint16_t* x_bf16, const uint16_t* w1, float* o1, int64_t n_out1,
                        const uint16_t* w2, float* o2, int64_t n_out2, int64_t n_in, bool split, void* stream) {
-    using namespace strata::kernels;
+    using namespace speedy::kernels;
     if (native_bf16_projections) {
         bf16_gemv_fp32_mmvf(x, w1, o1, n_in, n_out1, stream);
         bf16_gemv_fp32_mmvf(x, w2, o2, n_in, n_out2, stream);
@@ -166,8 +166,8 @@ void project_bf16_pair(const float* x, const uint16_t* x_bf16, const uint16_t* w
 //
 // `x80` and `xq8k` are the two quantized images of the SAME activation; a caller produces both once and this
 /// picks.  Producing only the one it thinks it needs is how the assumption gets baked in again.
-bool gemv_quantized(const WeightRef& w, const Planes& p, const strata::kernels::SForm& f, const uint8_t* x80, const uint8_t* xq8k,                    float* y, int64_t n_in, int64_t n_out, const std::string& name, void* stream,                    std::string& err, const float* x_f32 = nullptr, bool x_q8_1_ready = false) {
-    using namespace strata::kernels;
+bool gemv_quantized(const WeightRef& w, const Planes& p, const speedy::kernels::SForm& f, const uint8_t* x80, const uint8_t* xq8k,                    float* y, int64_t n_in, int64_t n_out, const std::string& name, void* stream,                    std::string& err, const float* x_f32 = nullptr, bool x_q8_1_ready = false) {
+    using namespace speedy::kernels;
     if (w.native_data) {
         if (!x_f32 || !w.native_q8_1 || !stream || n_in != w.ne0 || n_out != w.ne1) {
             err = name + ": native projection requires matching FP32 input and session scratch";
@@ -255,15 +255,15 @@ bool gdn_layer(const WeightTable& tables, const ModelGeometry& g, int64_t layer,
 const WeightRef* w_qkv = v.get("attn_qkv.weight");    const WeightRef* w_gate = v.get("attn_gate.weight");    const WeightRef* w_out = v.get("ssm_out.weight");    const WeightRef* w_alpha = v.get("ssm_alpha.weight");    const WeightRef* w_beta = v.get("ssm_beta.weight");    const WeightRef* w_conv = v.get("ssm_conv1d.weight");    const WeightRef* w_norm = v.get("ssm_norm.weight");    const WeightRef* w_dt = v.get("ssm_dt.bias");    const WeightRef* w_a = v.get("ssm_a");    const char* missing = !w_qkv ? "attn_qkv.weight" : !w_gate ? "attn_gate.weight"                          : !w_out ? "ssm_out.weight" : !w_alpha ? "ssm_alpha.weight"                          : !w_beta ? "ssm_beta.weight" : !w_conv ? "ssm_conv1d.weight"                          : !w_norm ? "ssm_norm.weight" : !w_dt ? "ssm_dt.bias"                          : !w_a ? "ssm_a" : nullptr;    if (missing) { err = v.name(missing) + " is missing"; return false; }
 // The conv kernel and the two norms are F32 source types, and the loader copied them verbatim - so their
 // device bytes ARE f32 and can be handed straight to the kernels that want `const float*`.
-const float* conv_kernel = (const float*) w_conv->data;    const float* ssm_norm = (const float*) w_norm->data;    const float* dt = (const float*) w_dt->data;    const float* ssm_a = (const float*) w_a->data;    strata::kernels::SForm f_qkv, f_gate, f_out;    if (!sform_of(*w_qkv, f_qkv, v.name("attn_qkv.weight"), err)) return false;    if (!sform_of(*w_gate, f_gate, v.name("attn_gate.weight"), err)) return false;    if (!sform_of(*w_out, f_out, v.name("ssm_out.weight"), err)) return false;    Planes p_qkv, p_gate, p_out;    if (!plane_ptrs(*w_qkv, v.name("attn_qkv.weight"), p_qkv, err)) return false;    if (!plane_ptrs(*w_gate, v.name("attn_gate.weight"), p_gate, err)) return false;    if (!plane_ptrs(*w_out, v.name("ssm_out.weight"), p_out, err)) return false;    using namespace strata::kernels;    cudaStream_t st = (cudaStream_t) stream;
+const float* conv_kernel = (const float*) w_conv->data;    const float* ssm_norm = (const float*) w_norm->data;    const float* dt = (const float*) w_dt->data;    const float* ssm_a = (const float*) w_a->data;    speedy::kernels::SForm f_qkv, f_gate, f_out;    if (!sform_of(*w_qkv, f_qkv, v.name("attn_qkv.weight"), err)) return false;    if (!sform_of(*w_gate, f_gate, v.name("attn_gate.weight"), err)) return false;    if (!sform_of(*w_out, f_out, v.name("ssm_out.weight"), err)) return false;    Planes p_qkv, p_gate, p_out;    if (!plane_ptrs(*w_qkv, v.name("attn_qkv.weight"), p_qkv, err)) return false;    if (!plane_ptrs(*w_gate, v.name("attn_gate.weight"), p_gate, err)) return false;    if (!plane_ptrs(*w_out, v.name("ssm_out.weight"), p_out, err)) return false;    using namespace speedy::kernels;    cudaStream_t st = (cudaStream_t) stream;
 // ---- 1. the activation, in EVERY format a weight on this layer might ask for.  BOTH quantized images are
 //         produced, because which one is wanted is a property of the TENSOR and the pack mixes them by
 //         layer - producing only the "right" one is how the per-role assumption gets baked back in.
 st_begin(layer, 8, stream);
     // Plan v0.3 P3: the canonical activation images only when a canonical projection reads them.
     if (!w_qkv->native_data || !w_gate->native_data) {
-#if defined(STRATA_EXPERIMENTAL_SM60)
-    if (strata::kernels::fuse_decode()) {
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
+    if (speedy::kernels::fuse_decode()) {
         quantize_act_images(mixed, g.n_embd, b.x_q8_0, b.x_q8k, nullptr, stream);   // ONE pass, was two kernels
     } else
 #endif
@@ -324,8 +324,8 @@ st_begin(layer, 12, stream);
                      (int) g.n_embd, (int) g.ssm_v_heads, stream);
     } else {
     if (!native_bf16_projections) f32_to_bf16_bulk(mixed, b.x_bf16, g.n_embd, stream);
-#if defined(STRATA_EXPERIMENTAL_SM60)
-    if (strata::kernels::fuse_decode()) {
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
+    if (speedy::kernels::fuse_decode()) {
     project_bf16_pair(mixed, b.x_bf16, (const uint16_t*) w_alpha->data, b.alpha, g.ssm_v_heads,
                       (const uint16_t*) w_beta->data, b.beta, g.ssm_v_heads, g.n_embd, true, stream);
     } else
@@ -372,8 +372,8 @@ st_end(layer, 14, stream);
 // ---- 8. out = ssm_out @ y, whose activation is whatever THIS layer's `ssm_out` asks for
 st_begin(layer, 15, stream);
     if (!w_out->native_data) {
-#if defined(STRATA_EXPERIMENTAL_SM60)
-    if (strata::kernels::fuse_decode()) {
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
+    if (speedy::kernels::fuse_decode()) {
         quantize_act_images(b.y, g.ssm_value_dim, b.y_q8_0, b.y_q8k, nullptr, stream);   // ONE pass, was two
     } else
 #endif
@@ -395,15 +395,15 @@ uint64_t moe_buffers_bytes(const ModelGeometry& g, int64_t k) {    const uint64_
 // weights
 (uint64_t) g.n_embd * 4,
 // shared
-strata::kernels::shared_expert_scratch_bytes(g.n_ff),
+speedy::kernels::shared_expert_scratch_bytes(g.n_ff),
 // the shared expert's own scratch
 (uint64_t) (g.n_embd / 32) * 34,
 // x_q8_0
 q8k_bytes(g.n_embd),
 // x_q8k
 };    uint64_t total = 0;    for (uint64_t v : parts) total += (v + 15) & ~(uint64_t) 15;    return total;}
-uint64_t moe_buffers_init(const ModelGeometry& g, int64_t k, void* base, MoEBuffers& b) {    const uint64_t parts[] = {        (uint64_t) g.n_embd * 2, (uint64_t) g.n_embd * 2, (uint64_t) g.n_expert * 4,        (uint64_t) k * 4, (uint64_t) k * 4, (uint64_t) g.n_embd * 4,        strata::kernels::shared_expert_scratch_bytes(g.n_ff),        (uint64_t) (g.n_embd / 32) * 34, q8k_bytes(g.n_embd),    };    uint8_t* p = (uint8_t*) base;    void* ptr[9];    uint64_t total = 0;    for (int i = 0; i < 9; ++i) {        ptr[i] = p;        const uint64_t al = (parts[i] + 15) & ~(uint64_t) 15;        p += al;        total += al;    }    b.x_bf16 = (uint16_t*) ptr[0];    b.x_f16 = (uint16_t*) ptr[1];    b.logits = (float*) ptr[2];    b.ids = (int*) ptr[3];    b.weights = (float*) ptr[4];    b.shared = (float*) ptr[5];    b.sh_scratch = (float*) ptr[6];    b.x_q8_0 = (uint8_t*) ptr[7];    b.x_q8k = (uint8_t*) ptr[8];    return total;}
-bool moe_route(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b,               const float* x, void* stream, std::string& err, const Doorbell* db) {    using namespace strata::kernels;    const LayerView v(tables, layer);    const WeightRef* w_router = v.get("ffn_gate_inp.weight");    if (w_router == nullptr) { err = v.name("ffn_gate_inp.weight") + " is missing"; return false; }    if (k < 1 || k > 64) { err = "moe_route: k must be 1..64"; return false; }
+uint64_t moe_buffers_init(const ModelGeometry& g, int64_t k, void* base, MoEBuffers& b) {    const uint64_t parts[] = {        (uint64_t) g.n_embd * 2, (uint64_t) g.n_embd * 2, (uint64_t) g.n_expert * 4,        (uint64_t) k * 4, (uint64_t) k * 4, (uint64_t) g.n_embd * 4,        speedy::kernels::shared_expert_scratch_bytes(g.n_ff),        (uint64_t) (g.n_embd / 32) * 34, q8k_bytes(g.n_embd),    };    uint8_t* p = (uint8_t*) base;    void* ptr[9];    uint64_t total = 0;    for (int i = 0; i < 9; ++i) {        ptr[i] = p;        const uint64_t al = (parts[i] + 15) & ~(uint64_t) 15;        p += al;        total += al;    }    b.x_bf16 = (uint16_t*) ptr[0];    b.x_f16 = (uint16_t*) ptr[1];    b.logits = (float*) ptr[2];    b.ids = (int*) ptr[3];    b.weights = (float*) ptr[4];    b.shared = (float*) ptr[5];    b.sh_scratch = (float*) ptr[6];    b.x_q8_0 = (uint8_t*) ptr[7];    b.x_q8k = (uint8_t*) ptr[8];    return total;}
+bool moe_route(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b,               const float* x, void* stream, std::string& err, const Doorbell* db) {    using namespace speedy::kernels;    const LayerView v(tables, layer);    const WeightRef* w_router = v.get("ffn_gate_inp.weight");    if (w_router == nullptr) { err = v.name("ffn_gate_inp.weight") + " is missing"; return false; }    if (k < 1 || k > 64) { err = "moe_route: k must be 1..64"; return false; }
 // ---- the router's activation.  The router's weight is BF16 and that is the one `ref/moe.py` singles out.
 if (!native_bf16_projections) f32_to_bf16_bulk(x, b.x_bf16, g.n_embd, stream);
 // ---- logits = ffn_gate_inp @ bf16(x).  The weight is BF16, so this is `bf16_gemv` and not `s_gemv` -
@@ -422,8 +422,8 @@ if (native_router_enabled() && g.n_expert == 512 && k == 10) {
     try { native_router_top10(b.logits, b.ids, b.weights, stream); }
     catch (const std::exception& error) { err = v.name("router") + ": " + error.what(); return false; }
 }
-#ifdef STRATA_Q4_OPT   // qwen4-opt: the Qwen4-35B 256 x 8 router takes the native kernel too
-else if (native_router_enabled() && strata::core::q4_router_fast(g.n_expert, k)) {
+#ifdef SPEEDY_Q4_OPT   // qwen4-opt: the Qwen4-35B 256 x 8 router takes the native kernel too
+else if (native_router_enabled() && speedy::core::q4_router_fast(g.n_expert, k)) {
     try { native_router_topk_logits(b.logits, b.ids, b.weights, 1, stream); }
     catch (const std::exception& error) { err = v.name("router") + ": " + error.what(); return false; }
 }
@@ -435,7 +435,7 @@ else router_top10(b.logits, 1, (int) g.n_expert, (int) k, b.ids, b.weights, stre
 //      captured into `G[l]` like anything else - a kernel writing mapped pinned memory, which round 209
 //      measured the host seeing 0.050 ms into a 39.8 ms graph.
 if (db != nullptr && g_publish_kernel) {
-    strata::kernels::doorbell_publish(x, b.ids, b.weights, g.n_embd, k, db->d_x_f, db->d_ids, db->d_weights, db->d_seq,
+    speedy::kernels::doorbell_publish(x, b.ids, b.weights, g.n_embd, k, db->d_x_f, db->d_ids, db->d_weights, db->d_seq,
                                       stream);
 } else if (db != nullptr) {        if (cudaMemcpyAsync(db->d_x_f, x, (size_t) g.n_embd * 4, cudaMemcpyDeviceToDevice,                            (cudaStream_t) stream) != cudaSuccess ||            cudaMemcpyAsync(db->d_ids, b.ids, (size_t) k * 4, cudaMemcpyDeviceToDevice,                            (cudaStream_t) stream) != cudaSuccess ||            cudaMemcpyAsync(db->d_weights, b.weights, (size_t) k * 4, cudaMemcpyDeviceToDevice,                            (cudaStream_t) stream) != cudaSuccess) {            err = "moe_route: the doorbell handoff copy failed";            return false;        }
 // THE RING IS LAST, so a host that sees it knows every byte above is in place.  Ordering within a
@@ -444,18 +444,18 @@ if (db != nullptr && g_publish_kernel) {
 // not exist.  The sequence value is read from the HOST copy and incremented, which is what makes the
 // write idempotent across replays of the same graph - a captured literal would ring the same number
 // forever and the host would never see a change.
-strata::kernels::doorbell_ring(db->d_seq, stream);    }    return true;}
+speedy::kernels::doorbell_ring(db->d_seq, stream);    }    return true;}
 // The verify window's routing: n tokens' logits in one BF16 projection and their top-k in one launch, each token
 // bitwise what `moe_route` gives it (the projection is the same kernel per column, the top-k kernel is per token).
 // Anything else (a native router, the canonical BF16 GEMVs, a doorbell) takes the per-token `moe_route`.
 bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b,
                       const float* x, float* logits, int32_t* ids, float* weights, int n, void* stream, std::string& err) {
-    using namespace strata::kernels;
+    using namespace speedy::kernels;
     const bool batched = native_bf16_projections && !(native_router_enabled() && g.n_expert == 512 && k == 10) &&
-#ifdef STRATA_Q4_OPT
-                         !(native_router_enabled() && strata::core::q4_router_fast(g.n_expert, k)) &&
+#ifdef SPEEDY_Q4_OPT
+                         !(native_router_enabled() && speedy::core::q4_router_fast(g.n_expert, k)) &&
 #endif
-                         !std::getenv("STRATA_ROUTE_PER_TOKEN");
+                         !std::getenv("SPEEDY_ROUTE_PER_TOKEN");
     if (!batched || n == 1) {
         for (int t = 0; t < n; ++t) {
             MoEBuffers mb = b;
@@ -467,7 +467,7 @@ bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t
     const LayerView v(tables, layer);
     const WeightRef* w_router = v.get("ffn_gate_inp.weight");
     if (w_router == nullptr) { err = v.name("ffn_gate_inp.weight") + " is missing"; return false; }
-    if (std::getenv("STRATA_ROUTE_PROJ_PER_TOKEN"))
+    if (std::getenv("SPEEDY_ROUTE_PROJ_PER_TOKEN"))
         for (int t = 0; t < n; ++t)
             bf16_gemv_fp32_mmvf(x + t * g.n_embd, (const uint16_t*) w_router->data, logits + t * g.n_expert, g.n_embd,
                                 g.n_expert, stream);
@@ -476,7 +476,7 @@ bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t
     router_top10(logits, n, (int) g.n_expert, (int) k, ids, weights, stream);
     return true;
 }
-bool moe_shared(const WeightTable& tables, const ModelGeometry& g, int64_t layer, const MoEBuffers& b,                const float* x, void* stream, std::string& err) {    using namespace strata::kernels;    const LayerView v(tables, layer);    const WeightRef* w_ginp = v.get("ffn_gate_inp_shexp.weight");    const WeightRef* w_sgate = v.get("ffn_gate_shexp.weight");    const WeightRef* w_sup = v.get("ffn_up_shexp.weight");    const WeightRef* w_sdown = v.get("ffn_down_shexp.weight");    const char* missing = !w_ginp ? "ffn_gate_inp_shexp.weight" : !w_sgate ? "ffn_gate_shexp.weight"                          : !w_sup ? "ffn_up_shexp.weight" : !w_sdown ? "ffn_down_shexp.weight" : nullptr;    if (missing) { err = v.name(missing) + " is missing"; return false; }
+bool moe_shared(const WeightTable& tables, const ModelGeometry& g, int64_t layer, const MoEBuffers& b,                const float* x, void* stream, std::string& err) {    using namespace speedy::kernels;    const LayerView v(tables, layer);    const WeightRef* w_ginp = v.get("ffn_gate_inp_shexp.weight");    const WeightRef* w_sgate = v.get("ffn_gate_shexp.weight");    const WeightRef* w_sup = v.get("ffn_up_shexp.weight");    const WeightRef* w_sdown = v.get("ffn_down_shexp.weight");    const char* missing = !w_ginp ? "ffn_gate_inp_shexp.weight" : !w_sgate ? "ffn_gate_shexp.weight"                          : !w_sup ? "ffn_up_shexp.weight" : !w_sdown ? "ffn_down_shexp.weight" : nullptr;    if (missing) { err = v.name(missing) + " is missing"; return false; }
 // ---- the shared expert.  Its three weights are quantized, so they need their planes.
 SForm f_gate, f_up, f_down;    if (!sform_of(*w_sgate, f_gate, v.name("ffn_gate_shexp.weight"), err)) return false;    if (!sform_of(*w_sup, f_up, v.name("ffn_up_shexp.weight"), err)) return false;    if (!sform_of(*w_sdown, f_down, v.name("ffn_down_shexp.weight"), err)) return false;    Planes p_gate, p_up, p_down;    if (!plane_ptrs(*w_sgate, v.name("ffn_gate_shexp.weight"), p_gate, err)) return false;    if (!plane_ptrs(*w_sup, v.name("ffn_up_shexp.weight"), p_up, err)) return false;    if (!plane_ptrs(*w_sdown, v.name("ffn_down_shexp.weight"), p_down, err)) return false;
 // `ffn_gate_inp_shexp` is a 1-D BF16 vector, so THE ARENA HOLDS 2 BYTES PER ELEMENT, not 4 - the loader
@@ -491,8 +491,8 @@ if (w_ginp->kind != WeightKind::Bf16InF32) {        err = v.name("ffn_gate_inp_s
 // ONE pass over `x` produces the bf16 image and both quantized images (was three kernels): which quantized
 // one is wanted is a property of the TENSOR and the pack mixes them by layer, so both are produced.
     if (!w_sgate->native_data || !w_sup->native_data) {
-#if defined(STRATA_EXPERIMENTAL_SM60)
-    if (strata::kernels::fuse_decode()) {
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
+    if (speedy::kernels::fuse_decode()) {
         quantize_act_images(x, g.n_embd, b.x_q8_0, b.x_q8k, b.x_bf16, stream);   // ONE pass, was three kernels
     } else
 #endif
@@ -524,7 +524,7 @@ if (w_ginp->kind != WeightKind::Bf16InF32) {        err = v.name("ffn_gate_inp_s
 }
 bool moe_combine_parts(const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b, const float* parts,
                        float* out, void* stream, std::string& err) {
-    using namespace strata::kernels;
+    using namespace speedy::kernels;
     if (k < 1 || k > 64) { err = "moe_finish: k must be 1..64"; return false; }
     // ---- the combination: sum of w[i] * parts[i], plus the shared output ADDED PLAIN.
 //
@@ -549,10 +549,10 @@ bool layer_verify_compatible(std::string& why) {
     // Plan v0.3 P6: the verify window reproduces exactly this configuration's per-token arithmetic.
     if (!native_bf16_projections) why = "the native BF16 projections are off";
     else if (!g_fused_gr) why = "the fused hyper-connection read is off";
-    else if (!g_fused_gdn || !strata::kernels::native_gdn_enabled()) why = "the fused native GDN kernels are off";
+    else if (!g_fused_gdn || !speedy::kernels::native_gdn_enabled()) why = "the fused native GDN kernels are off";
     else if (!g_fast_attn || native_flash_attn_short) why = "the split-K decode attention is off";
     else if (!g_fast_select) why = "the block top-k selection is off";
-    else if (!strata::kernels::native_qsa_indexer_enabled()) why = "the native QSA indexer is off";
+    else if (!speedy::kernels::native_qsa_indexer_enabled()) why = "the native QSA indexer is off";
     else return true;
     return false;
 }
@@ -571,7 +571,7 @@ bool moe_layer(const WeightTable& tables, const ModelGeometry& g, int64_t layer,
 // loop uses the halves separately.
 if (!moe_route(tables, g, layer, k, b, x, stream, err, db)) return false;    return moe_finish(tables, g, layer, k, b, x, parts, out, stream, err);}
 // ================================ the QSA mixer ================================
-namespace {using strata::kernels::QsaIndexerBuffers;using strata::kernels::QsaShapes;
+namespace {using speedy::kernels::QsaIndexerBuffers;using speedy::kernels::QsaShapes;
 // `qsa_shapes(g)` (layout.hpp): the geometry the QSA kernels want, every field from the model's geometry
 uint64_t align_up16(uint64_t n) { return (n + 15) & ~15ull; }
 /// One cursor over an arena, so every region is 16-byte aligned without a list of hand-added offsets.
@@ -591,12 +591,12 @@ uint64_t g_kv_host_bytes = 0;
 // under_wddm() does (/dev/dxg, the device its GPU goes through to the Windows driver), the copy is anonymous memory
 // registered Portable|Mapped before any page is touched, which also leaves WSL's small cudaHostAlloc budget to the
 // staging buffers. Elsewhere cudaHostAlloc stays first. Either way the other method is the fallback when the first
-// is refused. STRATA_KV_HOST_REGISTER=1/0 forces registering first or cudaHostAlloc first. Like the cudaHostAlloc
+// is refused. SPEEDY_KV_HOST_REGISTER=1/0 forces registering first or cudaHostAlloc first. Like the cudaHostAlloc
 // copy it lives as long as the process.
 uint8_t* kv_host_alloc(uint64_t bytes) {
     auto host_alloc = [](uint64_t n) -> uint8_t* {
         uint8_t* h = nullptr;
-        if (strata::core::host_alloc_guarded((void**) &h, n, cudaHostAllocMapped | cudaHostAllocPortable) == cudaSuccess) return h;
+        if (speedy::core::host_alloc_guarded((void**) &h, n, cudaHostAllocMapped | cudaHostAllocPortable) == cudaSuccess) return h;
         (void) cudaGetLastError();
         return nullptr;
     };
@@ -604,7 +604,7 @@ uint8_t* kv_host_alloc(uint64_t bytes) {
     return host_alloc(bytes);
 #else
     static const bool register_first = [] {
-        const char* e = std::getenv("STRATA_KV_HOST_REGISTER");
+        const char* e = std::getenv("SPEEDY_KV_HOST_REGISTER");
         if (e != nullptr && (e[0] == '0' || e[0] == '1')) return e[0] == '1';
         return std::filesystem::exists("/dev/dxg");
     }();
@@ -618,7 +618,7 @@ uint8_t* kv_host_alloc(uint64_t bytes) {
         }
         static bool said = false;
         if (!said) {
-            std::fprintf(stderr, "strata: KV streaming: the host copy is pinned with cudaHostRegister\n");
+            std::fprintf(stderr, "speedy: KV streaming: the host copy is pinned with cudaHostRegister\n");
             said = true;
         }
         return (uint8_t*) m;
@@ -632,7 +632,7 @@ uint8_t* kv_host_alloc(uint64_t bytes) {
 #endif
 }
 
-// ---- STRATA_KV_HOST_ELASTIC=1 (opt-in, needs STRATA_IDX_ELASTIC): the KV-streaming host copy of each layer is a
+// ---- SPEEDY_KV_HOST_ELASTIC=1 (opt-in, needs SPEEDY_IDX_ELASTIC): the KV-streaming host copy of each layer is a
 // reserved anonymous mapping (MAP_NORESERVE: no RAM until used) sized for --max-context, with each of its arrays at a
 // 2 MiB boundary; only the prefix of every array for the elastic cells is page-locked (cudaHostRegister). Growth
 // registers more of each array at request admission (generate.cpp, with the elastic indexer), a full give-back
@@ -651,7 +651,7 @@ std::vector<std::unique_ptr<KvHostElastic>> g_kvh;
 int64_t g_kvh_cells = 0;
 bool kv_host_elastic_on() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_KV_HOST_ELASTIC");
+        const char* e = std::getenv("SPEEDY_KV_HOST_ELASTIC");
         if (e == nullptr || e[0] != '1' || !qsa_idx_elastic()) return false;
 #ifdef _WIN32
         return false;
@@ -662,7 +662,7 @@ bool kv_host_elastic_on() {
             int v = 0;
             if (cudaDeviceGetAttribute(&v, cudaDevAttrCanUseHostPointerForRegisteredMem, d) != cudaSuccess || v == 0) {
                 (void) cudaGetLastError();
-                std::fprintf(stderr, "strata: STRATA_KV_HOST_ELASTIC is off: GPU %d cannot use host pointers of registered "
+                std::fprintf(stderr, "speedy: SPEEDY_KV_HOST_ELASTIC is off: GPU %d cannot use host pointers of registered "
                                      "memory\n", d);
                 return false;
             }
@@ -705,7 +705,7 @@ bool kvh_set_prefix(KvHostElastic& k, size_t a, uint64_t to) {
             (void) cudaGetLastError();
             // the GPU would read this array's host addresses unregistered (an Xid at the next streamed read): the
             // engine stops here, said, instead of serving on a broken K/V copy (the supervisor restarts it)
-            std::fprintf(stderr, "strata: FATAL: STRATA_KV_HOST_ELASTIC: a K/V host array lost its registration (re-register "
+            std::fprintf(stderr, "speedy: FATAL: SPEEDY_KV_HOST_ELASTIC: a K/V host array lost its registration (re-register "
                                  "of %.0f MiB refused); stopping the engine\n", (double) old / 1048576.0);
             std::fflush(stderr);
             std::_Exit(70);
@@ -831,14 +831,14 @@ namespace {
 bool g_kv_elastic = false;
 int64_t g_kv_elastic_init = 16384;
 struct ElasticPool {
-    strata::core::VmmRange range;
+    speedy::core::VmmRange range;
     std::vector<uint64_t> off, per_slot;   // each array's offset in the range (whole chunks) and bytes per page slot
     int64_t n_slots = 0, page_size = 0;
 };
 std::vector<std::unique_ptr<ElasticPool>> g_pools;
 
 int64_t pool_chunks(const ElasticPool& p, size_t a, int64_t slots) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = speedy::core::vmm_granularity();
     return (int64_t) (((uint64_t) slots * p.per_slot[a] + G - 1) / G);
 }
 int64_t pool_slots(const ElasticPool& p, int64_t cells) {
@@ -846,7 +846,7 @@ int64_t pool_slots(const ElasticPool& p, int64_t cells) {
 }
 /// Whole page slots every array of the pool has mapped.
 int64_t pool_slots_mapped(const ElasticPool& p) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = speedy::core::vmm_granularity();
     int64_t slots = p.n_slots;
     for (size_t a = 0; a < p.off.size(); ++a) {
         const int64_t c0 = (int64_t) (p.off[a] / G);
@@ -857,10 +857,10 @@ int64_t pool_slots_mapped(const ElasticPool& p) {
     }
     return slots;
 }
-bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::VmmChunk()>& take) {
-    const uint64_t G = strata::core::vmm_granularity();
+bool pool_grow(ElasticPool& p, int64_t cells, const std::function<speedy::core::VmmChunk()>& take) {
+    const uint64_t G = speedy::core::vmm_granularity();
     const int64_t slots = pool_slots(p, cells);
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
     // HIP: every array's new chunks are mapped BEFORE the first of them is written.  Zeroing an array's chunks before the
     // next array was mapped faulted on gfx1201 (ROCm 7.10, about one start in two): the first write into the chunk right
     // next to a freshly filled one hit an unmapped page although hipMemMap/hipMemSetAccess had returned success.  A
@@ -874,7 +874,7 @@ bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::
             if (!p.range.mapped(c)) fresh_all.push_back(c);
         if (fresh_all.size() == had) continue;
         if (!p.range.map_range(c0, c1, take)) {
-            std::fprintf(stderr, "strata: the elastic K/V could not map %zu chunks (the driver has no VRAM left)\n",
+            std::fprintf(stderr, "speedy: the elastic K/V could not map %zu chunks (the driver has no VRAM left)\n",
                          fresh_all.size() - had);
             mapped_all = false;
         }
@@ -882,7 +882,7 @@ bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::
     // zeroed as a new session is - also the chunks a failed map left mapped, which a later grow no longer counts as new
     for (const int64_t c : fresh_all)
         if (p.range.mapped(c) && cudaMemset(p.range.base() + (uint64_t) c * G, 0, (size_t) G) != cudaSuccess) {
-            std::fprintf(stderr, "strata: the elastic K/V could not clear a chunk: %s\n", cudaGetErrorString(cudaGetLastError()));
+            std::fprintf(stderr, "speedy: the elastic K/V could not clear a chunk: %s\n", cudaGetErrorString(cudaGetLastError()));
             return false;
         }
     return mapped_all;
@@ -894,14 +894,14 @@ bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::
             if (!p.range.mapped(c)) fresh.push_back(c);
         if (fresh.empty()) continue;
         if (!p.range.map_range(c0, c1, take)) {
-            std::fprintf(stderr, "strata: the elastic K/V could not map %zu chunks (the driver has no VRAM left)\n",
+            std::fprintf(stderr, "speedy: the elastic K/V could not map %zu chunks (the driver has no VRAM left)\n",
                          fresh.size());
             return false;
         }
         // what the chunk held before (another pool's cells, an expert) is not K/V: zeroed, as a new session is
         for (const int64_t c : fresh)
             if (cudaMemset(p.range.base() + (uint64_t) c * G, 0, (size_t) G) != cudaSuccess) {
-                std::fprintf(stderr, "strata: the elastic K/V could not clear a chunk: %s\n",
+                std::fprintf(stderr, "speedy: the elastic K/V could not clear a chunk: %s\n",
                              cudaGetErrorString(cudaGetLastError()));
                 return false;
             }
@@ -912,7 +912,7 @@ bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::
 }  // namespace
 
 void qsa_set_kv_elastic(bool enabled, int64_t init_cells) {
-    g_kv_elastic = enabled && strata::core::vmm_available();
+    g_kv_elastic = enabled && speedy::core::vmm_available();
     if (init_cells > 0) g_kv_elastic_init = init_cells;
 }
 bool qsa_kv_elastic() { return g_kv_elastic; }
@@ -922,7 +922,7 @@ int64_t qsa_kv_elastic_cells() {
     return cells;
 }
 int64_t qsa_kv_elastic_need(int64_t cells) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = speedy::core::vmm_granularity();
     int64_t n = 0;
     for (const auto& p : g_pools) {
         const int64_t slots = pool_slots(*p, cells);
@@ -933,13 +933,13 @@ int64_t qsa_kv_elastic_need(int64_t cells) {
     }
     return n;
 }
-bool qsa_kv_elastic_grow(int64_t cells, const std::function<strata::core::VmmChunk()>& take) {
+bool qsa_kv_elastic_grow(int64_t cells, const std::function<speedy::core::VmmChunk()>& take) {
     for (auto& p : g_pools)
         if (!pool_grow(*p, cells, take)) return false;
     return cudaDeviceSynchronize() == cudaSuccess;
 }
-int64_t qsa_kv_elastic_shrink(int64_t cells, const std::function<void(strata::core::VmmChunk)>& give) {
-    const uint64_t G = strata::core::vmm_granularity();
+int64_t qsa_kv_elastic_shrink(int64_t cells, const std::function<void(speedy::core::VmmChunk)>& give) {
+    const uint64_t G = speedy::core::vmm_granularity();
     int64_t n = 0;
     for (auto& p : g_pools) {
         const int64_t slots = pool_slots(*p, cells);
@@ -947,29 +947,29 @@ int64_t qsa_kv_elastic_shrink(int64_t cells, const std::function<void(strata::co
             const int64_t c0 = (int64_t) (p->off[a] / G), c1 = c0 + pool_chunks(*p, a, slots);
             const int64_t end = a + 1 < p->off.size() ? (int64_t) (p->off[a + 1] / G) : p->range.chunks();
             for (int64_t c = c1; c < end; ++c)
-                if (const strata::core::VmmChunk h = p->range.unmap(c)) { give(h); ++n; }
+                if (const speedy::core::VmmChunk h = p->range.unmap(c)) { give(h); ++n; }
         }
     }
     return n;
 }
 uint64_t qsa_kv_elastic_mapped_bytes() {
     uint64_t n = 0;
-    for (const auto& p : g_pools) n += (uint64_t) p->range.mapped_count() * strata::core::vmm_granularity();
+    for (const auto& p : g_pools) n += (uint64_t) p->range.mapped_count() * speedy::core::vmm_granularity();
     return n;
 }
 uint64_t qsa_kv_elastic_full_bytes() {
     uint64_t n = 0;
-    for (const auto& p : g_pools) n += (uint64_t) p->range.chunks() * strata::core::vmm_granularity();
+    for (const auto& p : g_pools) n += (uint64_t) p->range.chunks() * speedy::core::vmm_granularity();
     return n;
 }
-// ---- STRATA_IDX_ELASTIC=<cells> (opt-in, default off): each main QSA layer's pooled indexer keys
+// ---- SPEEDY_IDX_ELASTIC=<cells> (opt-in, default off): each main QSA layer's pooled indexer keys
 // (max_cells/idx_block + 2 rows of idx_dim fp32: 128 MiB per layer at 1M cells) live in their own reserved VMM range,
 // with physical chunks mapped only for the rows the context reaches (first <cells>, "1" = 262144). The addresses
 // never move, so captured graphs stay valid; generate.cpp grows the ranges at request admission (funded by
 // expert-cache slots) and never unmaps while a request runs. Values are the same fp32 rows -> bit-exact.
 namespace {
 struct IdxRange {
-    strata::core::VmmRange range;
+    speedy::core::VmmRange range;
     int dev = -1;
     uint64_t row_bytes = 0;
     int64_t rows = 0;   // logical rows (the whole --max-context)
@@ -978,12 +978,12 @@ std::vector<std::unique_ptr<IdxRange>> g_idx;
 int64_t idx_rows_for(int64_t cells, int64_t block) { return cells / block + 2; }
 int64_t g_idx_block = 4;
 int64_t idx_chunks_for(const IdxRange& r, int64_t cells) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = speedy::core::vmm_granularity();
     const int64_t rows = std::min<int64_t>(r.rows, idx_rows_for(cells, g_idx_block));
     return (int64_t) std::min<uint64_t>((uint64_t) r.range.chunks(), ((uint64_t) rows * r.row_bytes + G - 1) / G);
 }
-bool idx_range_grow(IdxRange& r, int64_t cells, const std::function<strata::core::VmmChunk()>& take) {
-    const uint64_t G = strata::core::vmm_granularity();
+bool idx_range_grow(IdxRange& r, int64_t cells, const std::function<speedy::core::VmmChunk()>& take) {
+    const uint64_t G = speedy::core::vmm_granularity();
     const int64_t c1 = idx_chunks_for(r, cells);
     std::vector<int64_t> fresh;
     for (int64_t c = 0; c < c1; ++c)
@@ -996,20 +996,20 @@ bool idx_range_grow(IdxRange& r, int64_t cells, const std::function<strata::core
     for (const int64_t c : fresh)
         if (r.range.mapped(c) && cudaMemset(r.range.base() + (uint64_t) c * G, 0, (size_t) G) != cudaSuccess) zeroed = false;
     if (!mapped_all) {
-        std::fprintf(stderr, "strata: the elastic indexer could not map %zu chunks (no VRAM left)\n", fresh.size());
+        std::fprintf(stderr, "speedy: the elastic indexer could not map %zu chunks (no VRAM left)\n", fresh.size());
         return false;
     }
     return zeroed;
 }
-float* idx_range_new(const strata::kernels::QsaShapes& s, int64_t rows) {
+float* idx_range_new(const speedy::kernels::QsaShapes& s, int64_t rows) {
     auto r = std::make_unique<IdxRange>();
     cudaGetDevice(&r->dev);
     r->row_bytes = (uint64_t) s.idx_dim * 4;
     r->rows = rows;
     g_idx_block = s.idx_block;
     if (!r->range.reserve((uint64_t) rows * r->row_bytes) ||
-        !idx_range_grow(*r, qsa_idx_elastic_init(), [] { return (strata::core::VmmChunk) 0; })) {
-        std::fprintf(stderr, "strata: STRATA_IDX_ELASTIC: cannot reserve/map the indexer range\n");
+        !idx_range_grow(*r, qsa_idx_elastic_init(), [] { return (speedy::core::VmmChunk) 0; })) {
+        std::fprintf(stderr, "speedy: SPEEDY_IDX_ELASTIC: cannot reserve/map the indexer range\n");
         return nullptr;
     }
     float* p = (float*) r->range.base();
@@ -1022,7 +1022,7 @@ int64_t idx_rows_mapped(const float* pooled, int64_t rows) {
         if ((const float*) r->range.base() == pooled) {
             int64_t c = 0;
             while (c < r->range.chunks() && r->range.mapped(c)) ++c;
-            return std::min<int64_t>(rows, (int64_t) ((uint64_t) c * strata::core::vmm_granularity() / r->row_bytes));
+            return std::min<int64_t>(rows, (int64_t) ((uint64_t) c * speedy::core::vmm_granularity() / r->row_bytes));
         }
     return rows;
 }
@@ -1046,19 +1046,19 @@ void qsa_state_elastic_release(QsaState& st) {
         (void) cudaGetLastError();
         munmap((*it)->base, (size_t) (*it)->total);
         g_kvh.erase(it);
-        st.host = strata::kernels::KvHostPools{};
+        st.host = speedy::kernels::KvHostPools{};
         break;
     }
 #endif
 }
 
 bool qsa_idx_elastic() {
-    static const bool on = qsa_idx_elastic_init() > 0 && strata::core::vmm_available();
+    static const bool on = qsa_idx_elastic_init() > 0 && speedy::core::vmm_available();
     return on;
 }
 int64_t qsa_idx_elastic_init() {
     static const int64_t v = [] {
-        const char* e = std::getenv("STRATA_IDX_ELASTIC");
+        const char* e = std::getenv("SPEEDY_IDX_ELASTIC");
         if (e == nullptr || e[0] == '\0' || e[0] == '0') return (int64_t) 0;
         const long long n = std::atoll(e);
         return (int64_t) (n > 1 ? n : 262144);
@@ -1086,25 +1086,25 @@ int64_t qsa_idx_elastic_need(int64_t cells, int dev) {
     }
     return n;
 }
-bool qsa_idx_elastic_grow(int64_t cells, int dev, const std::function<strata::core::VmmChunk()>& take) {
+bool qsa_idx_elastic_grow(int64_t cells, int dev, const std::function<speedy::core::VmmChunk()>& take) {
     for (auto& r : g_idx)
         if ((dev < 0 || r->dev == dev) && !idx_range_grow(*r, cells, take)) return false;
     return cudaDeviceSynchronize() == cudaSuccess;
 }
-int64_t qsa_idx_elastic_shrink(int64_t cells, int dev, const std::function<void(strata::core::VmmChunk)>& give) {
+int64_t qsa_idx_elastic_shrink(int64_t cells, int dev, const std::function<void(speedy::core::VmmChunk)>& give) {
     int64_t n = 0;
     for (auto& r : g_idx) {
         if (dev >= 0 && r->dev != dev) continue;
         const int64_t c1 = std::max<int64_t>(idx_chunks_for(*r, cells), idx_chunks_for(*r, qsa_idx_elastic_init()));
         for (int64_t c = c1; c < r->range.chunks(); ++c)
-            if (const strata::core::VmmChunk h = r->range.unmap(c)) { give(h); ++n; }
+            if (const speedy::core::VmmChunk h = r->range.unmap(c)) { give(h); ++n; }
     }
     return n;
 }
 uint64_t qsa_idx_elastic_mapped_bytes(int dev) {
     uint64_t n = 0;
     for (const auto& r : g_idx)
-        if (dev < 0 || r->dev == dev) n += (uint64_t) r->range.mapped_count() * strata::core::vmm_granularity();
+        if (dev < 0 || r->dev == dev) n += (uint64_t) r->range.mapped_count() * speedy::core::vmm_granularity();
     return n;
 }
 
@@ -1114,7 +1114,7 @@ namespace {
 struct KvPlan {
     int mode = 0;
     int64_t pages = 0, slots = 0, pooled_rows = 0;
-    bool idx_elastic = false;   // STRATA_IDX_ELASTIC: the pooled keys are in their own VMM range, not the arena
+    bool idx_elastic = false;   // SPEEDY_IDX_ELASTIC: the pooled keys are in their own VMM range, not the arena
 };
 KvPlan kv_plan(const QsaShapes& s, int64_t max_cells, int64_t ring_cells) {
     KvPlan p;
@@ -1123,9 +1123,9 @@ KvPlan kv_plan(const QsaShapes& s, int64_t max_cells, int64_t ring_cells) {
     p.pooled_rows = max_cells / s.idx_block + 2;
     p.idx_elastic = ring_cells <= 0 && qsa_idx_elastic();   // the drafter (ring) has no indexer
     if (g_kv_resident <= 0 || ring_cells < 0) return p;   // ring_cells < 0: always fully resident
-    // A/B only: STRATA_KV_RING_OFF keeps the drafter fully resident, STRATA_KV_MAIN_OFF the main layers
-    static const bool ring_off = std::getenv("STRATA_KV_RING_OFF") != nullptr;
-    static const bool main_off = std::getenv("STRATA_KV_MAIN_OFF") != nullptr;
+    // A/B only: SPEEDY_KV_RING_OFF keeps the drafter fully resident, SPEEDY_KV_MAIN_OFF the main layers
+    static const bool ring_off = std::getenv("SPEEDY_KV_RING_OFF") != nullptr;
+    static const bool main_off = std::getenv("SPEEDY_KV_MAIN_OFF") != nullptr;
     if (ring_cells > 0 ? ring_off : main_off) return p;
     if (ring_cells > 0) {
         const int64_t r = (ring_cells + s.page_size - 1) / s.page_size;
@@ -1139,11 +1139,11 @@ KvPlan kv_plan(const QsaShapes& s, int64_t max_cells, int64_t ring_cells) {
 uint64_t kv_pool_bytes(const QsaShapes& s, int64_t pages, bool hybrid, bool int8) {
     if (hybrid) {   // K8V4: the INT8 K half (codes + scales) plus the Q4_0 V half (kv_q4.hpp's rotation)
         const uint64_t rows = (uint64_t) pages * s.page_size * s.n_head_kv;
-        return rows * (uint64_t) s.head_dim + rows * (uint64_t) (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2 +
-               rows * strata::kernels::kv_q4_bytes_per_head((int) s.head_dim) + 64;
+        return rows * (uint64_t) s.head_dim + rows * (uint64_t) (s.head_dim / speedy::kernels::KV_Q8_GROUP) * 2 +
+               rows * speedy::kernels::kv_q4_bytes_per_head((int) s.head_dim) + 64;
     }
-    if (g_kv_q4) return (uint64_t) pages * s.page_size * strata::kernels::kv_q4_bytes_per_cell(s) + 64;
-    return int8 ? (uint64_t) pages * s.page_size * strata::kernels::kv_q8_bytes_per_cell(s) + 64
+    if (g_kv_q4) return (uint64_t) pages * s.page_size * speedy::kernels::kv_q4_bytes_per_cell(s) + 64;
+    return int8 ? (uint64_t) pages * s.page_size * speedy::kernels::kv_q8_bytes_per_cell(s) + 64
                 : (uint64_t) pages * s.n_head_kv * s.page_size * s.head_dim * 2 * 2;
 }
 }  // namespace
@@ -1153,11 +1153,11 @@ int64_t qsa_kv_resident() { return g_kv_resident; }
 int64_t qsa_kv_resident_min() { return 20480; }
 uint64_t qsa_kv_host_bytes() { return g_kv_host_bytes; }
 
-// STRATA_ROPE_HOST=1 (opt-in, default off): the RoPE cos/sin tables (max_cells x n_rot/2 x 2 fp32, 256 MiB per card
+// SPEEDY_ROPE_HOST=1 (opt-in, default off): the RoPE cos/sin tables (max_cells x n_rot/2 x 2 fp32, 256 MiB per card
 // at 1M cells) live in pinned, device-mapped host memory instead of the session arena. The values are the same bytes
 // (the same host build), only their home changes; the kernels read a few rows per token over PCIe.
 bool qsa_rope_host() {
-    static const bool on = [] { const char* e = std::getenv("STRATA_ROPE_HOST"); return e != nullptr && e[0] == '1'; }();
+    static const bool on = [] { const char* e = std::getenv("SPEEDY_ROPE_HOST"); return e != nullptr && e[0] == '1'; }();
     return on;
 }
 
@@ -1169,13 +1169,13 @@ uint64_t qsa_state_bytes(const ModelGeometry& g, int64_t max_cells, bool with_ro
         n += kv_pool_bytes(s, p.slots, g_kv_hybrid && ring_cells <= 0,
                            g_kv_int8 || g_kv_hybrid) + 4 * 16;   // K/V pools (the VRAM slots)
     n += (uint64_t) p.pages * 4;                                               // page_table
-    if (p.mode == 1) n += strata::kernels::kv_stream_map_bytes(p.slots) + 6 * 16;   // the residency map
+    if (p.mode == 1) n += speedy::kernels::kv_stream_map_bytes(p.slots) + 6 * 16;   // the residency map
     n += (uint64_t) (s.idx_block - 1) * s.idx_dim * 4;                         // tail
     n += (uint64_t) s.idx_dim * 4;                                             // dead
     if (!p.idx_elastic) n += (uint64_t) p.pooled_rows * s.idx_dim * 4;        // pooled (elastic: its own range)
     n += 16;                                                                   // block_pos
     if (with_rope && !qsa_rope_host()) n += (uint64_t) max_cells * (s.n_rot / 2) * 4 * 2;          // cos + sin tables
-    n += strata::kernels::qsa_step_bytes() + 16;                               // counts and aligned attention status
+    n += speedy::kernels::qsa_step_bytes() + 16;                               // counts and aligned attention status
     n += (uint64_t) s.n_head * 4;                                              // pos_dev
     return align_up16(n) + 256;
 }
@@ -1209,19 +1209,19 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     st.kv_mode = p.mode;
     st.n_slots = p.slots;
     const uint64_t rows = (uint64_t) p.slots * s.n_head_kv * s.page_size;   // VRAM rows: the slots
-    const uint64_t q4_row = strata::kernels::kv_q4_bytes_per_head((int) s.head_dim);
+    const uint64_t q4_row = speedy::kernels::kv_q4_bytes_per_head((int) s.head_dim);
     st.kv_elastic = -1;
     if (g_kv_elastic && p.mode == 0) {
         // the elastic K/V: each array at a chunk boundary of the state's own range, the first cells mapped
         const uint64_t slot_rows = (uint64_t) s.n_head_kv * s.page_size;
-        const uint64_t scale_row = (uint64_t) (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2;
+        const uint64_t scale_row = (uint64_t) (s.head_dim / speedy::kernels::KV_Q8_GROUP) * 2;
         std::vector<uint64_t> per;   // bytes per page slot of each array, in the order they are assigned below
         if (st.kv_hybrid) per = {slot_rows * s.head_dim, slot_rows * scale_row, slot_rows * q4_row};
         else if (st.kv_q4) per = {slot_rows * q4_row, slot_rows * q4_row};
         else if (st.kv_int8) per = {slot_rows * s.head_dim, slot_rows * s.head_dim, slot_rows * scale_row, slot_rows * scale_row};
         else per = {slot_rows * s.head_dim * 2, slot_rows * s.head_dim * 2};
         auto pool = std::make_unique<ElasticPool>();
-        const uint64_t G = strata::core::vmm_granularity();
+        const uint64_t G = speedy::core::vmm_granularity();
         uint64_t at = 0;
         for (const uint64_t b : per) {
             pool->off.push_back(at);
@@ -1230,8 +1230,8 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         pool->per_slot = per;
         pool->n_slots = p.slots;
         pool->page_size = s.page_size;
-        if (!pool->range.reserve(at) || !pool_grow(*pool, g_kv_elastic_init, [] { return (strata::core::VmmChunk) 0; })) {
-            std::fprintf(stderr, "strata: the elastic K/V could not reserve or map its pools\n");
+        if (!pool->range.reserve(at) || !pool_grow(*pool, g_kv_elastic_init, [] { return (speedy::core::VmmChunk) 0; })) {
+            std::fprintf(stderr, "speedy: the elastic K/V could not reserve or map its pools\n");
             return 0;
         }
         uint8_t* b = pool->range.base();
@@ -1248,7 +1248,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         g_pools.push_back(std::move(pool));
     } else if (st.kv_hybrid) {
         st.k_q = c.take<int8_t>(rows * s.head_dim);
-        st.k_scale = c.take<uint16_t>(rows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+        st.k_scale = c.take<uint16_t>(rows * (s.head_dim / speedy::kernels::KV_Q8_GROUP));
         st.v_q4 = c.take<uint8_t>(rows * q4_row);
     } else if (st.kv_q4) {
         st.k_q4 = c.take<uint8_t>(rows * q4_row);
@@ -1256,8 +1256,8 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     } else if (st.kv_int8) {   // st, not the global: the drafter's ring is INT8 under --kv k8v4 too
         st.k_q = c.take<int8_t>(rows * s.head_dim);
         st.v_q = c.take<int8_t>(rows * s.head_dim);
-        st.k_scale = c.take<uint16_t>(rows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
-        st.v_scale = c.take<uint16_t>(rows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+        st.k_scale = c.take<uint16_t>(rows * (s.head_dim / speedy::kernels::KV_Q8_GROUP));
+        st.v_scale = c.take<uint16_t>(rows * (s.head_dim / speedy::kernels::KV_Q8_GROUP));
     } else {
         st.k_pool = c.take<uint16_t>(rows * s.head_dim);
         st.v_pool = c.take<uint16_t>(rows * s.head_dim);
@@ -1265,7 +1265,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     st.page_table = c.take<int32_t>((uint64_t) pages);
     st.n_pages = pages;
     st.max_cells = max_cells;
-    st.map = strata::kernels::KvStreamMap{};
+    st.map = speedy::kernels::KvStreamMap{};
     st.map.page_table = st.page_table;
     st.map.n_blocks = pages;
     st.map.n_slots = p.slots;
@@ -1275,7 +1275,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         st.map.slot_ref = c.take<int32_t>((uint64_t) p.slots);
         st.map.miss_block = c.take<int32_t>((uint64_t) p.slots);
         st.map.miss_slot = c.take<int32_t>((uint64_t) p.slots);
-        st.map.ctl = c.take<int32_t>((uint64_t) strata::kernels::kKvCtlInts);
+        st.map.ctl = c.take<int32_t>((uint64_t) speedy::kernels::kKvCtlInts);
     }
     st.idx_tail = c.take<float>((uint64_t) (s.idx_block - 1) * s.idx_dim);
     st.idx_dead = c.take<float>((uint64_t) s.idx_dim);
@@ -1294,9 +1294,9 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         const size_t per = (size_t) max_cells * (size_t) (s.n_rot / 2);
         float* h = nullptr;
         float* d = nullptr;
-        if (strata::core::host_alloc_guarded((void**) &h, per * 4 * 2, cudaHostAllocMapped | cudaHostAllocPortable) !=
+        if (speedy::core::host_alloc_guarded((void**) &h, per * 4 * 2, cudaHostAllocMapped | cudaHostAllocPortable) !=
                 cudaSuccess || cudaHostGetDevicePointer((void**) &d, h, 0) != cudaSuccess) {
-            std::fprintf(stderr, "strata: STRATA_ROPE_HOST: cannot pin %.1f MiB of RAM for the RoPE table\n",
+            std::fprintf(stderr, "speedy: SPEEDY_ROPE_HOST: cannot pin %.1f MiB of RAM for the RoPE table\n",
                          (double) (per * 8) / 1048576.0);
             qsa_state_init_fail(st);
             return 0;
@@ -1308,28 +1308,28 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         st.cos_tab = c.take<float>((uint64_t) max_cells * (s.n_rot / 2));
         st.sin_tab = c.take<float>((uint64_t) max_cells * (s.n_rot / 2));
     }
-    st.step = c.take<int32_t>((uint64_t) strata::kernels::kStepCount);
+    st.step = c.take<int32_t>((uint64_t) speedy::kernels::kStepCount);
     st.attention_status = c.take<int32_t>(1);
     st.pos_dev = c.take<int32_t>((uint64_t) s.n_head);
     // the pinned staging the uploads copy FROM - see the note on `host_step` in the header
-    if (strata::core::host_alloc_guarded((void**) &st.host_step, strata::kernels::qsa_step_bytes() + sizeof(int32_t),
+    if (speedy::core::host_alloc_guarded((void**) &st.host_step, speedy::kernels::qsa_step_bytes() + sizeof(int32_t),
                       cudaHostAllocMapped | cudaHostAllocPortable) != cudaSuccess ||
-        strata::core::host_alloc_guarded((void**) &st.host_pos, (size_t) s.n_head * 4, cudaHostAllocMapped | cudaHostAllocPortable) !=
+        speedy::core::host_alloc_guarded((void**) &st.host_pos, (size_t) s.n_head * 4, cudaHostAllocMapped | cudaHostAllocPortable) !=
             cudaSuccess) {
         qsa_state_init_fail(st);
         return 0;   // the caller sees a zero byte count; a half-built state is worse than none
     }
-    st.host_step[strata::kernels::kStepCount] = 0;
+    st.host_step[speedy::kernels::kStepCount] = 0;
     // KV streaming: the authoritative K/V of every cell, pinned and device-mapped, in the identity layout
-    st.host = strata::kernels::KvHostPools{};
+    st.host = speedy::kernels::KvHostPools{};
     if (p.mode != 0) {
         const uint64_t hrows = (uint64_t) pages * s.n_head_kv * s.page_size;
-        const uint64_t bytes = (uint64_t) pages * strata::kernels::kv_block_bytes(s, qsa_kv_format(st)) + 4 * 256;
+        const uint64_t bytes = (uint64_t) pages * speedy::kernels::kv_block_bytes(s, qsa_kv_format(st)) + 4 * 256;
         uint8_t* h = nullptr;
         uint8_t* d = nullptr;
-        if (kv_host_elastic_on()) {   // STRATA_KV_HOST_ELASTIC: each array 2 MiB aligned, prefix registered
+        if (kv_host_elastic_on()) {   // SPEEDY_KV_HOST_ELASTIC: each array 2 MiB aligned, prefix registered
             std::vector<uint64_t> sizes;
-            const uint64_t g8 = hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2;
+            const uint64_t g8 = hrows * (s.head_dim / speedy::kernels::KV_Q8_GROUP) * 2;
             if (st.kv_hybrid) sizes = {hrows * s.head_dim, g8, hrows * q4_row};
             else if (st.kv_q4) sizes = {hrows * q4_row, hrows * q4_row};
             else if (st.kv_int8) sizes = {hrows * s.head_dim, hrows * s.head_dim, g8, g8};
@@ -1349,7 +1349,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
                 }
                 h = b;
             } else {
-                std::fprintf(stderr, "strata: STRATA_KV_HOST_ELASTIC: the reserved host copy failed; the whole copy is "
+                std::fprintf(stderr, "speedy: SPEEDY_KV_HOST_ELASTIC: the reserved host copy failed; the whole copy is "
                                      "pinned\n");
             }
         }
@@ -1358,7 +1358,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         } else if ((h = kv_host_alloc(bytes)) == nullptr ||
             cudaHostGetDevicePointer((void**) &d, h, 0) != cudaSuccess) {
             // both cudaHostRegister and cudaHostAlloc were refused (kv_host_alloc): usually not enough free RAM
-            if (p.mode == 1) std::fprintf(stderr, "strata: KV streaming: cannot pin %.2f GiB of RAM for a layer's KV copy "
+            if (p.mode == 1) std::fprintf(stderr, "speedy: KV streaming: cannot pin %.2f GiB of RAM for a layer's KV copy "
                                  "(%.2f GiB pinned so far): RAM or the driver refused to pin it - lower the context, "
                                  "or run without --kv-resident\n", (double) bytes / 1073741824.0,
                                  (double) g_kv_host_bytes / 1073741824.0);
@@ -1368,10 +1368,10 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         if (d != nullptr) g_kv_host_bytes += bytes;
         Cursor hc{d};
         if (d == nullptr) {
-            // STRATA_KV_HOST_ELASTIC: the arrays are set
+            // SPEEDY_KV_HOST_ELASTIC: the arrays are set
         } else if (st.kv_hybrid) {
             st.host.k_q = hc.take<int8_t>(hrows * s.head_dim);
-            st.host.k_scale = hc.take<uint16_t>(hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+            st.host.k_scale = hc.take<uint16_t>(hrows * (s.head_dim / speedy::kernels::KV_Q8_GROUP));
             st.host.v_q4 = hc.take<uint8_t>(hrows * q4_row);
         } else if (st.kv_q4) {
             st.host.k_q4 = hc.take<uint8_t>(hrows * q4_row);
@@ -1379,8 +1379,8 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         } else if (st.kv_int8) {
             st.host.k_q = hc.take<int8_t>(hrows * s.head_dim);
             st.host.v_q = hc.take<int8_t>(hrows * s.head_dim);
-            st.host.k_scale = hc.take<uint16_t>(hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
-            st.host.v_scale = hc.take<uint16_t>(hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+            st.host.k_scale = hc.take<uint16_t>(hrows * (s.head_dim / speedy::kernels::KV_Q8_GROUP));
+            st.host.v_scale = hc.take<uint16_t>(hrows * (s.head_dim / speedy::kernels::KV_Q8_GROUP));
         } else {
             st.host.k_pool = hc.take<uint16_t>(hrows * s.head_dim);
             st.host.v_pool = hc.take<uint16_t>(hrows * s.head_dim);
@@ -1392,13 +1392,13 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     // The process's rope scaling (none by default) is INSIDE the table - the rotation kernels cannot tell.
     if (share_rope == nullptr) {
         std::vector<float> hc((size_t) max_cells * (s.n_rot / 2)), hs((size_t) max_cells * (s.n_rot / 2));
-        strata::kernels::build_rope_table((int) s.n_rot, strata::kernels::rope_scaling(), (int) max_cells,
+        speedy::kernels::build_rope_table((int) s.n_rot, speedy::kernels::rope_scaling(), (int) max_cells,
                                           hc.data(), hs.data());
         cudaMemcpy(st.cos_tab, hc.data(), hc.size() * 4, cudaMemcpyHostToDevice);
         cudaMemcpy(st.sin_tab, hs.data(), hs.size() * 4, cudaMemcpyHostToDevice);
         st.owns_rope = true;
-        if (s.n_rot == 64)   // the native and prompt-path rope kernels read it (mrope.hpp, STRATA_ROPE_TABLE=1)
-            strata::kernels::rope_table_set(st.cos_tab, st.sin_tab, (int) max_cells, strata::kernels::rope_scaling());
+        if (s.n_rot == 64)   // the native and prompt-path rope kernels read it (mrope.hpp, SPEEDY_ROPE_TABLE=1)
+            speedy::kernels::rope_table_set(st.cos_tab, st.sin_tab, (int) max_cells, speedy::kernels::rope_scaling());
     }
     // the page table starts as the IDENTITY, which is the simplest legal mapping and what a caller that does
     // not page at all wants; a streamed state starts with nothing resident, a ring at `block % n_slots`.
@@ -1407,9 +1407,9 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         for (int64_t i = 0; i < pages; ++i) tab[(size_t) i] = (int32_t) i;
         cudaMemcpy(st.page_table, tab.data(), tab.size() * 4, cudaMemcpyHostToDevice);
     } else if (p.mode == 1) {
-        strata::kernels::kv_stream_reset(st.map, nullptr);
+        speedy::kernels::kv_stream_reset(st.map, nullptr);
     } else {
-        strata::kernels::kv_ring_table(st.page_table, pages, p.slots, nullptr);
+        speedy::kernels::kv_ring_table(st.page_table, pages, p.slots, nullptr);
     }
     cudaDeviceSynchronize();
     return c.used;
@@ -1423,16 +1423,16 @@ void qsa_state_zero(const QsaState& st, const ModelGeometry& g, void* stream) {
     const size_t rows = (size_t) live_slots * s.n_head_kv * s.page_size;
     if (st.kv_hybrid) {
         cudaMemsetAsync(st.k_q, 0, rows * s.head_dim, cs);
-        cudaMemsetAsync(st.k_scale, 0, rows * (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2, cs);
-        cudaMemsetAsync(st.v_q4, 0, rows * strata::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
+        cudaMemsetAsync(st.k_scale, 0, rows * (s.head_dim / speedy::kernels::KV_Q8_GROUP) * 2, cs);
+        cudaMemsetAsync(st.v_q4, 0, rows * speedy::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
     } else if (st.kv_q4) {
-        cudaMemsetAsync(st.k_q4, 0, rows * strata::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
-        cudaMemsetAsync(st.v_q4, 0, rows * strata::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
+        cudaMemsetAsync(st.k_q4, 0, rows * speedy::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
+        cudaMemsetAsync(st.v_q4, 0, rows * speedy::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
     } else if (st.kv_int8) {
         cudaMemsetAsync(st.k_q, 0, rows * s.head_dim, cs);
         cudaMemsetAsync(st.v_q, 0, rows * s.head_dim, cs);
-        cudaMemsetAsync(st.k_scale, 0, rows * (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2, cs);
-        cudaMemsetAsync(st.v_scale, 0, rows * (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2, cs);
+        cudaMemsetAsync(st.k_scale, 0, rows * (s.head_dim / speedy::kernels::KV_Q8_GROUP) * 2, cs);
+        cudaMemsetAsync(st.v_scale, 0, rows * (s.head_dim / speedy::kernels::KV_Q8_GROUP) * 2, cs);
     } else {
         cudaMemsetAsync(st.k_pool, 0, rows * s.head_dim * 2, cs);
         cudaMemsetAsync(st.v_pool, 0, rows * s.head_dim * 2, cs);
@@ -1440,14 +1440,14 @@ void qsa_state_zero(const QsaState& st, const ModelGeometry& g, void* stream) {
     // A streamed state starts over with nothing resident. Its host copy is not cleared (GBs over PCIe per new
     // conversation): no reader names a cell before this sequence has written it, and a block copied in whole
     // carries the unwritten cells past the end, which nothing reads.
-    if (st.kv_mode == 1) strata::kernels::kv_stream_reset(st.map, stream);
+    if (st.kv_mode == 1) speedy::kernels::kv_stream_reset(st.map, stream);
     cudaMemsetAsync(st.idx_tail, 0, (size_t) (s.idx_block - 1) * s.idx_dim * 4, cs);
     cudaMemsetAsync(st.idx_dead, 0, (size_t) s.idx_dim * 4, cs);
     cudaMemsetAsync(st.idx_pooled, 0, (size_t) idx_rows_mapped(st.idx_pooled, st.idx_pooled_rows) * s.idx_dim * 4, cs);
 }
 
-strata::kernels::QsaAttnPools qsa_attn_pools(const QsaState& st) {
-    strata::kernels::QsaAttnPools pools;
+speedy::kernels::QsaAttnPools qsa_attn_pools(const QsaState& st) {
+    speedy::kernels::QsaAttnPools pools;
     pools.page_table = st.page_table;
     if (st.kv_hybrid) { pools.k_q = st.k_q; pools.k_scale = st.k_scale; pools.v_q4 = st.v_q4; }
     else if (st.kv_q4) { pools.k_q4 = st.k_q4; pools.v_q4 = st.v_q4; }
@@ -1459,11 +1459,11 @@ strata::kernels::QsaAttnPools qsa_attn_pools(const QsaState& st) {
 void qsa_kv_resolve(const QsaState& st, const ModelGeometry& g, const int32_t* ids, const int32_t* steps, int64_t n_q,
                     int64_t cap, void* stream) {
     if (st.kv_mode != 1) return;
-    strata::kernels::kv_stream_resolve(st.map, qsa_attn_pools(st), st.host, qsa_kv_format(st), ids, steps, n_q, cap,
+    speedy::kernels::kv_stream_resolve(st.map, qsa_attn_pools(st), st.host, qsa_kv_format(st), ids, steps, n_q, cap,
                                        qsa_shapes(g), stream);
 }
 
-uint64_t qsa_buffers_bytes(const ModelGeometry& g, int64_t max_cells) {    const QsaShapes s = qsa_shapes(g);    const int64_t cap = strata::kernels::qsa_selection_width(strata::kernels::kTopkMaxCells, s);    uint64_t n = 0;    n += (uint64_t) q8k_bytes(g.n_embd);    n += (uint64_t) (g.n_embd / 32) * 34;
+uint64_t qsa_buffers_bytes(const ModelGeometry& g, int64_t max_cells) {    const QsaShapes s = qsa_shapes(g);    const int64_t cap = speedy::kernels::qsa_selection_width(speedy::kernels::kTopkMaxCells, s);    uint64_t n = 0;    n += (uint64_t) q8k_bytes(g.n_embd);    n += (uint64_t) (g.n_embd / 32) * 34;
 // block_q8_0
 n += (uint64_t) g.n_embd * 2;    n += (uint64_t) g.n_head * 2 * g.head_dim * 4;    n += (uint64_t) g.n_head * g.head_dim * 4;    n += (uint64_t) g.n_head_kv * g.head_dim * 4 * 2;    n += (uint64_t) g.idx_key_dim * 4;    n += (uint64_t) g.idx_q_heads * g.idx_key_dim * 4;    n += (uint64_t) max_cells * 4;    n += (uint64_t) cap * 4;    n += (uint64_t) cap * g.n_head_kv * g.head_dim * 2 * 2;    n += (uint64_t) g.n_head * g.head_dim * 4;
 // attn
@@ -1473,10 +1473,10 @@ n += (uint64_t) g.n_head * g.head_dim * 4;
 // attn32
 n += (uint64_t) q8k_bytes(g.n_head * g.head_dim);
 // attn_q8k
-n += strata::kernels::qsa_decode_attn_scratch_floats(cap, s) * 4 + 16;
+n += speedy::kernels::qsa_decode_attn_scratch_floats(cap, s) * 4 + 16;
 // attn_scratch
 return align_up16(n) + 256;}
-uint64_t qsa_buffers_init(const ModelGeometry& g, int64_t max_cells, void* base, QsaBuffers& b) {    const QsaShapes s = qsa_shapes(g);    const int64_t cap = strata::kernels::qsa_selection_width(strata::kernels::kTopkMaxCells, s);    Cursor c{(uint8_t*) base};    b.x_q8k = c.take_bytes(q8k_bytes(g.n_embd));    b.x_q8_0 = c.take_bytes((uint64_t) (g.n_embd / 32) * 34);    b.x_bf16 = c.take<uint16_t>((uint64_t) g.n_embd);    b.q_full = c.take<float>((uint64_t) g.n_head * 2 * g.head_dim);    b.qcur = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.kcur = c.take<float>((uint64_t) g.n_head_kv * g.head_dim);    b.vcur = c.take<float>((uint64_t) g.n_head_kv * g.head_dim);    b.idx_raw = c.take<float>((uint64_t) g.idx_key_dim);    b.q_idx = c.take<float>((uint64_t) g.idx_q_heads * g.idx_key_dim);    b.cell_scores = c.take<float>((uint64_t) max_cells);    b.ids = c.take<int32_t>((uint64_t) cap);    b.k_scratch = c.take<uint16_t>((uint64_t) cap * g.n_head_kv * g.head_dim);    b.v_scratch = c.take<uint16_t>((uint64_t) cap * g.n_head_kv * g.head_dim);    b.attn = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.attn16 = c.take<uint16_t>((uint64_t) g.n_head * g.head_dim);    b.attn32 = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.attn_q8k = c.take_bytes(q8k_bytes(g.n_head * g.head_dim));    b.attn_scratch = c.take<float>(strata::kernels::qsa_decode_attn_scratch_floats(cap, s));    return c.used;}
+uint64_t qsa_buffers_init(const ModelGeometry& g, int64_t max_cells, void* base, QsaBuffers& b) {    const QsaShapes s = qsa_shapes(g);    const int64_t cap = speedy::kernels::qsa_selection_width(speedy::kernels::kTopkMaxCells, s);    Cursor c{(uint8_t*) base};    b.x_q8k = c.take_bytes(q8k_bytes(g.n_embd));    b.x_q8_0 = c.take_bytes((uint64_t) (g.n_embd / 32) * 34);    b.x_bf16 = c.take<uint16_t>((uint64_t) g.n_embd);    b.q_full = c.take<float>((uint64_t) g.n_head * 2 * g.head_dim);    b.qcur = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.kcur = c.take<float>((uint64_t) g.n_head_kv * g.head_dim);    b.vcur = c.take<float>((uint64_t) g.n_head_kv * g.head_dim);    b.idx_raw = c.take<float>((uint64_t) g.idx_key_dim);    b.q_idx = c.take<float>((uint64_t) g.idx_q_heads * g.idx_key_dim);    b.cell_scores = c.take<float>((uint64_t) max_cells);    b.ids = c.take<int32_t>((uint64_t) cap);    b.k_scratch = c.take<uint16_t>((uint64_t) cap * g.n_head_kv * g.head_dim);    b.v_scratch = c.take<uint16_t>((uint64_t) cap * g.n_head_kv * g.head_dim);    b.attn = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.attn16 = c.take<uint16_t>((uint64_t) g.n_head * g.head_dim);    b.attn32 = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.attn_q8k = c.take_bytes(q8k_bytes(g.n_head * g.head_dim));    b.attn_scratch = c.take<float>(speedy::kernels::qsa_decode_attn_scratch_floats(cap, s));    return c.used;}
 // ================================ PER-STAGE TIMING, DEBUG ONLY ================================
 //
 // **THE ENGINE SPENDS 1.047 ms PER LAYER WITH THE EXPERTS OFF, AND EVERY COST MODEL IN `bench/` PREDICTS LESS
@@ -1578,7 +1578,7 @@ void stage_timing_report(int64_t n_layers) {
 // needs nothing from the layer it is called for beyond its index.
 static void dump_slot(float* dump, const ModelGeometry& g, int64_t layer, const float* src, uint64_t off,
                       uint64_t n, void* stream);
-bool qsa_layer(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t pos, int32_t pos_base,               const QsaState& st, const QsaBuffers& b, const float* x, float* out, void* stream,               std::string& err, float* dump) {    using namespace strata::kernels;    const QsaShapes s = qsa_shapes(g);    const LayerView v(tables, layer);    const int64_t n_kv = pos + 1;    /* P7 audit: RoPE reads cos/sin row pos_base + pos, and the table holds max_cells rows. */    if ((int64_t) pos_base + pos >= st.max_cells || pos_base < 0) {        err = "qsa_layer: position " + std::to_string((long long) pos_base + pos) + " is outside the RoPE table (" + std::to_string((long long) st.max_cells) + " rows)";        return false;    }    const int64_t cap = qsa_selection_width(kTopkMaxCells, s);
+bool qsa_layer(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t pos, int32_t pos_base,               const QsaState& st, const QsaBuffers& b, const float* x, float* out, void* stream,               std::string& err, float* dump) {    using namespace speedy::kernels;    const QsaShapes s = qsa_shapes(g);    const LayerView v(tables, layer);    const int64_t n_kv = pos + 1;    /* P7 audit: RoPE reads cos/sin row pos_base + pos, and the table holds max_cells rows. */    if ((int64_t) pos_base + pos >= st.max_cells || pos_base < 0) {        err = "qsa_layer: position " + std::to_string((long long) pos_base + pos) + " is outside the RoPE table (" + std::to_string((long long) st.max_cells) + " rows)";        return false;    }    const int64_t cap = qsa_selection_width(kTopkMaxCells, s);
 const auto normalize_rotate = [&](float* data, const WeightRef* norm, int rows, int cols) {
     try {
         if (native_qsa_enabled()) native_qsa_rms_norm_weighted(data, (const float*) norm->data, data, cols, rows, RMS_EPS, stream);
@@ -1599,8 +1599,8 @@ struct Req { const char* suf; };    const WeightRef* w_idxk = v.get("indexer.k_p
 if (w_idxk->kind != WeightKind::Bf16InF32 || w_idxq->kind != WeightKind::Bf16InF32) {        err = v.name("indexer.*_proj.weight") + " must be engine form 1 (bf16); they are " +              std::to_string((int) w_idxk->kind) + " and " + std::to_string((int) w_idxq->kind);        return false;    }
 // ---- 1. the three activation formats, once each
 bool images_fused = false;
-#if defined(STRATA_EXPERIMENTAL_SM60)
-if (strata::kernels::fuse_decode() && (!w_attnk->native_data || !w_attnv->native_data || !w_attnq->native_data)) {
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
+if (speedy::kernels::fuse_decode() && (!w_attnk->native_data || !w_attnv->native_data || !w_attnq->native_data)) {
     quantize_act_images(x, g.n_embd, b.x_q8_0, b.x_q8k,
                         native_bf16_projections ? nullptr : b.x_bf16, stream);   // ONE pass, was two or three
     images_fused = true;
@@ -1625,14 +1625,14 @@ if (!images_fused) {
         int32_t* m_pos = nullptr;
         if (g_publish_kernel && cudaHostGetDevicePointer((void**) &m_step, st.host_step, 0) == cudaSuccess &&
             cudaHostGetDevicePointer((void**) &m_pos, st.host_pos, 0) == cudaSuccess) {
-            strata::kernels::copy_i32_from_mapped(st.step, m_step, strata::kernels::kStepCount, stream);
-            strata::kernels::copy_i32_from_mapped(st.pos_dev, m_pos, g.n_head, stream);
+            speedy::kernels::copy_i32_from_mapped(st.step, m_step, speedy::kernels::kStepCount, stream);
+            speedy::kernels::copy_i32_from_mapped(st.pos_dev, m_pos, g.n_head, stream);
         } else
         if (cudaMemcpyAsync(st.step, st.host_step, qsa_step_bytes(), cudaMemcpyHostToDevice,                            (cudaStream_t) stream) != cudaSuccess ||            cudaMemcpyAsync(st.pos_dev, st.host_pos, (size_t) g.n_head * 4, cudaMemcpyHostToDevice,                            (cudaStream_t) stream) != cudaSuccess) {            err = "qsa_layer: the step-state upload failed";            return false;        }    }
 // ---- 3. the indexer's RAW key (and, with the V100 switch, its QUERY in the same kernel; was two launches)
 bool idx_pair = false;
-#if defined(STRATA_EXPERIMENTAL_SM60)
-if (strata::kernels::fuse_decode()) {
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
+if (speedy::kernels::fuse_decode()) {
     // two BF16 projections of the same x in ONE kernel: the query is needed only at step 7 and nothing in between
     // touches it, so computing it here changes no order that matters; `idx_raw` is still appended at step 5.
     project_bf16_pair(x, b.x_bf16, (const uint16_t*) w_idxk->data, b.idx_raw, g.idx_key_dim,
@@ -1660,21 +1660,21 @@ if (st.kv_hybrid) {
     // output - a mix of rotated values - is rotated back after attention. Each append/gather call folds the
     // unused half's lanes onto the used pool (a bit-identical duplicate write), so no kernel variants exist.
     // Streamed (--kv-resident), each half also writes its part of the host copy (kv_hybrid_*_half).
-    strata::kernels::fwht256_inplace_cuda(b.vcur, g.n_head_kv, stream);
-    const strata::kernels::KvHostPools hk = strata::kernels::kv_hybrid_k_half(st.host),
-                                       hv = strata::kernels::kv_hybrid_v_half(st.host);
+    speedy::kernels::fwht256_inplace_cuda(b.vcur, g.n_head_kv, stream);
+    const speedy::kernels::KvHostPools hk = speedy::kernels::kv_hybrid_k_half(st.host),
+                                       hv = speedy::kernels::kv_hybrid_v_half(st.host);
     const bool mirror = st.host.present();
     kv_append_q8_step(st.k_q, st.k_q, st.k_scale, st.k_scale, st.page_table, st.step, b.kcur, b.kcur, s, stream,
                       mirror ? &hk : nullptr);
-    strata::kernels::kv_append_q4_step(st.v_q4, st.v_q4, st.page_table, st.step, b.vcur, b.vcur, s, stream,
+    speedy::kernels::kv_append_q4_step(st.v_q4, st.v_q4, st.page_table, st.step, b.vcur, b.vcur, s, stream,
                                        mirror ? &hv : nullptr);
 } else {
-if (st.kv_rot) {   // rotated K and V (kv_q4.hpp): Q4_0, and INT8 with STRATA_KV_ROT=1
-    strata::kernels::fwht256_inplace_cuda(b.kcur, g.n_head_kv, stream);
-    strata::kernels::fwht256_inplace_cuda(b.vcur, g.n_head_kv, stream);
+if (st.kv_rot) {   // rotated K and V (kv_q4.hpp): Q4_0, and INT8 with SPEEDY_KV_ROT=1
+    speedy::kernels::fwht256_inplace_cuda(b.kcur, g.n_head_kv, stream);
+    speedy::kernels::fwht256_inplace_cuda(b.vcur, g.n_head_kv, stream);
 }
 if (st.kv_q4) {
-    strata::kernels::kv_append_q4_step(st.k_q4, st.v_q4, st.page_table, st.step, b.kcur, b.vcur, s, stream, &st.host);
+    speedy::kernels::kv_append_q4_step(st.k_q4, st.v_q4, st.page_table, st.step, b.kcur, b.vcur, s, stream, &st.host);
 } else if (st.kv_int8) kv_append_q8_step(st.k_q, st.v_q, st.k_scale, st.v_scale, st.page_table, st.step, b.kcur, b.vcur, s, stream, &st.host);    else kv_append_step(st.k_pool, st.v_pool, st.page_table, st.step, b.kcur, b.vcur, s, stream, &st.host); } /* not K8V4 */    {        const uint64_t nvk = (uint64_t) g.n_head_kv * g.head_dim;        const uint64_t base = (uint64_t) 2 * g.n_embd + 2 * g.hc + (uint64_t) g.n_head * g.head_dim + 2 * nvk + 8;        if (!st.kv_int8 && !st.kv_hybrid) dump_slot(dump, g, layer, (const float*) st.k_pool, base, nvk / 2, stream);        if (!st.kv_int8 && !st.kv_hybrid) dump_slot(dump, g, layer, (const float*) st.v_pool, base + nvk / 2, nvk / 2, stream);        dump_slot(dump, g, layer, b.vcur, base + nvk, nvk, stream);        dump_slot(dump, g, layer, b.kcur, base + 2 * nvk, nvk, stream);    }    {        const QsaIndexerBuffers ib{st.idx_tail, st.idx_dead, st.idx_pooled, st.idx_block_pos};        if (native_qsa_indexer_enabled()) {
     try {
         native_qsa_indexer_append(b.idx_raw, st.step + kStepPos, pos_base,
@@ -1711,18 +1711,18 @@ int64_t max_blocks = (st.max_cells / s.idx_block) + 2;
     }
     // KV streaming: every block the selection names is made resident before anything reads it
     qsa_kv_resolve(st, g, b.ids, st.step, 1, cap, stream);
-    if (st.kv_rot) strata::kernels::fwht256_inplace_cuda(b.qcur, g.n_head, stream);   // <Hq, Hk> = <q, k>
+    if (st.kv_rot) speedy::kernels::fwht256_inplace_cuda(b.qcur, g.n_head, stream);   // <Hq, Hk> = <q, k>
     if (g_fast_attn && !native_flash_attn_short && dump == nullptr) {
-        const strata::kernels::QsaAttnPools pools = qsa_attn_pools(st);
-        strata::kernels::qsa_decode_attn_step(b.qcur, pools, b.ids, st.step, cap, s, b.attn_scratch, b.attn, stream);
+        const speedy::kernels::QsaAttnPools pools = qsa_attn_pools(st);
+        speedy::kernels::qsa_decode_attn_step(b.qcur, pools, b.ids, st.step, cap, s, b.attn_scratch, b.attn, stream);
     } else {
     if (st.kv_hybrid) {
         kv_gather_q8_step(st.k_q, st.k_q, st.k_scale, st.k_scale, st.page_table, b.ids, st.step, cap, s,
                           b.k_scratch, b.k_scratch, stream);
-        strata::kernels::kv_gather_q4_step(st.v_q4, st.v_q4, st.page_table, b.ids, st.step, cap, s,
+        speedy::kernels::kv_gather_q4_step(st.v_q4, st.v_q4, st.page_table, b.ids, st.step, cap, s,
                                            b.v_scratch, b.v_scratch, stream);
     }
-    else if (st.kv_q4) strata::kernels::kv_gather_q4_step(st.k_q4, st.v_q4, st.page_table, b.ids, st.step, cap, s, b.k_scratch, b.v_scratch, stream);
+    else if (st.kv_q4) speedy::kernels::kv_gather_q4_step(st.k_q4, st.v_q4, st.page_table, b.ids, st.step, cap, s, b.k_scratch, b.v_scratch, stream);
     else if (st.kv_int8) kv_gather_q8_step(st.k_q, st.v_q, st.k_scale, st.v_scale, st.page_table, b.ids, st.step, cap, s,                                 b.k_scratch, b.v_scratch, stream);
     else kv_gather_step(st.k_pool, st.v_pool, st.page_table, b.ids, st.step, cap, s, b.k_scratch, b.v_scratch,                   stream);
     if (native_flash_attn_short) {
@@ -1740,7 +1740,7 @@ int64_t max_blocks = (st.max_cells / s.idx_block) + 2;
     }
 } else qsa_attend_step(b.qcur, b.k_scratch, b.v_scratch, st.step, cap, s, b.attn, nullptr, stream);
     }
-    if (st.kv_rot || st.kv_hybrid) strata::kernels::fwht256_inplace_cuda(b.attn, g.n_head, stream);   // the output back: H is self-inverse
+    if (st.kv_rot || st.kv_hybrid) speedy::kernels::fwht256_inplace_cuda(b.attn, g.n_head, stream);   // the output back: H is self-inverse
     dump_slot(dump, g, layer, b.attn, (uint64_t) 2 * g.n_embd + 2 * g.hc,                            (uint64_t) g.n_head * g.head_dim, stream);    {        const uint64_t vs = (uint64_t) 2 * g.n_embd + 2 * g.hc + (uint64_t) g.n_head * g.head_dim +                            (uint64_t) 2 * g.n_head_kv * g.head_dim;        dump_slot(dump, g, layer, (const float*) b.v_scratch, vs,                            (uint64_t) g.n_head_kv * g.head_dim / 2, stream);        dump_slot(dump, g, layer, (const float*) b.ids, vs + (uint64_t) g.n_head_kv * g.head_dim / 2, 4, stream);        dump_slot(dump, g, layer, (const float*) st.step,                            vs + (uint64_t) g.n_head_kv * g.head_dim / 2 + 4, 4, stream);    }
 // ---- 9. Gate the attention output before its projection. Native CUDA keeps F32
 // sigmoid/multiply arithmetic and uses Q8_1 for the native quantized projection.
@@ -1820,7 +1820,7 @@ bool embed_row(const WeightTable& tables, const ModelGeometry& g, int64_t token,
     const auto* offsets = w->has_offset ? reinterpret_cast<const float*>(codes + w->codes_bytes + w->scales_bytes)
                                        : nullptr;
     const uint64_t group_offset = (uint64_t) token * row_groups;
-    strata::kernels::embedding_gather(codes + (uint64_t) token * row_codes, scales + group_offset,
+    speedy::kernels::embedding_gather(codes + (uint64_t) token * row_codes, scales + group_offset,
                                        offsets ? offsets + group_offset : nullptr, w->ne0,
                                        w->code_bits, w->code_bias, w->group_elems, out_dev, stream);
     return true;
@@ -1839,8 +1839,8 @@ bool lm_head_mix(const WeightTable& tables, const ModelGeometry& g, const BlockB
         err = "lm_head: the output_hc_* weights have the wrong engine forms";
         return false;
     }
-    const strata::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
-    strata::kernels::gr_read(bb.R, (const float*) wn->data, (const uint16_t*) wd->data,
+    const speedy::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
+    speedy::kernels::gr_read(bb.R, (const float*) wn->data, (const uint16_t*) wd->data,
                             (const uint16_t*) wu->data, nullptr, RMS_EPS, gs, bb.gr,
                             bb.mixed, bb.inject, stream);
     return true;
@@ -1850,7 +1850,7 @@ bool lm_head(const WeightTable& tables, const ModelGeometry& g, const BlockBuffe
              float* logits, void* stream, std::string& err) {
     const WeightRef* wo = tables.find("output.weight");
     if (!wo) { err = "output.weight is missing"; return false; }
-    strata::kernels::SForm form;
+    speedy::kernels::SForm form;
     Planes planes;
     if (!sform_of(*wo, form, "output.weight", err) ||
         !plane_ptrs(*wo, "output.weight", planes, err)) return false;
@@ -1859,12 +1859,12 @@ bool lm_head(const WeightTable& tables, const ModelGeometry& g, const BlockBuffe
         return false;
     }
     if (!lm_head_mix(tables, g, bb, stream, err)) return false;
-    strata::kernels::quantize_q8_K(bb.mixed, bb.head_q8k, g.n_embd, stream);
+    speedy::kernels::quantize_q8_K(bb.mixed, bb.head_q8k, g.n_embd, stream);
     return gemv_quantized(*wo, planes, form, bb.head_q8k, bb.head_q8k, logits,
                           g.n_embd, wo->ne1, "output.weight", stream, err);
 }
 // ================================ ONE WHOLE BLOCK ================================
-uint64_t block_buffers_bytes(const ModelGeometry& g) {    const strata::kernels::GrShapes s{g.n_embd, g.hc, g.hc_lr};    uint64_t n = 0;    n += (uint64_t) g.hc * g.n_embd * 4;
+uint64_t block_buffers_bytes(const ModelGeometry& g) {    const speedy::kernels::GrShapes s{g.n_embd, g.hc, g.hc_lr};    uint64_t n = 0;    n += (uint64_t) g.hc * g.n_embd * 4;
 // R
 n += (uint64_t) g.n_embd * 4;
 // mixed
@@ -1876,8 +1876,8 @@ n += (uint64_t) g.hc * 4 * 2 + 32;
 // inject2, gr_rs
 n += q8k_bytes(g.n_embd);
 // head_q8k
-n += strata::kernels::gr_workspace_bytes(s);    return align_up16(n) + 256;}
-uint64_t block_buffers_init(const ModelGeometry& g, void* base, BlockBuffers& b) {    const strata::kernels::GrShapes s{g.n_embd, g.hc, g.hc_lr};    Cursor c{(uint8_t*) base};    b.R = c.take<float>((uint64_t) g.hc * g.n_embd);    b.mixed = c.take<float>((uint64_t) g.n_embd);    b.block_out = c.take<float>((uint64_t) g.n_embd);    b.inject = c.take<float>((uint64_t) g.hc);    b.inject2 = c.take<float>((uint64_t) g.hc);    b.gr_rs = c.take<float>((uint64_t) g.hc);    b.head_q8k = c.take_bytes(q8k_bytes(g.n_embd));    uint8_t* grw = c.take_bytes(strata::kernels::gr_workspace_bytes(s));    strata::kernels::gr_workspace_init(s, grw, b.gr);    return c.used;}
+n += speedy::kernels::gr_workspace_bytes(s);    return align_up16(n) + 256;}
+uint64_t block_buffers_init(const ModelGeometry& g, void* base, BlockBuffers& b) {    const speedy::kernels::GrShapes s{g.n_embd, g.hc, g.hc_lr};    Cursor c{(uint8_t*) base};    b.R = c.take<float>((uint64_t) g.hc * g.n_embd);    b.mixed = c.take<float>((uint64_t) g.n_embd);    b.block_out = c.take<float>((uint64_t) g.n_embd);    b.inject = c.take<float>((uint64_t) g.hc);    b.inject2 = c.take<float>((uint64_t) g.hc);    b.gr_rs = c.take<float>((uint64_t) g.hc);    b.head_q8k = c.take_bytes(q8k_bytes(g.n_embd));    uint8_t* grw = c.take_bytes(speedy::kernels::gr_workspace_bytes(s));    speedy::kernels::gr_workspace_init(s, grw, b.gr);    return c.used;}
 // ---- THE HALF-LEVEL C1 ORACLE.  `dump` is a HOST buffer of `2 * n_embd + 2 * hc + n_head * head_dim` floats
 // per layer; this enqueues one slice of it as a device-to-host copy.  **IT RUNS INSIDE THE CAPTURE**, which is
 // the point: the copy becomes a node of that layer's graph and replays with it, so the layer functions stay one
@@ -1926,26 +1926,26 @@ bool block_layer_pre(const WeightTable& tables, const ModelGeometry& g, int64_t 
     // So the driver calls `ple_stage_token` once per token, BEFORE the graphs, and what is captured here is only
     // the device half: `ple_block` reading `emb_dev`, and the history shift.
     const bool fused = g_fused_gr && stage_prefix == 0 && half == 0 &&
-                       strata::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr);
+                       speedy::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr);
     // layer-1's FFN write has not been applied to R yet - unless a control vector follows it, which needs R
-    bool pending_ffn = fused && layer > 0 && !strata::kernels::cvec().covers(layer - 1);
+    bool pending_ffn = fused && layer > 0 && !speedy::kernels::cvec().covers(layer - 1);
     if (ple != nullptr && ple->ready() && layer == g.ple_layer && (half == 0 || half == 1)) {
         if (pending_ffn) {
-            const strata::kernels::GrShapes gs0{g.n_embd, g.hc, g.hc_lr};
+            const speedy::kernels::GrShapes gs0{g.n_embd, g.hc, g.hc_lr};
             gr_write(bb.R, bb.block_out, bb.inject2, gs0, bb.R, stream);
             pending_ffn = false;
         }
-        const int64_t hcd = strata::kernels::NG_HC_DIM;
-        strata::kernels::PleOut po;
+        const int64_t hcd = speedy::kernels::NG_HC_DIM;
+        speedy::kernels::PleOut po;
         // Exports must not alias the block's internal workspace. The previous diagnostic views used a
         // different layout inside that workspace: exporting gated values overwrote normalized values
         // before the latter were copied to history. Allocate only the one export the recurrence needs.
-        po.normalized = (float*) ((uint8_t*) ple->scratch + strata::kernels::ple_block_scratch_bytes());
+        po.normalized = (float*) ((uint8_t*) ple->scratch + speedy::kernels::ple_block_scratch_bytes());
         // `result` IS THE RESIDUAL, in place: the block computes `hidden[i] + gated[i] + conv[i]` elementwise,
         // so reading and writing `R` at the same index is well-defined.
         po.result = bb.R;
         try {
-            strata::kernels::ple_block(ple->emb_dev, bb.R, ple->hist, ple->w, po, ple->scratch, stream);
+            speedy::kernels::ple_block(ple->emb_dev, bb.R, ple->hist, ple->w, po, ple->scratch, stream);
         } catch (const std::exception& error) {
             err = std::string("block_layer_pre PLE: ") + error.what();
             return false;
@@ -1959,24 +1959,24 @@ bool block_layer_pre(const WeightTable& tables, const ModelGeometry& g, int64_t 
         // from `ggml_reshape_3d(state, d_conv-1, conv_channels, n_seqs)`), so a row shift is a STRIDED copy of
         // NG_HIST-1 elements per channel and an append is a strided copy of one - not a flat memmove, which
         // would be the natural reading and would scramble the channels.
-        strata::kernels::ple_history_advance(ple->hist, po.normalized, stream);
+        speedy::kernels::ple_history_advance(ple->hist, po.normalized, stream);
         if (cudaPeekAtLastError() != cudaSuccess) {
             err = "block_layer_pre: the PLE history shift failed";
             return false;
         }
     }
-    const bool qsa = is_qsa_layer(g, layer);    const LayerView v(tables, layer);    const strata::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
+    const bool qsa = is_qsa_layer(g, layer);    const LayerView v(tables, layer);    const speedy::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
 // ---- the two halves' GR tensors.  Both halves have the same four names with a different prefix, and the
 // prefix is the ONLY thing that distinguishes them - so it is built rather than written twice.
 const char* pre[2] = {"hc_attn_", "hc_ffn_"};    const WeightRef* w_norm[2];    const WeightRef* w_down[2];    const WeightRef* w_up[2];    const WeightRef* w_inject[2];    for (int h = 0; h < 2; ++h) {        const std::string a = std::string(pre[h]) + "norm.weight";        const std::string d = std::string(pre[h]) + "down.weight";        const std::string u = std::string(pre[h]) + "up.weight";        const std::string i = std::string(pre[h]) + "inject.weight";        w_norm[h] = v.get(a.c_str());        w_down[h] = v.get(d.c_str());        w_up[h] = v.get(u.c_str());        w_inject[h] = v.get(i.c_str());        if (!w_norm[h] || !w_down[h] || !w_up[h] || !w_inject[h]) {            err = v.name((std::string(pre[h]) + "{norm,down,up,inject}.weight").c_str()) + " is missing";            return false;        }
-        if (w_down[h]->data == nullptr && w_down[h]->hc_r8 != nullptr) {   // STRATA_GR_RDNA_Q8: dequantized BF16 images
+        if (w_down[h]->data == nullptr && w_down[h]->hc_r8 != nullptr) {   // SPEEDY_GR_RDNA_Q8: dequantized BF16 images
             static thread_local WeightRef dl[2];
-            dl[h] = *w_down[h]; dl[h].data = strata::kernels::rdna_r8_to_bf16((const int8_t*) w_down[h]->hc_r8, w_down[h]->ne1, w_down[h]->ne0, 0, stream);
+            dl[h] = *w_down[h]; dl[h].data = speedy::kernels::rdna_r8_to_bf16((const int8_t*) w_down[h]->hc_r8, w_down[h]->ne1, w_down[h]->ne0, 0, stream);
             w_down[h] = &dl[h];
         }
         if (w_up[h]->data == nullptr && w_up[h]->hc_r8 != nullptr) {
             static thread_local WeightRef ul[2];
-            ul[h] = *w_up[h]; ul[h].data = strata::kernels::rdna_r8_to_bf16((const int8_t*) w_up[h]->hc_r8, w_up[h]->ne1, w_up[h]->ne0, 1, stream);
+            ul[h] = *w_up[h]; ul[h].data = speedy::kernels::rdna_r8_to_bf16((const int8_t*) w_up[h]->hc_r8, w_up[h]->ne1, w_up[h]->ne0, 1, stream);
             w_up[h] = &ul[h];
         }
 // The GR weights are BF16 and the arena holds them re-rounded to 2 B/elem.  `gr_read` wants exactly
@@ -1995,14 +1995,14 @@ float* R = bb.R;
     if (run0) {
 st_begin(layer, 0, stream);
     if (fused) {
-        strata::kernels::FusedGrArgs fa;
+        speedy::kernels::FusedGrArgs fa;
         fa.R = R; fa.R_out = R; fa.apply = pending_ffn; fa.bo_prev = bb.block_out; fa.inj_prev = bb.inject2;
         fa.w_norm = (const float*) w_norm[0]->data; fa.w_down = NativeDense::hc_bf16_view(*w_down[0], stream, 0, 1);
         fa.w_up = NativeDense::hc_bf16_view(*w_up[0], stream, 1, 1); fa.s_down = w_down[0]->q8_scale; fa.s_up = w_up[0]->q8_scale; fa.w_inject = (const uint16_t*) w_inject[0]->data;
         fa.eps = RMS_EPS; fa.lo = bb.gr.lo; fa.rs = bb.gr_rs; fa.inject_out = bb.inject; fa.mixed = bb.mixed;
-        strata::kernels::fused_gr_read(fa, stream);
+        speedy::kernels::fused_gr_read(fa, stream);
     } else {
-    if (w_down[0]->q8_scale || w_up[0]->q8_scale) { err = "STRATA_HC_REQ8 needs the fused hyper-connection read"; return false; }    gr_read(R, (const float*) w_norm[0]->data, NativeDense::hc_bf16_view(*w_down[0], stream, 0, 1),            NativeDense::hc_bf16_view(*w_up[0], stream, 1, 1), (const uint16_t*) w_inject[0]->data, RMS_EPS, gs, bb.gr, bb.mixed,            bb.inject, stream);
+    if (w_down[0]->q8_scale || w_up[0]->q8_scale) { err = "SPEEDY_HC_REQ8 needs the fused hyper-connection read"; return false; }    gr_read(R, (const float*) w_norm[0]->data, NativeDense::hc_bf16_view(*w_down[0], stream, 0, 1),            NativeDense::hc_bf16_view(*w_up[0], stream, 1, 1), (const uint16_t*) w_inject[0]->data, RMS_EPS, gs, bb.gr, bb.mixed,            bb.inject, stream);
     }
     st_end(layer, 0, stream);    dump_half(bb, g, layer, bb.inject, 2 * g.n_embd, g.hc, stream);        }
     if (run1) {
@@ -2018,14 +2018,14 @@ st_begin(layer, 0, stream);
     if (run3) {
 st_begin(layer, 3, stream);
     if (fused) {
-        strata::kernels::FusedGrArgs fa;
+        speedy::kernels::FusedGrArgs fa;
         fa.R = R; fa.R_out = R; fa.apply = true; fa.bo_prev = bb.block_out; fa.inj_prev = bb.inject;
         fa.w_norm = (const float*) w_norm[1]->data; fa.w_down = NativeDense::hc_bf16_view(*w_down[1], stream, 0, 1);
         fa.w_up = NativeDense::hc_bf16_view(*w_up[1], stream, 1, 1); fa.s_down = w_down[1]->q8_scale; fa.s_up = w_up[1]->q8_scale; fa.w_inject = (const uint16_t*) w_inject[1]->data;
         fa.eps = RMS_EPS; fa.lo = bb.gr.lo; fa.rs = bb.gr_rs; fa.inject_out = bb.inject2; fa.mixed = bb.mixed;
-        strata::kernels::fused_gr_read(fa, stream);
+        speedy::kernels::fused_gr_read(fa, stream);
     } else {
-    if (w_down[1]->q8_scale || w_up[1]->q8_scale) { err = "STRATA_HC_REQ8 needs the fused hyper-connection read"; return false; }    gr_read(R, (const float*) w_norm[1]->data, NativeDense::hc_bf16_view(*w_down[1], stream, 0, 1),            NativeDense::hc_bf16_view(*w_up[1], stream, 1, 1), (const uint16_t*) w_inject[1]->data, RMS_EPS, gs, bb.gr, bb.mixed,            bb.inject, stream);
+    if (w_down[1]->q8_scale || w_up[1]->q8_scale) { err = "SPEEDY_HC_REQ8 needs the fused hyper-connection read"; return false; }    gr_read(R, (const float*) w_norm[1]->data, NativeDense::hc_bf16_view(*w_down[1], stream, 0, 1),            NativeDense::hc_bf16_view(*w_up[1], stream, 1, 1), (const uint16_t*) w_inject[1]->data, RMS_EPS, gs, bb.gr, bb.mixed,            bb.inject, stream);
     }
     st_end(layer, 3, stream);        }
     if (run4) {
@@ -2039,8 +2039,8 @@ st_begin(layer, 3, stream);
 }
 bool ple_issue_token(const PleRun& p, std::string& err) {
     if (!p.ready()) { err = "ple_issue_token: the PLE run is not ready"; return false; }
-    uint32_t rows[strata::kernels::PLE_N_HEADS];
-    strata::kernels::ngram_rows(p.token, p.prev, 1, p.consts, rows);
+    uint32_t rows[speedy::kernels::PLE_N_HEADS];
+    speedy::kernels::ngram_rows(p.token, p.prev, 1, p.consts, rows);
     if (!p.table->issue(rows)) { err = "ple_issue_token: the previous token's rows were never collected"; return false; }
     return true;
 }
@@ -2048,7 +2048,7 @@ bool ple_issue_token(const PleRun& p, std::string& err) {
 bool ple_finish_token(const PleRun& p, void* stream, std::string& err) {
     if (!p.ready()) { err = "ple_finish_token: the PLE run is not ready"; return false; }
     if (!p.table->collect(p.emb_host, err)) { err = "ple_finish_token: " + err; return false; }
-    if (cudaMemcpyAsync(p.emb_dev, p.emb_host, (size_t) strata::kernels::NG_N_EMBD * sizeof(float),
+    if (cudaMemcpyAsync(p.emb_dev, p.emb_host, (size_t) speedy::kernels::NG_N_EMBD * sizeof(float),
                         cudaMemcpyHostToDevice, (cudaStream_t) stream) != cudaSuccess) {
         err = "ple_finish_token: the row upload failed";
         return false;
@@ -2063,27 +2063,27 @@ bool ple_stage_token(const PleRun& p, void* stream, std::string& err) {
 
 uint64_t ple_run_scratch_bytes() {
     // Internal workspace followed by a disjoint normalized export used for the next history row.
-    return strata::kernels::ple_block_scratch_bytes() + strata::kernels::NG_HC_DIM * sizeof(float);
+    return speedy::kernels::ple_block_scratch_bytes() + speedy::kernels::NG_HC_DIM * sizeof(float);
 }
 
-bool block_layer_post(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k,                      const MoEBuffers& mb, const BlockBuffers& bb, const float* parts, void* stream,                      std::string& err) {    const strata::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
+bool block_layer_post(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k,                      const MoEBuffers& mb, const BlockBuffers& bb, const float* parts, void* stream,                      std::string& err) {    const speedy::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
 // `bb.mixed` and `bb.inject` are what `block_layer_pre` left, and NOTHING between the two calls may touch
 // them - that is what makes `post[l]` safe to launch after the host has run the pool.
 st_begin(layer, 5, stream);
     if (g_shared_early ? !moe_combine_parts(g, layer, k, mb, parts, bb.block_out, stream, err)
                        : !moe_finish(tables, g, layer, k, mb, bb.mixed, parts, bb.block_out, stream, err)) return false;
     st_end(layer, 5, stream);    dump_half(bb, g, layer, bb.block_out, (uint64_t) g.n_embd, g.n_embd, stream);    dump_half(bb, g, layer, bb.inject, (uint64_t) 2 * g.n_embd + g.hc, g.hc, stream);    st_begin(layer, 6, stream);
-    const bool steer = strata::kernels::cvec().covers(layer);   // --control-vector-scaled: after this write
+    const bool steer = speedy::kernels::cvec().covers(layer);   // --control-vector-scaled: after this write
     try {
-        if (!(g_fused_gr && strata::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr))) {
+        if (!(g_fused_gr && speedy::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr))) {
             gr_write(bb.R, bb.block_out, bb.inject, gs, bb.R, stream);
-            if (steer) strata::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, nullptr, 0, nullptr, 0, false, stream);
+            if (steer) speedy::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, nullptr, 0, nullptr, 0, false, stream);
         } else if (layer == g.n_layers - 1) {
             gr_write(bb.R, bb.block_out, bb.inject2, gs, bb.R, stream);   // materialise R for the head
-            if (steer) strata::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, nullptr, 0, nullptr, 0, false, stream);
+            if (steer) speedy::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, nullptr, 0, nullptr, 0, false, stream);
         } else if (steer) {
             // the write the next layer's fused read would have folded, then the vector
-            strata::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, bb.block_out, g.n_embd, bb.inject2, g.hc,
+            speedy::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, bb.block_out, g.n_embd, bb.inject2, g.hc,
                                         true, stream);
         }
     } catch (const std::exception& e) {
@@ -2096,4 +2096,4 @@ bool block_layer(const WeightTable& tables, const ModelGeometry& g, int64_t laye
 // which holds for `session_token`, where the caller supplies them, and does NOT hold for a host loop that
 // has only just seen the router.  That is why the captured path calls the halves separately.
 if (!block_layer_pre(tables, g, layer, pos, pos_base, gb, qst, qb, mb, k, bb, stream, err, db, ple))        return false;    return block_layer_post(tables, g, layer, k, mb, bb, parts, stream, err);}}
-// namespace strata::core
+// namespace speedy::core

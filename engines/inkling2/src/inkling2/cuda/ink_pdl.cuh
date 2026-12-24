@@ -12,7 +12,7 @@
 // Safety argument: a registered kernel B behind a programmatic edge from A is only ever started early relative to A. Everything B reads or writes that an
 // earlier kernel touches comes after B's INK_PDL_WAIT(). B's own predecessors other than A are ordinary edges (complete before B starts). A kernel behind B
 // that is not registered has an ordinary edge to B and starts after B completed; B completes after A has (B waited for it in every block).
-// The switch is STRATA_INK_PDL=0|1 (default: on for the RTX 5090 only, see wanted()), the port STRATA_INK_PDL_PORT=2 (all blocks begun, default) | 1 (kernel's own trigger / exit).
+// The switch is SPEEDY_INK_PDL=0|1 (default: on for the RTX 5090 only, see wanted()), the port SPEEDY_INK_PDL_PORT=2 (all blocks begun, default) | 1 (kernel's own trigger / exit).
 // On a card below sm_90, with CUDA below 12.3 or when a kernel's loaded code is below sm_90 (no wait in it), nothing is rewritten.
 #pragma once
 
@@ -41,10 +41,10 @@
 #define INK_PDL_REM_DEPS cudaGraphRemoveDependencies_v2
 #endif
 
-namespace strata::ink::pdl {
+namespace speedy::ink::pdl {
 
 // On by default only on the RTX 5090 (cc 12.x with 160..192 SMs; measured: tokens identical, plain decode +5 %, nothing slower; PERF-STEP RESULTS.md).
-// STRATA_INK_PDL=1 turns it on for any sm_90+ card, STRATA_INK_PDL=0 off everywhere.
+// SPEEDY_INK_PDL=1 turns it on for any sm_90+ card, SPEEDY_INK_PDL=0 off everywhere.
 constexpr int kDefaultOnMajor = 12;
 
 inline int device_major() {
@@ -56,7 +56,7 @@ inline int device_major() {
 
 inline bool wanted() {
     static const int env = [] {
-        const char* e = std::getenv("STRATA_INK_PDL");
+        const char* e = std::getenv("SPEEDY_INK_PDL");
         return (e != nullptr && *e != '\0') ? (std::atoi(e) != 0 ? 1 : 0) : -1;
     }();
     if (env >= 0) return env == 1;
@@ -67,7 +67,7 @@ inline bool wanted() {
 
 inline int port_mode() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_INK_PDL_PORT");
+        const char* e = std::getenv("SPEEDY_INK_PDL_PORT");
         return (e != nullptr && std::atoi(e) == 1) ? 1 : 2;
     }();
     return v;
@@ -92,7 +92,7 @@ inline void add(void (*k)(A...)) {
     reg().fns.insert(reinterpret_cast<const void*>(k));
 }
 
-/// Same, with the kernel's name; STRATA_INK_PDL_SKIP=a,b skips every kernel whose name contains "a" or "b" (a bisect tool for a slowdown), STRATA_INK_PDL_ONLY=a,b keeps only those.
+/// Same, with the kernel's name; SPEEDY_INK_PDL_SKIP=a,b skips every kernel whose name contains "a" or "b" (a bisect tool for a slowdown), SPEEDY_INK_PDL_ONLY=a,b keeps only those.
 inline bool name_listed(const char* name, const char* list) {
     std::string l(list), tok;
     for (size_t i = 0; i <= l.size(); ++i) {
@@ -106,8 +106,8 @@ inline bool name_listed(const char* name, const char* list) {
     return false;
 }
 inline void add_raw(const char* name, const void* fn) {
-    const char* skip = std::getenv("STRATA_INK_PDL_SKIP");
-    const char* only = std::getenv("STRATA_INK_PDL_ONLY");
+    const char* skip = std::getenv("SPEEDY_INK_PDL_SKIP");
+    const char* only = std::getenv("SPEEDY_INK_PDL_ONLY");
     if (skip != nullptr && *skip != '\0' && name_listed(name, skip)) return;
     if (only != nullptr && *only != '\0' && !name_listed(name, only)) return;
     reg().fns.insert(fn);
@@ -151,8 +151,8 @@ inline bool rewrite(cudaGraph_t g, RewriteStats& st) {
     std::unordered_map<cudaGraphNode_t, int> kind;   // 0 not a kernel, 1 a kernel, 2 a kernel that may start early
     std::unordered_map<cudaGraphNode_t, long> nblk;  // blocks of a kernel node
     // measured on the 5090: an early-started kernel behind a tiny upstream kernel (1..8 blocks: top-k, bin) only spins; these two knobs bisect that
-    static const long min_up = [] { const char* e = std::getenv("STRATA_INK_PDL_MINBLK"); return e ? std::atol(e) : 2L; }();      // the upstream kernel has at least this many blocks (default 2: behind a one-block kernel an early start only spins; measured on the 5090, exact 121.9 vs 139.1 tok/s)
-    static const long max_down = [] { const char* e = std::getenv("STRATA_INK_PDL_MAXBLK"); return e ? std::atol(e) : 0L; }();   // the downstream kernel has at most this many (0 = no limit)
+    static const long min_up = [] { const char* e = std::getenv("SPEEDY_INK_PDL_MINBLK"); return e ? std::atol(e) : 2L; }();      // the upstream kernel has at least this many blocks (default 2: behind a one-block kernel an early start only spins; measured on the 5090, exact 121.9 vs 139.1 tok/s)
+    static const long max_down = [] { const char* e = std::getenv("SPEEDY_INK_PDL_MAXBLK"); return e ? std::atol(e) : 0L; }();   // the downstream kernel has at most this many (0 = no limit)
     auto classify = [&](cudaGraphNode_t n) -> int {
         auto it = kind.find(n);
         if (it != kind.end()) return it->second;
@@ -220,7 +220,7 @@ inline cudaError_t instantiate(cudaGraphExec_t* exec, cudaGraph_t g, const char*
                 cudaGraphDestroy(c);
                 std::lock_guard<std::mutex> lock(R.mu);
                 ++R.graphs; R.edges += st.converted; R.kernel_edges += st.kernel_edges;
-                if (!R.logged || std::getenv("STRATA_INK_PDL_LOG") != nullptr) {
+                if (!R.logged || std::getenv("SPEEDY_INK_PDL_LOG") != nullptr) {
                     R.logged = true;
                     std::fprintf(stderr, "[InkPDL] %s: %d kernels, %d of %d kernel->kernel edges are programmatic (port %d)\n", tag, st.kernels, st.converted, st.kernel_edges, port_mode());
                 }
@@ -237,4 +237,4 @@ inline cudaError_t instantiate(cudaGraphExec_t* exec, cudaGraph_t g, const char*
     return cudaGraphInstantiate(exec, g, nullptr, nullptr, 0);
 }
 
-}  // namespace strata::ink::pdl
+}  // namespace speedy::ink::pdl

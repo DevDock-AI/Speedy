@@ -42,22 +42,22 @@ test('both routes that hand a person\'s file to the browser use it', async () =>
 });
 
 test('a real host: an SVG from the chat folder comes with the sandbox policy, a PNG and a PDF do not', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'strata-host-svg-'));
+  const home = await mkdtemp(join(tmpdir(), 'speedy-host-svg-'));
   await mkdir(join(home, 'dist')); await mkdir(join(home, 'work'));
-  await writeFile(join(home, 'dist', 'index.html'), '<!doctype html><html><head><title>Strata</title></head><body><div id="root"></div></body></html>');
+  await writeFile(join(home, 'dist', 'index.html'), '<!doctype html><html><head><title>Speedy</title></head><body><div id="root"></div></body></html>');
   // A harmless SVG: the point is the header, not what the file does.
   await writeFile(join(home, 'work', 'plain.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>');
   await writeFile(join(home, 'work', 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
   await writeFile(join(home, 'work', 'doc.pdf'), '%PDF-1.4\n%%EOF\n');
   const port = await freePort();
   const env = {
-    ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_PORT: String(port), STRATA_DIST: join(home, 'dist'), STRATA_AGENT: 'off', STRATA_WORKSPACE: join(home, 'work'),
-    STRATA_SHARE_PORT: String(await freePort()), STRATA_TUNNEL_PORT: String(await freePort()), STRATA_REAL_ENGINE: '1',
-    STRATA_SETTINGS_FILE: join(home, 'app-settings.json'), STRATA_COMPONENTS_DIR: join(home, 'components'),
+    ...process.env, SPEEDY_HOME: home, SPEEDY_MODELS_DIR: join(home, 'models'), SPEEDY_PORT: String(port), SPEEDY_DIST: join(home, 'dist'), SPEEDY_AGENT: 'off', SPEEDY_WORKSPACE: join(home, 'work'),
+    SPEEDY_SHARE_PORT: String(await freePort()), SPEEDY_TUNNEL_PORT: String(await freePort()), SPEEDY_REAL_ENGINE: '1',
+    SPEEDY_SETTINGS_FILE: join(home, 'app-settings.json'), SPEEDY_COMPONENTS_DIR: join(home, 'components'),
     LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'), XDG_DATA_HOME: join(home, 'xdg-data'),
     XDG_STATE_HOME: join(home, 'xdg-state'), XDG_CONFIG_HOME: join(home, 'xdg-config'), HOME: home, USERPROFILE: home,
   };
-  delete env.STRATA_PACKAGED; delete env.STRATA_ALLOWED_HOSTS; delete env.STRATA_DEV_ORIGINS;
+  delete env.SPEEDY_PACKAGED; delete env.SPEEDY_ALLOWED_HOSTS; delete env.SPEEDY_DEV_ORIGINS;
   const host = spawn(process.execPath, ['server/index.mjs'], { cwd: root, stdio: 'ignore', env });
   const exit = new Promise(r => host.once('exit', r));
   try {

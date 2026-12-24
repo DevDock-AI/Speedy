@@ -1,6 +1,6 @@
 """serve/test_runconfig.py - #564: the web page's Settings view of the run config (GET / POST /config), against the
 mock engine: only the listed keys change, every other key of the file stays, a bad value changes nothing, and only
-Strata's own page may write it (JSON, no foreign Origin, the API key when one is set).
+Speedy's own page may write it (JSON, no foreign Origin, the API key when one is set).
 
     python -m unittest serve.test_runconfig
 """
@@ -20,7 +20,7 @@ from serve.frontend import ChatTemplate
 from serve.server import ByteTokenizer, MockEngine, Service, serve
 
 ROOT = Path(__file__).resolve().parents[1]
-CFG = {"exe": "engine/strata.exe", "args": ["--pack", "data/packs/q2_0", "--kv", "int8", "--spec-min-p", "0.5"],
+CFG = {"exe": "engine/speedy.exe", "args": ["--pack", "data/packs/q2_0", "--kv", "int8", "--spec-min-p", "0.5"],
        "model_name": "qwen3.8-flash-next-q2_0", "port": 8080, "host": "0.0.0.0", "api_key": "",
        "sampling": {"temperature": 0.7, "presence_penalty": 1.5},
        "mcp_servers": {"files": {"command": "npx", "args": ["-y", "server-filesystem", "."]}},
@@ -126,7 +126,7 @@ class Http(unittest.TestCase):
         status, v = self.call("POST", {"set": {"open_browser": False}})   # no Origin (a script on this PC): allowed
         self.assertEqual((status, v["changed"]), (200, []))
 
-    def test_only_from_strata_s_own_page(self):
+    def test_only_from_speedy_s_own_page(self):
         before = self.path.read_bytes()
         status, _ = self.call("POST", {"set": {"fit_max_tokens": True}}, {"Origin": "https://evil.example"})
         self.assertEqual(status, 403)

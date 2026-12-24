@@ -4,10 +4,10 @@
 #   src/kernels/cuda/glmd_batch.cu      CUDA: batched prep / rope (B9.2), score tiles + multi-row selector (B9.3),
 #                                       prompt MLA F32 (B9.4) and WMMA 576 (B9.5), HF router rows, plain residual rows
 #   src/core/glm_prefill_dsa.cu         the prompt mixer + NextN cache fill (B9.6), FP16 absorbed GEMMs (B9.7);
-#                                       hooked from Maya-owned glm_prefill.cu (STRATA-EDITS.txt).  HIP: the same path
+#                                       hooked from Maya-owned glm_prefill.cu (SPEEDY-EDITS.txt).  HIP: the same path
 #                                       (hipBLAS GEMMs, the F32 prompt attention: the WMMA 576 kernel is Volta's)
 #   src/core/glm_dsa_prefill_stream.cpp B9.9 / B14.7 drivers (host)
-#   src/prefill/moe_mmq_strata.cu       in maya_mmq: the q8_1 MMQ block layout for the B14.1 clamp and (CUDA) the
+#   src/prefill/moe_mmq_speedy.cu       in maya_mmq: the q8_1 MMQ block layout for the B14.1 clamp and (CUDA) the
 #                                       B14.2 sm_70 instance check (sees mmq.cuh as moe_mmq.cu does)
 if(TARGET maya_engine)
   # glm_prefill_dsa.cu joins on any GPU backend: Maya-owned glm_prefill.cu calls it
@@ -17,7 +17,7 @@ if(TARGET maya_engine)
   endif()
 endif()
 if(TARGET maya_mmq AND (MAYA_ENABLE_CUDA OR MAYA_ENABLE_HIP))
-  target_sources(maya_mmq PRIVATE src/prefill/moe_mmq_strata.cu)
+  target_sources(maya_mmq PRIVATE src/prefill/moe_mmq_speedy.cu)
 endif()
 
 if(MAYA_BUILD_TESTS)

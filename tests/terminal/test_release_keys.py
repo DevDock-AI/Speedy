@@ -1,5 +1,5 @@
-"""The keys shipped with a release build (strata_control/update_keys.json): the release feed key and the Tauri app key are there,
-the tester / local-test keys are not (they come with STRATA_UPDATE_TRUSTED_KEYS), and a feed is verified against them."""
+"""The keys shipped with a release build (speedy_control/update_keys.json): the release feed key and the Tauri app key are there,
+the tester / local-test keys are not (they come with SPEEDY_UPDATE_TRUSTED_KEYS), and a feed is verified against them."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import feed as feedmod, signing
+from speedy_control import feed as feedmod, signing
 from tests.terminal import update_fixture as fx
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,7 +25,7 @@ class ShippedKeys(unittest.TestCase):
         self.assertEqual(signing.key_id_of(keys[RELEASE_KEY_ID]), RELEASE_KEY_ID)
 
     def test_the_app_key_is_the_one_in_the_tauri_config(self):
-        shipped = json.loads((ROOT / "strata_control" / "update_keys.json").read_text(encoding="utf-8-sig"))["app_minisign_public"]
+        shipped = json.loads((ROOT / "speedy_control" / "update_keys.json").read_text(encoding="utf-8-sig"))["app_minisign_public"]
         conf = json.loads(TAURI_CONF.read_text(encoding="utf-8-sig"))["plugins"]["updater"]["pubkey"]
         self.assertEqual(shipped, conf)
         key_id, public = signing.minisign_public(shipped)         # parses as a real Ed25519 minisign key, not the placeholder

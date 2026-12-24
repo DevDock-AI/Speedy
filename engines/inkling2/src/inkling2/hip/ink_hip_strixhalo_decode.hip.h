@@ -6,7 +6,7 @@
 //          Q8_G32 transcoded dense trunk GEMV (Fast only), and opt-in Turbo Pass 1/2 tail skip.
 //   - WS7: Prompt Lookup Drafting (n-gram suffix continuation grafting into M=16 tree, 0.0000 KLD).
 //
-// Strictly opt-in (gated by STRATA_INK_STRIXHALO=1 on verified gfx1151). Zero effect on default path.
+// Strictly opt-in (gated by SPEEDY_INK_STRIXHALO=1 on verified gfx1151). Zero effect on default path.
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
 #pragma once
 
@@ -23,7 +23,7 @@
 #include <cstring>
 #include <vector>
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
 // =================================================================================================
 // WinPath16 & HaloStepParams: 100% HIP-Graph-Invariant Step Parameters & Output (136 B D2H!)
@@ -316,15 +316,15 @@ __global__ void __launch_bounds__(256) k_tree_pass0_prune_halo(
 // Layout: q_u4[V, D/8] uint32_t (8 signed int4 nibbles per u32) + scales[V, D/64] half_t
 // =================================================================================================
 struct UnembedScreenU4 {
-    strata::hip_uma::GpuBuffer d_q4;      // [V, D/8] uint32_t
-    strata::hip_uma::GpuBuffer d_sc;      // [V, D/64] half_t
+    speedy::hip_uma::GpuBuffer d_q4;      // [V, D/8] uint32_t
+    speedy::hip_uma::GpuBuffer d_sc;      // [V, D/64] half_t
     int V = 0;
     int D = 0;
     bool ready = false;
 
     void release() noexcept {
-        strata::hip_uma::free_gpu_buffer(d_q4);
-        strata::hip_uma::free_gpu_buffer(d_sc);
+        speedy::hip_uma::free_gpu_buffer(d_q4);
+        speedy::hip_uma::free_gpu_buffer(d_sc);
         V = D = 0;
         ready = false;
     }
@@ -1189,15 +1189,15 @@ __global__ void __launch_bounds__(256) k_gather_tree16_taps4(
 // Layout: q8[N, K] int8_t + sc[N, K/32] half_t (1.0625 B/param vs 2.0 B/param BF16!)
 // =================================================================================================
 struct Q8TrunkMatrix {
-    strata::hip_uma::GpuBuffer d_q8;
-    strata::hip_uma::GpuBuffer d_sc;
+    speedy::hip_uma::GpuBuffer d_q8;
+    speedy::hip_uma::GpuBuffer d_sc;
     int N = 0;
     int K = 0;
     bool ready = false;
 
     void release() noexcept {
-        strata::hip_uma::free_gpu_buffer(d_q8);
-        strata::hip_uma::free_gpu_buffer(d_sc);
+        speedy::hip_uma::free_gpu_buffer(d_q8);
+        speedy::hip_uma::free_gpu_buffer(d_sc);
         N = K = 0;
         ready = false;
     }
@@ -2685,4 +2685,4 @@ __global__ void __launch_bounds__(256) k_halo_moe_grouped_gemv_w2(
     }
 }
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

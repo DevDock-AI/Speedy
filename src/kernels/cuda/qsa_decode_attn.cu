@@ -1,12 +1,12 @@
-// src/kernels/cuda/qsa_decode_attn.cu - see include/strata/kernels/qsa_decode_attn.hpp.
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/core/sm75_series.hpp"
-#include "strata/core/sm120_series.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#if defined(STRATA_HIP_GFX906)
-#include "strata/kernels/gfx_arch.hpp"
+// src/kernels/cuda/qsa_decode_attn.cu - see include/speedy/kernels/qsa_decode_attn.hpp.
+#include "speedy/kernels/qsa_decode_attn.hpp"
+#include "speedy/core/sm75_series.hpp"
+#include "speedy/core/sm120_series.hpp"
+#include "speedy/core/geometry.hpp"
+#include "speedy/kernels/kv_q8.hpp"
+#include "speedy/kernels/kv_q4.hpp"
+#if defined(SPEEDY_HIP_GFX906)
+#include "speedy/kernels/gfx_arch.hpp"
 #endif
 
 #include <cuda_fp16.h>
@@ -17,12 +17,12 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 
 constexpr int HD = 256;          // head_dim
-constexpr int G = (int) (strata::core::kCompiledGeometry.n_head / strata::core::kCompiledGeometry.n_head_kv);   // query heads per KV head (24 / 2; Qwen4-35B 16 / 2)
-static_assert(HD == strata::core::kCompiledGeometry.head_dim && G == strata::core::kCompiledGeometry.n_head / strata::core::kCompiledGeometry.n_head_kv, "qsa_decode_attn is compiled for core/geometry.hpp");
+constexpr int G = (int) (speedy::core::kCompiledGeometry.n_head / speedy::core::kCompiledGeometry.n_head_kv);   // query heads per KV head (24 / 2; Qwen4-35B 16 / 2)
+static_assert(HD == speedy::core::kCompiledGeometry.head_dim && G == speedy::core::kCompiledGeometry.n_head / speedy::core::kCompiledGeometry.n_head_kv, "qsa_decode_attn is compiled for core/geometry.hpp");
 constexpr int CHUNK = 64;        // cells per block
 constexpr int THREADS = 256;
 constexpr int WARPS = THREADS / 32;
@@ -170,7 +170,7 @@ __device__ __forceinline__ void attn_chunk_body(const float* __restrict__ q, Qsa
     }
     __syncthreads();
     if constexpr (LANE_CELL) {
-        // S25 (STRATA_ATTN_LANECELL=1): thread t scores cell t % 64 for heads 3 (t / 64) .. +2 by itself - the same
+        // S25 (SPEEDY_ATTN_LANECELL=1): thread t scores cell t % 64 for heads 3 (t / 64) .. +2 by itself - the same
         // 8-dimension partial per former lane (the identical expression), then the former warp_sum's butterfly as
         // lane 0 ran it (a[l] += a[l + o] for o = 16 .. 1), so every score is bit-identical without 12 shuffle
         // reductions per cell
@@ -337,7 +337,7 @@ __global__ void __launch_bounds__(THREADS) attn_chunk_rows_kernel(const float* _
 //     12 warp_sums (60 shuffles);
 //   - the probabilities are stored cell-major, so the value loop reads a cell's 12 as three 16-byte broadcasts.
 // RTX 2080 Ti, 2051 selected cells: 1 / 2 / 3 / 4 queries 51.6 / 78.5 / 110 / 146 -> 34.5 / 41.0 / 73.0 / 84.9 us
-// (with the merge); 600 cells 45.9 / 74.6 / 105 / 137 -> 28.6 / 32.8 / 33.5 / 33.3 us.  STRATA_ATTN_V3=0 keeps the
+// (with the merge); 600 cells 45.9 / 74.6 / 105 / 137 -> 28.6 / 32.8 / 33.5 / 33.3 us.  SPEEDY_ATTN_V3=0 keeps the
 // default kernel; =1 takes this one on any CUDA card.
 __global__ void __launch_bounds__(THREADS) attn_chunk_q8_v3_kernel(const float* __restrict__ q, QsaAttnPools p,
                                                                    const int32_t* __restrict__ ids,
@@ -427,7 +427,7 @@ __global__ void __launch_bounds__(THREADS) attn_chunk_q8_v3_kernel(const float* 
         const float v = (float) p.v_q[srow[c] * HD + t] * sc;
         const float4 p0 = *reinterpret_cast<const float4*>(&spt[c][0]);
         const float4 p1 = *reinterpret_cast<const float4*>(&spt[c][4]);
-#if !defined(STRATA_SHAPE_QWEN4_35B)
+#if !defined(SPEEDY_SHAPE_QWEN4_35B)
         const float4 p2 = *reinterpret_cast<const float4*>(&spt[c][8]);
         const float pr[G] = {p0.x, p0.y, p0.z, p0.w, p1.x, p1.y, p1.z, p1.w, p2.x, p2.y, p2.z, p2.w};
 #else
@@ -442,7 +442,7 @@ __global__ void __launch_bounds__(THREADS) attn_chunk_q8_v3_kernel(const float* 
 }
 bool attn_v3_on() {
     static int on[16] = {};   // by device ordinal: 0 unknown, 1 yes, -1 no
-    static const int env = [] { const char* v = std::getenv("STRATA_ATTN_V3"); return v ? (v[0] == '0' ? 0 : 1) : -1; }();
+    static const int env = [] { const char* v = std::getenv("SPEEDY_ATTN_V3"); return v ? (v[0] == '0' ? 0 : 1) : -1; }();
     if (env >= 0) return env == 1;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 16) return false;
@@ -451,7 +451,7 @@ bool attn_v3_on() {
         const bool ok = cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                         cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
         if (!ok) cudaGetLastError();
-        on[dev] = ok && strata::sm75_default(maj, mnr) ? 1 : -1;   // Turing only, with STRATA_SM75_PERF=1
+        on[dev] = ok && speedy::sm75_default(maj, mnr) ? 1 : -1;   // Turing only, with SPEEDY_SM75_PERF=1
     }
     return on[dev] > 0;
 }
@@ -460,18 +460,18 @@ bool attn_v3_on() {
 // PR #540 (sskver): the same attention with fewer shuffles and less shared-memory traffic, bit for bit the kernel
 // above (same operands, same order); +7% prompt speed on a V100, where this kernel reads every prompt chunk.  It
 // uses more registers (80 vs 38 on sm_70), so on CUDA it runs on cards below sm_75 only, and exists only in the
-// experimental build (-DSTRATA_EXPERIMENTAL_SM60=ON).  HIP: built for wave32 cards (not the gfx906 wave64 backend) and
+// experimental build (-DSPEEDY_EXPERIMENTAL_SM60=ON).  HIP: built for wave32 cards (not the gfx906 wave64 backend) and
 // run on gfx103x (RDNA2), with 8 cells per step and the butterfly's lane exchanges in registers (DPP / permlanex16)
 // instead of ds_bpermute: there the score loop is bound by the LDS pipe (the q reads and ds_bpermute share it), not by
 // occupancy - 8 cells per step at 7 waves/SIMD beat 1 cell at 9.  Every other card keeps exactly the kernel above.
-// Fork (lab/upsync): built on every CUDA build too, for STRATA_ATTN_DAILY=1 (see daily_attn below).  With NC 2 and
+// Fork (lab/upsync): built on every CUDA build too, for SPEEDY_ATTN_DAILY=1 (see daily_attn below).  With NC 2 and
 // no DPP it is the Daily's (be4cf1c) attn_chunk_kernel line for line - the same reduce12 scores, the same cell-major
 // probabilities and the same four-cell value fold - except that `spt` shares `sq`'s storage here (no arithmetic
 // change).  Without the variable nothing selects it on a card at or above sm_75.
-#if defined(STRATA_EXPERIMENTAL_SM60) || !defined(__HIPCC__) || !defined(STRATA_HIP_GFX906)
-#define STRATA_ATTN_PRE75_BUILT 1
+#if defined(SPEEDY_EXPERIMENTAL_SM60) || !defined(__HIPCC__) || !defined(SPEEDY_HIP_GFX906)
+#define SPEEDY_ATTN_PRE75_BUILT 1
 #endif
-#if defined(STRATA_ATTN_PRE75_BUILT)
+#if defined(SPEEDY_ATTN_PRE75_BUILT)
 // A butterfly step's lane exchange, `M` = 1, 2, 4, 8 or 16.  DPP (HIP, wave32): in registers - DPP row_xmask within a
 // 16-lane row, v_permlanex16 across the two rows - instead of ds_bpermute; the same value moves, so every sum is
 // unchanged bit for bit.
@@ -699,7 +699,7 @@ __global__ void __launch_bounds__(THREADS) attn_chunk_kernel_pre75(const float* 
 #pragma unroll
     for (int h = 0; h < G; ++h) part_acc[((size_t) slot * G + h) * HD + t] = acc[h];
 }
-#endif  // STRATA_ATTN_PRE75_BUILT
+#endif  // SPEEDY_ATTN_PRE75_BUILT
 
 __global__ void __launch_bounds__(HD) attn_merge_kernel(const float* __restrict__ part_acc,
                                                         const float* __restrict__ part_m,
@@ -806,7 +806,7 @@ __global__ void __launch_bounds__(HD) attn_merge_v2_kernel(const float* __restri
     attn[(size_t) h * HD + d] = L > 0.0f ? acc / L : 0.0f;
 }
 
-#if defined(STRATA_HIP_GFX906)
+#if defined(SPEEDY_HIP_GFX906)
 // The compat backend can target other architectures. Check the calling thread's current device,
 // caching only its last ordinal so a layer split or another thread cannot reuse the wrong answer.
 bool query_swizzle_gfx906_device() {
@@ -834,18 +834,18 @@ bool query_swizzle_gfx906_device() {
 }
 #endif
 
-// Fork (lab/upsync): STRATA_ATTN_DAILY=1 runs the Daily's (be4cf1c) decode attention on every CUDA card: the chunk
+// Fork (lab/upsync): SPEEDY_ATTN_DAILY=1 runs the Daily's (be4cf1c) decode attention on every CUDA card: the chunk
 // pass on PR #540's kernel (attn_chunk_kernel_pre75<M, 2, false>, the Daily's attn_chunk_kernel), bit for bit the
 // default kernel's partials.  CUDA only; unset or anything but "1" keeps upstream 0.1.42's kernels.
-// STRATA_ATTN_PRE75=0 still turns the chunk kernel off (A/B).
+// SPEEDY_ATTN_PRE75=0 still turns the chunk kernel off (A/B).
 // 147-verify: unset, it is on for a compute capability 12.0 card (sm120_series.hpp; RTX PRO 5000, a 4-token verify round
-// -2.6%, bitwise); STRATA_ATTN_DAILY=0 (anything but "1") keeps upstream's kernels there too.
+// -2.6%, bitwise); SPEEDY_ATTN_DAILY=0 (anything but "1") keeps upstream's kernels there too.
 [[maybe_unused]] bool daily_attn() {
 #if defined(__HIPCC__)
     return false;
 #else
     static const int env = [] {
-        const char* v = std::getenv("STRATA_ATTN_DAILY");
+        const char* v = std::getenv("SPEEDY_ATTN_DAILY");
         if (v == nullptr) return -1;
         return v[0] == '1' && v[1] == '\0' ? 1 : 0;
     }();
@@ -858,24 +858,24 @@ bool query_swizzle_gfx906_device() {
         const bool ok = cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                         cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
         if (!ok) cudaGetLastError();
-        per_dev[dev] = ok && strata::sm120_default(maj, mnr) ? 2 : 1;
+        per_dev[dev] = ok && speedy::sm120_default(maj, mnr) ? 2 : 1;
     }
     return per_dev[dev] == 2;
 #endif
 }
 
-#if defined(STRATA_ATTN_PRE75_BUILT)
-// CUDA: the current device is below sm_75 (experimental build) or STRATA_ATTN_DAILY=1 (any card); HIP: it is gfx103x
+#if defined(SPEEDY_ATTN_PRE75_BUILT)
+// CUDA: the current device is below sm_75 (experimental build) or SPEEDY_ATTN_DAILY=1 (any card); HIP: it is gfx103x
 // (per device: a layer split can mix cards).
-// STRATA_ATTN_PRE75=0 turns PR #540's kernel off (A/B); on HIP =1 also runs it on another wave32 card.
+// SPEEDY_ATTN_PRE75=0 turns PR #540's kernel off (A/B); on HIP =1 also runs it on another wave32 card.
 bool pre75_attn() {
     static const int env = [] {
-        const char* e = std::getenv("STRATA_ATTN_PRE75");
+        const char* e = std::getenv("SPEEDY_ATTN_PRE75");
         return e == nullptr ? -1 : e[0] == '0' ? 0 : e[0] == '1' ? 1 : -1;
     }();
     if (env == 0) return false;
-#if !defined(__HIPCC__) && !defined(STRATA_EXPERIMENTAL_SM60)
-    return daily_attn();   // the ready-made engine: upstream's attn_chunk_kernel unless STRATA_ATTN_DAILY=1
+#if !defined(__HIPCC__) && !defined(SPEEDY_EXPERIMENTAL_SM60)
+    return daily_attn();   // the ready-made engine: upstream's attn_chunk_kernel unless SPEEDY_ATTN_DAILY=1
 #else
 #if !defined(__HIPCC__)
     if (daily_attn()) return true;
@@ -904,21 +904,21 @@ bool pre75_attn() {
 #endif
 #endif  // ready-made CUDA engine
 }
-// `PRE` picks PR #540's kernel; the environment's choice is STRATA_ATTN_CHUNK.
+// `PRE` picks PR #540's kernel; the environment's choice is SPEEDY_ATTN_CHUNK.
 #if defined(__HIPCC__)
-#define STRATA_ATTN_CHUNK_SEL(M, PRE) ((PRE) ? attn_chunk_kernel_pre75<M, 8, true> : attn_chunk_kernel<M>)
+#define SPEEDY_ATTN_CHUNK_SEL(M, PRE) ((PRE) ? attn_chunk_kernel_pre75<M, 8, true> : attn_chunk_kernel<M>)
 #else
-#define STRATA_ATTN_CHUNK_SEL(M, PRE) ((PRE) ? attn_chunk_kernel_pre75<M> : attn_chunk_kernel<M>)
+#define SPEEDY_ATTN_CHUNK_SEL(M, PRE) ((PRE) ? attn_chunk_kernel_pre75<M> : attn_chunk_kernel<M>)
 #endif
-#define STRATA_ATTN_CHUNK(M) STRATA_ATTN_CHUNK_SEL(M, pre75_attn())
+#define SPEEDY_ATTN_CHUNK(M) SPEEDY_ATTN_CHUNK_SEL(M, pre75_attn())
 #else
-#define STRATA_ATTN_CHUNK_SEL(M, PRE) attn_chunk_kernel<M>
-#define STRATA_ATTN_CHUNK(M) attn_chunk_kernel<M>
+#define SPEEDY_ATTN_CHUNK_SEL(M, PRE) attn_chunk_kernel<M>
+#define SPEEDY_ATTN_CHUNK(M) attn_chunk_kernel<M>
 #endif
 
-// S25: STRATA_ATTN_LANECELL=1 - the score phase one cell per thread (bit-identical scores, no shuffle reductions)
+// S25: SPEEDY_ATTN_LANECELL=1 - the score phase one cell per thread (bit-identical scores, no shuffle reductions)
 bool lane_cell_attn() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_ATTN_LANECELL"); return v && v[0] == '1'; }();
+    static const bool on = [] { const char* v = std::getenv("SPEEDY_ATTN_LANECELL"); return v && v[0] == '1'; }();
     return on;
 }
 
@@ -927,11 +927,11 @@ int attn_kv_mode(const QsaAttnPools& p) {
     return p.k_q4 != nullptr ? 2 : (p.k_q != nullptr && p.v_q4 != nullptr ? 3 : (p.k_q != nullptr ? 1 : 0));
 }
 
-// STRATA_ATTN_MERGE_V2: 1 merges with attn_merge_v2_kernel, 0 with attn_merge_kernel.  Unset it follows
-// STRATA_ATTN_DAILY (the Daily had it on by default on NVIDIA), so upstream's merger stays the default.
+// SPEEDY_ATTN_MERGE_V2: 1 merges with attn_merge_v2_kernel, 0 with attn_merge_kernel.  Unset it follows
+// SPEEDY_ATTN_DAILY (the Daily had it on by default on NVIDIA), so upstream's merger stays the default.
 int attn_merge_v2() {
     static const int env = [] {
-        const char* v = std::getenv("STRATA_ATTN_MERGE_V2");
+        const char* v = std::getenv("SPEEDY_ATTN_MERGE_V2");
         return v != nullptr && *v != '\0' ? (std::atoi(v) != 0 ? 1 : 0) : -1;
     }();
     return env >= 0 ? env : (daily_attn() ? 1 : 0);
@@ -948,7 +948,7 @@ void launch_merge(int v2, const float* part_acc, const float* part_m, const floa
 }
 
 // qsa_decode_attn_batch's chunk pass: `n_q` queries' partials into `scratch` (one stride each).  `kernel` < 0 is the
-// environment's choice (lane cell, gfx906 swizzle, STRATA_ATTN_DAILY / PR #540); 0 is attn_chunk_kernel and 1 PR #540's
+// environment's choice (lane cell, gfx906 swizzle, SPEEDY_ATTN_DAILY / PR #540); 0 is attn_chunk_kernel and 1 PR #540's
 // kernel where it is built (the parity harness: never the environment).
 void launch_chunks_batch(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
                          int64_t cap, const QsaShapes& s, float* scratch, int64_t n_q, cudaStream_t st, int kernel) {
@@ -962,34 +962,34 @@ void launch_chunks_batch(const float* q, const QsaAttnPools& pools, const int32_
     float* part_l = part_m + (size_t) n_chunks * s.n_head;
     const float scale = 1.0f / sqrtf((float) HD);
     const dim3 grid((unsigned) n_chunks, (unsigned) s.n_head_kv, (unsigned) n_q);
-#if defined(STRATA_ATTN_PRE75_BUILT)
+#if defined(SPEEDY_ATTN_PRE75_BUILT)
     const bool pre = kernel < 0 ? pre75_attn() : kernel == 1;
 #endif
-    // S25: STRATA_ATTN_LANECELL=1 - the score phase one cell per thread (bit-identical scores, no shuffle reductions)
+    // S25: SPEEDY_ATTN_LANECELL=1 - the score phase one cell per thread (bit-identical scores, no shuffle reductions)
     const bool lane_cell = kernel < 0 && lane_cell_attn();
-#if defined(STRATA_HIP_GFX906)
+#if defined(SPEEDY_HIP_GFX906)
     static const bool query_swizzle = [] {
-        const char* v = std::getenv("STRATA_GFX906_ATTN_QUERY_SWIZZLE"); return v && v[0] == '1';
+        const char* v = std::getenv("SPEEDY_GFX906_ATTN_QUERY_SWIZZLE"); return v && v[0] == '1';
     }();
     const bool use_query_swizzle = kernel < 0 && query_swizzle && !lane_cell && kv_mode == 1 &&
                                    query_swizzle_gfx906_device();
-    static const bool query_swizzle_trace = std::getenv("STRATA_GFX906_ATTN_QUERY_SWIZZLE_TRACE") != nullptr;
+    static const bool query_swizzle_trace = std::getenv("SPEEDY_GFX906_ATTN_QUERY_SWIZZLE_TRACE") != nullptr;
     static thread_local bool query_swizzle_said = false;
     if (query_swizzle_trace && !query_swizzle_said) {
         query_swizzle_said = true;
-        std::fprintf(stderr, "strata attn-query-swizzle: active=%d nq=%lld cap=%lld kv_mode=%d lane_cell=%d\n",
+        std::fprintf(stderr, "speedy attn-query-swizzle: active=%d nq=%lld cap=%lld kv_mode=%d lane_cell=%d\n",
                      use_query_swizzle, (long long) n_q, (long long) cap, kv_mode, lane_cell);
     }
 #endif
-#define STRATA_ATTN_LC(M) attn_chunk_kernel<M, true><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride)
+#define SPEEDY_ATTN_LC(M) attn_chunk_kernel<M, true><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride)
     if (lane_cell) {
-        if (kv_mode == 3) STRATA_ATTN_LC(3);
-        else if (kv_mode == 2) STRATA_ATTN_LC(2);
-        else if (kv_mode == 1) STRATA_ATTN_LC(1);
-        else STRATA_ATTN_LC(0);
+        if (kv_mode == 3) SPEEDY_ATTN_LC(3);
+        else if (kv_mode == 2) SPEEDY_ATTN_LC(2);
+        else if (kv_mode == 1) SPEEDY_ATTN_LC(1);
+        else SPEEDY_ATTN_LC(0);
     } else
-#undef STRATA_ATTN_LC
-#if defined(STRATA_HIP_GFX906)
+#undef SPEEDY_ATTN_LC
+#if defined(SPEEDY_HIP_GFX906)
     // Opt-in INT8 batched attention: prefill, verification and MTP (including n_q=1).
     // Other pool formats and lane-cell scoring keep their paths; qsa_decode_attn_step is unchanged.
     // A k8v4 model's MTP drafter uses INT8 pools and can therefore take this path.
@@ -997,20 +997,20 @@ void launch_chunks_batch(const float* q, const QsaAttnPools& pools, const int32_
         // use_query_swizzle already requires INT8, warp scoring, and the calling
         // thread's current device to be exactly gfx906 with a 64-lane wavefront.
         static const bool reduce12 = [] {
-            const char* v = std::getenv("STRATA_GFX906_ATTN_REDUCE12");
+            const char* v = std::getenv("SPEEDY_GFX906_ATTN_REDUCE12");
             return v && v[0] == '1' && v[1] == '\0';
         }();
         if (reduce12) {
             attn_chunk_kernel<1, false, true, true><<<grid, THREADS, 0, st>>>(q, pools, ids, steps,
                 (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride);
             static const bool trace = [] {
-                const char* v = std::getenv("STRATA_GFX906_ATTN_REDUCE12_TRACE");
+                const char* v = std::getenv("SPEEDY_GFX906_ATTN_REDUCE12_TRACE");
                 return v && v[0] == '1' && v[1] == '\0';
             }();
             static thread_local bool said = false;
             if (trace && !said) {
                 said = true;
-                std::fprintf(stderr, "strata attn-reduce12: selected=1 query_swizzle=1 kv_mode=1 nq=%lld cap=%lld\n",
+                std::fprintf(stderr, "speedy attn-reduce12: selected=1 query_swizzle=1 kv_mode=1 nq=%lld cap=%lld\n",
                              (long long) n_q, (long long) cap);
             }
         } else {
@@ -1026,19 +1026,19 @@ void launch_chunks_batch(const float* q, const QsaAttnPools& pools, const int32_
     else
 #endif
     if (kv_mode == 3)
-        STRATA_ATTN_CHUNK_SEL(3, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
+        SPEEDY_ATTN_CHUNK_SEL(3, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
                                                                 (int) s.page_size, scale, part_acc, part_m, part_l,
                                                                 n_chunks, (int) cap, stride);
     else if (kv_mode == 2)
-        STRATA_ATTN_CHUNK_SEL(2, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
+        SPEEDY_ATTN_CHUNK_SEL(2, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
                                                                 (int) s.page_size, scale, part_acc, part_m, part_l,
                                                                 n_chunks, (int) cap, stride);
     else if (kv_mode == 1)
-        STRATA_ATTN_CHUNK_SEL(1, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
+        SPEEDY_ATTN_CHUNK_SEL(1, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
                                                                 (int) s.page_size, scale, part_acc, part_m, part_l,
                                                                 n_chunks, (int) cap, stride);
     else
-        STRATA_ATTN_CHUNK_SEL(0, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
+        SPEEDY_ATTN_CHUNK_SEL(0, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
                                                                 (int) s.page_size, scale, part_acc, part_m, part_l,
                                                                 n_chunks, (int) cap, stride);
 }
@@ -1092,12 +1092,12 @@ bool qsa_decode_attn_slots(const float* q, const QsaAttnSlotPools& pools, const 
     }
     const bool lane_cell = lane_cell_attn();
     // only where qsa_decode_attn_batch runs attn_chunk_kernel; its other variants keep the per-query calls
-#if defined(STRATA_ATTN_PRE75_BUILT)
+#if defined(SPEEDY_ATTN_PRE75_BUILT)
     if (!lane_cell && pre75_attn()) return false;
 #endif
-#if defined(STRATA_HIP_GFX906)
+#if defined(SPEEDY_HIP_GFX906)
     static const bool query_swizzle = [] {
-        const char* v = std::getenv("STRATA_GFX906_ATTN_QUERY_SWIZZLE"); return v && v[0] == '1';
+        const char* v = std::getenv("SPEEDY_GFX906_ATTN_QUERY_SWIZZLE"); return v && v[0] == '1';
     }();
     if (query_swizzle && !lane_cell && kv_mode == 1 && query_swizzle_gfx906_device()) return false;
 #endif
@@ -1109,19 +1109,19 @@ bool qsa_decode_attn_slots(const float* q, const QsaAttnSlotPools& pools, const 
     const float scale = 1.0f / sqrtf((float) HD);
     const dim3 grid((unsigned) n_chunks, (unsigned) s.n_head_kv, (unsigned) n_q);
     cudaStream_t st = (cudaStream_t) stream;
-#define STRATA_ATTN_SLOTS(M, LC) attn_chunk_slots_kernel<M, LC><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride)
+#define SPEEDY_ATTN_SLOTS(M, LC) attn_chunk_slots_kernel<M, LC><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride)
     if (lane_cell) {
-        if (kv_mode == 3) STRATA_ATTN_SLOTS(3, true);
-        else if (kv_mode == 2) STRATA_ATTN_SLOTS(2, true);
-        else if (kv_mode == 1) STRATA_ATTN_SLOTS(1, true);
-        else STRATA_ATTN_SLOTS(0, true);
+        if (kv_mode == 3) SPEEDY_ATTN_SLOTS(3, true);
+        else if (kv_mode == 2) SPEEDY_ATTN_SLOTS(2, true);
+        else if (kv_mode == 1) SPEEDY_ATTN_SLOTS(1, true);
+        else SPEEDY_ATTN_SLOTS(0, true);
     } else {
-        if (kv_mode == 3) STRATA_ATTN_SLOTS(3, false);
-        else if (kv_mode == 2) STRATA_ATTN_SLOTS(2, false);
-        else if (kv_mode == 1) STRATA_ATTN_SLOTS(1, false);
-        else STRATA_ATTN_SLOTS(0, false);
+        if (kv_mode == 3) SPEEDY_ATTN_SLOTS(3, false);
+        else if (kv_mode == 2) SPEEDY_ATTN_SLOTS(2, false);
+        else if (kv_mode == 1) SPEEDY_ATTN_SLOTS(1, false);
+        else SPEEDY_ATTN_SLOTS(0, false);
     }
-#undef STRATA_ATTN_SLOTS
+#undef SPEEDY_ATTN_SLOTS
     launch_merge(attn_merge_v2(), part_acc, part_m, part_l, n_chunks, steps, attn, stride, (unsigned) s.n_head,
                  (unsigned) n_q, st);
     const cudaError_t e = cudaGetLastError();
@@ -1153,12 +1153,12 @@ void qsa_decode_attn_batch_rows(const float* q, const QsaAttnPoolsRows& rows, co
     cudaStream_t st = (cudaStream_t) stream;
     // The plain kernel is what qsa_decode_attn_batch runs unless one of its variants is on (lane-cell scoring, the
     // pre-sm_75 / gfx103x kernel, the gfx906 swizzle): there each row goes through that call, one launch per row.
-    static const bool lane_cell_rows = [] { const char* v = std::getenv("STRATA_ATTN_LANECELL"); return v && v[0] == '1'; }();
+    static const bool lane_cell_rows = [] { const char* v = std::getenv("SPEEDY_ATTN_LANECELL"); return v && v[0] == '1'; }();
     bool per_row = lane_cell_rows;
-#if defined(STRATA_ATTN_PRE75_BUILT)
+#if defined(SPEEDY_ATTN_PRE75_BUILT)
     per_row = per_row || pre75_attn();
 #endif
-#if defined(STRATA_HIP_GFX906)
+#if defined(SPEEDY_HIP_GFX906)
     per_row = true;
 #endif
     if (per_row) {
@@ -1168,13 +1168,13 @@ void qsa_decode_attn_batch_rows(const float* q, const QsaAttnPoolsRows& rows, co
                                   attn + (size_t) r * s.n_head * HD, 1, stream);
         return;
     }
-#define STRATA_ATTN_ROWS(M) attn_chunk_rows_kernel<M><<<grid, THREADS, 0, st>>>(q, rows, ids, steps, (int) s.n_head_kv, \
+#define SPEEDY_ATTN_ROWS(M) attn_chunk_rows_kernel<M><<<grid, THREADS, 0, st>>>(q, rows, ids, steps, (int) s.n_head_kv, \
         (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride)
-    if (kv_mode == 3) STRATA_ATTN_ROWS(3);
-    else if (kv_mode == 2) STRATA_ATTN_ROWS(2);
-    else if (kv_mode == 1) STRATA_ATTN_ROWS(1);
-    else STRATA_ATTN_ROWS(0);
-#undef STRATA_ATTN_ROWS
+    if (kv_mode == 3) SPEEDY_ATTN_ROWS(3);
+    else if (kv_mode == 2) SPEEDY_ATTN_ROWS(2);
+    else if (kv_mode == 1) SPEEDY_ATTN_ROWS(1);
+    else SPEEDY_ATTN_ROWS(0);
+#undef SPEEDY_ATTN_ROWS
     launch_merge(attn_merge_v2(), part_acc, part_m, part_l, n_chunks, steps, attn, stride, (unsigned) s.n_head,
                  (unsigned) n_q, st);
     const cudaError_t e = cudaGetLastError();
@@ -1218,16 +1218,16 @@ void qsa_decode_attn_step(const float* q, const QsaAttnPools& pools, const int32
     else
 #endif
     if (kv_mode == 3)
-        STRATA_ATTN_CHUNK(3)<<<grid, THREADS, 0, st>>>(q, pools, ids, step, (int) s.n_head_kv, (int) s.page_size,
+        SPEEDY_ATTN_CHUNK(3)<<<grid, THREADS, 0, st>>>(q, pools, ids, step, (int) s.n_head_kv, (int) s.page_size,
                                                         scale, part_acc, part_m, part_l, n_chunks, 0, 0);
     else if (kv_mode == 2)
-        STRATA_ATTN_CHUNK(2)<<<grid, THREADS, 0, st>>>(q, pools, ids, step, (int) s.n_head_kv, (int) s.page_size,
+        SPEEDY_ATTN_CHUNK(2)<<<grid, THREADS, 0, st>>>(q, pools, ids, step, (int) s.n_head_kv, (int) s.page_size,
                                                         scale, part_acc, part_m, part_l, n_chunks, 0, 0);
     else if (kv_mode == 1)
-        STRATA_ATTN_CHUNK(1)<<<grid, THREADS, 0, st>>>(q, pools, ids, step, (int) s.n_head_kv, (int) s.page_size,
+        SPEEDY_ATTN_CHUNK(1)<<<grid, THREADS, 0, st>>>(q, pools, ids, step, (int) s.n_head_kv, (int) s.page_size,
                                                         scale, part_acc, part_m, part_l, n_chunks, 0, 0);
     else
-        STRATA_ATTN_CHUNK(0)<<<grid, THREADS, 0, st>>>(q, pools, ids, step, (int) s.n_head_kv, (int) s.page_size,
+        SPEEDY_ATTN_CHUNK(0)<<<grid, THREADS, 0, st>>>(q, pools, ids, step, (int) s.n_head_kv, (int) s.page_size,
                                                         scale, part_acc, part_m, part_l, n_chunks, 0, 0);
     launch_merge(attn_merge_v2(), part_acc, part_m, part_l, n_chunks, step, attn, 0, (unsigned) s.n_head, 1u, st);
     const cudaError_t e = cudaGetLastError();
@@ -1271,4 +1271,4 @@ void qsa_decode_attn_merge_only(const int32_t* steps, int64_t cap, const QsaShap
     }
 }
 
-}  // namespace strata::kernels
+}  // namespace speedy::kernels

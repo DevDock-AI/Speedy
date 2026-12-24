@@ -1,4 +1,4 @@
-"""strata_control/gpu_roles.py: Main / Helper / Off for every graphics card (the rules the app, `strata launch`, setup and the server share)."""
+"""speedy_control/gpu_roles.py: Main / Helper / Off for every graphics card (the rules the app, `speedy launch`, setup and the server share)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
-from strata_control import gpu_roles as R
+from speedy_control import gpu_roles as R
 
 ROOT = Path(__file__).resolve().parents[2]
 V = json.loads((ROOT / "tests" / "data" / "gpu_roles_vectors.json").read_text(encoding="utf-8"))
@@ -77,7 +77,7 @@ class Words(unittest.TestCase):
         self.assertEqual(w[0]["text"], R.NO_CARD_LINE)
 
     def test_sentence_and_describe(self):
-        self.assertEqual(R.sentence(V["hw"]["one"]), "Strata will use your RTX 4070 Ti.")
+        self.assertEqual(R.sentence(V["hw"]["one"]), "Speedy will use your RTX 4070 Ti.")
         s = R.sentence(V["hw"]["three"])
         self.assertIn("RTX 4070 Ti is Main: it is faster.", s)
         self.assertIn("RTX 2060 starts Off: 8 GB or less.", s)

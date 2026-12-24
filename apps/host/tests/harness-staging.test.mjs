@@ -31,7 +31,7 @@ test('other systems prebuilt binaries are still dropped', () => {
 });
 
 test('missingHarnessImports names a package a plugin imports that is not staged', () => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-stage-'));
+  const root = mkdtempSync(join(tmpdir(), 'speedy-stage-'));
   try {
     const scope = join(root, 'node_modules', '@deepseek-ai');
     mkdirSync(join(scope, 'dsh-subprocess-local', 'lib'), { recursive: true });
@@ -43,6 +43,6 @@ test('missingHarnessImports names a package a plugin imports that is not staged'
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('a staged Harness (STRATA_HARNESS_DIR) has every package its plugins import', { skip: !process.env.STRATA_HARNESS_DIR }, () => {
-  assert.deepEqual(missingHarnessImports(process.env.STRATA_HARNESS_DIR), []);
+test('a staged Harness (SPEEDY_HARNESS_DIR) has every package its plugins import', { skip: !process.env.SPEEDY_HARNESS_DIR }, () => {
+  assert.deepEqual(missingHarnessImports(process.env.SPEEDY_HARNESS_DIR), []);
 });

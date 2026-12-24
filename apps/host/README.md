@@ -1,4 +1,4 @@
-# Strata app source
+# Speedy app source
 
 Start with [the complete developer handoff](../handoff.md) and [the runbook](../docs/RUNBOOK.md).
 

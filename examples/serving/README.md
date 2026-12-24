@@ -1,12 +1,12 @@
 # Serving Speedy
 
 Request path: client (OpenCode, Claude Code local-worker, curl) -> **stats proxy** `127.0.0.1:9000` ->
-**llama-swap** `127.0.0.1:8080` -> one **Speedy server** (`serve/server.py --engine strata`, port 18080+).
+**llama-swap** `127.0.0.1:8080` -> one **Speedy server** (`serve/server.py --engine speedy`, port 18080+).
 
 - `llama-swap.yaml`: one entry per quant; the OpenAI `model` field (or an alias) selects it. Only one model fits
   the 10 GB card, so llama-swap stops the old one first. `preload` loads Q2_0 at start.
-- `serve.sh <config> <port>`: what llama-swap runs. Reads the API key from `~/.config/strata-llm/api_key`
-  (mode 600) into `STRATA_API_KEY`; keys are never written into configs or this repo.
+- `serve.sh <config> <port>`: what llama-swap runs. Reads the API key from `~/.config/speedy-llm/api_key`
+  (mode 600) into `SPEEDY_API_KEY`; keys are never written into configs or this repo.
 - Configs: `configs/generic/*.json` (reference machine, /opt paths) or generate your own with `configs/make_configs.py`.
 
 ## Stats proxy (not included)

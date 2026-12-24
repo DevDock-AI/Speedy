@@ -1,4 +1,4 @@
-// engine/src/inkling2/cuda/ink_head_screen.cuh - INT8-screened exact top-128 of the head, one row (PERF-STEP lane, STRATA_INK_HEAD_SCREEN=1)
+// engine/src/inkling2/cuda/ink_head_screen.cuh - INT8-screened exact top-128 of the head, one row (PERF-STEP lane, SPEEDY_INK_HEAD_SCREEN=1)
 //
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
@@ -20,7 +20,7 @@
 #include "ink_kernels.cuh"
 #include "ink_topk.cuh"
 
-namespace strata::ink {
+namespace speedy::ink {
 
 constexpr int kHsBins = 65536;
 constexpr int kHsCap = 2048;
@@ -196,4 +196,4 @@ struct HeadScreen {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

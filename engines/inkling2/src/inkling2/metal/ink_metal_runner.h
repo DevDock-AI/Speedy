@@ -4,7 +4,7 @@
 //   - Full support for SQ-20 (SF4+MX8+BF16), SQ-15 (SF4+S3/4/5_K+Q8_ROW+S6_K), SQ-10 (S2/3_K+SF4+Q8_ROW+S6_K)
 //   - Continuous multi-request batching for c = 1, 4, 8, 32, 64 concurrent slots
 //   - Persistent 100% on-GPU DSpark 3-layer Block-8 Recurrent Markov speculative drafter (0 host syncs across 7 steps!)
-//   - Native Metal Vision ViT (Inkling-2-Mini-Vision.strata)
+//   - Native Metal Vision ViT (Inkling-2-Mini-Vision.speedy)
 //   - Exact greedy & speculative verification parity + selfcheck
 // 100% MIT clean-room implementation.
 #pragma once
@@ -22,7 +22,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "strata/core/ink_draft_rule.hpp"
+#include "speedy/core/ink_draft_rule.hpp"
 #include "ink_metal_common.h"
 #include "ink_metal_m5max_cfg.h"
 #include "ink_metal_dflash2.h"
@@ -120,7 +120,7 @@ struct InkMetalRunner {
     InkMetalDFlash2 df2;
     bool use_dflash2 = false;
     bool kv_is_fp8 = false;
-    bool draft_user_on = false;   // --draft on / STRATA_INK_DRAFTER=dflash2: asked for by name (never vetoed, never cut to plain steps)
+    bool draft_user_on = false;   // --draft on / SPEEDY_INK_DRAFTER=dflash2: asked for by name (never vetoed, never cut to plain steps)
     std::vector<uint8_t> df2_slot_off;   // per slot: the prompt is long, the drafter is not fed (hint_prompt_len)
     bool df2_hw_ok = false;              // the real card is an Apple M5 Max (the only card DFlash 2 is measured on)
     bool draft_hybrid = false;    // the model does not fit in memory with room to spare (paged): a draft step costs extra page reads
@@ -295,7 +295,7 @@ struct InkMetalRunner {
         max_ctx = std::max(256, ctx_len);
         max_batch = std::max(64, batch_cap);
         kv_is_fp8 = (m5.active && m5.use_fp8_kv);
-        const bool want_df2 = kMetalDflash2Available && enable_dspark && strata::ink::df2_requested();
+        const bool want_df2 = kMetalDflash2Available && enable_dspark && speedy::ink::df2_requested();
         use_dspark = enable_dspark && !want_df2 && m.man.c.has_dspark;
         use_dflash2 = false;
 
@@ -988,7 +988,7 @@ struct InkMetalRunner {
 
         // Native Metal DFlash 2 drafter (loads dflash2.safetensors beside model when --draft is active)
         if (want_df2 && lib_dflash2 >= 0) {
-            std::string df2_path = strata::ink::df2_resolve_path(mod->path);
+            std::string df2_path = speedy::ink::df2_resolve_path(mod->path);
             if (!df2_path.empty()) {
                 // Where DFlash 2 may load (0.2.23): the 16 KiB-aligned SQ-20 pack on an Apple M5 Max, and not in the exact mode (exact + drafter changed greedy tokens on 8K / 16K documents).
                 // On the older SQ-20 pack it accepted no draft at all (measured), on other Macs it is not measured. One line, no drafter, whatever --draft says.
@@ -1002,22 +1002,22 @@ struct InkMetalRunner {
                 }
             }
             if (!df2_path.empty()) {
-                // The one drafter rule, principle 1 (strata/core/ink_draft_rule.hpp). Unified memory: the model is "resident" while what the process holds, the drafter and 4 GiB for the system
+                // The one drafter rule, principle 1 (speedy/core/ink_draft_rule.hpp). Unified memory: the model is "resident" while what the process holds, the drafter and 4 GiB for the system
                 // fit in the machine's memory; a Mac that pages the model already (a 16 GB Mac with a 19 GB pack) does not get the default drafter, its weights only cost cache.
                 const uint64_t phys = cx->physical_memory_bytes();
                 const uint64_t used = std::max<uint64_t>(cx->allocated(), (uint64_t)mod->map_len);
                 const uint64_t draft_b = df2_bytes_estimate(max_slots);
                 const uint64_t headroom = 4ull << 30;
-                strata::core::InkDraftLoadIn in;
+                speedy::core::InkDraftLoadIn in;
                 in.full_without = phys > 0 && used + headroom <= phys;
                 in.full_with = phys > 0 && used + draft_b + headroom <= phys;
                 in.tier_budget_mib = phys > used + headroom ? (double)(phys - used - headroom) / 1048576.0 : 0.0;
                 in.drafter_mib = (double)draft_b / 1048576.0;
                 in.user_on = draft_user_on;
-                const auto rule = strata::core::ink_draft_load_rule(in);
+                const auto rule = speedy::core::ink_draft_load_rule(in);
                 draft_hybrid = !in.full_without;
                 if (!rule.load) {
-                    fprintf(stderr, "%s\n", strata::core::ink_draft_veto_line("[ink_metal]", "DFlash 2", (double)used / 1073741824.0, (double)(phys > headroom ? phys - headroom : 0) / 1073741824.0,
+                    fprintf(stderr, "%s\n", speedy::core::ink_draft_veto_line("[ink_metal]", "DFlash 2", (double)used / 1073741824.0, (double)(phys > headroom ? phys - headroom : 0) / 1073741824.0,
                                                                               in.drafter_mib, (double)(phys > used + headroom ? phys - used - headroom : 0) / 1073741824.0).c_str());
                     df2_path.clear();
                 }
@@ -1671,7 +1671,7 @@ struct InkMetalRunner {
             const bool trunk_is_q8 = (mod->man.get(p + ".attn.wq_du.weight").fmt == FMT_Q8ROW);
             const int mpp_trunk_min_m = (m5.active && m5.exact_verify_m1_match) ? 9 : (is_apple10 ? (trunk_is_q8 ? 5 : 4) : 16);
             const int i8_mm_min_m = []() {
-                const char* e = std::getenv("STRATA_INK_M5MAX_I8_MM_MIN_M");
+                const char* e = std::getenv("SPEEDY_INK_M5MAX_I8_MM_MIN_M");
                 return (e && std::atoi(e) > 0) ? std::atoi(e) : 5;
             }();
             if (use_mpp && use_mpp_trunk_i8) {
@@ -2171,7 +2171,7 @@ struct InkMetalRunner {
             const bool layer_has_gguf = (((layer_gu_mask[ip] | layer_dn_mask[ip]) & (1u << FMT_GGUF_RAW)) != 0);
             const int mpp_moe_min_m = [&]() {
                 if (m5.active) {
-                    if (const char* e = std::getenv("STRATA_INK_M5MAX_MPP_MOE_MIN_M"); e && std::atoi(e) > 0) return std::atoi(e);
+                    if (const char* e = std::getenv("SPEEDY_INK_M5MAX_MPP_MOE_MIN_M"); e && std::atoi(e) > 0) return std::atoi(e);
                     return m5.mpp_moe_min_m;
                 }
                 return is_apple10 ? 10 : 16;
@@ -2827,7 +2827,7 @@ struct InkMetalRunner {
 
         // Execute ALL 48 visits in ONE Metal command buffer!
         last_gpu_ms = exec_dispatches(ds) * 1e3;
-        if (const char* pe = std::getenv("STRATA_INK_M5MAX_PROF"); pe && pe[0] == '1') {
+        if (const char* pe = std::getenv("SPEEDY_INK_M5MAX_PROF"); pe && pe[0] == '1') {
             static int prof_seen[4] = {0, 0, 0, 0};
             const int bk = (M == 1) ? 0 : (M == 8) ? 1 : (M == 16) ? 2 : (M >= 1024 ? 3 : -1);
             if (bk >= 0 && ++prof_seen[bk] == 2) {

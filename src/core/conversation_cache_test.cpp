@@ -1,10 +1,10 @@
-#include "strata/core/conversation_cache.hpp"
+#include "speedy/core/conversation_cache.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
 
-using namespace strata::core;
+using namespace speedy::core;
 
 namespace {
 int checks = 0;

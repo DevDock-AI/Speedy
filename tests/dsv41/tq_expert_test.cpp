@@ -1,4 +1,4 @@
-// Strata. The trellis routed experts of the DeepSeek-V4.1 path (ds4_tq.cu on the device, ds4_tq_cpu.cpp on the CPU lane) against
+// Speedy. The trellis routed experts of the DeepSeek-V4.1 path (ds4_tq.cu on the device, ds4_tq_cpu.cpp on the CPU lane) against
 // a double reference on host-decoded weights (tools/trellis/tqenc: decode_blocks), for the six types (TQK6 / TQK7 / TQK5X /
 // TQK4X / TQK5T / TQK4T): the token path, the window path (grouped entries), the prompt sets (gate/up and down) and the CPU
 // lane, plus the two lanes against each other.  Random legal streams: any bit pattern is one.
@@ -7,7 +7,7 @@
 #include "../../src/dsv41/ds4_iq.cuh"
 #include "../../tools/trellis/tqenc.hpp"
 
-#include "strata/dsv41/hip_or_cuda.h"   // HIP names on a HIP build, the CUDA runtime otherwise
+#include "speedy/dsv41/hip_or_cuda.h"   // HIP names on a HIP build, the CUDA runtime otherwise
 
 #include <algorithm>
 #include <cmath>
@@ -18,8 +18,8 @@
 #include <string>
 #include <vector>
 
-namespace iq = strata::ds4::gguf::iq;
-namespace gg = strata::ds4::gguf;
+namespace iq = speedy::ds4::gguf::iq;
+namespace gg = speedy::ds4::gguf;
 #define CK(x) do { hipError_t e_ = (x); if (e_ != hipSuccess) { std::printf("HIP error %s at %d\n", hipGetErrorString(e_), __LINE__); std::exit(2); } } while (0)
 
 template <typename T> static T* up(const std::vector<T>& v) {

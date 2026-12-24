@@ -8,7 +8,7 @@
 
 #include "ink_hip_ops.hip.h"
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
 constexpr int kTreeMaxM      = 16;   // max tree verify batch size (uses M* in {3,4,5,6,8,10,12})
 constexpr int kBeamW         = 4;    // W=4 multi-branch Markov beam width
@@ -1304,4 +1304,4 @@ __global__ void __launch_bounds__(32) k_fill_win_slot_pos(
     }
 }
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

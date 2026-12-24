@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/dsv41/vendor/moe_win.cu - the window's expert grouping kernel.
 // Extracted from Project Maya's src/kernels/cuda/glm_fast.cu (MIT, see third_party/project-maya/NOTICE.md).
-#include "../ds4_launch.h"   // strata_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
-#include "strata/dsv41/moe_win.hpp"
+#include "../ds4_launch.h"   // speedy_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
+#include "speedy/dsv41/moe_win.hpp"
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::dsv41k::glmf {
+namespace speedy::dsv41k::glmf {
 namespace {
 constexpr int kWinEnt = kMaxWinTokens * 8;
 
@@ -48,11 +48,11 @@ __global__ void moe_win_group_kernel(const __grid_constant__ MoeWin w) {
 }  // namespace
 
 void moe_win_group(const MoeWin& w, cudaStream_t s) {
-    strata_ds4_launch(moe_win_group_kernel, 1, 32, 0, s, w);
+    speedy_ds4_launch(moe_win_group_kernel, 1, 32, 0, s, w);
     const cudaError_t e = cudaGetLastError();
     if (e != cudaSuccess) {
         std::fprintf(stderr, "dsv41: moe_win_group: %s\n", cudaGetErrorString(e));
         std::abort();
     }
 }
-}  // namespace strata::dsv41k::glmf
+}  // namespace speedy::dsv41k::glmf

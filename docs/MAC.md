@@ -1,6 +1,6 @@
-# Strata on a Mac (Apple Silicon, Metal)
+# Speedy on a Mac (Apple Silicon, Metal)
 
-This page is for people with an Apple Silicon Mac (M1 or newer). Strata runs there on its own Metal engine: the NVIDIA kernels
+This page is for people with an Apple Silicon Mac (M1 or newer). Speedy runs there on its own Metal engine: the NVIDIA kernels
 are replaced by Metal ones (`metal/`), and the host code and the server are the PC's. Intel Macs cannot run it.
 
 DeepSeek V4.1-Flash runs on a Mac with 64 GB of memory or more, as text only: [DEEPSEEK_MAC.md](DEEPSEEK_MAC.md). It has its
@@ -17,7 +17,7 @@ described below are upstream Strata's.
 
 There are two ways in:
 
-- **The Strata app (`.dmg`) and the Terminal (`strata launch`).** The Metal engine comes ready-made: the `.dmg` has it inside and
+- **The Speedy app (`.dmg`) and the Terminal (`speedy launch`).** The Metal engine comes ready-made: the `.dmg` has it inside and
   the Terminal fetches it as an engine component. Nothing is built on your Mac and you need no Command Line Tools. If macOS says
   the app is "damaged", see [Troubleshooting](TROUBLESHOOTING.md#the-desktop-app-and-the-terminal). How the builds are signed:
   [packaging/mac/README.md](../packaging/mac/README.md).
@@ -66,8 +66,8 @@ The engine streams the experts from the SSD. It decides this itself when the exp
   of the RAM when that is more), whichever is smaller. It counts as free only what macOS can give without swapping, fills the
   arena in 1.5 GB steps and stops early rather than push macOS below its reserve.
 - On a Mac with 64 GB or more, the arena, the Metal buffers and the host memory together stay under 60% of the RAM, and the
-  filled arena is wired (`mlock`) so macOS does not compress it while the GPU is idle. `STRATA_METAL_WIRE_ARENA=0` turns the
-  wiring off. `STRATA_METAL_ARENA_GB` sets the arena yourself, with a warning when it is over the cap. The engine prints the
+  filled arena is wired (`mlock`) so macOS does not compress it while the GPU is idle. `SPEEDY_METAL_WIRE_ARENA=0` turns the
+  wiring off. `SPEEDY_METAL_ARENA_GB` sets the arena yourself, with a warning when it is over the cap. The engine prints the
   planned footprint (`planned resident footprint ... cap ...`) and the footprint after the fill.
 - Setup writes a second copy of the experts (`<model>.experts`, 40 GB for IQ3_XXS) in which each expert's three matrices sit
   together, so the SSD reads an expert with one request. On the 32 GB M4 that is about 17% faster decoding and 30% faster prompts
@@ -75,7 +75,7 @@ The engine streams the experts from the SSD. It decides this itself when the exp
   it on a Mac with 96 GB or more.
 - Setup configures such a Mac without the draft layer (one token per step is faster there). A streaming Mac with 96 GB or more
   keeps the draft layer and writes `--spec 3`.
-- Prompts stream in chunks of 4096 on a streaming Mac with 96 GB or more, and 1024 on a smaller one. `STRATA_METAL_PROMPT_CHUNK=N`
+- Prompts stream in chunks of 4096 on a streaming Mac with 96 GB or more, and 1024 on a smaller one. `SPEEDY_METAL_PROMPT_CHUNK=N`
   sets it.
 - The model's file must be on the internal SSD. An external disk is untested and likely much slower.
 
@@ -95,7 +95,7 @@ What the first run does (each step is skipped when it is already done):
    Python 3.12 (25 MB, pinned by SHA-256) into `.python`. No sudo, no Homebrew.
 2. **Checks your Mac:** the chip, the memory, the macOS version, the Command Line Tools and the free disk.
 3. **Python packages** into `.venv`. CMake and Ninja come from pip too, installed just before the build.
-4. **Builds the engine** (`build-metal/strata`) with Apple's metal-cpp headers (pinned by SHA-256) and llama.cpp's ggml at the
+4. **Builds the engine** (`build-metal/speedy`) with Apple's metal-cpp headers (pinned by SHA-256) and llama.cpp's ggml at the
    commit the PC build pins.
 5. **Downloads the model.** The download resumes if interrupted. `--gguf-dir` uses files you already have.
 6. **Prepares the model:** the pack (seconds) and the MTP draft layer (about 5 GB of the original checkpoint). On a Mac that
@@ -115,14 +115,14 @@ API on `http://127.0.0.1:8080/v1`, the Anthropic API on `/v1/messages`, and the 
 | `--data-dir`, `--models-dir`, `--gguf-dir` | Where files go, or where yours are. |
 | `--setup`, `--no-start`, `--check`, `--build` | Choose another model or settings; install only; only check the Mac; build the engine again. |
 
-### The desktop app and `strata launch` on a Mac
+### The desktop app and `speedy launch` on a Mac
 
-The app and `strata launch` build nothing. The Metal engine comes ready-made as an engine component, from the update feed or
-inside the app's installer. The model install is `setup.py` in its Control mode (`STRATA_CONTROL_INSTALL=1`). It downloads, or
+The app and `speedy launch` build nothing. The Metal engine comes ready-made as an engine component, from the update feed or
+inside the app's installer. The model install is `setup.py` in its Control mode (`SPEEDY_CONTROL_INSTALL=1`). It downloads, or
 uses with `--gguf-dir`, and prepares the model files, and writes a run config whose engine is `component:strata-engine`. It does
 not run `metal/setup_mac.py`, needs no Command Line Tools, and writes the same Metal flags.
 
-The model list and the recommendation judge a Mac by its unified memory with the rules of `strata_control/mac_fit.py`, the module
+The model list and the recommendation judge a Mac by its unified memory with the rules of `speedy_control/mac_fit.py`, the module
 `setup_mac.py` uses too. Q2_0, IQ3_XXS, IQ3_S and the Gyro packs are offered. Unsloth's many-shard files need the source
 installer's repack for now. A pack that does not stay in memory is listed as "read from the SSD", and a Mac under 16 GB of unified
 memory is told the model does not fit.
@@ -133,7 +133,7 @@ The ready-made Mac engine is in the app and in the Terminal's engine component, 
 ## Defaults and options
 
 The config uses the Mac defaults: `--spec 2` with MTP (best on mixed text; an explicit `--spec N` in the config's `args` is kept)
-and the Q8_0 hyper-connection read. `STRATA_HC_Q8=0` in the config's `env` gives the exact BF16 read. The Mac engine is
+and the Q8_0 hyper-connection read. `SPEEDY_HC_Q8=0` in the config's `env` gives the exact BF16 read. The Mac engine is
 deterministic: two runs give identical numbers.
 
 ### Gyro-S and Gyro-M (agentionai's trellis experts)
@@ -146,11 +146,11 @@ like every other pack's, so Gyro-S needs 58.5 GB of disk and about 38 GB of memo
 
 Gyro-M runs on the same kernels (checked tensor by tensor) but no Mac tested here could hold it. `metal/tests/gyro_parity.sh`
 checks the decoder against the format definition and the expert kernels against a double-precision reference.
-`STRATA_METAL_GYRO_TILES=0` turns off the dense-weight tiles.
+`SPEEDY_METAL_GYRO_TILES=0` turns off the dense-weight tiles.
 
 ## Measured (M5 Max, 128 GB)
 
-**Measured on:** Apple M5 Max, 128 GB, macOS 27.2, Qwen3.8-Flash-Next packs, greedy, 200 generated tokens, Strata engine version
+**Measured on:** Apple M5 Max, 128 GB, macOS 27.2, Qwen3.8-Flash-Next packs, greedy, 200 generated tokens, Speedy engine version
 not recorded. Decode tok/s for a short question and a story ("prompt1 / story").
 
 | | Q2_0 | IQ3_XXS | IQ3_S |
@@ -209,7 +209,7 @@ from each other: top-1 agreement 95.4% against 95.8%, mean KL 0.0207 against 0.0
 
 ## Qwen4-35B-A3B on a Mac (32 GB and up)
 
-Qwen4-35B-A3B runs on Speedy's own Metal engine, built for the model's shape (`-DSTRATA_SHAPE=qwen4_35b`, in
+Qwen4-35B-A3B runs on Speedy's own Metal engine, built for the model's shape (`-DSPEEDY_SHAPE=qwen4_35b`, in
 `build-metal-qwen4/`). Setup builds it and prepares the model:
 
 ```sh
@@ -238,7 +238,7 @@ tuned drafter, `--spec 2`:
   request after a start.
 - A 190,281-token prompt (Q3) took about 10 minutes at 325 tok/s. The model found the fact hidden in the
   middle, and macOS swapped nothing out.
-- Below 48 GB, setup pins the expert memory (`STRATA_METAL_ARENA_GB`: 14 GB for Q2, 16 GB for Q3). The engine's own
+- Below 48 GB, setup pins the expert memory (`SPEEDY_METAL_ARENA_GB`: 14 GB for Q2, 16 GB for Q3). The engine's own
   plan gave Q3 a 12 GB arena at 200K context and 18 tok/s. 17 GB made macOS swap. Close big apps before a long prompt.
 - `"mtp_drafter": "stock"` in the config switches to the GGUF's own drafter.
 - Setup needs about 55 GB of free disk for Q3 and 48 GB for Q2. It stops before the download when there is less.
@@ -252,7 +252,7 @@ tuned drafter, `--spec 2`:
 
 ## Limits (this version)
 
-- **Images (vision):** on by default. The app and the Terminal use the `strata-vision` that sits beside `strata` in the engine
+- **Images (vision):** on by default. The app and the Terminal use the `speedy-vision` that sits beside `speedy` in the engine
   package; `./setup.sh` builds it and asks "Should the model also read images?" (default yes). With `--gpu` it reads on the Mac's
   GPU (ggml's Metal backend), without it on the CPU. A Mac always gets the GPU reader, whatever its memory. The footprint is about
   1.18 GB on the GPU and 1.05 GB on the CPU. `--vision cpu` is still allowed and prints a note. The CPU reader is slow because
@@ -292,22 +292,22 @@ For testing. All are off unless set; the defaults are described above.
 
 | Variable | Effect |
 | --- | --- |
-| `STRATA_HC_Q8=0` | The BF16 hyper-connection read (exact) instead of Q8_0 |
-| `STRATA_METAL_PROMPT=window` | Read the prompt through decode windows (slow, exact fallback; about 190 tok/s) |
-| `STRATA_METAL_PROMPT_CHUNK=N` | Prompt chunk size (default 2048 resident; see streaming above) |
-| `STRATA_METAL_MTP_Q8=0` | The draft layer's matrices in BF16 instead of Q8_0 |
-| `STRATA_METAL_MTP_CHAIN=0` | One GPU submission per draft step instead of one per round |
-| `STRATA_METAL_FUSE=0`, `STRATA_METAL_LAZY_FOLD=0` | Turn off two decode fusions (same tokens, slower) |
-| `STRATA_METAL_PARTIAL=1`, `STRATA_METAL_ROUTE=1` | Two decode variants that measured no faster. `ROUTE` is also wrong on an M1 Max (stale routing logits) |
-| `STRATA_METAL_PROMPT_EXPERTS=v3` | The M5 layout for the prompt's expert GEMMs. Fails on an M1 Max, so it is off there (default v2) |
-| `STRATA_METAL_STREAM=1` / `=0` | Stream the experts from the SSD even when the pack fits / never (the default decides by size) |
-| `STRATA_METAL_CONTIG=0` | Streaming: read the model file even when the experts' copy is there |
-| `STRATA_METAL_ARENA_GB=N`, `STRATA_METAL_KEEP_FREE_GB=N` | Streaming: the arena's size, or the memory left to macOS |
-| `STRATA_METAL_LEAVE_SHARE=0.4` | Streaming, 64 GB or more: the share of the RAM left to macOS when the footprint cap is set |
-| `STRATA_METAL_WIRE_ARENA=0` | Streaming, 64 GB or more: leave the filled arena pageable (default: wired) |
-| `STRATA_METAL_IGNORE_REPACK=1` | Start although a model repack or setup's preparation is running (the engine refuses by default) |
-| `STRATA_METAL_KEEP_HOST_WEIGHTS=1` | Streaming: keep the host code's own copies of the weights (2 to 3 GB) |
-| `STRATA_METAL_TRACE=1`, `STRATA_METAL_PROFILE=1`, `STRATA_METAL_KPROF=T` | Per-window traces, a time breakdown, per-kernel GPU times |
+| `SPEEDY_HC_Q8=0` | The BF16 hyper-connection read (exact) instead of Q8_0 |
+| `SPEEDY_METAL_PROMPT=window` | Read the prompt through decode windows (slow, exact fallback; about 190 tok/s) |
+| `SPEEDY_METAL_PROMPT_CHUNK=N` | Prompt chunk size (default 2048 resident; see streaming above) |
+| `SPEEDY_METAL_MTP_Q8=0` | The draft layer's matrices in BF16 instead of Q8_0 |
+| `SPEEDY_METAL_MTP_CHAIN=0` | One GPU submission per draft step instead of one per round |
+| `SPEEDY_METAL_FUSE=0`, `SPEEDY_METAL_LAZY_FOLD=0` | Turn off two decode fusions (same tokens, slower) |
+| `SPEEDY_METAL_PARTIAL=1`, `SPEEDY_METAL_ROUTE=1` | Two decode variants that measured no faster. `ROUTE` is also wrong on an M1 Max (stale routing logits) |
+| `SPEEDY_METAL_PROMPT_EXPERTS=v3` | The M5 layout for the prompt's expert GEMMs. Fails on an M1 Max, so it is off there (default v2) |
+| `SPEEDY_METAL_STREAM=1` / `=0` | Stream the experts from the SSD even when the pack fits / never (the default decides by size) |
+| `SPEEDY_METAL_CONTIG=0` | Streaming: read the model file even when the experts' copy is there |
+| `SPEEDY_METAL_ARENA_GB=N`, `SPEEDY_METAL_KEEP_FREE_GB=N` | Streaming: the arena's size, or the memory left to macOS |
+| `SPEEDY_METAL_LEAVE_SHARE=0.4` | Streaming, 64 GB or more: the share of the RAM left to macOS when the footprint cap is set |
+| `SPEEDY_METAL_WIRE_ARENA=0` | Streaming, 64 GB or more: leave the filled arena pageable (default: wired) |
+| `SPEEDY_METAL_IGNORE_REPACK=1` | Start although a model repack or setup's preparation is running (the engine refuses by default) |
+| `SPEEDY_METAL_KEEP_HOST_WEIGHTS=1` | Streaming: keep the host code's own copies of the weights (2 to 3 GB) |
+| `SPEEDY_METAL_TRACE=1`, `SPEEDY_METAL_PROFILE=1`, `SPEEDY_METAL_KPROF=T` | Per-window traces, a time breakdown, per-kernel GPU times |
 
 ## How it works
 
@@ -317,7 +317,7 @@ The code is in `metal/` (the engine's side in `metal/src/engine`, the kernels in
   onto a small Metal runtime (`metal/src/gpu`).
 - **Decode and prompt work** run in Metal kernels: one command buffer per verify window, experts read in place from the mapped
   model file, hyper-connections, GDN state and QSA attention on the GPU, and a whole MTP draft round in one command buffer.
-- **The PC builds are byte-identical** with this code present. Every shared file's change is behind `STRATA_GPU_METAL` or `__APPLE__`.
+- **The PC builds are byte-identical** with this code present. Every shared file's change is behind `SPEEDY_GPU_METAL` or `__APPLE__`.
 
 ## History / older measurements
 

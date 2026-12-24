@@ -74,7 +74,7 @@ class Stay(unittest.TestCase):
         self.file(d / "UD-Q4_K_XL" / "s2.gguf")
         (d / "UD-Q3_K_XL").mkdir()
         (d / "UD-Q3_K_XL" / "s2.gguf").symlink_to(d / "UD-Q4_K_XL" / "s2.gguf")     # shard 2 is shared between quants
-        cfg = {"exe": str(self.root / "build-qwen4" / "strata"), "args": [
+        cfg = {"exe": str(self.root / "build-qwen4" / "speedy"), "args": [
             "--native", str(self.file(d / "UD-Q3_K_XL" / "s1.gguf")), "--ple-gguf", str(d / "UD-Q3_K_XL" / "s2.gguf"),
             "--pack", str(self.file(d / "pack" / "native_experts.txt").parent), "--mtp", str(self.file(d / "mtp" / "dense.bin").parent),
             "--expert-profile", str(self.file(d / "expert-profile-40x256.bin"))],

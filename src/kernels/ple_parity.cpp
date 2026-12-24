@@ -15,11 +15,11 @@
 //          here from the user's GGUF / pack.
 //        * the original ggml capture `ple_in.bin` / `ple_out.bin` by `ple_layer_xcheck.cpp` (~131 MB, full F32
 //          weights), still accepted.
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/kernels/ple.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/native_mmvq.hpp"
+#include "speedy/artifact/gguf_reader.hpp"
+#include "speedy/kernels/ple.hpp"
+#include "speedy/kernels/ngram.hpp"
+#include "speedy/kernels/f16_bits.hpp"
+#include "speedy/kernels/native_mmvq.hpp"
 #include "ple_oracle_vectors.inc"
 
 #include <cuda_runtime.h>
@@ -33,8 +33,8 @@
 #include <stdexcept>
 #include <vector>
 
-namespace k = strata::kernels;
-namespace o = strata::kernels::ple_oracle;
+namespace k = speedy::kernels;
+namespace o = speedy::kernels::ple_oracle;
 
 namespace {
 
@@ -341,8 +341,8 @@ bool load_ple_quant(const std::string& pack, const std::string& gguf_main, PleQu
     }
     // the native pack serves the key from GGUF shard 1: Q2_0 blocks = fp16 d + 16 code bytes per 64 values
     try {
-        strata::GgufFile g(gguf_main);
-        const strata::TensorInfo* t = g.find("blk.1.ple_key.weight");
+        speedy::GgufFile g(gguf_main);
+        const speedy::TensorInfo* t = g.find("blk.1.ple_key.weight");
         const uint64_t blocks = (uint64_t) o::kKeyScalesBytes / 2;
         if (!t || t->type != 42 || t->elements() != blocks * 64 || t->shape.size() != 2 || t->shape[0] != nd) {
             err = gguf_main + ": blk.1.ple_key.weight is missing or not Q2_0 [2560, 10240]";
@@ -376,9 +376,9 @@ bool complete_compact(PleCapture& c, const k::PleTable& table, const std::string
     c.emb.assign((size_t) c.nt * N, 0.0f);
     for (int t = 0; t < c.nt; ++t) table.gather(rows.data() + (size_t) t * k::PLE_N_HEADS, c.emb.data() + (size_t) t * N);
     try {
-        strata::GgufFile g(gguf_main);
+        speedy::GgufFile g(gguf_main);
         auto raw = [&](const char* name, uint32_t type, size_t n, size_t esz, std::vector<uint8_t>& out) {
-            const strata::TensorInfo* ti = g.find(name);
+            const speedy::TensorInfo* ti = g.find(name);
             if (!ti || ti->type != type || ti->elements() != n) { err = gguf_main + ": " + name + " missing or wrong type/shape"; return false; }
             out = read_at(gguf_main.c_str(), (long long) (g.data_start() + ti->offset), n * esz);
             if (out.empty()) { err = std::string("cannot read ") + name; return false; }
@@ -478,13 +478,13 @@ int main(int argc, char** argv) {
     bool selftest = false;
     bool check_fixtures = false;
     std::string pack = "pack/full";
-    // --gguf, else $STRATA_PLE_GGUF, else the development layout (run from the engine root)
-    std::string gguf = std::getenv("STRATA_PLE_GGUF") ? std::getenv("STRATA_PLE_GGUF")
+    // --gguf, else $SPEEDY_PLE_GGUF, else the development layout (run from the engine root)
+    std::string gguf = std::getenv("SPEEDY_PLE_GGUF") ? std::getenv("SPEEDY_PLE_GGUF")
                                                       : "../../Q2_0/Qwen3.8-Flash-Next-GSQ-RCO-Q2_0-00002-of-00002.gguf";
     std::string in_bin = "bench/micro/ple_in.bin", out_bin = "bench/micro/ple_out.bin";
-    // GGUF shard 1 (the layer-1 PLE key for a native pack): --gguf-main, else $STRATA_PLE_GGUF_MAIN, else beside --gguf
-    std::string gguf_main = std::getenv("STRATA_PLE_GGUF_MAIN") ? std::getenv("STRATA_PLE_GGUF_MAIN") : "";
-    if (std::getenv("STRATA_PLE_PACK")) pack = std::getenv("STRATA_PLE_PACK");
+    // GGUF shard 1 (the layer-1 PLE key for a native pack): --gguf-main, else $SPEEDY_PLE_GGUF_MAIN, else beside --gguf
+    std::string gguf_main = std::getenv("SPEEDY_PLE_GGUF_MAIN") ? std::getenv("SPEEDY_PLE_GGUF_MAIN") : "";
+    if (std::getenv("SPEEDY_PLE_PACK")) pack = std::getenv("SPEEDY_PLE_PACK");
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--selftest") selftest = true;
@@ -525,7 +525,7 @@ int main(int argc, char** argv) {
         for (const std::string* p : inputs) {
             if (file_size(p->c_str()) < 0) {
                 std::printf("SKIP ple_parity: required real-artifact input not present: %s (needs the Flash-Next PLE GGUF, "
-                            "its pack and the block reference; set --gguf/--pack/--in or STRATA_PLE_GGUF/STRATA_PLE_PACK)\n", p->c_str());
+                            "its pack and the block reference; set --gguf/--pack/--in or SPEEDY_PLE_GGUF/SPEEDY_PLE_PACK)\n", p->c_str());
                 return 77;
             }
         }

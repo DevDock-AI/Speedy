@@ -1,4 +1,4 @@
-"""Strata #5921: serve arms faulthandler (STRATA_NO_FAULTHANDLER=1 off); a native crash prints thread stacks."""
+"""Speedy #5921: serve arms faulthandler (SPEEDY_NO_FAULTHANDLER=1 off); a native crash prints thread stacks."""
 import faulthandler
 import os
 import subprocess
@@ -16,7 +16,7 @@ class FaultHandler(unittest.TestCase):
         from serve import server
         was = faulthandler.is_enabled()
         try:
-            self.assertFalse(server.arm_faulthandler({"STRATA_NO_FAULTHANDLER": "1"}))
+            self.assertFalse(server.arm_faulthandler({"SPEEDY_NO_FAULTHANDLER": "1"}))
             with tempfile.TemporaryFile("w+") as f:
                 self.assertTrue(server.arm_faulthandler({}, stream=f))
                 self.assertTrue(faulthandler.is_enabled())

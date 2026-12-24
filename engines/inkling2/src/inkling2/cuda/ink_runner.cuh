@@ -5,9 +5,9 @@
 #pragma once
 
 #include "ink_attn.cuh"
-#include "ink_attn_shared.cuh"   // opt-in STRATA_INK_VERIFY_SHARED_KV: one KV read per verify step
-#include "ink_attn_tc.cuh"       // fast-only STRATA_INK_SM120_TC_ATTN: tensor-core split-K decode attention of the global visits
-#include "ink_attn_probe.cuh"   // debug only (STRATA_INK_ATTN_PROBE), no effect unless that env var is set
+#include "ink_attn_shared.cuh"   // opt-in SPEEDY_INK_VERIFY_SHARED_KV: one KV read per verify step
+#include "ink_attn_tc.cuh"       // fast-only SPEEDY_INK_SM120_TC_ATTN: tensor-core split-K decode attention of the global visits
+#include "ink_attn_probe.cuh"   // debug only (SPEEDY_INK_ATTN_PROBE), no effect unless that env var is set
 #include "ink_cuda.cuh"
 #include "ink_dflash2_path.cuh"
 #include "ink_hybrid.cuh"
@@ -21,17 +21,17 @@
 #include "ink_cmp_apply.cuh"
 #include "ink_manifest.hpp"
 #include "ink_moe_cuda.cuh"
-#include "ink_ep2_mail.cuh"     // EP2 lean visit + graph-safe mailbox between the two cards (STRATA_INK_EP2_LEAN / STRATA_INK_EP2_GRAPH)
+#include "ink_ep2_mail.cuh"     // EP2 lean visit + graph-safe mailbox between the two cards (SPEEDY_INK_EP2_LEAN / SPEEDY_INK_EP2_GRAPH)
 #include "ink_rtx5090_kernels.cuh"
 #include "ink_cmp_pf_gqa3.cuh"
 #include "ink_rtx5090_fp8.cuh"
 #include "ink_rtx5090_bspec_kernels.cuh"
 #include "ink_pdl_kernels.cuh"   // PERF-STEP: programmatic dependent launch of the decode graphs
-#include "ink_head_screen.cuh"   // PERF-STEP: INT8-screened exact top-128 of the head (STRATA_INK_HEAD_SCREEN)
+#include "ink_head_screen.cuh"   // PERF-STEP: INT8-screened exact top-128 of the head (SPEEDY_INK_HEAD_SCREEN)
 
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/core/ink_kv_grow.hpp"
-#include "strata/core/ink_kv_reserve.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
+#include "speedy/core/ink_kv_grow.hpp"
+#include "speedy/core/ink_kv_reserve.hpp"
 
 #include <algorithm>
 #include <sys/stat.h>
@@ -47,7 +47,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 // ---- Tree-32 Speculative Verification Descriptor (M <= 32 nodes rooted at anchor 0, topological order parent[i] < i) ----
 struct InkTreeSpec {
@@ -253,7 +253,7 @@ constexpr size_t kCompactCrashMarginBytes = 256ull << 20;
 
 struct InkCudaModel {
     InkManifest man;
-    strata::artifact::StrataFileReader rd;
+    speedy::artifact::SpeedyFileReader rd;
     std::string path;
     int primary_gpu = 0;
     int peer_gpu = -1;
@@ -350,10 +350,10 @@ struct InkCudaModel {
         return (avail > os_res) ? static_cast<size_t>(avail - os_res) : 0u;
     }
 
-    bool load(const std::string& strata_path, int gpu_id, bool build_screen, std::string& err,
+    bool load(const std::string& speedy_path, int gpu_id, bool build_screen, std::string& err,
               size_t extra_reserve_bytes = 0, double vram_experts_gb = -1.0,
               double ram_experts_gb = -1.0, bool ssd_experts = false, int cpu_threads = 0) {
-        path = strata_path;
+        path = speedy_path;
         primary_gpu = gpu_id;
         INK_CK(cudaSetDevice(primary_gpu));
         {
@@ -361,7 +361,7 @@ struct InkCudaModel {
             INK_CK(cudaGetDeviceProperties(&prop, primary_gpu));
             sm_cc = prop.major * 10 + prop.minor;
         }
-        if (!rd.open(strata_path, err)) return false;
+        if (!rd.open(speedy_path, err)) return false;
         parse_ink_manifest(rd.manifest_json(), man, true);
 
         const auto& hdr = rd.header();
@@ -410,9 +410,9 @@ struct InkCudaModel {
                 }
             };
             est_map(man.trunk);
-            if (df2_dspark_selected()) est_map(man.dspark);   // DSpark's weights are only loaded when STRATA_INK_DRAFTER=dspark asks for them (add_map above): DFlash 2 is the drafter
+            if (df2_dspark_selected()) est_map(man.dspark);   // DSpark's weights are only loaded when SPEEDY_INK_DRAFTER=dspark asks for them (add_map above): DFlash 2 is the drafter
             const int plan_slots_pre = sm120_plan_slots_ref().load();
-            const bool df2_pre = df2_replaces_dspark(strata_path);
+            const bool df2_pre = df2_replaces_dspark(speedy_path);
             const size_t df2_pre_bytes = df2_pre ? df2_real_bytes(plan_slots_pre) : 0u;
             // the loader holds a 64 MiB staging buffer and the amax word next to the trunk while it converts, then the all-VRAM branch below asks for 768 MiB after the experts (ballast tests: with 713 MiB left the engine died at its first top-k, with 39-43 MiB left at the end it was on the edge: lazy module loads need free VRAM)
             {
@@ -598,7 +598,7 @@ struct InkCudaModel {
                 }
             };
             add_map(man.trunk);
-            if (df2_dspark_selected()) add_map(man.dspark);   // DFlash 2 is the only drafter (owner, 2026-11-26): DSpark's weights stay off the card unless STRATA_INK_DRAFTER=dspark
+            if (df2_dspark_selected()) add_map(man.dspark);   // DFlash 2 is the only drafter (owner, 2026-11-26): DSpark's weights stay off the card unless SPEEDY_INK_DRAFTER=dspark
             if (fp8_layout_ok) {
                 new_trunk_bytes = (new_trunk_bytes + 255ull) & ~255ull;
                 for (int ip = 0; ip < man.c.n_phys; ++ip) {
@@ -933,7 +933,7 @@ struct InkCudaModel {
             n_vram_experts = n_total;
             n_host_experts = 0;
         } else {
-            // 3x Loop-Weighted Tiered Residency + Strata Predictive CPU/RAM Hybrid Engine (Doorbell + Ping-Pong DMA) + Auto-SSD!
+            // 3x Loop-Weighted Tiered Residency + Speedy Predictive CPU/RAM Hybrid Engine (Doorbell + Ping-Pong DMA) + Auto-SSD!
             const auto& vorder = rd.vram_load_order();
             std::vector<uint16_t> order;
             if ((int)vorder.size() == n_total) {
@@ -1117,7 +1117,7 @@ struct InkCudaModel {
                     return nullptr;
                 };
                 auto pin_free = [](uint8_t* p) { if (p) cudaFreeHost(p); };
-                if (!hybrid.cold_store->open(strata_path, std::move(cdescs), max_exp_bytes, ring_bytes, 4, err, pin_alloc, pin_free)) {
+                if (!hybrid.cold_store->open(speedy_path, std::move(cdescs), max_exp_bytes, ring_bytes, 4, err, pin_alloc, pin_free)) {
                     return false;
                 }
                 INK_CK(cudaHostAlloc(&hybrid.h_copyback_buf, (max_exp_bytes + 255ull) & ~255ull, cudaHostAllocDefault));
@@ -1274,7 +1274,7 @@ struct InkCudaModel {
         }
 
         std::fprintf(stderr, "[InkCUDA] Loaded %s (%s): trunk=%.2f GB (%.2fs), experts=%zu VRAM / %zu host (%.2fs, hyb=%d, promo=%d, pf_buf=%.0fMB), sm120_tc=%d, screen=%d\n",
-                     strata_path.c_str(), man.build.c_str(), (double)trunk_bytes / 1e9, t_trunk,
+                     speedy_path.c_str(), man.build.c_str(), (double)trunk_bytes / 1e9, t_trunk,
                      n_vram_experts, n_host_experts, t_exp, (int)hybrid.active, hybrid.n_promo_slots,
                      (double)hybrid.pf_stage_bytes / (1024.0 * 1024.0), (int)sm120::available(), (int)unembed_screen.ready);
         return true;
@@ -1283,11 +1283,11 @@ struct InkCudaModel {
     // Hardware P2P roundtrip + latency probe between g0 and g1.
     // On PCIe root-complex systems without NVLink/PCIe-switch, cudaDeviceCanAccessPeer can report true
     // while peer DMA stalls for tens of milliseconds; benchmark P2P vs portable pinned-host bounce and
-    // auto-select whichever is genuinely faster (honoring STRATA_CUDA_PEER_PINNED=1 / STRATA_CUDA_PEER_P2P=1).
+    // auto-select whichever is genuinely faster (honoring SPEEDY_CUDA_PEER_PINNED=1 / SPEEDY_CUDA_PEER_P2P=1).
     static bool probe_p2p(int g0, int g1) {
-        if (const char* env = std::getenv("STRATA_CUDA_PEER_PINNED"); env && std::atoi(env) != 0) return false;
+        if (const char* env = std::getenv("SPEEDY_CUDA_PEER_PINNED"); env && std::atoi(env) != 0) return false;
         const bool force_p2p = []() {
-            const char* env = std::getenv("STRATA_CUDA_PEER_P2P");
+            const char* env = std::getenv("SPEEDY_CUDA_PEER_P2P");
             return env && std::atoi(env) != 0;
         }();
         int can01 = 0, can10 = 0;
@@ -1415,9 +1415,9 @@ struct InkCudaModel {
         int cpu_threads = 0) {
         // Fast zero-overhead path for single-GPU .strata v1.1!
         // The file's real kind decides, not the manifest's format string: a GGUF / safetensors file must never reach load() (the .strata reader).
-        const bool is_strata_fmt = mf.is_native_strata();
+        const bool is_speedy_fmt = mf.is_native_speedy();
         const bool single_gpu_req = (gpu1 < 0) && (all_gpus.size() <= 1) && layer_split_spec.empty();
-        if (is_strata_fmt && single_gpu_req) {
+        if (is_speedy_fmt && single_gpu_req) {
             return load(mf.path, gpu0, build_screen, err, extra_reserve_bytes, vram_experts_gb, ram_experts_gb, ssd_experts, cpu_threads);
         }
 
@@ -1548,7 +1548,7 @@ struct InkCudaModel {
         man.c.situ_lb        = mf.m.c.situ_lb;
         man.c.logit_softcap  = mf.m.c.logit_softcap;
         man.c.is_swa.assign(mf.m.c.is_swa.begin(), mf.m.c.is_swa.end());
-        man.has_dspark       = (mf.m.dspark.present && df2_dspark_selected()) || df2_replaces_dspark(mf.path);   // "has a drafter": DSpark of the pack only when STRATA_INK_DRAFTER=dspark asks for it (a pack that carries it but runs without a drafter keeps no reserve for it), or DFlash 2 sidecar beside the model
+        man.has_dspark       = (mf.m.dspark.present && df2_dspark_selected()) || df2_replaces_dspark(mf.path);   // "has a drafter": DSpark of the pack only when SPEEDY_INK_DRAFTER=dspark asks for it (a pack that carries it but runs without a drafter keeps no reserve for it), or DFlash 2 sidecar beside the model
         for (const auto& kv : mf.m.trunk) {
             TensorInfo ti;
             ti.name = kv.second.name;
@@ -2007,7 +2007,7 @@ struct InkCudaModel {
                 } else if (u0 + eb <= cap0) {
                     target_tier[di] = 0; u0 += eb; ++n_vram_experts;
                 } else {
-                    // Preserve lossless native FMT_GGUF_RAW blocks in host RAM (evaluated via strata::quant SIMD & GPU DP4A staging!)
+                    // Preserve lossless native FMT_GGUF_RAW blocks in host RAM (evaluated via speedy::quant SIMD & GPU DP4A staging!)
                     const size_t hb = (eff_bytes[di] + 63ull) & ~63ull;
                     target_tier[di] = 2; uh += hb; ++n_host_experts;
                     max_exp_b = std::max(max_exp_b, eff_bytes[di]);
@@ -2118,7 +2118,7 @@ struct InkCudaModel {
         uint8_t* h_arena_base = nullptr;
         if (uh > 0) {
             const size_t ram_cap = safe_host_ram_cap(ram_experts_gb, ssd_experts);
-            if (ram_cap < uh && !is_strata_fmt) {
+            if (ram_cap < uh && !is_speedy_fmt) {
                 std::fprintf(stderr, "[InkCUDA] Note: GGUF/HF host spill %.2f GiB exceeds soft RAM cap %.2f GiB (allocating pageable host arena)\n",
                              (double)uh / 1073741824.0, (double)ram_cap / 1073741824.0);
             }
@@ -2513,10 +2513,10 @@ struct InkCudaRunner {
     float *d_attn_out = nullptr, *d_wo_raw = nullptr, *d_wo_conv = nullptr;
     float *d_moe_in = nullptr, *d_moe_raw = nullptr, *d_moe_conv = nullptr;
     float *d_h_norm = nullptr;        // [max_batch, 2304] final output_norm hidden
-    // #6671 diagnostics (STRATA_INK_HASH=1): per row hashes of cur before the MoE (slot 4v), the MoE input (4v+1), the router logits (4v+3), cur at
+    // #6671 diagnostics (SPEEDY_INK_HASH=1): per row hashes of cur before the MoE (slot 4v), the MoE input (4v+1), the router logits (4v+3), cur at
     // the end of the visit (4v+2) and the final norm (192); visit 0 also q, k, v after the clip (193..195), the attention output (196), the sinks (198)
     bool dbg_hash_on = false;
-    int dbg_tap_visit = 0;   // STRATA_INK_HASH_VISIT: the visit whose inner stages (projections, attention, MoE) are hashed
+    int dbg_tap_visit = 0;   // SPEEDY_INK_HASH_VISIT: the visit whose inner stages (projections, attention, MoE) are hashed
     unsigned long long* d_dbg_hash = nullptr;
     static constexpr int kDbgSlots = 212;
     void dbg_hash(int slot, const float* ptr, int rows, int dim) {
@@ -2548,7 +2548,7 @@ struct InkCudaRunner {
     int32_t* d_acc_path = nullptr;
     __nv_bfloat16 *d_x_bf16 = nullptr;
     __nv_bfloat16 *d_w_scratch = nullptr;  // [max_N, max_K] BF16 scratch for Q8_ROW / S_K cuBLAS prefill
-    // Opt-in RTX 5090 (STRATA_INK_RTX5090=1) pre-packed fused BF16 QKV+R+Gate & BF16 Loop Controller pools
+    // Opt-in RTX 5090 (SPEEDY_INK_RTX5090=1) pre-packed fused BF16 QKV+R+Gate & BF16 Loop Controller pools
     __nv_bfloat16 *d_rtx_qkv_pool = nullptr;
     __nv_bfloat16 *d_rtx_qkv[24] = {};
     float *d_rtx_ctrl_pool = nullptr;
@@ -2562,9 +2562,9 @@ struct InkCudaRunner {
     // Logits & screened argmax buffers
     float   *d_logits = nullptr;      // [logits_cap, 200058] (allocated lazily if full logits needed)
     int      logits_cap = 0;
-    int      screen_cap = 8;          // 8 baseline, 24 when STRATA_INK_RTX5090=1 (single-pass M<=24!)
+    int      screen_cap = 8;          // 8 baseline, 24 when SPEEDY_INK_RTX5090=1 (single-pass M<=24!)
     float   *d_dot_hat = nullptr;     // [screen_cap, 200058] for screened argmax
-    __half  *d_hs_split = nullptr;    // [2, screen_cap(<=32), 2304] h split into 2 fp16 terms (STRATA_INK_CMP tensor-core screen)
+    __half  *d_hs_split = nullptr;    // [2, screen_cap(<=32), 2304] h split into 2 fp16 terms (SPEEDY_INK_CMP tensor-core screen)
     float   *d_h_norm2 = nullptr;     // [screen_cap]
     int     *d_max_lb = nullptr;      // [screen_cap]
     int32_t *d_cand_ids = nullptr;    // [screen_cap, 4096]
@@ -2645,7 +2645,7 @@ struct InkCudaRunner {
     bool ep2_lean = false, ep2_graph = false, ep2_cap_active = false;
     InkEp2Mail *d_ep2_mail_pri = nullptr, *d_ep2_mail_peer = nullptr;
     int* h_ep2_err = nullptr;   // mapped pinned host word, written by either card on a mailbox timeout
-    // STRATA_INK_EP2_HEAD_SPLIT=1 (default off): vocab-split head on the mailbox graph pair (see ink_ep2_mail.cuh)
+    // SPEEDY_INK_EP2_HEAD_SPLIT=1 (default off): vocab-split head on the mailbox graph pair (see ink_ep2_mail.cuh)
     cublasHandle_t peer_cublas = nullptr;
     __nv_bfloat16 *d_hw_peer = nullptr, *d_hx_peer = nullptr;   // second card: head rows [hs_split, N) (BF16), normed x [64, K] (BF16)
     float* d_hlog_peer = nullptr;                               // second card: logits [64, N] (only columns >= hs_split written)
@@ -2662,7 +2662,7 @@ struct InkCudaRunner {
                ((reinterpret_cast<uintptr_t>(X) | reinterpret_cast<uintptr_t>(Y)) & 3) == 0;
     }
     static bool head_split_env() {
-        static const bool on = [] { const char* e = std::getenv("STRATA_INK_EP2_HEAD_SPLIT"); return e && e[0] == '1'; }();
+        static const bool on = [] { const char* e = std::getenv("SPEEDY_INK_EP2_HEAD_SPLIT"); return e && e[0] == '1'; }();
         return on;
     }
     // Builds the second card's copy of head rows [split, N) once, outside capture, from the primary's resident BF16 head (same values).
@@ -2674,7 +2674,7 @@ struct InkCudaRunner {
         const int ntiles = (N + tile_n - 1) / tile_n;
         const int split = ((ntiles + 1) / 2) * tile_n;
         if (ntiles < 2 || split >= N || (split % 4) != 0 || (K % 8) != 0) {
-            std::fprintf(stderr, "[ink] STRATA_INK_EP2_HEAD_SPLIT: not used (N=%d K=%d tile %d)\n", N, K, tile_n);
+            std::fprintf(stderr, "[ink] SPEEDY_INK_EP2_HEAD_SPLIT: not used (N=%d K=%d tile %d)\n", N, K, tile_n);
             return;
         }
         const size_t wb = (size_t)(N - split) * K * sizeof(__nv_bfloat16);
@@ -2715,12 +2715,12 @@ struct InkCudaRunner {
         INK_CK(cudaSetDevice(m.primary_gpu));
         if (ok) INK_CK(cudaEventCreateWithFlags(&ev_hs_x, cudaEventDisableTiming));
         if (!ok) {
-            std::fprintf(stderr, "[ink] STRATA_INK_EP2_HEAD_SPLIT: skipped (second card needs %.0f MiB + %.0f margin, free %.0f MiB) -> one-card head\n",
+            std::fprintf(stderr, "[ink] SPEEDY_INK_EP2_HEAD_SPLIT: skipped (second card needs %.0f MiB + %.0f margin, free %.0f MiB) -> one-card head\n",
                          (wb + xb + lb) / 1048576.0, margin / 1048576.0, fr / 1048576.0);
             return;
         }
         hs_W = W; hs_split = split; hs_N = N; hs_ready = true;
-        std::fprintf(stderr, "[ink] STRATA_INK_EP2_HEAD_SPLIT=1: head rows [0,%d) on GPU %d, [%d,%d) on GPU %d (%.0f MiB copy, tile %d)\n",
+        std::fprintf(stderr, "[ink] SPEEDY_INK_EP2_HEAD_SPLIT=1: head rows [0,%d) on GPU %d, [%d,%d) on GPU %d (%.0f MiB copy, tile %d)\n",
                      split, m.primary_gpu, split, N, m.peer_gpu, wb / 1048576.0, tile_n);
     }
 
@@ -2764,7 +2764,7 @@ struct InkCudaRunner {
     }
     bool use_cuda_graph = true;
     // The drafter's own step graph (DFlash 2, one slot): set by the backend from the card's graph rule alone, so it is on in EP2 and on every
-    // sm_80+ card too (use_cuda_graph above is off in EP2). STRATA_INK_DRAFT_GRAPH=0 (or STRATA_INK_NO_GRAPH=1 / STRATA_INK_PROF) turns it off.
+    // sm_80+ card too (use_cuda_graph above is off in EP2). SPEEDY_INK_DRAFT_GRAPH=0 (or SPEEDY_INK_NO_GRAPH=1 / SPEEDY_INK_PROF) turns it off.
     bool drafter_graph_ok = false;
     // Mode-3 batched multi-slot speculative staging pointers (owned by Rtx5090BatchedSpec when active)
     __half* d_bspec_k = nullptr;
@@ -2775,7 +2775,7 @@ struct InkCudaRunner {
     InkElasticKvSsd elastic_kv;
     int cur_max_pos = 0;
 
-    // Opt-in RTX 5060 Ti (STRATA_INK_RTX5060TI=1) Layer-Major / All-VRAM Macro Prefill + FP8 Engine + C64 Mapped SWA + Mode-3 Batched Speculative Verify state
+    // Opt-in RTX 5060 Ti (SPEEDY_INK_RTX5060TI=1) Layer-Major / All-VRAM Macro Prefill + FP8 Engine + C64 Mapped SWA + Mode-3 Batched Speculative Verify state
     opt5060::Ink5060TiFp8Engine fp8_sm;
     Ink5060TiPrefillBufs opt5060_pf;
     Ink5060TiMacroBufs   opt5060_macro;
@@ -2794,7 +2794,7 @@ struct InkCudaRunner {
 
     // Optional per-stage profiler (active only when prof_enabled=true and graph disabled)
     bool prof_enabled = false;
-    bool prof_prefill = false;   // STRATA_INK_PROF=2: also print the phases of every prefill chunk (M >= 64)
+    bool prof_prefill = false;   // SPEEDY_INK_PROF=2: also print the phases of every prefill chunk (M >= 64)
     long prof_steps = 0;
     double prof_ms[20] = {};  // exp/ink-kvsplit: 6 = global attn after split-K (merge), 14 = global split-K (+ rel table), 15 = KV_SPLIT wait for the second card, 16 = EP2 wait for the second card's experts  // 0=res/ctrl/norm, 1=dense_qkv, 2=sconv_clip_kv, 3=attn, 4=dense_wo, 5=moe, 6=other, 7=unembed
     cudaEvent_t ev_p0 = nullptr, ev_p1 = nullptr;
@@ -2822,11 +2822,11 @@ struct InkCudaRunner {
         INK_CK(cudaEventRecord(e, st));
         prof_prev = e;
     }
-    // STRATA_INK_SYNC_DIAG=1 (diagnosis only, default off, no effect on results): after every profiled stage of a visit, outside graph capture,
+    // SPEEDY_INK_SYNC_DIAG=1 (diagnosis only, default off, no effect on results): after every profiled stage of a visit, outside graph capture,
     // synchronise the primary stream (and the EP2 peer stream) and name the first stage whose kernels fault, with visit / chunk position / KV capacity.
     // Turns an asynchronous "illegal / out of range address" that surfaces at a later cuBLAS call into the stage that caused it.
     static bool sync_diag_on() {
-        static const bool on = [] { const char* e = std::getenv("STRATA_INK_SYNC_DIAG"); const bool v = e && e[0] == '1'; if (v) std::fprintf(stderr, "[ink] STRATA_INK_SYNC_DIAG=1: stream sync + error check after every visit stage\n"); return v; }();
+        static const bool on = [] { const char* e = std::getenv("SPEEDY_INK_SYNC_DIAG"); const bool v = e && e[0] == '1'; if (v) std::fprintf(stderr, "[ink] SPEEDY_INK_SYNC_DIAG=1: stream sync + error check after every visit stage\n"); return v; }();
         return on;
     }
     int diag_visit = -1, diag_M = 0, diag_mode = -1, diag_p0 = -1;
@@ -2876,18 +2876,18 @@ struct InkCudaRunner {
     }
 
     // ---- exp/ink-kvsplit: long-context global decode attention (both default off) ----
-    // STRATA_INK_LONG_SPLITS=1: a one-token global visit at >= STRATA_INK_KVS_MIN keys (default 65536) uses more key splits (one per ~2048 keys,
+    // SPEEDY_INK_LONG_SPLITS=1: a one-token global visit at >= SPEEDY_INK_KVS_MIN keys (default 65536) uses more key splits (one per ~2048 keys,
     //   power of 2, 64..256) instead of 32, so the split-K kernel fills the card (32 splits x 8 KV heads = 256 CTAs, ~16K keys per CTA at 512K).
-    // STRATA_INK_EP2_KV_SPLIT=1 (EP2 with P2P): the second card keeps a copy of the global KV rows [0, S) of slot 0 (filled by P2P copies as the
+    // SPEEDY_INK_EP2_KV_SPLIT=1 (EP2 with P2P): the second card keeps a copy of the global KV rows [0, S) of slot 0 (filled by P2P copies as the
     //   rows are written, invalidated when an earlier row is rewritten) and computes the partial attention (max, sum, weighted V) over [0, S) while
     //   the primary computes [S, L); the primary merges both partial sets exactly (log-sum-exp). S = about L/2, limited by the copy's capacity.
-    //   Engaged only for M = 1 single-slot decode at >= STRATA_INK_KVS_MIN keys; such steps run eager (no graph).
-    // STRATA_INK_KVS_TOGGLE=<file> (A/B on one serve, one prefill, decode on the same cached prompt): read at each long step; first byte '1' = only
+    //   Engaged only for M = 1 single-slot decode at >= SPEEDY_INK_KVS_MIN keys; such steps run eager (no graph).
+    // SPEEDY_INK_KVS_TOGGLE=<file> (A/B on one serve, one prefill, decode on the same cached prompt): read at each long step; first byte '1' = only
     //   LONG_SPLITS acts, '2' = both act, anything else / no file = neither (each still needs its own env switch).
-    static bool kvs_env_on()    { static const bool v = [] { const char* e = std::getenv("STRATA_INK_EP2_KV_SPLIT"); return e && e[0] == '1'; }(); return v; }
-    static bool longsp_env_on() { static const bool v = [] { const char* e = std::getenv("STRATA_INK_LONG_SPLITS"); return e && e[0] == '1'; }(); return v; }
-    static int  kvs_min_keys()  { static const int v = [] { const char* e = std::getenv("STRATA_INK_KVS_MIN"); return (e && *e) ? std::max(8192, std::atoi(e)) : 65536; }(); return v; }
-    static const char* kvs_toggle_path() { static const char* v = std::getenv("STRATA_INK_KVS_TOGGLE"); return (v && *v) ? v : nullptr; }
+    static bool kvs_env_on()    { static const bool v = [] { const char* e = std::getenv("SPEEDY_INK_EP2_KV_SPLIT"); return e && e[0] == '1'; }(); return v; }
+    static bool longsp_env_on() { static const bool v = [] { const char* e = std::getenv("SPEEDY_INK_LONG_SPLITS"); return e && e[0] == '1'; }(); return v; }
+    static int  kvs_min_keys()  { static const int v = [] { const char* e = std::getenv("SPEEDY_INK_KVS_MIN"); return (e && *e) ? std::max(8192, std::atoi(e)) : 65536; }(); return v; }
+    static const char* kvs_toggle_path() { static const char* v = std::getenv("SPEEDY_INK_KVS_TOGGLE"); return (v && *v) ? v : nullptr; }
     bool kvs_live = true;           // toggle file state (true when no toggle is set): KV split may act
     bool lsp_live = true;           //   long splits may act
     bool kvs_step = false;          // this forward_seq step splits its global visits across the two cards
@@ -2914,7 +2914,7 @@ struct InkCudaRunner {
         kvs_live = kl; lsp_live = ll;
     }
     static int kvs_splits_for(int len) { int n = 64; while (n < 256 && (long)n * 2048 < (long)len) n *= 2; return n; }
-    // split count of a one-token global visit with n_keys keys (32 unless STRATA_INK_LONG_SPLITS engages)
+    // split count of a one-token global visit with n_keys keys (32 unless SPEEDY_INK_LONG_SPLITS engages)
     int long_splits(int n_keys) const {
         if (!longsp_env_on() || !lsp_live || n_keys < kvs_min_keys()) return kInkAttnMaxSplits;
         const int n = kvs_splits_for(n_keys);
@@ -2951,7 +2951,7 @@ struct InkCudaRunner {
         cudaGetLastError();
         kvs.ok = ok; kvs.rep_cap = ok ? (int)cap : 0;
         for (int v = 0; v < kInkVisits; ++v) kvs.synced[v] = 0;
-        std::fprintf(stderr, "[ink] STRATA_INK_EP2_KV_SPLIT=1: %s (second card copy of global KV rows [0, %d) x %d visits, %.1f MiB free there before)\n",
+        std::fprintf(stderr, "[ink] SPEEDY_INK_EP2_KV_SPLIT=1: %s (second card copy of global KV rows [0, %d) x %d visits, %.1f MiB free there before)\n",
                      ok ? "engaged" : "NOT engaged (second-card allocation failed)", (int)cap, n_glb, fr / 1048576.0);
         return ok;
     }
@@ -2964,7 +2964,7 @@ struct InkCudaRunner {
         const int dev_rows = d.host_cap > 0 ? d.dev_cap : d.cap_pos;
         int S = std::min(std::min(kvs.rep_cap, dev_rows), (L / 2) & ~4095);
         if (S < 8192 || S > L - 4096) return false;
-        if (!kvs.engaged++) std::fprintf(stderr, "[ink] STRATA_INK_EP2_KV_SPLIT=1: first split decode visit %d at %d keys: second card [0, %d), primary [%d, %d)\n", visit, L, S, S, L);
+        if (!kvs.engaged++) std::fprintf(stderr, "[ink] SPEEDY_INK_EP2_KV_SPLIT=1: first split decode visit %d at %d keys: second card [0, %d), primary [%d, %d)\n", visit, L, S, S, L);
         const int n_a = kvs_splits_for(L - S), n_b = kvs_splits_for(S);
         if (sp_cap_rt < (size_t)n_a) return false;
         INK_CK(cudaEventRecord(kvs.ev_in, st));
@@ -3139,12 +3139,12 @@ struct InkCudaRunner {
         cur_moe_ws = &moe_ws;
 
         INK_CK(cudaSetDevice(m.primary_gpu));
-        (void)ink_verify_shared_cfg();   // STRATA_INK_VERIFY_SHARED_KV: read the switch and run its start-up check here, outside any graph capture
+        (void)ink_verify_shared_cfg();   // SPEEDY_INK_VERIFY_SHARED_KV: read the switch and run its start-up check here, outside any graph capture
         {
-            const char* hv = std::getenv("STRATA_INK_HASH");
+            const char* hv = std::getenv("SPEEDY_INK_HASH");
             if (hv && hv[0] == '1') {
                 dbg_hash_on = true;
-                if (const char* tv = std::getenv("STRATA_INK_HASH_VISIT")) dbg_tap_visit = std::atoi(tv);
+                if (const char* tv = std::getenv("SPEEDY_INK_HASH_VISIT")) dbg_tap_visit = std::atoi(tv);
                 INK_CK(cudaMalloc(&d_dbg_hash, (size_t)16 * kDbgSlots * 8));
                 INK_CK(cudaMemset(d_dbg_hash, 0, (size_t)16 * kDbgSlots * 8));
             }
@@ -3189,7 +3189,7 @@ struct InkCudaRunner {
             const size_t swa_kv_bytes = (size_t)n_swa_g0 * max_slots * swa_ring * per_visit_pos;
             const size_t sconv_bytes  = (size_t)(n_swa_g0 + n_glob_g0) * max_slots * 3 * kInkSconvCh * 4;
             const size_t wddm_fl = InkCudaModel::wddm_safety_floor(vtot);
-            // the workspaces the runner still allocates after the K/V (strata/core/ink_kv_reserve.hpp: v0.2.20's values)
+            // the workspaces the runner still allocates after the K/V (speedy/core/ink_kv_reserve.hpp: v0.2.20's values)
             const Sm120Cfg& s120_r = sm120_cfg(m.primary_gpu);   // the card's table row supplies the reserve numbers (5090: 768 and 1536 MiB)
             const size_t rtx_extra_res =
                 ((s120_r.fp8_cache && !m.ls_active) ? ((size_t)s120_r.ws_extra_fp8_mib << 20) : 0ull) +
@@ -3199,12 +3199,12 @@ struct InkCudaRunner {
             // Every other case, with every switch off included, keeps the shipped reserve (the 5060 Ti hand-over applied the smaller one to every
             // all-VRAM load, which moved the KV split from 4352 to 4096 device tokens on an A4000: review finding B1).
             // the small compact reserve was sized with the FP8 KV: COMPACT_KV=0 (FP16 KV) left 43 MiB and crashed at the first top-k, so it takes the shipped reserve
-            // DFlash 2 as the drafter (STRATA_INK_DRAFTER=dflash2): its weights, rings and scratch come out of what the K/V may take
+            // DFlash 2 as the drafter (SPEEDY_INK_DRAFTER=dflash2): its weights, rings and scratch come out of what the K/V may take
             const size_t df2_extra = df2_replaces_dspark(m.path) ? ((opt5060_r.compact_vram && m.all_sf4_vram) ? df2_real_bytes(max_slots)
                                                                                                                : ((df2_total_mib(df2_variant(vtot < (24ull << 30)), max_slots) + 180) << 20)) : 0ull;
             const size_t ws_reserve = df2_extra + ((opt5060_r.compact_vram && opt5060_r.compact_kv && m.all_sf4_vram)
                 ? ((size_t)max_batch * (size_t)(520ull << 10) + kCompactWsConstBytes)
-                : (strata::core::ink_runner_ws_reserve_bytes(max_slots, m.man.has_dspark) + (wddm_fl / 2) + rtx_extra_res));
+                : (speedy::core::ink_runner_ws_reserve_bytes(max_slots, m.man.has_dspark) + (wddm_fl / 2) + rtx_extra_res));
             swa_in_host = (opt5060_r.compact_vram && max_slots >= 16 && !m.ls_active);
             std::memset(swa_pinned, 0, sizeof(swa_pinned));
             n_swa_pinned = 0;
@@ -3292,7 +3292,7 @@ struct InkCudaRunner {
         }
 
         // Allocate KV caches & ShortConv state pools on each visit's owning GPU (+ mapped pinned host tail for global visits)!
-        // Under m.all_sf4_vram (opt-in STRATA_INK_RTX5060TI=1), sub-allocate all device KV + ShortConv buffers from ONE single
+        // Under m.all_sf4_vram (opt-in SPEEDY_INK_RTX5060TI=1), sub-allocate all device KV + ShortConv buffers from ONE single
         // 256-byte-aligned slab to eliminate ~240 separate 2 MiB cudaMalloc rounding slabs (~240+ MiB reclaimed)!
         const bool use_slab = m.all_sf4_vram && !m.ls_active;
         size_t kv_slab_off = 0;
@@ -3501,7 +3501,7 @@ struct InkCudaRunner {
             if (!skip_bf16_screen) {
                 const size_t dot_cols = (max_slots == 1 && ink_5090_draftpol_on(m.primary_gpu)) ? (size_t)rtx5090::kBspecV8 : (size_t)kInkVocabUnpad;
                 al(d_dot_hat, (size_t)screen_cap * dot_cols);
-                if (ink_cmp_head_on(m.sm_cc)) al(d_hs_split, (size_t)2 * 32 * kInkHidden);   // STRATA_INK_CMP tensor-core screen
+                if (ink_cmp_head_on(m.sm_cc)) al(d_hs_split, (size_t)2 * 32 * kInkHidden);   // SPEEDY_INK_CMP tensor-core screen
                 al(d_h_norm2, (size_t)screen_cap);
                 al(d_max_lb, (size_t)screen_cap);
                 al(d_cand_ids, (size_t)screen_cap * 4096);
@@ -3561,7 +3561,7 @@ struct InkCudaRunner {
         moe_ws.sm120_dev = m.primary_gpu;
         moe_ws.alloc(max_batch, m.all_sf4_vram && moe_ws.sm120_tc_smallm);
         // Opt-in RTX 5090 pre-packed fused BF16 QKV+R+Gate & BF16 Loop Controllers (OFF by default!)
-        // STRATA_INK_FLASH_PF_SM80=1 (sm_80..89, PR #7356): the same transposed rel_logits_proj [1024, 8] __half2 (768 KiB) for the fused prefill attention
+        // SPEEDY_INK_FLASH_PF_SM80=1 (sm_80..89, PR #7356): the same transposed rel_logits_proj [1024, 8] __half2 (768 KiB) for the fused prefill attention
         if ((rtx5090::pf_attn_on() || rtx5090::pf_attn_sm80_wanted(m.sm_cc)) && !m.ls_active) {
             constexpr size_t kRelElems = (size_t)kInkRelExtent * (kInkDRel / 2); // 1024 * 8 half2
             d_rtx_rel_proj_pool = dalloc<__half2>((size_t)m.man.c.n_phys * kRelElems);
@@ -3726,7 +3726,7 @@ struct InkCudaRunner {
             }
             INK_CK(cudaSetDevice(m.primary_gpu));
         } else if (m.ep2_active && m.peer_gpu >= 0) {
-            // EP2: eager unless STRATA_INK_EP2_GRAPH=1 (mailbox graph pair, needs P2P); the backend leaves use_cuda_graph on only in that case
+            // EP2: eager unless SPEEDY_INK_EP2_GRAPH=1 (mailbox graph pair, needs P2P); the backend leaves use_cuda_graph on only in that case
             ep2_graph = use_cuda_graph && ink_ep2_graph_env() && m.ep2_p2p && m.n_host_experts == 0;
             ep2_lean = ink_ep2_lean_env() && m.ep2_p2p;
             use_cuda_graph = ep2_graph;
@@ -3771,7 +3771,7 @@ struct InkCudaRunner {
         if (needed_pos <= kv_alloc_ctx) return true;
         if (needed_pos > max_ctx) return false;
         const int old_cap = kv_alloc_ctx;
-        int new_cap = strata::core::ink_kv_next_cap(old_cap, needed_pos, max_ctx);
+        int new_cap = speedy::core::ink_kv_next_cap(old_cap, needed_pos, max_ctx);
 
         const size_t per_pos = kv_bytes_per_visit_pos(kv_dtype);
         for (int s = 0; s < (m.ls_active ? m.n_stages : 1); ++s) {
@@ -3787,15 +3787,15 @@ struct InkCudaRunner {
             const size_t floor_b = 256ull << 20;
             // #6770: the visits grow one at a time (new buffer, copy, free the old one), so the card needs the net growth
             // plus one held old visit, not the whole new K/V next to the old one (that refused growth at about half the context).
-            if (!strata::core::ink_kv_grow_fits(vf, floor_b, n_glob_s, max_slots, old_cap, new_cap, per_pos)) {
+            if (!speedy::core::ink_kv_grow_fits(vf, floor_b, n_glob_s, max_slots, old_cap, new_cap, per_pos)) {
                 const int tight_cap = std::min(max_ctx, ((needed_pos + 255) & ~255));
                 if (tight_cap <= old_cap ||
-                    !strata::core::ink_kv_grow_fits(vf, floor_b, n_glob_s, max_slots, old_cap, tight_cap, per_pos)) {
+                    !speedy::core::ink_kv_grow_fits(vf, floor_b, n_glob_s, max_slots, old_cap, tight_cap, per_pos)) {
                     // VRAM cannot grow global KV further: seamlessly spill tail [kv_dev_ctx..new_cap-1] into mapped pinned host RAM!
                     // The whole rest of the context first, so the K/V never has to grow again (a tail sized to just this request made the next, longer
                     // request end the engine, #6905); only when that does not fit in host memory, just what this request needs.
                     if (kv_offload_mode >= 0 && kv_host_ctx == 0) {
-                      const int tails[2] = {strata::core::ink_kv_host_tail_full(kv_dev_ctx, max_ctx), strata::core::ink_kv_host_tail_need(kv_dev_ctx, new_cap)};
+                      const int tails[2] = {speedy::core::ink_kv_host_tail_full(kv_dev_ctx, max_ctx), speedy::core::ink_kv_host_tail_need(kv_dev_ctx, new_cap)};
                       for (int ti = 0; ti < 2; ++ti) {
                         const int hcap = tails[ti];
                         if (ti == 1 && hcap == tails[0]) break;
@@ -4302,9 +4302,9 @@ struct InkCudaRunner {
         else               k_ink_gemm_q8f<1><<<grid, 64, 0, st>>>(mp, d_xq8, d_xs8, M, K, nMT);
     }
 
-    // STRATA_INK_Q8X_ONCE=1: quantise x once (m1's own quantiser, one warp per group) instead of in every CTA; same bits.
+    // SPEEDY_INK_Q8X_ONCE=1: quantise x once (m1's own quantiser, one warp per group) instead of in every CTA; same bits.
     void q8row_m1(const InkMultiProj& mp, const float* X, int K, int grid) {
-        static const bool q8x_once = [] { const char* e = std::getenv("STRATA_INK_Q8X_ONCE"); const bool v = e && e[0] == '1'; if (v) std::fprintf(stderr, "[ink] STRATA_INK_Q8X_ONCE=1: q8row M=1 x quantised once per projection\n"); return v; }();
+        static const bool q8x_once = [] { const char* e = std::getenv("SPEEDY_INK_Q8X_ONCE"); const bool v = e && e[0] == '1'; if (v) std::fprintf(stderr, "[ink] SPEEDY_INK_Q8X_ONCE=1: q8row M=1 x quantised once per projection\n"); return v; }();
         if (q8x_once && cur_moe_ws &&
             (size_t)cur_moe_ws->cap_M * (kInkHidden / 64) * sizeof(InkQ8_1_G64) >= (size_t)K + 4u * (size_t)(K / 64)) {
             int8_t* xq = reinterpret_cast<int8_t*>(cur_moe_ws->xq_sk);
@@ -4401,20 +4401,20 @@ struct InkCudaRunner {
         for (int i = 0; i < count; ++i) linear_cached(names[i], X, Ys[i], M, x_cached, exact_fp32_x);
     }
 
-    // STRATA_INK_M_INVARIANT=1 (upstream Strata PR #6960 parts 1, 4, 6; part 5 = b45166c01): a tree verify computes each token as the M = 1
+    // SPEEDY_INK_M_INVARIANT=1 (upstream Strata PR #6960 parts 1, 4, 6; part 5 = b45166c01): a tree verify computes each token as the M = 1
     // decode does: small-M (<= 16) projections stay on the GEMV whose per-token sum does not depend on M, the verify runs on the decode's
     // quantized activations instead of exact FP32 ones, tree K/V are rounded like the cache, ShortConv sums are spelled out. Unset: off.
     static bool m_invariant() {
         static const bool on = [] {
-            const char* e = std::getenv("STRATA_INK_M_INVARIANT");
+            const char* e = std::getenv("SPEEDY_INK_M_INVARIANT");
             const bool v = e && e[0] != '\0' && std::strcmp(e, "0") != 0;
-            if (v) std::fprintf(stderr, "[ink] STRATA_INK_M_INVARIANT=1: tree verify on the one-token arithmetic\n");
+            if (v) std::fprintf(stderr, "[ink] SPEEDY_INK_M_INVARIANT=1: tree verify on the one-token arithmetic\n");
             return v; }();
         return on;
     }
 
     static bool head_cache_on() {
-        static const bool on = [] { const char* e = std::getenv("STRATA_INK_HEAD_CACHE"); return e && e[0] == '1'; }();
+        static const bool on = [] { const char* e = std::getenv("SPEEDY_INK_HEAD_CACHE"); return e && e[0] == '1'; }();
         return on;
     }
     struct HeadCacheEnt { const uint8_t* W; __nv_bfloat16* bf; bool failed; };
@@ -4434,7 +4434,7 @@ struct InkCudaRunner {
         if (fr < bytes + margin || cudaMalloc(&e.bf, bytes) != cudaSuccess) {
             cudaGetLastError();
             e.bf = nullptr;
-            std::fprintf(stderr, "[ink] STRATA_INK_HEAD_CACHE: skipped on GPU %d (need %.0f MiB + %.0f margin, free %.0f MiB) -> per-token dequant\n",
+            std::fprintf(stderr, "[ink] SPEEDY_INK_HEAD_CACHE: skipped on GPU %d (need %.0f MiB + %.0f margin, free %.0f MiB) -> per-token dequant\n",
                          dev, bytes / 1048576.0, margin / 1048576.0, fr / 1048576.0);
         } else {
             const size_t row_b = (size_t)(K / 256) * ink_sb_bytes(fmt);
@@ -4449,7 +4449,7 @@ struct InkCudaRunner {
             }
             INK_CK(cudaGetLastError());
             e.failed = false;
-            std::fprintf(stderr, "[ink] STRATA_INK_HEAD_CACHE=1: BF16 head cached on GPU %d (%.0f MiB, %.0f MiB free before)\n",
+            std::fprintf(stderr, "[ink] SPEEDY_INK_HEAD_CACHE=1: BF16 head cached on GPU %d (%.0f MiB, %.0f MiB free before)\n",
                          dev, bytes / 1048576.0, fr / 1048576.0);
         }
         head_cache.push_back(e);
@@ -4636,15 +4636,15 @@ struct InkCudaRunner {
             const int tile_n = std::min(N, (int)(max_tile / (size_t)K));
             const size_t row_b = (size_t)(K / 256) * ink_sb_bytes(ti.fmt);
             __nv_bfloat16* w_dst = (cur_cc < 70) ? (d_w_scratch + 2 * (cap / 3)) : d_w_scratch;
-            // STRATA_INK_HEAD_CACHE=1: the S_K unembed is dequantised once (same kernel, same values) into a resident BF16 copy;
+            // SPEEDY_INK_HEAD_CACHE=1: the S_K unembed is dequantised once (same kernel, same values) into a resident BF16 copy;
             // the per-token loop then runs the same cuBLAS tiles on it. Bit-identical logits; ~0.9 GB VRAM; skipped if it does not fit.
             const __nv_bfloat16* hc = (cur_cc >= 80 && tname == "model.llm.unembed.weight") ? head_cache_get(W, ti.fmt, N, K) : nullptr;
-            // STRATA_INK_EP2_HEAD_SPLIT=1: inside an EP2 graph pair the second card runs the tiles from hs_split on (same shapes, same ld).
+            // SPEEDY_INK_EP2_HEAD_SPLIT=1: inside an EP2 graph pair the second card runs the tiles from hs_split on (same shapes, same ld).
             if (hc && head_split_env() && m.ep2_active && m.ep2_p2p && ep2_graph && !m.ls_active) head_split_prepare(W, hc, N, K, tile_n);
             if (hc && hs_ready && hs_W == W && hs_N == N && ep2_cap_active && M <= kInkEp2LeanMaxM && hs_calls < kInkEp2HeadSlots && M >= 1 && head_split_shape_ok(X, Y, M, K)) {
                 const int hsl = hs_calls++;
                 const unsigned long long to_ns = ink_ep2_timeout_ns();
-                if (!hs_logged) { hs_logged = true; std::fprintf(stderr, "[ink] STRATA_INK_EP2_HEAD_SPLIT=1: engaged (M=%d, split %d of %d)\n", M, hs_split, N); }
+                if (!hs_logged) { hs_logged = true; std::fprintf(stderr, "[ink] SPEEDY_INK_EP2_HEAD_SPLIT=1: engaged (M=%d, split %d of %d)\n", M, hs_split, N); }
                 if (!reuse_x_bf16) {
                     const size_t nx = (size_t)M * K;
                     k_ink_f32_to_bf16<<<((nx + 3) / 4 + 255) / 256, 256, 0, st>>>(X, d_x_bf16, nx);
@@ -4675,7 +4675,7 @@ struct InkCudaRunner {
             if (hc && hs_ready && hs_W == W && hs_N == N && !ep2_cap_active && M <= kInkEp2LeanMaxM && ev_hs_x && ev_hs_l && M >= 1 && head_split_shape_ok(X, Y, M, K)) {
                 cudaStreamCaptureStatus cs = cudaStreamCaptureStatusNone;
                 if (cudaStreamIsCapturing(st, &cs) == cudaSuccess && cs == cudaStreamCaptureStatusNone) {
-                    if (!hs_logged_eager) { hs_logged_eager = true; std::fprintf(stderr, "[ink] STRATA_INK_EP2_HEAD_SPLIT=1: engaged eager (M=%d, split %d of %d)\n", M, hs_split, N); }
+                    if (!hs_logged_eager) { hs_logged_eager = true; std::fprintf(stderr, "[ink] SPEEDY_INK_EP2_HEAD_SPLIT=1: engaged eager (M=%d, split %d of %d)\n", M, hs_split, N); }
                     if (!reuse_x_bf16) {
                         const size_t nx = (size_t)M * K;
                         k_ink_f32_to_bf16<<<((nx + 3) / 4 + 255) / 256, 256, 0, st>>>(X, d_x_bf16, nx);
@@ -4801,7 +4801,7 @@ struct InkCudaRunner {
         const bool is_swa = m.man.c.is_swa[ip] != 0;
         const bool has_msg = (bank_stp != nullptr);
         // A tree verify (mode 2) normally runs the projections and the experts on exact FP32 activations while the M = 1 decode quantizes
-        // them, so it picks some tokens the decode would not. STRATA_INK_M_INVARIANT=1 verifies on the decode's arithmetic instead.
+        // them, so it picks some tokens the decode would not. SPEEDY_INK_M_INVARIANT=1 verifies on the decode's arithmetic instead.
         const bool exact_x = (mode == 2) && !m_invariant();
         const size_t n_hid = (size_t)M * kInkHidden;
         diag_visit = visit; diag_M = M; diag_mode = mode; diag_p0 = p0_val;
@@ -5474,8 +5474,8 @@ struct InkCudaRunner {
             // Guard 2: the fused prefill kernels (pf_sm120 / pf_g3, and the 5060 Ti pf_fp16acc) accumulate O = sum(p * V) in FP16 over every key of the chunk. With a
             // flat attention row over > ~64K keys the sum passes 65504 -> inf -> NaN; the MoE router then selects no valid expert (id 1000000) and the dispatch faults
             // (I55x/I57/I64/I69: Xid 13 / cuBLAS 14 at the chunk ending at 131072; fp8 KV: NaN #879 at 190K). Global-visit chunks whose keys reach past the bound take
-            // the shipped prefill attention (FP32 accumulation, the PF_SM80=0 path proven at 190K). STRATA_INK_PF_FP16ACC_MAXK sets the bound (0 = none; default 65536).
-            static const int pf_acc_maxk = [] { const char* e = std::getenv("STRATA_INK_PF_FP16ACC_MAXK"); return (e && *e) ? std::atoi(e) : 65536; }();
+            // the shipped prefill attention (FP32 accumulation, the PF_SM80=0 path proven at 190K). SPEEDY_INK_PF_FP16ACC_MAXK sets the bound (0 = none; default 65536).
+            static const int pf_acc_maxk = [] { const char* e = std::getenv("SPEEDY_INK_PF_FP16ACC_MAXK"); return (e && *e) ? std::atoi(e) : 65536; }();
             const bool pf_acc_long = (!is_swa && pf_acc_maxk > 0 && p0_val + M > pf_acc_maxk);
             const bool use_rtx_pf_attn = (mode == 0 && M >= (pf_sm80 ? 64 : 128) && !t2_attn && !pf_host_tail && !pf_acc_long && (rtx5090::pf_attn_on() || pf_sm80) && d_rtx_rel_proj_T[ip] != nullptr);
             if (pf_acc_long && mode == 0 && M >= 64 && (rtx5090::pf_attn_on() || pf_sm80)) {
@@ -5484,7 +5484,7 @@ struct InkCudaRunner {
             }
             if (use_rtx_pf_attn && pf_sm80) {
                 static bool pf_sm80_said = false;
-                if (!pf_sm80_said) { pf_sm80_said = true; std::fprintf(stderr, "[ink] fused prefill attention on sm_%d (STRATA_INK_FLASH_PF_SM80=1)\n", cur_cc); }
+                if (!pf_sm80_said) { pf_sm80_said = true; std::fprintf(stderr, "[ink] fused prefill attention on sm_%d (SPEEDY_INK_FLASH_PF_SM80=1)\n", cur_cc); }
             }
             const int wo_h2_m_cap = (max_slots == 1 && ink_5090_draftpol_on(m.primary_gpu)) ? 16 : 8;
             const bool want_wo_h2 = (M <= wo_h2_m_cap && !t2_attn && fp8_eng.cache_ready && !m.ls_active && fp8_eng.w_attn[ip][5] != nullptr);
@@ -5492,9 +5492,9 @@ struct InkCudaRunner {
             const bool use_mc_fp8rel = false;
             const bool mc_bspec = (mode == 3 && d_bspec_k && d_bspec_v && d_bspec_sconv);
             if (!use_rtx_pf_attn && !use_fp16_flash && !use_mc_fp8rel) {
-                // STRATA_INK_ATTN_GLUE=1: build only the distances a query can read (<= cur_max_pos) with the same per-entry fma order
+                // SPEEDY_INK_ATTN_GLUE=1: build only the distances a query can read (<= cur_max_pos) with the same per-entry fma order
                 // (k_ink_rel_table_md); never inside a graph capture, where the position would be frozen into the launch.
-                static const bool attn_glue = [] { const char* e = std::getenv("STRATA_INK_ATTN_GLUE"); const bool v = e && e[0] == '1'; if (v) std::fprintf(stderr, "[ink] STRATA_INK_ATTN_GLUE=1: rel table only up to cur_max_pos\n"); return v; }();
+                static const bool attn_glue = [] { const char* e = std::getenv("SPEEDY_INK_ATTN_GLUE"); const bool v = e && e[0] == '1'; if (v) std::fprintf(stderr, "[ink] SPEEDY_INK_ATTN_GLUE=1: rel table only up to cur_max_pos\n"); return v; }();
                 cudaStreamCaptureStatus glue_cs = cudaStreamCaptureStatusNone;
                 const bool glue_md = attn_glue && cudaStreamIsCapturing(st, &glue_cs) == cudaSuccess && glue_cs == cudaStreamCaptureStatusNone;
                 const int rel_md = ((mode == 3 && !mc_bspec) || glue_md) ? std::min(kInkRelExtent, cur_max_pos + 1) : kInkRelExtent;
@@ -5609,7 +5609,7 @@ struct InkCudaRunner {
                 // warp walk and the merge are the same; only the count differed: 8 for M > 1 against 16 / 32 for M == 1)
                 int n_sp = (M == 1 || mode == 2) ? (is_swa ? 16 : ((M == 1 && mode == 0) ? long_splits(p0_val + 1) : kInkAttnMaxSplits)) : kInkAttnSplits;
                 dim3 gsp(kInkKVHeads, n_sp, M);
-                // fast only (STRATA_INK_SM120_TC_ATTN): tensor-core split-K for the global visits; falls back to the old kernels for K8V8 / K8V4 KV, SWA visits and prefill chunks
+                // fast only (SPEEDY_INK_SM120_TC_ATTN): tensor-core split-K for the global visits; falls back to the old kernels for K8V8 / K8V4 KV, SWA visits and prefill chunks
                 bool tc_done = false;
                 if (!is_swa && !dpol_short_kv && (sm120_cfg(m.primary_gpu).tc_attn || ink_cmp_attn_on(cur_cc_attn())) && (mode == 2 || (mode == 0 && M <= 16) || mode == 1)) {
                     const bool deep = (mode == 2 && d_tree_anc32 != nullptr);
@@ -5634,7 +5634,7 @@ struct InkCudaRunner {
                         d_k, d_v, d_tree_anc32, d_tree_dep,
                         p0_val, d_attn_pm, d_attn_pl, d_attn_po, M, n_sp);
                 } else {
-                    // opt-in (STRATA_INK_VERIFY_SHARED_KV, off by default; LCTX, f-lctx 1cb531beb): a global-visit verify step reads each KV cell once for a group of rows; bit-identical partials
+                    // opt-in (SPEEDY_INK_VERIFY_SHARED_KV, off by default; LCTX, f-lctx 1cb531beb): a global-visit verify step reads each KV cell once for a group of rows; bit-identical partials
                     if (!(mode == 2 && ink_launch_splitk_shared(st, d_q, d_rel_table, d_sinks, kv_desc[visit], slot0, d_pos, d_k, d_v,
                                                                 d_tree_anc, d_attn_pm, d_attn_pl, d_attn_po, M, n_sp)))
                     k_ink_flash_gqa_splitk<<<gsp, 128, 0, st>>>(
@@ -5791,7 +5791,7 @@ struct InkCudaRunner {
                     d_attn_out, M);
             }
         }
-        if (mode == 0 && M == 1 && !is_swa) {   // STRATA_INK_ATTN_PROBE (debug): read-only look at the softmax mass of this global visit; a no-op when the env var is unset
+        if (mode == 0 && M == 1 && !is_swa) {   // SPEEDY_INK_ATTN_PROBE (debug): read-only look at the softmax mass of this global visit; a no-op when the env var is unset
             auto& probe = InkAttnProbe::get();
             if (probe.on) probe.run(st, visit, kv_desc[visit], slot0, p0_val, d_q, d_rel_table, d_sinks, d_gate_attn, d_attn_out);
         }
@@ -5990,7 +5990,7 @@ struct InkCudaRunner {
             const size_t x_bytes   = (size_t)M * kInkHidden * sizeof(float);
             const size_t idx_bytes = (size_t)M * kInkTopK * sizeof(int32_t);
             const size_t w_bytes   = (size_t)M * kInkTopK * sizeof(float);
-            // Lean visit (STRATA_INK_EP2_LEAN=1) / mailbox form inside an EP2 graph pair (STRATA_INK_EP2_GRAPH=1): same sums in the same
+            // Lean visit (SPEEDY_INK_EP2_LEAN=1) / mailbox form inside an EP2 graph pair (SPEEDY_INK_EP2_GRAPH=1): same sums in the same
             // order as below (local masked sum + peer masked sum, then the same ShortConv), fewer launches and copies (ink_ep2_mail.cuh).
             const bool ep2_mail = ep2_cap_active;
             const bool ep2_leanv = ep2_mail || (ep2_lean && m.ep2_p2p && M <= kInkEp2LeanMaxM);
@@ -6086,7 +6086,7 @@ struct InkCudaRunner {
             run_sconv_uniform(d_moe_raw, m.d_sconv_mlp[ip], nullptr, d_cur, kInkHidden, 2 * kInkKVDim + kInkHidden, 0, true);
         } else {
             const bool rtx_moe = rtx5090::moe_opt_on() && !m.ls_active;
-            static const bool pf_atomic_env = [] { const char* e = std::getenv("STRATA_INK_5090_PF_ATOMIC"); return e && e[0] == '1'; }();   // the fast prefill sums the MoE output with float atomics (order-dependent rounding): off by default, so the same prompt gives the same tokens on every start; =1 restores the atomic path
+            static const bool pf_atomic_env = [] { const char* e = std::getenv("SPEEDY_INK_5090_PF_ATOMIC"); return e && e[0] == '1'; }();   // the fast prefill sums the MoE output with float atomics (order-dependent rounding): off by default, so the same prompt gives the same tokens on every start; =1 restores the atomic path
             const bool atomic_pf_moe = pf_atomic_env && rtx_moe && (mode == 0 && M >= 1024 && !rtx5090::exact_mode_on() && !m.moe_info[ip].has_sk && !m.moe_info[ip].has_gguf);
             const bool fuse_pf_reduce = rtx_moe && (mode == 0 && M > 16) && !atomic_pf_moe;
             const bool fuse_moe_sconv = ((mode == 0 && M == 1) || mode == 1 || mode == 2 || (mode == 3 && d_bspec_sconv == nullptr) || fuse_pf_reduce);
@@ -6408,7 +6408,7 @@ struct InkCudaRunner {
     // MoE variant for the macro-prefill window (5060 Ti family): the tile size is the macro path's own rule (32 / 64 / 128 by window size). Direct-MMA kernels
     // (per-row scales) when the table asks for them, the base kernels otherwise (the exact form).
     Sm120MoeSel macro_moe_sel(int tile_rows) const {
-        using strata::core::Sm120Tc;
+        using speedy::core::Sm120Tc;
         const auto& c = ink_rtx5060ti_cfg(m.primary_gpu);
         Sm120MoeSel s;
         s.active = true;
@@ -7061,7 +7061,7 @@ struct InkCudaRunner {
             d_sconv_pool_arr, d_mc_sconv_stage, d_mc_slot_ids, d_mc_n_acc, B, K, max_slots);
     }
 
-    // ---- Step capture: one graph on the primary card, plus (EP2 graph pair, STRATA_INK_EP2_GRAPH=1) one graph on the second card ----
+    // ---- Step capture: one graph on the primary card, plus (EP2 graph pair, SPEEDY_INK_EP2_GRAPH=1) one graph on the second card ----
     // The pair is captured from the same emit: both streams capture at once (thread-local), the visit emits the mailbox form while
     // ep2_cap_active is set, and each graph starts with its card's epoch tick. Any failure destroys both and returns the error (the caller
     // falls back to eager, which needs no mailbox).
@@ -7191,10 +7191,10 @@ struct InkCudaRunner {
         emit_48_visits(M, 0, slot0, p0, want_taps);
         if (m.hybrid.active && m.n_host_experts > 0) m.hybrid.step_after(M <= 16 ? M : 0, m.d_sec4, m.d_experts, st);
         if (dbg_hash_on) dbg_hash_print("fwd", M, h_pos, nullptr, tok_ids, nullptr, -1);
-        if (prof_enabled) {   // STRATA_INK_PROF=1: where one decode step goes (eager, events only), every 100 steps
+        if (prof_enabled) {   // SPEEDY_INK_PROF=1: where one decode step goes (eager, events only), every 100 steps
             prof_flush();
             if (M != 1) {
-                if (prof_prefill && M >= 64) {   // STRATA_INK_PROF=2: one line per prefill chunk (the phases of this chunk, ms)
+                if (prof_prefill && M >= 64) {   // SPEEDY_INK_PROF=2: one line per prefill chunk (the phases of this chunk, ms)
                     char tag[32];
                     std::snprintf(tag, sizeof(tag), "PREFILL-M%d", M);
                     prof_print(tag, 1);
@@ -7210,7 +7210,7 @@ struct InkCudaRunner {
         }
     }
 
-    // Launch probe for the cold-expert lane (STRATA_INK_EXACT unset): the same short run of decode steps is timed with the CPU lane and with
+    // Launch probe for the cold-expert lane (SPEEDY_INK_EXACT unset): the same short run of decode steps is timed with the CPU lane and with
     // the card's own copy-in lane (exact), on the placement the loaders made (the tier is paused and learns nothing), and the faster one is kept:
     // the CPU lane unless the card's copy is clearly (10%) faster, because a CPU lane is the default of this engine and the probe is noisy.
     // Runs once after the runner exists, before any request; a slot is reset when a request takes it, so the probe leaves no state behind.
@@ -7264,7 +7264,7 @@ struct InkCudaRunner {
         std::fprintf(stderr, "[InkHybrid] cold experts: launch probe (%d decode steps each): CPU lane %.1f ms/token, copy into the card %.1f ms/token -> %s%s\n",
                      kTimed, t_cpu, t_card, exact ? "copied into the card and computed by its kernels (identical answers wherever an expert lives)"
                                                   : "computed on the CPU where they are (the answer can differ from an all-resident run in rounding)",
-                     " (STRATA_INK_EXACT=1 or 0 forces a lane)");
+                     " (SPEEDY_INK_EXACT=1 or 0 forces a lane)");
     }
 
     // Speculative Tree-32 / Block-8 verify (100% CUDA-Graph capturable with safe eager fallback!)
@@ -7437,7 +7437,7 @@ struct InkCudaRunner {
         }
         emit_48_visits(B, 1, 0, 0, want_taps);
         if (m.hybrid.active && m.n_host_experts > 0) m.hybrid.step_after(B, m.d_sec4, m.d_experts, st);
-        if (prof_enabled) {   // STRATA_INK_PROF=1: the batched decode step, every 50 steps
+        if (prof_enabled) {   // SPEEDY_INK_PROF=1: the batched decode step, every 50 steps
             prof_flush();
             if (++prof_steps % 50 == 0) {
                 char tag[32];
@@ -7698,7 +7698,7 @@ struct InkCudaRunner {
     }
 
     int cur_cc_attn() const { return m.ls_active ? m.stage_cc[cur_stage] : m.sm_cc; }
-    // screen pass 1: tensor cores with STRATA_INK_CMP on sm_80, else the original kernel
+    // screen pass 1: tensor cores with SPEEDY_INK_CMP on sm_80, else the original kernel
     bool screen_pass1_cmp_tc(const float* hm, int mc, int V) {
         const int cur_cc = m.ls_active ? m.stage_cc[cur_stage] : m.sm_cc;
         if (!ink_cmp_head_on(cur_cc) || d_hs_split == nullptr || mc > 32) return false;
@@ -7958,4 +7958,4 @@ struct InkCudaRunner {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

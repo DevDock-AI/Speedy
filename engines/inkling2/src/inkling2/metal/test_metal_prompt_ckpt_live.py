@@ -12,8 +12,8 @@ Drives the real engine through its native protocol (the same lines serve sends),
 Before the fix the Metal backend returned false from save_prompt_checkpoint, so step 2 and 3 reused 0 tokens (the agent-session
 failure of the 0.2.21 release grid: median reuse 0%).
 
-  python3 test_metal_prompt_ckpt_live.py --engine ~/.../strata-inkling --model .../Inkling-2-Mini-SQ-10.strata \
-      --vision .../Inkling-2-Mini-Vision.strata [--draft on|off] [--ctx 8192]
+  python3 test_metal_prompt_ckpt_live.py --engine ~/.../speedy-inkling --model .../Inkling-2-Mini-SQ-10.strata \
+      --vision .../Inkling-2-Mini-Vision.speedy [--draft on|off] [--ctx 8192]
 
 Exit 0 = pass.  The engine uses the GPU: run it under the Mac locks (run_locked.sh).
 """

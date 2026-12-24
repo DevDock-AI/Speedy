@@ -14,9 +14,9 @@ from unittest import mock
 from serve import test_parallel as tp
 
 
-# 0.7.0: STRATA_ENGINE_DIED_RETRY is on by default; these tests check the path without the retry (it has its own tests
+# 0.7.0: SPEEDY_ENGINE_DIED_RETRY is on by default; these tests check the path without the retry (it has its own tests
 # in test_engine_died_retry.py), so they pin it off.
-_DIED_RETRY_OFF = __import__("unittest.mock").mock.patch.dict(__import__("os").environ, {"STRATA_ENGINE_DIED_RETRY": "0"})
+_DIED_RETRY_OFF = __import__("unittest.mock").mock.patch.dict(__import__("os").environ, {"SPEEDY_ENGINE_DIED_RETRY": "0"})
 
 
 def setUpModule():
@@ -277,6 +277,21 @@ class ParallelServiceYield(tp.FakeEngineCase):
             self.assertEqual(t["predicted_n"], 10, t)
         self.assertFalse(any(self.engine.slot_busy))                 # the slots are free (no BDONE left for a wait)
 
+    def test_the_stop_token_of_another_family_ends_the_slot_leg_too(self):
+        """The end of a Mistral or Muse reply is not one of Qwen's ids: the reply reported the admission's one token and its few ms."""
+        from serve import mistral5
+        self.start(2, slot_cache=True, reuse=True, more=("--readfield",))
+        with mock.patch.object(mistral5, "stop_ids", lambda tok: {257}), mock.patch.object(mistral5, "tag_ids", lambda tok: set()):
+            self.svc.set_family(mistral5.FAMILY)
+        self.addCleanup(self.svc.set_family, None)
+        res = {}
+        a = threading.Thread(target=lambda: res.setdefault("a", self.chat("List three primes please", 200)))
+        b = threading.Thread(target=lambda: res.setdefault("b", self.chat("Name two rivers in Germany", 200)))
+        a.start(); b.start(); a.join(30); b.join(30)
+        self.assertEqual(len(self.svc.history), 2)
+        for h in self.svc.history:
+            self.assertEqual(h["engine_generated"], h["output_tokens"], h)
+
     def test_a_request_moved_between_solo_and_slot_keeps_its_totals(self):
         """#1869/#1870: a request that read its prompt and decoded on the solo path, was STOPped when another arrived and
         went on in a slot (its admission copies the held prefix: prompt_read 1, one token) reports the prompt it read and
@@ -365,7 +380,7 @@ class ParallelServiceYield(tp.FakeEngineCase):
         finally:
             self.svc.fifo.release()
         import serve.server as server
-        script, real = Path(self.tmp.name) / "fake_strata.py", server.subprocess.Popen
+        script, real = Path(self.tmp.name) / "fake_speedy.py", server.subprocess.Popen
         patch = mock.patch.object(server.subprocess, "Popen",      # the reload starts the fake again
                                   lambda cmd, **kw: real([sys.executable, str(script), *cmd[1:]], **kw))
         patch.start()

@@ -60,7 +60,7 @@ let cached = null;
 export function systemLocale(options) {
   if (options) return detectRegion(options);
   // A test or a demo can name the regional format (the screenshots of the Monitor); a packaged app never reads it.
-  if (process.env.STRATA_TEST_LOCALE && process.env.STRATA_PACKAGED !== '1') { const named = parseLocaleTag(process.env.STRATA_TEST_LOCALE); return { ...named, currency: null, source: 'test' }; }
+  if (process.env.SPEEDY_TEST_LOCALE && process.env.SPEEDY_PACKAGED !== '1') { const named = parseLocaleTag(process.env.SPEEDY_TEST_LOCALE); return { ...named, currency: null, source: 'test' }; }
   cached ??= detectRegion();
   return cached;
 }

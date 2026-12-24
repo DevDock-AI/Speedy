@@ -8,11 +8,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.app import LaunchApp
-from strata_cli.launch.runner import (Runner, apply_experts, derive_config, dsv41_engine_version, engine_takes_experts, experts_from_log,
+from speedy_cli.launch import settings as S
+from speedy_cli.launch.app import LaunchApp
+from speedy_cli.launch.runner import (Runner, apply_experts, derive_config, dsv41_engine_version, engine_takes_experts, experts_from_log,
                                       faster_by_default, used_vram_gb, uses_integrated_gpu)
-from strata_cli.launch.screens import SpeedScreen, flow_for
+from speedy_cli.launch.screens import SpeedScreen, flow_for
 from tests.terminal import test_launch as TL
 from tests.terminal.launch_support import Home, text_of
 from tests.terminal.test_launch_tui import SIZE, make_ctx, press
@@ -45,9 +45,9 @@ class Units(unittest.TestCase):
     def nvidia(self, *mib):
         text = "\n".join(f"{i}, NVIDIA GeForce RTX {i}, {m}, 8.9, 580.97" for i, m in enumerate(mib))
         import setup
-        from tools import strata_mcp
-        with mock.patch.object(setup, "out", return_value=text), mock.patch.object(strata_mcp, "run_quiet", return_value=text):
-            return setup.gpus(), strata_mcp.own_nvidia_gpus()
+        from tools import speedy_mcp
+        with mock.patch.object(setup, "out", return_value=text), mock.patch.object(speedy_mcp, "run_quiet", return_value=text):
+            return setup.gpus(), speedy_mcp.own_nvidia_gpus()
 
     def total(self, cards):
         return sum(round(c["vram_gb"], 1) for c in cards)             # the catalog rounds each card to 0.1 GiB
@@ -101,14 +101,14 @@ class EngineFlag(unittest.TestCase):
 class Resolve(unittest.TestCase):
     def runner(self, *cards, **kw):
         cat = mock.Mock()
-        cat.strata.multi_family.return_value = True
+        cat.speedy.multi_family.return_value = True
         gpus = [{"index": i, "vram_gb": gb} for i, gb in enumerate(cards)]
         cat.computer.return_value = mock.Mock(usable_gpus=gpus)
         r = Runner(S.LaunchSettings(family="deepseek41", model="IST-DAS-2.00bpw", **kw), catalog=cat, emit=lambda e: None)
         r.dsv41_engine_found = lambda: (Path(self.engine), True)
         return r
 
-    engine = "/x/engine-dsv41/0.1.50-linux-x86_64-cuda-cuda13/strata-dsv41"
+    engine = "/x/engine-dsv41/0.1.50-linux-x86_64-cuda-cuda13/speedy-dsv41"
 
     def test_a_12_gb_pc_gets_faster_and_a_big_one_full_quality_in_the_words(self):
         self.assertEqual(self.runner(12).resolved_speed(), ("faster", True))
@@ -150,14 +150,14 @@ class Resolve(unittest.TestCase):
 
     def test_the_label_and_the_plan_say_faster_on_strix_halo_and_the_guard_still_holds(self):
         cat = mock.Mock()
-        cat.strata.multi_family.return_value = True
+        cat.speedy.multi_family.return_value = True
         cat.computer.return_value = mock.Mock(usable_gpus=[{"index": 0, "vram_gb": 96, "vendor": "amd", "uma": True}])
         r = Runner(S.LaunchSettings(family="deepseek41", model="IST-DAS-2.00bpw"), catalog=cat, emit=lambda e: None)
         r.dsv41_engine_found = lambda: (Path(self.engine), True)
         self.assertEqual(r.resolved_speed(), ("faster", True))
         self.assertIn("Faster (default on this PC)", r.speed_line())
         self.assertIsNone(r.experts_flag())                                              # not chosen: the engine's auto rule decides
-        r.dsv41_engine_found = lambda: (Path("/x/engine-dsv41/0.1.49.2-a/strata-dsv41"), True)
+        r.dsv41_engine_found = lambda: (Path("/x/engine-dsv41/0.1.49.2-a/speedy-dsv41"), True)
         self.assertIsNone(r.resolved_speed())                                            # engine below 0.1.50: no line, no flag
         self.assertEqual(r.speed_line(), "")
 
@@ -184,7 +184,7 @@ class Resolve(unittest.TestCase):
         self.assertEqual(self.runner(12, speed="full").speed_line(), "Speed: Full quality: all 6 experts per word")
 
     def test_an_engine_older_than_0_1_50_gets_no_experts_flag_and_no_speed(self):
-        old = "/x/engine-dsv41/0.1.49.2-linux-x86_64-cuda-cuda13/strata-dsv41"
+        old = "/x/engine-dsv41/0.1.49.2-linux-x86_64-cuda-cuda13/speedy-dsv41"
         r = self.runner(12, speed="full")
         r.dsv41_engine_found = lambda: (Path(old), True)
         self.assertFalse(r.speed_engine_ok())
@@ -198,23 +198,23 @@ class Resolve(unittest.TestCase):
 
     def test_the_version_comes_from_the_package_folder(self):
         for name, want in (("0.1.49.2", False), ("0.1.49.9", False), ("0.1.50", True), ("0.1.50.1", True), ("0.2.0", True), ("0.1.49", False)):
-            exe = f"/x/engine-dsv41/{name}-windows-x86_64-cuda-cuda13/strata-dsv41.exe"
+            exe = f"/x/engine-dsv41/{name}-windows-x86_64-cuda-cuda13/speedy-dsv41.exe"
             self.assertEqual(engine_takes_experts(exe), want, name)
-        self.assertEqual(dsv41_engine_version("/x/engine-dsv41/0.1.50-a/strata-dsv41"), (0, 1, 50))
+        self.assertEqual(dsv41_engine_version("/x/engine-dsv41/0.1.50-a/speedy-dsv41"), (0, 1, 50))
         self.assertFalse(engine_takes_experts(None))
-        self.assertFalse(engine_takes_experts("/nowhere/strata-dsv41"))        # a name that says nothing and a program that is not there
+        self.assertFalse(engine_takes_experts("/nowhere/speedy-dsv41"))        # a name that says nothing and a program that is not there
 
     def test_a_build_of_your_own_is_asked_for_its_version(self):
-        done = mock.Mock(stdout="strata-dsv41 0.1.50.1 (abc)\n", stderr="")
-        with mock.patch("strata_cli.launch.runner.subprocess.run", return_value=done):
-            self.assertTrue(engine_takes_experts("/home/me/build/strata-dsv41"))
-        done = mock.Mock(stdout="strata-dsv41 0.1.49.2\n", stderr="")
-        with mock.patch("strata_cli.launch.runner.subprocess.run", return_value=done):
-            self.assertFalse(engine_takes_experts("/home/me/build/strata-dsv41"))
+        done = mock.Mock(stdout="speedy-dsv41 0.1.50.1 (abc)\n", stderr="")
+        with mock.patch("speedy_cli.launch.runner.subprocess.run", return_value=done):
+            self.assertTrue(engine_takes_experts("/home/me/build/speedy-dsv41"))
+        done = mock.Mock(stdout="speedy-dsv41 0.1.49.2\n", stderr="")
+        with mock.patch("speedy_cli.launch.runner.subprocess.run", return_value=done):
+            self.assertFalse(engine_takes_experts("/home/me/build/speedy-dsv41"))
 
     def test_another_model_has_no_speed(self):
         cat = mock.Mock()
-        cat.strata.multi_family.return_value = False
+        cat.speedy.multi_family.return_value = False
         r = Runner(S.LaunchSettings(family="qwen", model="IQ3_S"), catalog=cat, emit=lambda e: None)
         self.assertIsNone(r.resolved_speed())
         self.assertIsNone(r.experts_flag())

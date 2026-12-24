@@ -1,4 +1,4 @@
-// engine/src/inkling2/ink_main.cpp - Standalone `strata-inkling` Shape-Engine Binary for Inkling-2-Mini (.strata v1.1)
+// engine/src/inkling2/ink_main.cpp - Standalone `speedy-inkling` Shape-Engine Binary for Inkling-2-Mini (.strata v1.1)
 // Supports: --version, --info, --export-tokenizer, --selfcheck, --bench (--parallel 1|4|8|32|64), --kld-eval, --serve, and direct CLI generation.
 // MIT License - Copyright (c) 2026 Strata contributors
 #include <algorithm>
@@ -19,10 +19,10 @@
 #include "ink_serve.h"
 #include "ink_tail_kl.h"
 #include "ink_vision.h"
-#include "strata/core/device_error_exit.hpp"
-#include "strata/core/volta_forever.hpp"
+#include "speedy/core/device_error_exit.hpp"
+#include "speedy/core/volta_forever.hpp"
 #if defined(__linux__) && defined(INKLING_ENABLE_HIP)
-#include "strata/platform/numa_balancing.hpp"
+#include "speedy/platform/numa_balancing.hpp"
 #endif
 
 using namespace ink2;
@@ -62,7 +62,7 @@ static int cmd_info(const std::string& file, const std::string& vision, const st
     std::string err;
     // Check VisionShard (.strata) first
     if (!SafetensorsAdapter::is_safetensors_path(file) && !GgufAdapter::is_gguf_path(file)) {
-        strata::artifact::StrataFileReader rd;
+        speedy::artifact::SpeedyFileReader rd;
         if (!rd.open(file, err)) {
             fprintf(stderr, "open: %s\n", err.c_str());
             return 1;
@@ -731,9 +731,9 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
     };
     const int kKeep = 16;                      // B = 1 logits kept for the window comparison
     std::vector<std::vector<float>> keep;      // keep[k] = logits after feeding token k of the generated sequence
-    // STRATA_SPEC_CHECK_MARGIN=1 (prints only, default off): top1 - top2 margin of every plain step, per-row margin and
+    // SPEEDY_SPEC_CHECK_MARGIN=1 (prints only, default off): top1 - top2 margin of every plain step, per-row margin and
     // dlogit lines for the verify windows, and the plain margin at the first token where the drafter run leaves plain
-    static const bool margin_lines = [] { const char* e = std::getenv("STRATA_SPEC_CHECK_MARGIN"); return e && e[0] == '1'; }();
+    static const bool margin_lines = [] { const char* e = std::getenv("SPEEDY_SPEC_CHECK_MARGIN"); return e && e[0] == '1'; }();
     std::vector<float> plain_margin;           // plain_margin[t] = top1 - top2 of the logits that chose generated token t
     auto margin_of = [&](const float* lg) -> float { int32_t t1, t2; top2_f32(lg, V, t1, t2); return lg[t1] - lg[t2]; };
     auto run_plain = [&](std::vector<int32_t>& out, std::vector<uint64_t>* hashes, bool keep_logits) -> bool {
@@ -742,10 +742,10 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
         out.assign(1, next);
         if (margin_lines && keep_logits) plain_margin.assign(1, margin_of(logits.data()));
         int pos = P;
-        static const bool dump_steps = [] { const char* e = std::getenv("STRATA_SPEC_CHECK_STEPS"); return e && e[0] == '1'; }();
-        // STRATA_SPEC_CHECK_SNAP=1: value-neutral work between the prompt and the first decode step (a ShortConv snapshot: allocations
+        static const bool dump_steps = [] { const char* e = std::getenv("SPEEDY_SPEC_CHECK_STEPS"); return e && e[0] == '1'; }();
+        // SPEEDY_SPEC_CHECK_SNAP=1: value-neutral work between the prompt and the first decode step (a ShortConv snapshot: allocations
         // and two read-only kernels, what a prompt checkpoint save does); the answer must not change
-        static const bool neutral_snap = [] { const char* e = std::getenv("STRATA_SPEC_CHECK_SNAP"); return e && e[0] == '1'; }();
+        static const bool neutral_snap = [] { const char* e = std::getenv("SPEEDY_SPEC_CHECK_SNAP"); return e && e[0] == '1'; }();
         if (neutral_snap) backend->snapshot_slot(0);
         if (hashes && dump_steps) printf("[steps] prefill %016llx top1 %d\n", static_cast<unsigned long long>(fnv_f32(logits.data(), V)), next);
         while (static_cast<int>(out.size()) < n_gen) {
@@ -853,7 +853,7 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
         }
         printf("\n[spec-check] steps=%ld (fused %ld, draft+verify %ld, single %ld), drafted %ld, emitted %ld\n", steps, spec_steps,
                draft_steps, single_steps, drafted_sum, emitted_sum);
-        if (const char* e = std::getenv("STRATA_SPEC_CHECK_IDS"); e && e[0] == '1') {   // the generated ids, for a quality check of the answer text
+        if (const char* e = std::getenv("SPEEDY_SPEC_CHECK_IDS"); e && e[0] == '1') {   // the generated ids, for a quality check of the answer text
             printf("[spec-check] IDS plain:");
             for (size_t i = 0; i < a1.size(); ++i) printf("%c%d", i ? ',' : ' ', a1[i]);
             printf("\n[spec-check] IDS drafter:");
@@ -861,7 +861,7 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
             printf("\n");
         }
         if (!same) rc = 1;
-        if (const char* q = std::getenv("STRATA_SPEC_CHECK_QUICK"); q && q[0] == '1') {   // skip the verify-window comparisons
+        if (const char* q = std::getenv("SPEEDY_SPEC_CHECK_QUICK"); q && q[0] == '1') {   // skip the verify-window comparisons
             printf("[spec-check] RESULT: %s\n", rc ? "DIFFERS" : "identical");
             return rc;
         }
@@ -955,21 +955,21 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
     return rc;
 }
 
-// STRATA_ENTRY: the one-engine build (engines/one) links this program into the multi-engine `strata` under its own entry
-// name; the standalone strata-inkling keeps `main`.
-#if defined(STRATA_ENTRY)
-extern "C" int STRATA_ENTRY(int argc, char** argv);
-extern "C" int STRATA_ENTRY(int argc, char** argv) {
+// SPEEDY_ENTRY: the one-engine build (engines/one) links this program into the multi-engine `speedy` under its own entry
+// name; the standalone speedy-inkling keeps `main`.
+#if defined(SPEEDY_ENTRY)
+extern "C" int SPEEDY_ENTRY(int argc, char** argv);
+extern "C" int SPEEDY_ENTRY(int argc, char** argv) {
 #else
 int main(int argc, char** argv) {
 #endif
 #if defined(__linux__) && defined(INKLING_ENABLE_HIP)
-    if (const std::string nb = strata::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
+    if (const std::string nb = speedy::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
         std::fprintf(stderr, "%s\n", nb.c_str());
     }
 #endif
 #if defined(INKLING_ENABLE_CUDA) || defined(INKLING_ENABLE_EP_CUDA)
-    if (strata::core::apply_default_cuda_module_loading()) {
+    if (speedy::core::apply_default_cuda_module_loading()) {
         std::fprintf(stderr, "[inkling] volta-forever detected: setting CUDA_MODULE_LOADING=LAZY\n");
     }
 #endif
@@ -991,7 +991,7 @@ int main(int argc, char** argv) {
             return argv[++i];
         };
         if (a == "--version") {
-            printf("strata-inkling %s\n", INKLING_VERSION);
+            printf("speedy-inkling %s\n", INKLING_VERSION);
             return 0;
         } else if (a == "--info") {
             mode_info = true; info_file = next();
@@ -1150,7 +1150,7 @@ int main(int argc, char** argv) {
         } else if (a == "--no-anti-loop") {
             cfg.anti_loop = false;
         } else if (a == "--help" || a == "-h") {
-            printf("strata-inkling %s - Unified Inkling-2-Mini (.strata v1.1 / HF safetensors / .gguf) Shape Engine\n"
+            printf("speedy-inkling %s - Unified Inkling-2-Mini (.strata v1.1 / HF safetensors / .gguf) Shape Engine\n"
                    "  --version\n"
                    "  --info PATH [--vision VISION] [--dspark PATH]\n"
                    "  --export-tokenizer PATH OUT_DIR\n"
@@ -1197,15 +1197,15 @@ int main(int argc, char** argv) {
         }
     }
 
-    // --turbo / --turbo-max: the preset goes through the same environment switch as STRATA_INK_TAIL_SKIP=turbo (a value the person set wins)
+    // --turbo / --turbo-max: the preset goes through the same environment switch as SPEEDY_INK_TAIL_SKIP=turbo (a value the person set wins)
     if (!turbo_preset.empty()) {
-        if (const char* have = std::getenv("STRATA_INK_TAIL_SKIP"); have && have[0]) {
-            fprintf(stderr, "[inkling] --%s ignored: STRATA_INK_TAIL_SKIP=%s is set and wins\n", turbo_preset.c_str(), have);
+        if (const char* have = std::getenv("SPEEDY_INK_TAIL_SKIP"); have && have[0]) {
+            fprintf(stderr, "[inkling] --%s ignored: SPEEDY_INK_TAIL_SKIP=%s is set and wins\n", turbo_preset.c_str(), have);
         } else {
 #ifdef _WIN32
-            _putenv_s("STRATA_INK_TAIL_SKIP", turbo_preset.c_str());
+            _putenv_s("SPEEDY_INK_TAIL_SKIP", turbo_preset.c_str());
 #else
-            setenv("STRATA_INK_TAIL_SKIP", turbo_preset.c_str(), 1);
+            setenv("SPEEDY_INK_TAIL_SKIP", turbo_preset.c_str(), 1);
 #endif
         }
     }
@@ -1215,32 +1215,32 @@ int main(int argc, char** argv) {
         cfg.bopts.kv_dtype = KvDtype::FP8_E4M3;
     }
 
-    // The picture reader (ink_vision_policy.h): --vision-reader wins over STRATA_INK_VISION_READER; both default to "auto" (the 24 GB rule).
+    // The picture reader (ink_vision_policy.h): --vision-reader wins over SPEEDY_INK_VISION_READER; both default to "auto" (the 24 GB rule).
     if (!vision_reader_given) {
-        if (const char* e = std::getenv("STRATA_INK_VISION_READER"); e && (std::string(e) == "gpu" || std::string(e) == "cpu")) cfg.bopts.vision_reader = e;
+        if (const char* e = std::getenv("SPEEDY_INK_VISION_READER"); e && (std::string(e) == "gpu" || std::string(e) == "cpu")) cfg.bopts.vision_reader = e;
     }
     if (cfg.bopts.vision_idle_s < 0) {
-        if (const char* e = std::getenv("STRATA_INK_VISION_IDLE_S"); e && *e) cfg.bopts.vision_idle_s = std::max(0, std::atoi(e));
+        if (const char* e = std::getenv("SPEEDY_INK_VISION_IDLE_S"); e && *e) cfg.bopts.vision_idle_s = std::max(0, std::atoi(e));
     }
 
     if (mode_serve) {
-        strata::core::set_serve_error_line(true);
+        speedy::core::set_serve_error_line(true);
     }
 
 #ifdef INKLING_ENABLE_CUDA
     // One CUDA GPU (sm_80 or newer: the int8 tensor-core GEMM): a GGUF's Q8_0 dense matrices stay as stored (half the bytes of rounded BF16, the file's own weights).
-    // STRATA_INK_Q8_0_DENSE=0 goes back to BF16 (for A/B runs). Several GPUs and the CPU backend keep BF16.
+    // SPEEDY_INK_Q8_0_DENSE=0 goes back to BF16 (for A/B runs). Several GPUs and the CPU backend keep BF16.
     if (!cfg.force_cpu && cfg.bopts.gpus == 1 && cfg.bopts.layer_split.empty() && ink2::ink_cuda_q8f_supported(cfg.bopts.gpu_index)) {
-        const char* q8e = std::getenv("STRATA_INK_Q8_0_DENSE");
+        const char* q8e = std::getenv("SPEEDY_INK_Q8_0_DENSE");
         ink2::gguf_detail::keep_q8_0_dense() = !(q8e && q8e[0] == '0');
     }
-    // One CUDA GPU (sm_61 or newer: the Q8_ROW kernels): a GSQ-RCO file may compact its trunk (the loader decides per file; STRATA_INK_GGUF_COMPACT=0 / 1 overrides)
+    // One CUDA GPU (sm_61 or newer: the Q8_ROW kernels): a GSQ-RCO file may compact its trunk (the loader decides per file; SPEEDY_INK_GGUF_COMPACT=0 / 1 overrides)
     if (!cfg.force_cpu && cfg.bopts.gpus == 1 && cfg.bopts.layer_split.empty() && ink2::ink_cuda_compact_trunk_supported(cfg.bopts.gpu_index)) {
         ink2::gguf_detail::compact_trunk_allowed() = true;
     }
 #endif
 #if defined(INKLING_ENABLE_HIP) && !defined(INKLING_ENABLE_CUDA)
-    // One HIP GPU: a GSQ-RCO file may compact its trunk (Q8_ROW unembed, embedding in pinned host RAM; the loader decides per file, STRATA_INK_GGUF_COMPACT=0 / 1 overrides)
+    // One HIP GPU: a GSQ-RCO file may compact its trunk (Q8_ROW unembed, embedding in pinned host RAM; the loader decides per file, SPEEDY_INK_GGUF_COMPACT=0 / 1 overrides)
     if (!cfg.force_cpu && cfg.bopts.gpus == 1 && cfg.bopts.layer_split.empty()) {
         ink2::gguf_detail::compact_trunk_allowed() = true;
     }
@@ -1284,7 +1284,7 @@ int main(int argc, char** argv) {
     if (mode_bench) return cmd_bench(cfg.model_path, cfg.bopts, bench_prompt, bench_gen, cfg.force_cpu, cfg.bopts.enable_dspark);
 
     if (cfg.model_path.empty()) {
-        fprintf(stderr, "error: --native <model.strata|hf_dir|model.gguf> is required\n");
+        fprintf(stderr, "error: --native <model.speedy|hf_dir|model.gguf> is required\n");
         return 2;
     }
 
@@ -1303,11 +1303,11 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    if (const char* ts = std::getenv("STRATA_INK_TAIL_SKIP"); ts && ts[0] && std::string(ts) != "off" && std::string(ts) != "0") {
-        // the opt-in tail skip (--turbo, STRATA_INK_TAIL_SKIP): only the CUDA and HIP backends have it; say so where it has no effect
+    if (const char* ts = std::getenv("SPEEDY_INK_TAIL_SKIP"); ts && ts[0] && std::string(ts) != "off" && std::string(ts) != "0") {
+        // the opt-in tail skip (--turbo, SPEEDY_INK_TAIL_SKIP): only the CUDA and HIP backends have it; say so where it has no effect
         std::string terr;
         if (backend->set_tail_skip(ts, terr)) fprintf(stderr, "[inkling] tail skip on (%s): answers differ slightly from exact\n", ts);
-        else fprintf(stderr, "[inkling] STRATA_INK_TAIL_SKIP=%s has no effect on the %s backend (%s): answers are exact\n", ts, backend->backend_name(), terr.c_str());
+        else fprintf(stderr, "[inkling] SPEEDY_INK_TAIL_SKIP=%s has no effect on the %s backend (%s): answers are exact\n", ts, backend->backend_name(), terr.c_str());
     }
 
     if (mode_serve) {

@@ -1,16 +1,16 @@
-// engine/src/inkling2/cuda/ink_cmp_df2_merge.cuh - opt-in sm_80 top-16 merge of the DFlash 2 screen (STRATA_INK_CMP)
+// engine/src/inkling2/cuda/ink_cmp_df2_merge.cuh - opt-in sm_80 top-16 merge of the DFlash 2 screen (SPEEDY_INK_CMP)
 //
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// STRATA_INK_CMP: k_df2_top16_merge with the O(n^2) rank of the n = 16 x chunks candidates replaced by a per-warp top-16 then the rank of the 256 finalists. Same output.
+// SPEEDY_INK_CMP: k_df2_top16_merge with the O(n^2) rank of the n = 16 x chunks candidates replaced by a per-warp top-16 then the rank of the 256 finalists. Same output.
 #pragma once
 #include <cstdlib>
-namespace strata { namespace ink { namespace df2 {
+namespace speedy { namespace ink { namespace df2 {
 __global__ void __launch_bounds__(512) k_df2_top16_merge_cmp(const float2* __restrict__ part, const float2* __restrict__ part_lse,
                                                          int n_chunks, int V, float cap, int32_t* __restrict__ cand_out,
                                                          float* __restrict__ tail_out) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     INK_PDL_WAIT();

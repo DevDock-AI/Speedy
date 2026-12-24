@@ -1,6 +1,6 @@
-// prefill_dense_i8_test - the int8 tensor-core dense prompt product (dense_i8.hpp, STRATA_DENSE_I8=1) on random Q8_0
+// prefill_dense_i8_test - the int8 tensor-core dense prompt product (dense_i8.hpp, SPEEDY_DENSE_I8=1) on random Q8_0
 // weights and FP16 activations, against
-//   - the default path, Gemm::native with STRATA_DENSE_I8 unset: dequant to FP16 + cuBLAS FP16 (all rows), and
+//   - the default path, Gemm::native with SPEEDY_DENSE_I8 unset: dequant to FP16 + cuBLAS FP16 (all rows), and
 //   - a double-precision host reference of the dequantized weights times the FP16 activations (sampled rows).
 // The int8 path rounds the activations to int8 per 32 values (d = amax / 127, as moe_fused.cu does), so this is not
 // a bitwise test.  With Gaussian activations that rounding is a relative error of about amax / (127 sqrt 12) ~ 5e-3
@@ -11,8 +11,8 @@
 // 2048 -> 4096, ssm_out 4096 -> 2048, shared expert 2048 -> 512 and 512 -> 2048) at 1, 37, 512 and 2048 tokens, an N
 // that is not a tile multiple, a strided Y (ldy > N) and beta = 1 (accumulate).  An all-zero token must give zeros.
 // Exit 77 without a CUDA device of sm_86 or newer.
-#include "strata/prefill/dense_i8.hpp"
-#include "strata/prefill/gemm.hpp"
+#include "speedy/prefill/dense_i8.hpp"
+#include "speedy/prefill/gemm.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -28,7 +28,7 @@
 #include <vector>
 
 namespace {
-namespace di8 = strata::prefill::dense_i8;
+namespace di8 = speedy::prefill::dense_i8;
 
 void ck(cudaError_t e, const char* what) {
     if (e != cudaSuccess) throw std::runtime_error(std::string(what) + ": " + cudaGetErrorString(e));
@@ -73,7 +73,7 @@ Err compare(const std::vector<float>& y, int64_t ldy, const std::vector<double>&
     return out;
 }
 
-bool run_case(strata::prefill::Gemm& gm, cudaStream_t s, const Case& c, std::mt19937& rng) {
+bool run_case(speedy::prefill::Gemm& gm, cudaStream_t s, const Case& c, std::mt19937& rng) {
     const int64_t T = c.T, N = c.N, K = c.K, ldy = c.ldy, nkb = K / 32;
     std::normal_distribution<float> nd(0.0f, 1.0f);
     std::uniform_int_distribution<int> qd(-127, 127);
@@ -175,10 +175,10 @@ int main() {
         int n = 0;
         if (cudaGetDeviceCount(&n) != cudaSuccess || n == 0) { std::printf("no CUDA device: skipped\n"); return 77; }
         if (!di8::device_ok()) { std::printf("the dense int8 kernel needs sm_86 or newer: skipped\n"); return 77; }
-        unsetenv("STRATA_DENSE_I8");   // the reference is the default path
+        unsetenv("SPEEDY_DENSE_I8");   // the reference is the default path
         cudaStream_t s;
         ck(cudaStreamCreate(&s), "stream");
-        strata::prefill::Gemm gm;
+        speedy::prefill::Gemm gm;
         std::string err;
         if (!gm.init(s, (int64_t) 8192 * 4096, err)) { std::printf("Gemm init: %s\n", err.c_str()); return 1; }
         const Case cases[] = {

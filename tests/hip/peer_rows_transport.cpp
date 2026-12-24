@@ -1,6 +1,6 @@
 // Mixed CPU/peer/hit rows, including direct remote scatter, with poisoned destinations.
 #include <hip/hip_runtime.h>
-#include "strata/kernels/elementwise.hpp"
+#include "speedy/kernels/elementwise.hpp"
 #include <vector>
 #include <cstdio>
 #include <stdexcept>
@@ -16,8 +16,8 @@ int main(){try{
   int nh=hit.size();HIP(hipMemcpy(hits,hit.data(),hit.size()*4,hipMemcpyHostToDevice));HIP(hipMemcpy(count,&nh,4,hipMemcpyHostToDevice));HIP(hipMemset(device_peer,0xff,rows*width*4));HIP(hipMemset(out,0xff,rows*width*4));HIP(hipDeviceSynchronize());
   HIP(hipSetDevice(peer));e=hipDeviceEnablePeerAccess(primary,0);if(e==hipErrorPeerAccessAlreadyEnabled)hipGetLastError();else HIP(e);
   float* src;int32_t* index;HIP(hipMalloc((void**)&src,compact.size()*4));HIP(hipMalloc((void**)&index,remote.size()*4));HIP(hipMemcpy(src,compact.data(),compact.size()*4,hipMemcpyHostToDevice));HIP(hipMemcpy(index,remote.data(),remote.size()*4,hipMemcpyHostToDevice));
-  strata::kernels::scatter_rows_f32(src,device_peer,index,remote.size(),width,nullptr);HIP(hipDeviceSynchronize());
-  HIP(hipSetDevice(primary));strata::kernels::copy_rows_from_mapped(out,host,rows,width,hits,count,nullptr,device_peer,kind);
+  speedy::kernels::scatter_rows_f32(src,device_peer,index,remote.size(),width,nullptr);HIP(hipDeviceSynchronize());
+  HIP(hipSetDevice(primary));speedy::kernels::copy_rows_from_mapped(out,host,rows,width,hits,count,nullptr,device_peer,kind);
   std::vector<float> actual(rows*width);HIP(hipMemcpy(actual.data(),out,actual.size()*4,hipMemcpyDeviceToHost));
   for(int r=0;r<rows;r++)for(int j=0;j<width;j++){float want=kind[r]==2?-float(1+r*width+j):kind[r]>=0?0.0f:host[r*width+j];if(actual[r*width+j]!=want){fprintf(stderr,"primary=%d rows=%d row=%d col=%d kind=%d actual=%g expected=%g\n",primary,rows,r,j,kind[r],actual[r*width+j],want);throw std::runtime_error("mixed peer row mismatch");}}
   HIP(hipFree(device_peer));HIP(hipFree(out));HIP(hipFree(hits));HIP(hipFree(count));HIP(hipHostFree(host));HIP(hipHostFree(kind));HIP(hipSetDevice(peer));HIP(hipFree(src));HIP(hipFree(index));

@@ -5,7 +5,7 @@
 //
 // The same network as ink2::CpuVisionEncoder (ink_vision.h, the exact reference): patch embedding, bilinear position embedding, ln_pre, 23 pre-LN blocks
 // (axial 2D RoPE, full non-causal attention, LayerScale, GELU MLP), the 2x2 merge projector.  Weights are the file's BF16, kept on the card as BF16 (the
-// small tensors and the biases as FP32).  Three ways to multiply (STRATA_INK_VIT_PREC):
+// small tensors and the biases as FP32).  Three ways to multiply (SPEEDY_INK_VIT_PREC):
 //   tc2   (default on sm_80 and newer): the FP32 activation is split into two BF16 numbers (hi + lo, 16 bits of mantissa) and both go through one
 //         cuBLAS BF16 tensor-core GEMM with FP32 accumulation, so the result is within about 1e-5 of the FP32 reference.
 //   bf16  one BF16 GEMM (activation rounded to BF16): about twice as fast, about 3e-3 relative error.
@@ -20,7 +20,7 @@
 #include "ink_cuda.cuh"
 #include "ink_manifest.h"   // the tensor formats ink_vision.h uses (F_BF16 ...)
 #include "ink_vision.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -32,7 +32,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 enum class VitPrec { TC2 = 0, BF16 = 1, FP32 = 2 };
 
@@ -243,7 +243,7 @@ public:
 
     // BF16 tensor cores (cublasGemmEx with CUDA_R_16BF) need compute capability 8.0 or newer.
     static VitPrec default_precision(int sm) {
-        if (const char* e = std::getenv("STRATA_INK_VIT_PREC")) {
+        if (const char* e = std::getenv("SPEEDY_INK_VIT_PREC")) {
             const std::string s(e);
             if (s == "fp32") return VitPrec::FP32;
             if (sm >= 80 && s == "bf16") return VitPrec::BF16;
@@ -288,7 +288,7 @@ public:
         if (info_.is_safetensors) { err = "vision: the GPU reader takes the .strata Vision shard (the CPU reader reads the safetensors folder)"; return false; }
         const ink2::VitCfg& c = info_.c;
         if (c.head_dim != 64 || c.hidden != c.heads * c.head_dim) { err = "vision: unexpected head size"; return false; }
-        strata::artifact::StrataFileReader rd;
+        speedy::artifact::SpeedyFileReader rd;
         if (!rd.open(path, err)) return false;
         std::vector<uint8_t> s1;
         if (!rd.read_section(1, s1, err)) return false;
@@ -661,4 +661,4 @@ private:
     __nv_bfloat16* d_abf_ = nullptr;
 };
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

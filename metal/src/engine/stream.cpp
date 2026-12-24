@@ -18,7 +18,7 @@
 #include <cstring>
 #include <map>
 
-namespace strata::metal_engine {
+namespace speedy::metal_engine {
 
 namespace {
 // NE is the widest routed-expert count any supported model has: it is the stride of the smap the kernels read
@@ -26,7 +26,7 @@ namespace {
 // fewer experts.  The LAYER count is NOT a constant any more - it is the model's expert ordinals (stream.h).
 constexpr int NE = 512;
 constexpr uint64_t PAGE = 16384;
-constexpr int kMaxAhead = 64;   // the read-ahead's per-token depth cap (STRATA_METAL_PREFETCH / PREFETCH2)
+constexpr int kMaxAhead = 64;   // the read-ahead's per-token depth cap (SPEEDY_METAL_PREFETCH / PREFETCH2)
 double now_ms() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 int env_int(const char* n, int d) {
     const char* e = std::getenv(n);
@@ -35,7 +35,7 @@ int env_int(const char* n, int d) {
 }  // namespace
 
 bool ExpertStream::wanted(const gguf::File& f, const mtl::Context& cx) {
-    const char* e = std::getenv("STRATA_METAL_STREAM");
+    const char* e = std::getenv("SPEEDY_METAL_STREAM");
     if (e && std::string(e) == "1") return true;
     if (e && std::string(e) == "0") return false;
     // auto: stream when the mapped weights (experts and dense) and ~12 GiB beside them (the prompt buffers, KV, the
@@ -92,7 +92,7 @@ bool ExpertStream::open(const gguf::File& f, const std::vector<std::string>& blo
     }
     // the expert-contiguous copy beside the GGUF, when it is this GGUF's (sizes in its header) and its first and
     // last experts match the GGUF's bytes
-    if (env_int("STRATA_METAL_CONTIG", 1) != 0) {
+    if (env_int("SPEEDY_METAL_CONTIG", 1) != 0) {
         const std::string cp = f.path + ".experts";
         const int cfd = ::open(cp.c_str(), O_RDONLY);
         bool ok = cfd >= 0;
@@ -131,20 +131,20 @@ bool ExpertStream::open(const gguf::File& f, const std::vector<std::string>& blo
             fcntl(cfd, F_RDAHEAD, 0);
             cfd_ = cfd;
             coff_ = off;
-            std::fprintf(stderr, "strata metal stream: experts read from %s (one request per expert)\n", cp.c_str());
+            std::fprintf(stderr, "speedy metal stream: experts read from %s (one request per expert)\n", cp.c_str());
         } else if (cfd >= 0) {
             ::close(cfd);
-            std::fprintf(stderr, "strata metal stream: %s is not this GGUF's (sizes or bytes differ): the GGUF is read\n",
+            std::fprintf(stderr, "speedy metal stream: %s is not this GGUF's (sizes or bytes differ): the GGUF is read\n",
                          cp.c_str());
         }
     }
     // size classes: one LRU pool per class.  The layers' slot sizes (9 in the IQ3_XXS mix, 2 in hy4-flash's Q3_K/Q4_K
     // and IQ2_XXS/Q4_K mixes) are merged into a few classes, each as big as its largest member, so that no member
-    // wastes more than STRATA_METAL_CLASS_WASTE (default 0.15) of its slot: every class must hold a whole layer's
+    // wastes more than SPEEDY_METAL_CLASS_WASTE (default 0.15) of its slot: every class must hold a whole layer's
     // experts for a prompt chunk, so fewer classes = less memory tied up in those minimums.  The classes come from
     // the slice sizes the file actually has, so a new quantisation needs no table here.
     {
-        const char* ew = std::getenv("STRATA_METAL_CLASS_WASTE");
+        const char* ew = std::getenv("SPEEDY_METAL_CLASS_WASTE");
         const double waste = ew ? std::atof(ew) : 0.15;
         std::vector<uint64_t> pages_of((size_t) nl_);
         std::vector<uint64_t> sizes;
@@ -166,20 +166,20 @@ bool ExpertStream::open(const gguf::File& f, const std::vector<std::string>& blo
             lay_[(size_t) l].cls = best;
         }
     }
-    nio_ = std::max(1, env_int("STRATA_METAL_IO_THREADS", 6));
-    split_ = std::max(1, std::min(8, env_int("STRATA_METAL_READ_SPLIT", 1)));
+    nio_ = std::max(1, env_int("SPEEDY_METAL_IO_THREADS", 6));
+    split_ = std::max(1, std::min(8, env_int("SPEEDY_METAL_READ_SPLIT", 1)));
     // The read-ahead's depth and where its experts wait in the LRU both follow the expert size: small experts take a
     // deeper read-ahead held at the LRU front, and experts big enough that the SSD is the limit take a shallower one
     // parked at the tail.  `big` is that split.
     uint64_t eb = 0;
     for (const auto& x : lay_) eb += x.gs + x.us + x.ds;
     const bool big = (double) eb / nl_ > 1.5e6;
-    pre_k_ = env_int("STRATA_METAL_PREFETCH", big ? 6 : 10);
-    pre_k2_ = env_int("STRATA_METAL_PREFETCH2", 0);
+    pre_k_ = env_int("SPEEDY_METAL_PREFETCH", big ? 6 : 10);
+    pre_k2_ = env_int("SPEEDY_METAL_PREFETCH2", 0);
     prefetch_ = pre_k_ > 0;
-    pre_mru_ = env_int("STRATA_METAL_PREFETCH_MRU", big ? 0 : 1) != 0;
+    pre_mru_ = env_int("SPEEDY_METAL_PREFETCH_MRU", big ? 0 : 1) != 0;
     // timing only (WRONG answers): every missing expert is pointed at slot 0, nothing is read
-    fake_ = env_int("STRATA_METAL_STREAM_FAKE", 0) != 0;
+    fake_ = env_int("SPEEDY_METAL_STREAM_FAKE", 0) != 0;
     return true;
 }
 
@@ -249,7 +249,7 @@ bool ExpertStream::load_dense(gguf::File& f, mtl::Context& cx, const std::vector
     for (auto& x : th) x.join();
     if (!ok) { err = "metal stream: reading the dense tensors failed"; return false; }
     for (size_t i = 0; i < ts.size(); ++i) ts[i]->offset = dst[i];
-    std::fprintf(stderr, "strata metal stream: %zu dense tensors read into memory (%.2f GB, %.1f s; %zu left out)\n", ts.size(),
+    std::fprintf(stderr, "speedy metal stream: %zu dense tensors read into memory (%.2f GB, %.1f s; %zu left out)\n", ts.size(),
                  tot / 1e9, (now_ms() - t0) / 1e3, skip.size());
     return true;
 }
@@ -322,7 +322,7 @@ void ExpertStream::read_part(int s, int l, int e, int part) {
         while (n > 0) {
             const ssize_t r = ::pread(cfd_, p, (size_t) n, (off_t) o);
             if (r <= 0) {
-                std::fprintf(stderr, "strata metal stream: reading expert %d of layer %d failed\n", e, l);
+                std::fprintf(stderr, "speedy metal stream: reading expert %d of layer %d failed\n", e, l);
                 std::exit(6);
             }
             p += r; o += (uint64_t) r; n -= (uint64_t) r;
@@ -337,7 +337,7 @@ void ExpertStream::read_part(int s, int l, int e, int part) {
     const uint64_t a = len * (uint64_t) p / (uint64_t) split_ / 4096 * 4096;
     const uint64_t b = p + 1 == split_ ? len : len * (uint64_t) (p + 1) / (uint64_t) split_ / 4096 * 4096;
     if (b > a && !read(host_[(size_t) s] + dst + a, b - a, src + a)) {
-        std::fprintf(stderr, "strata metal stream: reading expert %d of layer %d failed\n", e, l);
+        std::fprintf(stderr, "speedy metal stream: reading expert %d of layer %d failed\n", e, l);
         std::exit(6);
     }
     bytes_read_ += b - a;
@@ -436,7 +436,7 @@ bool ExpertStream::make_arena(mtl::Context& cx, uint64_t budget, const std::stri
         }
         std::fclose(f);
     } else {
-        std::fprintf(stderr, "strata metal stream: no expert profile at %s: the arena starts layer-interleaved\n", profile.c_str());
+        std::fprintf(stderr, "speedy metal stream: no expert profile at %s: the arena starts layer-interleaved\n", profile.c_str());
     }
     const size_t from_profile = rank.size();
     for (int e = 0; e < ne_; ++e)
@@ -462,14 +462,14 @@ bool ExpertStream::make_arena(mtl::Context& cx, uint64_t budget, const std::stri
         base += k.n;
     }
     // the slots placed in chunks of at most maxBufferLength (and 8 GB), up to 4 (the kernels' buffers 0, 7, 8, 9)
-    // (8 GB each unless the arena needs bigger ones to fit in 4; STRATA_METAL_ARENA_CHUNK_GB sets it)
+    // (8 GB each unless the arena needs bigger ones to fit in 4; SPEEDY_METAL_ARENA_CHUNK_GB sets it)
     uint64_t total = 0, biggest = 0;
     for (const auto& k : cls_) {
         total += (uint64_t) k.n * k.pages * PAGE;
         biggest = std::max<uint64_t>(biggest, k.pages * PAGE);
     }
     uint64_t want = std::max<uint64_t>(8ull << 30, total / 4 + 4 * biggest);
-    if (const char* e = std::getenv("STRATA_METAL_ARENA_CHUNK_GB")) want = (uint64_t) (std::atof(e) * (1ull << 30));
+    if (const char* e = std::getenv("SPEEDY_METAL_ARENA_CHUNK_GB")) want = (uint64_t) (std::atof(e) * (1ull << 30));
     const uint64_t cmax = std::min<uint64_t>(cx.max_buffer_length(), want) / PAGE * PAGE;
     code_.assign((size_t) base, 0);
     host_.assign((size_t) base, nullptr);
@@ -487,7 +487,7 @@ bool ExpertStream::make_arena(mtl::Context& cx, uint64_t budget, const std::stri
             cur += k.pages * PAGE;
         }
     if (!csize.empty()) csize.back() = cur;
-    if (csize.size() > 4) { err = "metal stream: the arena needs more than 4 buffers (lower STRATA_METAL_ARENA_GB)"; return false; }
+    if (csize.size() > 4) { err = "metal stream: the arena needs more than 4 buffers (lower SPEEDY_METAL_ARENA_GB)"; return false; }
     if (recheck) {   // the memory macOS can give, asked again just before the arena is committed
         uint64_t total = 0;
         for (uint64_t b : csize) total += b;
@@ -526,28 +526,28 @@ bool ExpertStream::make_arena(mtl::Context& cx, uint64_t budget, const std::stri
     // the fill: the ranked pairs in steps (best first; each step in file order) on the I/O threads; before each step
     // grow() asks whether macOS still has the memory for it (arena_grow); the best-ranked ends at the LRU front
     uint64_t step = 1536ull << 20;
-    if (const char* e = std::getenv("STRATA_METAL_ARENA_STEP_GB")) step = std::max<uint64_t>(64ull << 20, (uint64_t) (std::atof(e) * 1e9));
+    if (const char* e = std::getenv("SPEEDY_METAL_ARENA_STEP_GB")) step = std::max<uint64_t>(64ull << 20, (uint64_t) (std::atof(e) * 1e9));
     std::vector<int> next_free(cls_.size());
     for (size_t c = 0; c < cls_.size(); ++c) next_free[c] = cls_[c].base;
     size_t done = 0;
     bool stopped = false;
     uint64_t filled = 0;
     // Whether the arena is wired (mlock) - decided before the fill, because the wiring follows the fill step by step.
-    // STRATA_METAL_WIRE_ARENA=0/1; the default is on for a Mac of 64 GB or more.
+    // SPEEDY_METAL_WIRE_ARENA=0/1; the default is on for a Mac of 64 GB or more.
     bool wire = false;
     {
         uint64_t phys = 0;
         size_t plen = sizeof phys;
         sysctlbyname("hw.memsize", &phys, &plen, nullptr, 0);
-        const char* we = std::getenv("STRATA_METAL_WIRE_ARENA");
+        const char* we = std::getenv("SPEEDY_METAL_WIRE_ARENA");
         wire = we && *we ? std::atoi(we) != 0 : (double) phys >= kBigMac;
     }
-    // Each step's slots are wired as soon as their reads land, so at most one step (STRATA_METAL_ARENA_STEP_GB) of
+    // Each step's slots are wired as soon as their reads land, so at most one step (SPEEDY_METAL_ARENA_STEP_GB) of
     // freshly written, unwired arena exists at any moment.  Wired only after the WHOLE fill, the arena is tens of GB
     // of just-written anonymous memory at the instant free memory runs out, and macOS answers by compressing it and
-    // growing the swap - far enough to get the process killed.  STRATA_METAL_WIRE_STEPS=0 wires after the fill
+    // growing the swap - far enough to get the process killed.  SPEEDY_METAL_WIRE_STEPS=0 wires after the fill
     // instead.  The pages are the same; only WHEN they are wired changes.
-    const char* wse = std::getenv("STRATA_METAL_WIRE_STEPS");
+    const char* wse = std::getenv("SPEEDY_METAL_WIRE_STEPS");
     const bool wire_steps = wire && !(wse && *wse && std::atoi(wse) == 0);
     uint64_t step_pinned = 0;
     int step_failed = 0;
@@ -612,14 +612,14 @@ bool ExpertStream::make_arena(mtl::Context& cx, uint64_t budget, const std::stri
         for (size_t i = done; i-- > 0;) lru_front(where_[(size_t) (fill[i].first * NE + fill[i].second)]);
     }
     if (stopped)
-        std::fprintf(stderr, "strata metal stream: the arena's fill stopped after %.2f GB: macOS's free memory reached what it "
+        std::fprintf(stderr, "speedy metal stream: the arena's fill stopped after %.2f GB: macOS's free memory reached what it "
                              "keeps; %.2f GB of the arena (%zu slots) stay unused\n", filled / 1e9, retired_bytes / 1e9, nretired);
     arena_live_ = arena_bytes_ - retired_bytes;
     fill_s_ = (now_ms() - t0) / 1e3;
     fill_bytes_ = bytes_read_.load();
     uint64_t pairs = 0;
     for (const auto& k : cls_) pairs += (uint64_t) k.n;
-    std::fprintf(stderr, "strata metal stream: expert arena %.2f GB, %llu slots in %zu size classes, %zu experts read from the "
+    std::fprintf(stderr, "speedy metal stream: expert arena %.2f GB, %llu slots in %zu size classes, %zu experts read from the "
                          "profile's top (%zu ranked) in %.1f s (%.2f GB/s); %d I/O threads, read-ahead top %d; %zu buffers\n",
                  (arena_bytes_ - retired_bytes) / 1e9, (unsigned long long) (pairs - nretired), cls_.size(), done, from_profile, fill_s_,
                  fill_bytes_ / 1e9 / std::max(1e-9, fill_s_), nio_, prefetch_ ? pre_k_ : 0, chunks_.size());
@@ -634,7 +634,7 @@ bool ExpertStream::make_arena(mtl::Context& cx, uint64_t budget, const std::stri
             const uint64_t sz = k.pages * PAGE;
             for (int s = k.base; s < next_free[(size_t) (&k - cls_.data())]; ++s) munlock(host_[(size_t) s], (size_t) sz);
         }
-        std::fprintf(stderr, "strata metal stream: the fill stopped early: the %.1f GB wired during it are unwired again\n",
+        std::fprintf(stderr, "speedy metal stream: the fill stopped early: the %.1f GB wired during it are unwired again\n",
                      step_pinned / 1e9);
     }
     if (wire && !stopped) {
@@ -646,14 +646,14 @@ bool ExpertStream::make_arena(mtl::Context& cx, uint64_t budget, const std::stri
             else ++failed;
         }
         if (wire_steps)
-            std::fprintf(stderr, "strata metal stream: the arena wired (mlock) step by step as it filled: %.1f GB in %.0f ms during the "
-                                 "fill%s, %.1f GB in all after %.0f ms more%s; macOS cannot compress it (STRATA_METAL_WIRE_STEPS=0 wires "
-                                 "only after the fill, STRATA_METAL_WIRE_ARENA=0 not at all)\n", step_pinned / 1e9, step_wire_ms,
+            std::fprintf(stderr, "speedy metal stream: the arena wired (mlock) step by step as it filled: %.1f GB in %.0f ms during the "
+                                 "fill%s, %.1f GB in all after %.0f ms more%s; macOS cannot compress it (SPEEDY_METAL_WIRE_STEPS=0 wires "
+                                 "only after the fill, SPEEDY_METAL_WIRE_ARENA=0 not at all)\n", step_pinned / 1e9, step_wire_ms,
                          step_failed ? " (SOME STEPS COULD NOT BE WIRED)" : "", pinned / 1e9, now_ms() - tp,
                          failed ? "; SOME CHUNKS COULD NOT BE WIRED" : "");
         else
-            std::fprintf(stderr, "strata metal stream: %.1f GB of the arena wired (mlock) in %.0f ms%s; macOS cannot compress it while "
-                                 "the engine idles (STRATA_METAL_WIRE_ARENA=0 turns it off)\n", pinned / 1e9, now_ms() - tp,
+            std::fprintf(stderr, "speedy metal stream: %.1f GB of the arena wired (mlock) in %.0f ms%s; macOS cannot compress it while "
+                                 "the engine idles (SPEEDY_METAL_WIRE_ARENA=0 turns it off)\n", pinned / 1e9, now_ms() - tp,
                          failed ? "; SOME CHUNKS COULD NOT BE WIRED" : "");
     }
     (void) err;
@@ -705,7 +705,7 @@ void ExpertStream::ahead(int ln, int T, const float* pred, int K) {
 }
 
 void ExpertStream::default_read_ahead(int k) {
-    const char* e = std::getenv("STRATA_METAL_PREFETCH");
+    const char* e = std::getenv("SPEEDY_METAL_PREFETCH");
     if (e != nullptr && *e != '\0') return;
     pre_k_ = std::max(0, std::min(k, kMaxAhead));
     prefetch_ = pre_k_ > 0;
@@ -793,7 +793,7 @@ void ExpertStream::begin_layer(int l, int T, int topk, const int32_t* ids, const
             ++(prompt ? p_misses_ : misses_);
             if (!prompt) m_bytes_ += expert_bytes(l);
             s = victim(lay_[(size_t) l].cls);
-            if (s < 0) { std::fprintf(stderr, "strata metal stream: no free slot (layer %d)\n", l); std::exit(6); }
+            if (s < 0) { std::fprintf(stderr, "speedy metal stream: no free slot (layer %d)\n", l); std::exit(6); }
             submit(s, l, e, true);
             slots_[(size_t) s].pin = stamp_;
             if (!prompt) lru_front(s);
@@ -890,7 +890,7 @@ uint8_t* ExpertStream::region(uint64_t bytes) {
         }
         region_ = lo;
         region_bytes_ = (uint64_t) (end - lo);
-        std::fprintf(stderr, "strata metal stream: %.2f GB of the arena (%zu slots) hold a prompt's buffers while it runs\n",
+        std::fprintf(stderr, "speedy metal stream: %.2f GB of the arena (%zu slots) hold a prompt's buffers while it runs\n",
                      bytes / 1e9, region_slots_.size());
         return lo;
     }
@@ -908,7 +908,7 @@ uint8_t* ExpertStream::standalone_region(uint64_t bytes) {
     region_slots_.clear();
     region_ = (uint8_t*) m;
     region_bytes_ = 0;   // fresh zero pages; nothing in the arena to empty
-    std::fprintf(stderr, "strata metal stream: the arena is small: the prompt's %.2f GB of buffers are their own "
+    std::fprintf(stderr, "speedy metal stream: the arena is small: the prompt's %.2f GB of buffers are their own "
                          "allocation, not a region of its slots\n", bytes / 1e9);
     return region_;
 }
@@ -1039,4 +1039,4 @@ void ExpertStream::report(FILE* f) const {
                      (unsigned long long) pre_hits_, (unsigned long long) late_, (unsigned long long) pre_cancel_);
 }
 
-}  // namespace strata::metal_engine
+}  // namespace speedy::metal_engine

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Write only what you saw. If you can, also run with `STRATA_UPSTREAM_DEFAULTS=1`: if the bug stays, it may be
+        Write only what you saw. If you can, also run with `SPEEDY_UPSTREAM_DEFAULTS=1`: if the bug stays, it may be
         upstream Strata's (say so below).
   - type: textarea
     id: what
@@ -19,7 +19,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. ./update.sh && build/strata serve --config configs/...
+        1. ./update.sh && build/speedy serve --config configs/...
         2. ...
     validations:
       required: true
@@ -34,13 +34,13 @@ body:
     id: config
     attributes:
       label: Version and configuration
-      description: Speedy commit (`git rev-parse --short HEAD`), model pack (e.g. Q2_0, IQ3_S, UD-IQ4_XS), preset or full command line, any STRATA_* variables you set, context size.
+      description: Speedy commit (`git rev-parse --short HEAD`), model pack (e.g. Q2_0, IQ3_S, UD-IQ4_XS), preset or full command line, any SPEEDY_* variables you set, context size.
     validations:
       required: true
   - type: dropdown
     id: upstream
     attributes:
-      label: With STRATA_UPSTREAM_DEFAULTS=1
+      label: With SPEEDY_UPSTREAM_DEFAULTS=1
       options: ["not tried", "the bug stays", "the bug goes away"]
     validations:
       required: true

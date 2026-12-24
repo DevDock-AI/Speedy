@@ -1,11 +1,11 @@
 // metal/src/engine/ds4_ctx.cpp - the one-Context allocator the dsv41 engine can opt into.
 //
 // Why: a Metal kernel must be handed the gpuAddress of a buffer that the SAME mtl::Context encodes the dispatch for (its
-// residency set).  strata::gpu, which metal_compat's cudaMalloc maps to, is a CUDA-shaped facade with its own device state, so a
+// residency set).  speedy::gpu, which metal_compat's cudaMalloc maps to, is a CUDA-shaped facade with its own device state, so a
 // dsv41 launch would read a foreign residency set.  This file gives metal_compat an alternative: allocate inside one Context and
 // remember gpuAddress -> Buffer, so wrap()/Arg::B can adopt the memory without a copy.
 //
-// Off by default: the engine's default path stays exactly as it was.  Set STRATA_DS4_METAL_CTX=1 to route allocations here -
+// Off by default: the engine's default path stays exactly as it was.  Set SPEEDY_DS4_METAL_CTX=1 to route allocations here -
 // which becomes testable the moment a pack exists (the engine allocates only after it has read ds4.txt).
 #include "mtl_rt.h"
 
@@ -14,7 +14,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace strata::dsv41::metal_ctx {
+namespace speedy::dsv41::metal_ctx {
 
 namespace {
 struct Entry {
@@ -27,7 +27,7 @@ std::unordered_map<void*, Entry>* g_map = nullptr;   // gpuAddress -> buffer
 mtl::Context* g_cx = nullptr;
 
 bool enabled() {
-    static const bool on = std::getenv("STRATA_DS4_METAL_CTX") != nullptr;
+    static const bool on = std::getenv("SPEEDY_DS4_METAL_CTX") != nullptr;
     return on;
 }
 
@@ -77,4 +77,4 @@ void release(void* p) {
     g_map->erase(it);
 }
 
-}  // namespace strata::dsv41::metal_ctx
+}  // namespace speedy::dsv41::metal_ctx

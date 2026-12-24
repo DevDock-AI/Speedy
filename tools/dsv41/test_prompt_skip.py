@@ -1,8 +1,8 @@
-"""The long-prompt layer skip (STRATA_DS4_PROMPT_SKIP=1) against the full work: same answers within noise.
+"""The long-prompt layer skip (SPEEDY_DS4_PROMPT_SKIP=1) against the full work: same answers within noise.
 
 Needs a GPU, a DeepSeek-V4.1 pack and the golden ids file, so it runs only when they are named:
 
-    STRATA_DSV41_BIN=.../strata-dsv41 STRATA_DSV41_PACK=/data/pack2.00 STRATA_DSV41_IDS=.../logpos.ids.json \
+    SPEEDY_DSV41_BIN=.../speedy-dsv41 SPEEDY_DSV41_PACK=/data/pack2.00 SPEEDY_DSV41_IDS=.../logpos.ids.json \
         python -m unittest tools.dsv41.test_prompt_skip
 
 The golden segments are joined, the first DS4_SCORE_PREFIX tokens (4200) are read as one prompt (the path a long prompt
@@ -20,9 +20,9 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import quant_quality  # noqa: E402
 
-BIN = os.environ.get("STRATA_DSV41_BIN")
-PACK = os.environ.get("STRATA_DSV41_PACK")
-IDS = os.environ.get("STRATA_DSV41_IDS")
+BIN = os.environ.get("SPEEDY_DSV41_BIN")
+PACK = os.environ.get("SPEEDY_DSV41_PACK")
+IDS = os.environ.get("SPEEDY_DSV41_IDS")
 
 
 def keep_rows(nl=40, yoco=20, win=128):
@@ -35,13 +35,13 @@ class PromptSkip(unittest.TestCase):
     def test_keep_rows_is_the_chain_of_windows(self):
         self.assertEqual(keep_rows(), 2668)
 
-    @unittest.skipUnless(BIN and PACK and IDS, "needs STRATA_DSV41_BIN / _PACK / _IDS")
+    @unittest.skipUnless(BIN and PACK and IDS, "needs SPEEDY_DSV41_BIN / _PACK / _IDS")
     def test_scored_rows_after_a_skipped_prompt_match_the_full_work(self):
         with tempfile.TemporaryDirectory() as tmp:
             outs = {}
             for mode in ("0", "1"):
                 out = pathlib.Path(tmp) / f"skip{mode}.tsv"
-                env = dict(os.environ, STRATA_DS4_PROMPT_SKIP=mode, DS4_SCORE_PREFIX="4200", DS4_CHUNK="1024")
+                env = dict(os.environ, SPEEDY_DS4_PROMPT_SKIP=mode, DS4_SCORE_PREFIX="4200", DS4_CHUNK="1024")
                 subprocess.run([BIN, "--pack", PACK, "--tp", "1", "--threads", "off", "--max-context", "6144", "--vision",
                                 "off", "--dspark", "off", "--expert-profile", "none", "--window", "128", "--score", IDS,
                                 "--score-out", str(out)], check=True, env=env)

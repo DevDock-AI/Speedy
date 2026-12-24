@@ -34,7 +34,7 @@ class ComponentStart(unittest.TestCase):
         with contextlib.ExitStack() as st:
             st.enter_context(contextlib.redirect_stdout(self.output))
             st.enter_context(mock.patch.object(setup, "WIN", win))
-            st.enter_context(mock.patch.dict(os.environ, {"STRATA_EXECV": ""}))
+            st.enter_context(mock.patch.dict(os.environ, {"SPEEDY_EXECV": ""}))
             st.enter_context(mock.patch.object(setup, "gpus", return_value=self.cards))
             st.enter_context(mock.patch.object(setup, "amd_gpus", return_value=[
                 {"index": i, "name": f"Radeon {i}", "arch": "gfx1201", "vram_gb": 24.0} for i in range(2)]))
@@ -81,7 +81,7 @@ class ComponentStart(unittest.TestCase):
         self.server.assert_not_called()
 
     def test_missing_literal_engine_path_is_still_reported(self):
-        missing = str(self.root / "strata")
+        missing = str(self.root / "speedy")
         with self.assertRaises(SystemExit):
             self.run_start(exe=missing)
         self.assertIn(missing, self.output.getvalue())

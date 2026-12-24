@@ -102,12 +102,17 @@ def engine_key(value):
     return entry[1]
 
 
+def slots_ok(engine):
+    """One request at a time, or an engine whose batch slots each have rules of their own (INFO slot_rules=1)."""
+    return not getattr(engine, "batch", 0) or (getattr(engine, "info", None) or {}).get("slot_rules") == 1
+
+
 def validate_request(req, engine, vocab_size):
-    """Fail closed for old engines, unsupported backends and continuous batching."""
+    """Fail closed for old engines, unsupported backends and batch slots that share one set of biases."""
     normalized = normalize(req.get("logit_bias"), vocab_size)
     if normalized:
         if getattr(engine, "info", {}).get("logit_bias") != 1:
             raise ValueError("logit_bias: this engine does not support token biases; use a supporting CUDA/HIP build")
-        if getattr(engine, "batch", 0):
-            raise ValueError("logit_bias: continuous batching is not supported; run without --batch")
+        if not slots_ok(engine):
+            raise ValueError("logit_bias: this engine does not support it with --batch; run without --batch")
     return normalized

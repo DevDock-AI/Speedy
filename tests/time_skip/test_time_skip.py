@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from strata_control import time_skip as ts  # noqa: E402
+from speedy_control import time_skip as ts  # noqa: E402
 
 
 def _py(code: str) -> str:
@@ -40,7 +40,7 @@ def _has(word: str) -> str:
 
 class TimeSkipCase(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = Path(tempfile.mkdtemp(prefix="strata-timeskip-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="speedy-timeskip-"))
         self.ws = self.tmp / "workspace"
         self.ws.mkdir()
         (self.ws / "doc.txt").write_text("one\ntwo\n", encoding="utf-8")

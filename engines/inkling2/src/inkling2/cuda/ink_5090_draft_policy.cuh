@@ -4,8 +4,8 @@
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
 // Active ONLY on the RTX 5090 row in Fast mode (ink_5090_draftpol_on(dev)):
-//   * Off on every other GPU family/row, off with STRATA_INK_SM120=0, off in Exact mode (STRATA_INK_SM120_EXACT=1 or
-//     STRATA_INK_5090_DRAFTPOL_EXACT=1), and off with STRATA_INK_5090_DRAFTPOL=0.
+//   * Off on every other GPU family/row, off with SPEEDY_INK_SM120=0, off in Exact mode (SPEEDY_INK_SM120_EXACT=1 or
+//     SPEEDY_INK_5090_DRAFTPOL_EXACT=1), and off with SPEEDY_INK_5090_DRAFTPOL=0.
 //   * Chooses between (A) zero-draft priced & cooldown-guarded Root-PLD (with generated-span self-repetition preference),
 //     (B) zero-draft plain M=1 bypass when long-context or high-entropy drafting loses to plain decode (with periodic probes),
 //     and (C) DFlash 2 window M* maximizing calibrated expected emitted tokens per millisecond (+ neural-confirmed suffix
@@ -23,7 +23,7 @@
 #include "ink_runner.cuh"
 #include "ink_sm120_cfg.cuh"
 
-namespace strata::ink {
+namespace speedy::ink {
 
 struct Ink5090DraftPolicy {
     // FIXED RTX 5090 cost model: nothing below is updated from a measured time (see observe_* and update_verify_timing)
@@ -60,7 +60,7 @@ struct Ink5090DraftPolicy {
     int      failed_pld_wr     = 0;
     int      failed_pld_cnt    = 0;
 
-    // Telemetry counters (printed when STRATA_INK_SPEC_LOG=1)
+    // Telemetry counters (printed when SPEEDY_INK_SPEC_LOG=1)
     long   stat_df2            = 0;
     long   stat_pld            = 0;
     long   stat_splice         = 0;
@@ -695,7 +695,7 @@ struct Ink5090DraftPolicy {
         expected_next_pos = anchor_pos + n_emit;
     }
 
-    // STRATA_INK_SPEC_LOG=1: the live timing state, one line (used to calibrate the fixed cost table)
+    // SPEEDY_INK_SPEC_LOG=1: the live timing state, one line (used to calibrate the fixed cost table)
     void log_state() const {
         std::fprintf(stderr, "[5090-DPOL-STATE] plain_base=%.3f draft=%.3f vscale=%.3f df2_rate=%.3f verify_obs(M=2..16):", ema_plain_base_ms, ema_draft_ms, verify_scale, ema_df2_rate);
         for (int m = 2; m <= 16; ++m) std::fprintf(stderr, " %.2f/%u", obs_verify_ms[m], m_calls[m]);
@@ -703,4 +703,4 @@ struct Ink5090DraftPolicy {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

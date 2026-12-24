@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/ds4/ds4_os.hpp - the few OS services maya-ds4 needs, on Linux and on Windows: files read at an offset and
 // mapped read-only (the experts read in place), page-cache hints, anonymous host memory on a NUMA node, thread pinning,
 // each NUMA node's physical cores, the RAM this process can still get.  (On Windows as src/core/expert_source.cpp
@@ -40,7 +40,7 @@
 #include <unistd.h>
 #endif
 
-namespace strata::ds4::os {
+namespace speedy::ds4::os {
 
 /// Windows sleeps in 15.6 ms ticks unless a process asks for finer ones: the CPU lane's service thread naps (sleep_for 20 us)
 /// between tokens, and the device's first wait of the next token then waits out the tick.  1 ms for the process's life
@@ -449,7 +449,8 @@ inline void* huge_alloc(size_t bytes, size_t* got = nullptr) {
 
 /// Anonymous memory on NUMA node `node` of `nodes` (node < 0 or nodes < 2: wherever the first touch puts it), on huge
 /// pages where the OS gives them; nullptr if it cannot be had.
-inline void* anon_alloc(size_t bytes, int node, int nodes) {
+inline void* anon_alloc(size_t bytes, int node, int nodes, bool want_huge = true) {   // want_huge false: 2 MB pages only where free ones lie ready (Linux)
+    (void) want_huge;
 #if defined(_WIN32)
     if (node >= 0 && nodes > 1)
         return VirtualAllocExNuma(GetCurrentProcess(), nullptr, bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE,
@@ -458,7 +459,7 @@ inline void* anon_alloc(size_t bytes, int node, int nodes) {
 #else
     void* m = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (m == MAP_FAILED) return nullptr;
-    madvise(m, bytes, MADV_HUGEPAGE);
+    if (want_huge) madvise(m, bytes, MADV_HUGEPAGE);
     if (node >= 0 && nodes > 1) {
         unsigned long mask[4] = {0, 0, 0, 0};
         mask[node / 64] = 1ul << (node % 64);
@@ -622,4 +623,4 @@ inline Commit commit() {
     return c;
 }
 
-}  // namespace strata::ds4::os
+}  // namespace speedy::ds4::os

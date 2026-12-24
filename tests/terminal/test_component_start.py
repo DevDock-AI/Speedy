@@ -1,7 +1,7 @@
 """A start through the owner runtime finds its engine in the component folder, or says clearly that there is none.
 
 The engine here is the fake one the runtime tests use (a script behind a manifest-declared entrypoint), so this proves
-the path the installed app takes: run config "component:strata-engine" -> `strata runtime start` -> the server resolves
+the path the installed app takes: run config "component:strata-engine" -> `speedy runtime start` -> the server resolves
 the package -> the engine runs from the component folder -> stop ends it. It also proves the absence is a notice, not a
 fetch: with an empty component folder and the no-acquire switch set, a start fails with the typed message, starts no
 engine, and the state ends up stopped."""
@@ -18,8 +18,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.cli import main
-from strata_control import components, engine_component as ec, profiles, runtime
+from speedy_cli.cli import main
+from speedy_control import components, engine_component as ec, profiles, runtime
 
 WINDOWS = os.name == "nt"
 FAKE_ENGINE = (
@@ -57,19 +57,19 @@ def install_fake_engine(components_dir: Path) -> Path:
 @unittest.skipUnless(os.name in ("posix", "nt"), "no qualified owner transport on this platform")
 class ComponentStart(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-component-start-")
+        self.temp = tempfile.TemporaryDirectory(prefix="speedy-component-start-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.components = self.root / "components"
         self.components.mkdir()
         env = mock.patch.dict(os.environ, {
-            "STRATA_PROFILE_DIR": str(self.root / "profiles"), "STRATA_RUNTIME_DIR": str(self.root / "runtime"),
-            "STRATA_COMPONENTS_DIR": str(self.components), "STRATA_ENGINE_BACKEND": "cuda",
-            "STRATA_NO_ACQUIRE": "1", "FAKE_ENGINE_MARK": str(self.root / "ran.txt")})
+            "SPEEDY_PROFILE_DIR": str(self.root / "profiles"), "SPEEDY_RUNTIME_DIR": str(self.root / "runtime"),
+            "SPEEDY_COMPONENTS_DIR": str(self.components), "SPEEDY_ENGINE_BACKEND": "cuda",
+            "SPEEDY_NO_ACQUIRE": "1", "FAKE_ENGINE_MARK": str(self.root / "ran.txt")})
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("STRATA_API_KEY", None)
-        from tools.strata_tokenizer import BYTE_TO_UNICODE
+        os.environ.pop("SPEEDY_API_KEY", None)
+        from tools.speedy_tokenizer import BYTE_TO_UNICODE
         tokenizer = self.root / "tokenizer"
         tokenizer.mkdir()
         tokens = [BYTE_TO_UNICODE[i] for i in range(256)] + ["ab", "<|im_start|>", "<|im_end|>", "<|endoftext|>"]
@@ -122,11 +122,11 @@ class ComponentStart(unittest.TestCase):
         src.mkdir()
         (src / "engine_main.py").write_text(FAKE_ENGINE, encoding="utf-8")
         if WINDOWS:
-            entry = "strata.cmd"
+            entry = "speedy.cmd"
             (src / entry).write_bytes(f'@echo off\r\n"{sys.executable}" "%~dp0engine_main.py" %*\r\n'.encode())
             library = "cudart64_13.dll"
         else:
-            entry = "strata"
+            entry = "speedy"
             (src / entry).write_text(f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/engine_main.py" "$@"\n')
             library = "libcudart.so.13"
         (src / library).write_bytes(b"a runtime library the stub never loads " * 200)
@@ -194,7 +194,7 @@ class ComponentStart(unittest.TestCase):
         env = server.child_env(cfg)
         var = "PATH" if WINDOWS else "LD_LIBRARY_PATH"
         self.assertTrue(env[var].startswith(str(folder)))
-        plain = {"exe": "/some/where/strata", "args": []}
+        plain = {"exe": "/some/where/speedy", "args": []}
         self.assertIs(server.with_component_engine(plain), plain)
         with self.assertRaises(SystemExit) as caught:
             for entry in (folder / "engine.cmd", folder / "engine"):
@@ -206,9 +206,9 @@ class ComponentStart(unittest.TestCase):
         """After an engine update the folder name changes; the run config's absolute vision exe must not stop the server."""
         from serve import server
         folder = install_fake_engine(self.components)
-        reader = folder / "strata-vision"
+        reader = folder / "speedy-vision"
         reader.write_text("x", encoding="utf-8")
-        gone = str(self.components / "engine" / "0.0.1-old" / "strata-vision")
+        gone = str(self.components / "engine" / "0.0.1-old" / "speedy-vision")
         cfg = server.with_component_engine({"exe": "component:strata-engine", "backend": "cuda",
                                             "vision": {"exe": gone, "cpu_exe": gone, "mmproj": "/m.gguf"}})
         self.assertEqual(cfg["vision"]["exe"], str(reader))
@@ -216,11 +216,11 @@ class ComponentStart(unittest.TestCase):
         self.assertEqual(cfg["vision"]["mmproj"], "/m.gguf")
         ok = {"exe": "component:strata-engine", "backend": "cuda", "vision": {"exe": str(reader)}}
         self.assertEqual(server.with_component_engine(ok)["vision"], {"exe": str(reader)})
-        none = server.with_component_engine({"exe": "component:strata-engine", "backend": "cuda", "vision": {"exe": gone.replace("strata-vision", "other")}})
+        none = server.with_component_engine({"exe": "component:strata-engine", "backend": "cuda", "vision": {"exe": gone.replace("speedy-vision", "other")}})
         self.assertTrue(none["vision"]["exe"].endswith("other"))        # no such file in the package: left as it is
 
     def test_the_build_json_lib_dirs_follow_the_package_folder(self):
-        """The Windows HIP package keeps the ROCm DLLs in rocm/bin (BUILD.json lib_dirs): strata.exe does not load without them on PATH."""
+        """The Windows HIP package keeps the ROCm DLLs in rocm/bin (BUILD.json lib_dirs): speedy.exe does not load without them on PATH."""
         from serve import server
         folder = install_fake_engine(self.components)
         (folder / "rocm" / "bin").mkdir(parents=True)
@@ -232,7 +232,7 @@ class ComponentStart(unittest.TestCase):
         self.assertTrue(env[var].startswith(str(folder) + os.pathsep + str(folder / "rocm" / "bin")))
 
     def test_doctor_names_the_missing_engine(self):
-        from strata_control.doctor import inspect
+        from speedy_control.doctor import inspect
         report = inspect(self.config)
         engine = next(row for row in report["components"] if row["name"] == "engine")
         self.assertEqual(engine["status"], "missing")

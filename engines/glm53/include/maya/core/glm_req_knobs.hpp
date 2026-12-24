@@ -1,7 +1,7 @@
 // include/maya/core/glm_req_knobs.hpp - glm-dsa (speed plan, code change 2): the decode settings one request may
 // change without a restart.
 //
-// Each knob is a switch the engine read once at start.  serve/server.py's `strata_tune` (the keys
+// Each knob is a switch the engine read once at start.  serve/server.py's `speedy_tune` (the keys
 // serve/glm_dsa_tune.py lets through) puts them on the GEN line; generate.cpp hands every key of the line to
 // Request::take and calls apply() before the request runs.  A knob holds the value the last request named, or kStart:
 // each reader keeps its own read-once parse of the switch and passes it to get(), so a request that names no knob runs

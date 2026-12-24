@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_attn_probe.cuh - DEBUG ONLY: how much of the softmax mass of a global-layer decode step sits in the top-k KV blocks.
 //
-// Off unless STRATA_INK_ATTN_PROBE=<output.jsonl> is set; it never changes an output (it reads q / rel table / sinks / K / V after the real attention ran,
-// writes only its own scratch buffers, and synchronises the stream, so it must run with STRATA_INK_NO_GRAPH=1 / --no-graph).
+// Off unless SPEEDY_INK_ATTN_PROBE=<output.jsonl> is set; it never changes an output (it reads q / rel table / sinks / K / V after the real attention ran,
+// writes only its own scratch buffers, and synchronises the stream, so it must run with SPEEDY_INK_NO_GRAPH=1 / --no-graph).
 //
 // For every probed (decode step, global visit) it recomputes, in FP32 from the KV cache, the 24 heads' scores (q.k * 1/sqrt(128) + rel bias), the softmax
 // with the per-query sink, the mass of every 64-token block, and the Quest bound of every 64 / 128-token block (sum_d max(q_d kmin_d, q_d kmax_d) *
@@ -12,13 +12,13 @@
 // it reports per head: the captured share of the KV attention mass, the relative L2 change of the head's attention output (the selected blocks only,
 // softmax renormalised over them + the sink), and, for a needle at token positions lo:hi, the needle's own mass and the part of it inside the selection.
 //
-// Env: STRATA_INK_ATTN_PROBE=<file>            output (JSON lines), appended
-//      STRATA_INK_ATTN_PROBE_EVERY=N           probe every Nth decode step (default 1)
-//      STRATA_INK_ATTN_PROBE_MAXREC=N          stop after N records (default 4096)
-//      STRATA_INK_ATTN_PROBE_MINCTX=N          skip steps with fewer than N cached positions (default 1024)
-//      STRATA_INK_ATTN_PROBE_NEEDLE=lo:hi      needle token positions
-//      STRATA_INK_ATTN_PROBE_DUMP=<dir>        also write the raw q / rel / sink / gate / K / V (fp32) of the FIRST record of one visit and its masks / outputs,
-//      STRATA_INK_ATTN_PROBE_DUMP_VISIT=v      so a host script can recompute the numbers independently (default visit 47)
+// Env: SPEEDY_INK_ATTN_PROBE=<file>            output (JSON lines), appended
+//      SPEEDY_INK_ATTN_PROBE_EVERY=N           probe every Nth decode step (default 1)
+//      SPEEDY_INK_ATTN_PROBE_MAXREC=N          stop after N records (default 4096)
+//      SPEEDY_INK_ATTN_PROBE_MINCTX=N          skip steps with fewer than N cached positions (default 1024)
+//      SPEEDY_INK_ATTN_PROBE_NEEDLE=lo:hi      needle token positions
+//      SPEEDY_INK_ATTN_PROBE_DUMP=<dir>        also write the raw q / rel / sink / gate / K / V (fp32) of the FIRST record of one visit and its masks / outputs,
+//      SPEEDY_INK_ATTN_PROBE_DUMP_VISIT=v      so a host script can recompute the numbers independently (default visit 47)
 #pragma once
 
 #include "ink_attn.cuh"
@@ -33,7 +33,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 constexpr int kProbeBlk = 64;   // finest block; 128-blocks are pairs
 
@@ -197,15 +197,15 @@ struct InkAttnProbe {
         static bool init = false;
         if (!init) {
             init = true;
-            if (const char* e = std::getenv("STRATA_INK_ATTN_PROBE"); e && e[0]) {
+            if (const char* e = std::getenv("SPEEDY_INK_ATTN_PROBE"); e && e[0]) {
                 p.on = true;
                 p.path = e;
-                if (const char* v = std::getenv("STRATA_INK_ATTN_PROBE_EVERY")) p.every = std::max(1, std::atoi(v));
-                if (const char* v = std::getenv("STRATA_INK_ATTN_PROBE_MAXREC")) p.max_rec = std::max(1, std::atoi(v));
-                if (const char* v = std::getenv("STRATA_INK_ATTN_PROBE_MINCTX")) p.min_ctx = std::max(1, std::atoi(v));
-                if (const char* v = std::getenv("STRATA_INK_ATTN_PROBE_NEEDLE")) std::sscanf(v, "%d:%d", &p.needle_lo, &p.needle_hi);
-                if (const char* v = std::getenv("STRATA_INK_ATTN_PROBE_DUMP")) p.dump_dir = v;
-                if (const char* v = std::getenv("STRATA_INK_ATTN_PROBE_DUMP_VISIT")) p.dump_visit = std::atoi(v);
+                if (const char* v = std::getenv("SPEEDY_INK_ATTN_PROBE_EVERY")) p.every = std::max(1, std::atoi(v));
+                if (const char* v = std::getenv("SPEEDY_INK_ATTN_PROBE_MAXREC")) p.max_rec = std::max(1, std::atoi(v));
+                if (const char* v = std::getenv("SPEEDY_INK_ATTN_PROBE_MINCTX")) p.min_ctx = std::max(1, std::atoi(v));
+                if (const char* v = std::getenv("SPEEDY_INK_ATTN_PROBE_NEEDLE")) std::sscanf(v, "%d:%d", &p.needle_lo, &p.needle_hi);
+                if (const char* v = std::getenv("SPEEDY_INK_ATTN_PROBE_DUMP")) p.dump_dir = v;
+                if (const char* v = std::getenv("SPEEDY_INK_ATTN_PROBE_DUMP_VISIT")) p.dump_visit = std::atoi(v);
                 p.fp = std::fopen(p.path.c_str(), "a");
                 if (!p.fp) { std::fprintf(stderr, "[attn-probe] cannot open %s: probe off\n", p.path.c_str()); p.on = false; }
                 else std::fprintf(stderr, "[attn-probe] ON -> %s (every %d, max %d records, min ctx %d, needle %d:%d)\n", p.path.c_str(), p.every, p.max_rec, p.min_ctx, p.needle_lo, p.needle_hi);
@@ -248,7 +248,7 @@ struct InkAttnProbe {
         if (!on || n_rec >= max_rec || visit < 0 || visit >= 64) return;
         cudaStreamCaptureStatus cs = cudaStreamCaptureStatusNone;
         if (cudaStreamIsCapturing(st, &cs) == cudaSuccess && cs != cudaStreamCaptureStatusNone) {
-            if (!warned_graph) { std::fprintf(stderr, "[attn-probe] stream is being captured into a CUDA graph: probe skipped (use STRATA_INK_NO_GRAPH=1)\n"); warned_graph = true; }
+            if (!warned_graph) { std::fprintf(stderr, "[attn-probe] stream is being captured into a CUDA graph: probe skipped (use SPEEDY_INK_NO_GRAPH=1)\n"); warned_graph = true; }
             return;
         }
         const long long step = calls[visit]++;
@@ -427,4 +427,4 @@ struct InkAttnProbe {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

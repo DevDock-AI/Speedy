@@ -2,369 +2,369 @@
 // The kernel-library entry points with no Metal implementation yet: each stops the engine with its name
 // (metal/src/engine/missing.cpp).  Regenerate after porting one.
 
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/cvec.hpp"
-#include "strata/kernels/dequant_bf16.hpp"
-#include "strata/kernels/dequant_s2.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/fused_gdn.hpp"
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/gdn.hpp"
-#include "strata/kernels/gfx_arch.hpp"
-#include "strata/kernels/gr.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/kv_stream.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/native_flash_attn.hpp"
-#include "strata/kernels/native_gdn.hpp"
-#include "strata/kernels/native_gdn_preprocess.hpp"
-#include "strata/kernels/native_gr_norm.hpp"
-#include "strata/kernels/native_gr_postops.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_moe.hpp"
-#include "strata/kernels/native_ple_postops.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/native_qsa_indexer.hpp"
-#include "strata/kernels/native_qsa_score.hpp"
-#include "strata/kernels/native_rope.hpp"
-#include "strata/kernels/native_router.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/pdl.hpp"
-#include "strata/kernels/ple.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/qsa_prompt_attn.hpp"
-#include "strata/kernels/qsa_select.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/rope_scaling.hpp"
-#include "strata/kernels/route_prior.hpp"
-#include "strata/kernels/router_top10.hpp"
-#include "strata/kernels/s2_expert_grouped.hpp"
-#include "strata/kernels/s2_gemv.hpp"
-#include "strata/kernels/s2_gemv_q8.hpp"
-#include "strata/kernels/s_gemv.hpp"
-#include "strata/kernels/sampler.hpp"
-#include "strata/kernels/shared_expert.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/kernels/cpu/expert.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/iq_avx1.hpp"
-#include "strata/kernels/cpu/iq_avx2.hpp"
-#include "strata/kernels/cpu/iq_avx512.hpp"
-#include "strata/kernels/cpu/kq_avx1.hpp"
-#include "strata/kernels/cpu/kq_avx2.hpp"
-#include "strata/kernels/cpu/native_expert.hpp"
-#include "strata/kernels/cpu/pool.hpp"
-#include "strata/prefill/gemm.hpp"
-#include "strata/prefill/kernels.hpp"
-#include "strata/prefill/moe_fused.hpp"
-#include "strata/prefill/moe_fused_iq.hpp"
-#include "strata/prefill/moe_mmq.hpp"
-#include "strata/prefill/prefill.hpp"
-#include "strata/prefill/share_rules.hpp"
-#include "strata/prefill/xmx_moe.hpp"
-#include "strata/core/arch_defaults.hpp"
-#include "strata/core/batch_rows.hpp"
-#include "strata/core/conversation_buffer.hpp"
-#include "strata/core/conversation_cache.hpp"
-#include "strata/core/conversation_file.hpp"
-#include "strata/core/conversation_memory.hpp"
-#include "strata/core/conversation_snapshot.hpp"
-#include "strata/core/coupled_draft.hpp"
-#include "strata/core/device.hpp"
-#include "strata/core/dma_batch.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/core/exchange_storage.hpp"
-#include "strata/core/expert_cache.hpp"
-#include "strata/core/expert_source.hpp"
-#include "strata/core/foresight_swap.hpp"
-#include "strata/core/graph.hpp"
-#include "strata/core/hit_hook.hpp"
-#include "strata/core/layer.hpp"
-#include "strata/core/layout.hpp"
-#include "strata/core/logit_bias.hpp"
-#include "strata/core/mtp.hpp"
-#include "strata/core/native_dense.hpp"
-#include "strata/core/native_head.hpp"
-#include "strata/core/on_device.hpp"
-#include "strata/core/peer_experts.hpp"
-#include "strata/core/pinned.hpp"
-#include "strata/core/pinned_ring.hpp"
-#include "strata/core/progress.hpp"
-#include "strata/core/remote_expert_opt.hpp"
-#include "strata/core/remote_experts.hpp"
-#include "strata/core/session.hpp"
-#include "strata/core/session_save_reclaim.hpp"
-#include "strata/core/spec_prob.hpp"
-#include "strata/core/verify.hpp"
-#include "strata/core/vmm.hpp"
-#include "strata/core/weights.hpp"
-#include "strata/platform/aux_cpus.hpp"
-#include "strata/platform/direct_file.hpp"
-#include "strata/platform/host_limits.hpp"
-#include "strata/platform/memory.hpp"
-#include "strata/ngram/ple_reader.hpp"
-#include "strata/spec/controller.hpp"
-#include "strata/spec/draft_policy.hpp"
-#include "strata/spec/draft_source.hpp"
-#include "strata/spec/suffix_drafter.hpp"
+#include "speedy/kernels/bf16_bits.hpp"
+#include "speedy/kernels/bf16_gemv.hpp"
+#include "speedy/kernels/cvec.hpp"
+#include "speedy/kernels/dequant_bf16.hpp"
+#include "speedy/kernels/dequant_s2.hpp"
+#include "speedy/kernels/elementwise.hpp"
+#include "speedy/kernels/f16_bits.hpp"
+#include "speedy/kernels/fused_gdn.hpp"
+#include "speedy/kernels/fused_gr.hpp"
+#include "speedy/kernels/gdn.hpp"
+#include "speedy/kernels/gfx_arch.hpp"
+#include "speedy/kernels/gr.hpp"
+#include "speedy/kernels/iq_kernels.hpp"
+#include "speedy/kernels/kv_q4.hpp"
+#include "speedy/kernels/kv_q8.hpp"
+#include "speedy/kernels/kv_stream.hpp"
+#include "speedy/kernels/mrope.hpp"
+#include "speedy/kernels/native_flash_attn.hpp"
+#include "speedy/kernels/native_gdn.hpp"
+#include "speedy/kernels/native_gdn_preprocess.hpp"
+#include "speedy/kernels/native_gr_norm.hpp"
+#include "speedy/kernels/native_gr_postops.hpp"
+#include "speedy/kernels/native_mmvq.hpp"
+#include "speedy/kernels/native_moe.hpp"
+#include "speedy/kernels/native_ple_postops.hpp"
+#include "speedy/kernels/native_qsa.hpp"
+#include "speedy/kernels/native_qsa_indexer.hpp"
+#include "speedy/kernels/native_qsa_score.hpp"
+#include "speedy/kernels/native_rope.hpp"
+#include "speedy/kernels/native_router.hpp"
+#include "speedy/kernels/ngram.hpp"
+#include "speedy/kernels/pdl.hpp"
+#include "speedy/kernels/ple.hpp"
+#include "speedy/kernels/qsa.hpp"
+#include "speedy/kernels/qsa_decode_attn.hpp"
+#include "speedy/kernels/qsa_prompt_attn.hpp"
+#include "speedy/kernels/qsa_select.hpp"
+#include "speedy/kernels/quantize_act.hpp"
+#include "speedy/kernels/rope.hpp"
+#include "speedy/kernels/rope_scaling.hpp"
+#include "speedy/kernels/route_prior.hpp"
+#include "speedy/kernels/router_top10.hpp"
+#include "speedy/kernels/s2_expert_grouped.hpp"
+#include "speedy/kernels/s2_gemv.hpp"
+#include "speedy/kernels/s2_gemv_q8.hpp"
+#include "speedy/kernels/s_gemv.hpp"
+#include "speedy/kernels/sampler.hpp"
+#include "speedy/kernels/shared_expert.hpp"
+#include "speedy/kernels/verify_kernels.hpp"
+#include "speedy/kernels/cpu/expert.hpp"
+#include "speedy/kernels/cpu/expert_layout.hpp"
+#include "speedy/kernels/cpu/iq_avx1.hpp"
+#include "speedy/kernels/cpu/iq_avx2.hpp"
+#include "speedy/kernels/cpu/iq_avx512.hpp"
+#include "speedy/kernels/cpu/kq_avx1.hpp"
+#include "speedy/kernels/cpu/kq_avx2.hpp"
+#include "speedy/kernels/cpu/native_expert.hpp"
+#include "speedy/kernels/cpu/pool.hpp"
+#include "speedy/prefill/gemm.hpp"
+#include "speedy/prefill/kernels.hpp"
+#include "speedy/prefill/moe_fused.hpp"
+#include "speedy/prefill/moe_fused_iq.hpp"
+#include "speedy/prefill/moe_mmq.hpp"
+#include "speedy/prefill/prefill.hpp"
+#include "speedy/prefill/share_rules.hpp"
+#include "speedy/prefill/xmx_moe.hpp"
+#include "speedy/core/arch_defaults.hpp"
+#include "speedy/core/batch_rows.hpp"
+#include "speedy/core/conversation_buffer.hpp"
+#include "speedy/core/conversation_cache.hpp"
+#include "speedy/core/conversation_file.hpp"
+#include "speedy/core/conversation_memory.hpp"
+#include "speedy/core/conversation_snapshot.hpp"
+#include "speedy/core/coupled_draft.hpp"
+#include "speedy/core/device.hpp"
+#include "speedy/core/dma_batch.hpp"
+#include "speedy/core/emulate.hpp"
+#include "speedy/core/exchange_storage.hpp"
+#include "speedy/core/expert_cache.hpp"
+#include "speedy/core/expert_source.hpp"
+#include "speedy/core/foresight_swap.hpp"
+#include "speedy/core/graph.hpp"
+#include "speedy/core/hit_hook.hpp"
+#include "speedy/core/layer.hpp"
+#include "speedy/core/layout.hpp"
+#include "speedy/core/logit_bias.hpp"
+#include "speedy/core/mtp.hpp"
+#include "speedy/core/native_dense.hpp"
+#include "speedy/core/native_head.hpp"
+#include "speedy/core/on_device.hpp"
+#include "speedy/core/peer_experts.hpp"
+#include "speedy/core/pinned.hpp"
+#include "speedy/core/pinned_ring.hpp"
+#include "speedy/core/progress.hpp"
+#include "speedy/core/remote_expert_opt.hpp"
+#include "speedy/core/remote_experts.hpp"
+#include "speedy/core/session.hpp"
+#include "speedy/core/session_save_reclaim.hpp"
+#include "speedy/core/spec_prob.hpp"
+#include "speedy/core/verify.hpp"
+#include "speedy/core/vmm.hpp"
+#include "speedy/core/weights.hpp"
+#include "speedy/platform/aux_cpus.hpp"
+#include "speedy/platform/direct_file.hpp"
+#include "speedy/platform/host_limits.hpp"
+#include "speedy/platform/memory.hpp"
+#include "speedy/ngram/ple_reader.hpp"
+#include "speedy/spec/controller.hpp"
+#include "speedy/spec/draft_policy.hpp"
+#include "speedy/spec/draft_source.hpp"
+#include "speedy/spec/suffix_drafter.hpp"
 #include <type_traits>
 
-namespace strata::metal_engine { void missing(const char* name); }
+namespace speedy::metal_engine { void missing(const char* name); }
 
-auto strata::core::RemoteExpertOpt::accumulate(const RemoteExperts & p0) -> void { strata::metal_engine::missing("strata::core::RemoteExpertOpt::accumulate"); }
-auto strata::core::RemoteExpertOpt::adapt(const std::vector<float> & p0, const std::vector<int32_t> & p1, const std::vector<std::pair<int32_t, int32_t>> & p2, int p3, ExpertSource & p4) -> bool { strata::metal_engine::missing("strata::core::RemoteExpertOpt::adapt"); return {}; }
-auto strata::core::RemoteExpertOpt::attach(RemoteExperts & p0) -> void { strata::metal_engine::missing("strata::core::RemoteExpertOpt::attach"); }
-auto strata::core::RemoteExpertOpt::begin(const float * p0, int p1, int p2) -> void { strata::metal_engine::missing("strata::core::RemoteExpertOpt::begin"); }
-auto strata::core::RemoteExpertOpt::combine(float * p0, float * p1, int p2, int p3, const uint32_t * p4, uint32_t p5, void * p6) const -> void { strata::metal_engine::missing("strata::core::RemoteExpertOpt::combine"); }
-auto strata::core::RemoteExpertOpt::copy_rows(float * p0, const float * p1, int p2, int p3, const int32_t * p4, const int32_t * p5, void * p6) const -> void { strata::metal_engine::missing("strata::core::RemoteExpertOpt::copy_rows"); }
-auto strata::core::RemoteExpertOpt::init(std::string & p0) -> bool { strata::metal_engine::missing("strata::core::RemoteExpertOpt::init"); return {}; }
-auto strata::core::RemoteExpertOpt::metadata_bytes() -> size_t { strata::metal_engine::missing("strata::core::RemoteExpertOpt::metadata_bytes"); return {}; }
-auto strata::core::RemoteExpertOpt::owns(int64_t p0, int32_t p1) const -> bool { strata::metal_engine::missing("strata::core::RemoteExpertOpt::owns"); return {}; }
-auto strata::core::RemoteExpertOpt::prepare(const RemoteExperts & p0, void * p1) const -> void { strata::metal_engine::missing("strata::core::RemoteExpertOpt::prepare"); }
-auto strata::core::RemoteExpertOpt::reduce(RemoteExperts & p0, const void * p1, std::string & p2) -> bool { strata::metal_engine::missing("strata::core::RemoteExpertOpt::reduce"); return {}; }
-strata::core::RemoteExpertOpt::~RemoteExpertOpt() { strata::metal_engine::missing("strata::core::RemoteExpertOpt::~RemoteExpertOpt"); }
-namespace strata::kernels { void add_inplace(float * p0, const float * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::add_inplace"); } }
-namespace strata::kernels { void add_streams_broadcast(const float * p0, const float * p1, float * p2, int64_t p3, int p4, int p5, void * p6) { strata::metal_engine::missing("strata::kernels::add_streams_broadcast"); } }
-namespace strata::kernels { void argmax_rows(const float * p0, int p1, int p2, void * p3, int32_t * p4, void * p5) { strata::metal_engine::missing("strata::kernels::argmax_rows"); } }
-namespace strata::kernels { bool argmax_rows_wanted() { strata::metal_engine::missing("strata::kernels::argmax_rows_wanted"); return {}; } }
-namespace strata::kernels { void bf16_gemv(const uint16_t * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::kernels::bf16_gemv"); } }
-namespace strata::kernels { void bf16_gemv_fp32_mmvf(const float * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::kernels::bf16_gemv_fp32_mmvf"); } }
-namespace strata::kernels { void bf16_gemv_fp32_mmvf_cols(const float * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, int p5, void * p6) { strata::metal_engine::missing("strata::kernels::bf16_gemv_fp32_mmvf_cols"); } }
-namespace strata::kernels { void bf16_gemv_fp32_mmvf_multi(const float * p0, int64_t p1, const uint16_t * p2, float * p3, int64_t p4, int64_t p5, int64_t p6, int p7, void * p8) { strata::metal_engine::missing("strata::kernels::bf16_gemv_fp32_mmvf_multi"); } }
-namespace strata::kernels { bool bf16_gemv_fp32_mmvf_multi_aux(const float * p0, int64_t p1, const uint16_t * p2, float * p3, int64_t p4, int64_t p5, int64_t p6, int p7, const uint16_t * p8, float * p9, int64_t p10, void * p11) { strata::metal_engine::missing("strata::kernels::bf16_gemv_fp32_mmvf_multi_aux"); return {}; } }
-namespace strata::kernels { void bf16_gemv_split(const uint16_t * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, int p5, void * p6) { strata::metal_engine::missing("strata::kernels::bf16_gemv_split"); } }
-namespace strata::kernels { void broadcast_streams(const float * p0, float * p1, int64_t p2, int p3, int p4, void * p5) { strata::metal_engine::missing("strata::kernels::broadcast_streams"); } }
-namespace strata::kernels { void copy_from_mapped(float * p0, const float * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::copy_from_mapped"); } }
-namespace strata::kernels { void copy_from_mapped_multi(const MappedCopy * p0, int p1, void * p2) { strata::metal_engine::missing("strata::kernels::copy_from_mapped_multi"); } }
-namespace strata::kernels { void copy_i32_from_mapped(int32_t * p0, const int32_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::copy_i32_from_mapped"); } }
-namespace strata::kernels { void copy_i32_from_mapped_unless(int32_t * p0, const int32_t * p1, long long p2, const uint32_t * p3, uint32_t p4, void * p5) { strata::metal_engine::missing("strata::kernels::copy_i32_from_mapped_unless"); } }
-namespace strata::kernels { void copy_indexed(float * p0, const float * p1, int64_t p2, const int32_t * p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::kernels::copy_indexed"); } }
-namespace strata::kernels { void copy_or_zero_from_mapped(float * p0, const float * p1, long long p2, const uint32_t * p3, uint32_t p4, void * p5) { strata::metal_engine::missing("strata::kernels::copy_or_zero_from_mapped"); } }
-namespace strata::kernels { void copy_row_to_first(const int32_t * p0, float * p1, int64_t p2, float * p3, int64_t p4, float * p5, int64_t p6, void * p7) { strata::metal_engine::missing("strata::kernels::copy_row_to_first"); } }
-namespace strata::kernels { void copy_rows_from_mapped(float * p0, const float * p1, int64_t p2, int64_t p3, const int32_t * p4, const int32_t * p5, void * p6) { strata::metal_engine::missing("strata::kernels::copy_rows_from_mapped"); } }
-namespace strata::kernels { void copy_rows_strided(float * p0, const float * p1, int64_t p2, int64_t p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::kernels::copy_rows_strided"); } }
-namespace strata::kernels { void coupled_draft_sample(float * p0, int p1, const int32_t * p2, const int32_t * p3, int p4, const SamplerParams * p5, int32_t * p6, int p7, int p8, const int32_t * p9, void * p10, int32_t * p11, float * p12, void * p13) { strata::metal_engine::missing("strata::kernels::coupled_draft_sample"); } }
-namespace strata::kernels { size_t coupled_draft_scratch_bytes(int p0) { strata::metal_engine::missing("strata::kernels::coupled_draft_scratch_bytes"); return {}; } }
-namespace strata::kernels { void coupled_draft_stage(const SamplerParams * p0, const int32_t * p1, SamplerParams * p2, int32_t * p3, int p4, void * p5) { strata::metal_engine::missing("strata::kernels::coupled_draft_stage"); } }
-namespace strata::kernels::cpu { void act_quant_q8_1(const float * p0, int p1, ActQ & p2) { strata::metal_engine::missing("strata::kernels::cpu::act_quant_q8_1"); } }
-namespace strata::kernels::cpu { void act_quant_q8_1_avx1(const float * p0, int p1, ActQ & p2) { strata::metal_engine::missing("strata::kernels::cpu::act_quant_q8_1_avx1"); } }
-namespace strata::kernels::cpu { void act_quant_q8_1_avx2(const float * p0, int p1, ActQ & p2) { strata::metal_engine::missing("strata::kernels::cpu::act_quant_q8_1_avx2"); } }
-namespace strata::kernels::cpu { void bf16_rows_dot_multi(const uint16_t * p0, int p1, int p2, const float * p3, int p4, float * p5) { strata::metal_engine::missing("strata::kernels::cpu::bf16_rows_dot_multi"); } }
-namespace strata::kernels::cpu { void bf16_rows_dot_multi_avx1(const uint16_t * p0, int p1, int p2, const float * p3, int p4, float * p5) { strata::metal_engine::missing("strata::kernels::cpu::bf16_rows_dot_multi_avx1"); } }
-namespace strata::kernels::cpu { void iq128_down_rows(int p0, const uint8_t * p1, size_t p2, int p3, const void *const * p4, int p5, float *const * p6, int p7, int p8) { strata::metal_engine::missing("strata::kernels::cpu::iq128_down_rows"); } }
-namespace strata::kernels::cpu { bool iq128_down_supported(int p0) noexcept { strata::metal_engine::missing("strata::kernels::cpu::iq128_down_supported"); return {}; } }
-namespace strata::kernels::cpu { void iq128_gu_rows(int p0, const uint8_t * p1, size_t p2, size_t p3, int p4, const void *const * p5, int p6, float *const * p7, int p8, int p9) { strata::metal_engine::missing("strata::kernels::cpu::iq128_gu_rows"); } }
-namespace strata::kernels::cpu { bool iq128_supported(int p0) noexcept { strata::metal_engine::missing("strata::kernels::cpu::iq128_supported"); return {}; } }
-namespace strata::kernels::cpu { void iq256_gu_rows(int p0, const uint8_t * p1, size_t p2, size_t p3, int p4, const void *const * p5, int p6, float *const * p7, int p8, int p9) { strata::metal_engine::missing("strata::kernels::cpu::iq256_gu_rows"); } }
-namespace strata::kernels::cpu { void iq4nl256_down_rows(const uint8_t * p0, size_t p1, int p2, const void *const * p3, int p4, float *const * p5, int p6, int p7) { strata::metal_engine::missing("strata::kernels::cpu::iq4nl256_down_rows"); } }
-namespace strata::kernels::cpu { void iq512_gu_rows(int p0, const uint8_t * p1, size_t p2, size_t p3, int p4, const void *const * p5, int p6, float *const * p7, int p8, int p9) { strata::metal_engine::missing("strata::kernels::cpu::iq512_gu_rows"); } }
-namespace strata::kernels::cpu { void kq256_gu_rows(int p0, const uint8_t * p1, size_t p2, size_t p3, int p4, const void *const * p5, int p6, float *const * p7, int p8, int p9) { strata::metal_engine::missing("strata::kernels::cpu::kq256_gu_rows"); } }
-namespace strata::kernels::cpu { void kq256_rows(int p0, const uint8_t * p1, size_t p2, int p3, const void *const * p4, int p5, float *const * p6, int p7, int p8) { strata::metal_engine::missing("strata::kernels::cpu::kq256_rows"); } }
-namespace strata::kernels::cpu { void q2_0_gguf_rows_multi(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { strata::metal_engine::missing("strata::kernels::cpu::q2_0_gguf_rows_multi"); } }
-namespace strata::kernels::cpu { void q2_0_gguf_rows_multi_avx1(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { strata::metal_engine::missing("strata::kernels::cpu::q2_0_gguf_rows_multi_avx1"); } }
-namespace strata::kernels::cpu { void q2_0_gguf_rows_multi_avx1_legacy(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { strata::metal_engine::missing("strata::kernels::cpu::q2_0_gguf_rows_multi_avx1_legacy"); } }
-namespace strata::kernels::cpu { void q2_0_gguf_rows_multi_avx2(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { strata::metal_engine::missing("strata::kernels::cpu::q2_0_gguf_rows_multi_avx2"); } }
-namespace strata::kernels::cpu { void q2_0_gguf_rows_multi_avx2_legacy(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { strata::metal_engine::missing("strata::kernels::cpu::q2_0_gguf_rows_multi_avx2_legacy"); } }
-namespace strata::kernels::cpu { void q8k_quant_avx1(const float * p0, void * p1, int64_t p2) { strata::metal_engine::missing("strata::kernels::cpu::q8k_quant_avx1"); } }
-namespace strata::kernels::cpu { void q8k_quant_avx2(const float * p0, void * p1, int64_t p2) { strata::metal_engine::missing("strata::kernels::cpu::q8k_quant_avx2"); } }
-namespace strata::kernels::cpu { void s2_expert_down_rows(const uint8_t * p0, const ActQ & p1, float * p2, int p3, int p4) { strata::metal_engine::missing("strata::kernels::cpu::s2_expert_down_rows"); } }
-namespace strata::kernels::cpu { void s2_expert_down_rows_multi(const uint8_t * p0, const ActQ *const * p1, int p2, float *const * p3, int p4, int p5) { strata::metal_engine::missing("strata::kernels::cpu::s2_expert_down_rows_multi"); } }
-namespace strata::kernels::cpu { void s2_expert_gu_rows(const uint8_t * p0, const ActQ & p1, float * p2, int p3, int p4) { strata::metal_engine::missing("strata::kernels::cpu::s2_expert_gu_rows"); } }
-namespace strata::kernels::cpu { void s2_expert_gu_rows_multi(const uint8_t * p0, const ActQ *const * p1, int p2, float *const * p3, int p4, int p5) { strata::metal_engine::missing("strata::kernels::cpu::s2_expert_gu_rows_multi"); } }
-namespace strata::kernels::cpu { void s2_expert_vnni_q(const uint8_t * p0, const ActQ & p1, float * p2, ExpertScratch & p3) { strata::metal_engine::missing("strata::kernels::cpu::s2_expert_vnni_q"); } }
-namespace strata::kernels { void cvec_apply(float * p0, int64_t p1, int64_t p2, int64_t p3, const float * p4, int64_t p5, const float * p6, int64_t p7, bool p8, void * p9) { strata::metal_engine::missing("strata::kernels::cvec_apply"); } }
-namespace strata::kernels { bool cvec_replicate(std::string & p0) { strata::metal_engine::missing("strata::kernels::cvec_replicate"); return {}; } }
-namespace strata::kernels { void cvec_set_enabled(bool p0) { strata::metal_engine::missing("strata::kernels::cvec_set_enabled"); } }
-namespace strata::kernels { bool cvec_tables(const float ** p0, const float ** p1, const int ** p2) { strata::metal_engine::missing("strata::kernels::cvec_tables"); return {}; } }
-namespace strata::kernels { bool cvec_upload(const std::vector<float> & p0, const std::vector<float> & p1, int p2, int p3, int p4, int64_t p5, int64_t p6, std::string & p7) { strata::metal_engine::missing("strata::kernels::cvec_upload"); return {}; } }
-namespace strata::kernels { void doorbell_publish(const float * p0, const int32_t * p1, const float * p2, int64_t p3, int64_t p4, float * p5, int32_t * p6, float * p7, uint32_t * p8, void * p9) { strata::metal_engine::missing("strata::kernels::doorbell_publish"); } }
-namespace strata::kernels { void doorbell_publish_res(const float * p0, const int32_t * p1, const int32_t * p2, int p3, int64_t p4, int64_t p5, float * p6, int32_t * p7, uint32_t * p8, void * p9) { strata::metal_engine::missing("strata::kernels::doorbell_publish_res"); } }
-namespace strata::kernels { void doorbell_ring(uint32_t * p0, void * p1) { strata::metal_engine::missing("strata::kernels::doorbell_ring"); } }
-namespace strata::kernels { void doorbell_wait(const uint32_t * p0, const uint32_t * p1, void * p2) { strata::metal_engine::missing("strata::kernels::doorbell_wait"); } }
-namespace strata::kernels { void embedding_gather(const uint8_t * p0, const float * p1, const float * p2, int64_t p3, int p4, int p5, int p6, float * p7, void * p8) { strata::metal_engine::missing("strata::kernels::embedding_gather"); } }
-namespace strata::kernels { void embedding_gather_dev(const uint8_t * p0, const float * p1, const float * p2, const int32_t * p3, int p4, int64_t p5, int p6, int p7, int p8, uint64_t p9, uint64_t p10, float * p11, void * p12) { strata::metal_engine::missing("strata::kernels::embedding_gather_dev"); } }
-namespace strata::kernels { void f32_to_bf16_bulk(const float * p0, uint16_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::f32_to_bf16_bulk"); } }
-namespace strata::kernels { void fetch_blobs(const unsigned long long * p0, const int32_t * p1, uint8_t * p2, int64_t p3, int p4, void * p5, const unsigned long long * p6) { strata::metal_engine::missing("strata::kernels::fetch_blobs"); } }
-namespace strata::kernels { void force_token(int32_t * p0, const int32_t * p1, int p2, void * p3) { strata::metal_engine::missing("strata::kernels::force_token"); } }
-namespace strata::kernels { void fused_gdn_ab(const float * p0, const uint16_t * p1, const uint16_t * p2, const float * p3, const float * p4, float * p5, float * p6, int p7, int p8, void * p9) { strata::metal_engine::missing("strata::kernels::fused_gdn_ab"); } }
-namespace strata::kernels { void fused_gdn_conv_l2(float * p0, const float * p1, const float * p2, float * p3, int p4, int p5, float p6, void * p7) { strata::metal_engine::missing("strata::kernels::fused_gdn_conv_l2"); } }
-namespace strata::kernels { void fused_gdn_step_norm(float * p0, const float * p1, const float * p2, const float * p3, const float * p4, const float * p5, const float * p6, const float * p7, float p8, float * p9, int p10, int p11, void * p12) { strata::metal_engine::missing("strata::kernels::fused_gdn_step_norm"); } }
-namespace strata::kernels { void fused_gr_dequant_q8_0(const uint8_t * p0, uint16_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::fused_gr_dequant_q8_0"); } }
-namespace strata::kernels { void fused_gr_quantize_q8_0(const uint16_t * p0, uint8_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::fused_gr_quantize_q8_0"); } }
-namespace strata::kernels { void fused_gr_read(const FusedGrArgs & p0, void * p1) { strata::metal_engine::missing("strata::kernels::fused_gr_read"); } }
-namespace strata::kernels { bool fused_gr_read_multi(const FusedGrArgs * p0, int p1, float * p2, void * p3, unsigned long long * p4, int p5) { strata::metal_engine::missing("strata::kernels::fused_gr_read_multi"); return {}; } }
-namespace strata::kernels { bool fused_gr_supported(int64_t p0, int64_t p1, int64_t p2) { strata::metal_engine::missing("strata::kernels::fused_gr_supported"); return {}; } }
-namespace strata::kernels { void fwht256_cuda(const float * p0, float * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::fwht256_cuda"); } }
-namespace strata::kernels { void gdn_ab_multi(const float * p0, const uint16_t * p1, const uint16_t * p2, const float * p3, const float * p4, float * p5, float * p6, int p7, int p8, int p9, void * p10) { strata::metal_engine::missing("strata::kernels::gdn_ab_multi"); } }
-namespace strata::kernels { void gdn_beta_gate(float * p0, int64_t p1, void * p2) { strata::metal_engine::missing("strata::kernels::gdn_beta_gate"); } }
-namespace strata::kernels { void gdn_conv_commit(float * p0, const float * p1, int p2, const int32_t * p3, void * p4) { strata::metal_engine::missing("strata::kernels::gdn_conv_commit"); } }
-namespace strata::kernels { void gdn_conv_l2_multi(const float * p0, const float * p1, const float * p2, float * p3, int p4, int p5, float p6, int p7, void * p8, int p9, bool p10) { strata::metal_engine::missing("strata::kernels::gdn_conv_l2_multi"); } }
-namespace strata::kernels { void gdn_conv_step(float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, void * p6) { strata::metal_engine::missing("strata::kernels::gdn_conv_step"); } }
-namespace strata::kernels { void gdn_gate(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, void * p6) { strata::metal_engine::missing("strata::kernels::gdn_gate"); } }
-namespace strata::kernels { void gdn_l2_norm(float * p0, int64_t p1, int64_t p2, float p3, void * p4) { strata::metal_engine::missing("strata::kernels::gdn_l2_norm"); } }
-namespace strata::kernels { void gdn_out_norm(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, float p6, void * p7) { strata::metal_engine::missing("strata::kernels::gdn_out_norm"); } }
-namespace strata::kernels { void gdn_step(float * p0, const float * p1, const float * p2, const float * p3, const float * p4, const float * p5, float * p6, const GdnShapes & p7, void * p8) { strata::metal_engine::missing("strata::kernels::gdn_step"); } }
-namespace strata::kernels { void gdn_step_norm_multi(float * p0, const float * p1, int p2, const float * p3, const float * p4, const float * p5, const float * p6, float p7, float * p8, int p9, int p10, int p11, const int32_t * p12, void * p13, int p14, void * p15) { strata::metal_engine::missing("strata::kernels::gdn_step_norm_multi"); } }
-namespace strata::kernels { void gpu_noop(void * p0) { strata::metal_engine::missing("strata::kernels::gpu_noop"); } }
-namespace strata::kernels { void gpu_stamp(unsigned long long * p0, int p1, void * p2) { strata::metal_engine::missing("strata::kernels::gpu_stamp"); } }
-namespace strata::kernels { void gr_read(const float * p0, const float * p1, const uint16_t * p2, const uint16_t * p3, const uint16_t * p4, float p5, const GrShapes & p6, const GrWorkspace & p7, float * p8, float * p9, void * p10) { strata::metal_engine::missing("strata::kernels::gr_read"); } }
-namespace strata::kernels { void gr_write(const float * p0, const float * p1, const float * p2, const GrShapes & p3, float * p4, void * p5) { strata::metal_engine::missing("strata::kernels::gr_write"); } }
-namespace strata::kernels { void gr_write_multi(const float * p0, const float * p1, const float * p2, const GrShapes & p3, float * p4, int p5, void * p6) { strata::metal_engine::missing("strata::kernels::gr_write_multi"); } }
-namespace strata::kernels { void indexer_key_append(const float * p0, const int32_t * p1, int32_t p2, const float * p3, float p4, const QsaIndexerBuffers & p5, const QsaShapes & p6, const float * p7, const float * p8, void * p9) { strata::metal_engine::missing("strata::kernels::indexer_key_append"); } }
-namespace strata::kernels { void iq_dequant_f16(int p0, const void * p1, int64_t p2, uint16_t * p3, void * p4) { strata::metal_engine::missing("strata::kernels::iq_dequant_f16"); } }
-namespace strata::kernels { void iq_dequant_f32(int p0, const void * p1, int64_t p2, float * p3, void * p4) { strata::metal_engine::missing("strata::kernels::iq_dequant_f32"); } }
-namespace strata::kernels { void iq_dequant_gu_f16(int p0, const void * p1, const void * p2, int64_t p3, int64_t p4, uint16_t * p5, void * p6) { strata::metal_engine::missing("strata::kernels::iq_dequant_gu_f16"); } }
-namespace strata::kernels { void iq_embed_rows(int p0, const void * p1, size_t p2, const int32_t * p3, int64_t p4, int64_t p5, float * p6, void * p7) { strata::metal_engine::missing("strata::kernels::iq_embed_rows"); } }
-namespace strata::kernels { void kv_append_q4(uint8_t * p0, uint8_t * p1, const int32_t * p2, int64_t p3, int64_t p4, const float * p5, const float * p6, const QsaShapes & p7, void * p8, const KvHostPools * p9, const KvHostPools * p10) { strata::metal_engine::missing("strata::kernels::kv_append_q4"); } }
-namespace strata::kernels { void kv_append_q4_step(uint8_t * p0, uint8_t * p1, const int32_t * p2, const int32_t * p3, const float * p4, const float * p5, const QsaShapes & p6, void * p7, const KvHostPools * p8) { strata::metal_engine::missing("strata::kernels::kv_append_q4_step"); } }
-namespace strata::kernels { void kv_append_q4_steps(uint8_t * p0, uint8_t * p1, const int32_t * p2, const int32_t * p3, int p4, int p5, const float * p6, const float * p7, const QsaShapes & p8, void * p9, const KvHostPools * p10) { strata::metal_engine::missing("strata::kernels::kv_append_q4_steps"); } }
-namespace strata::kernels { void kv_append_q8_step(int8_t * p0, int8_t * p1, uint16_t * p2, uint16_t * p3, const int32_t * p4, const int32_t * p5, const float * p6, const float * p7, const QsaShapes & p8, void * p9, const KvHostPools * p10) { strata::metal_engine::missing("strata::kernels::kv_append_q8_step"); } }
-namespace strata::kernels { void kv_append_q8_steps(int8_t * p0, int8_t * p1, uint16_t * p2, uint16_t * p3, const int32_t * p4, const int32_t * p5, int p6, const float * p7, const float * p8, int p9, int p10, const QsaShapes & p11, void * p12, const KvHostPools * p13) { strata::metal_engine::missing("strata::kernels::kv_append_q8_steps"); } }
-namespace strata::kernels { void kv_append_step(uint16_t * p0, uint16_t * p1, const int32_t * p2, const int32_t * p3, const float * p4, const float * p5, const QsaShapes & p6, void * p7, const KvHostPools * p8) { strata::metal_engine::missing("strata::kernels::kv_append_step"); } }
-namespace strata::kernels { uint64_t kv_block_bytes(const QsaShapes & p0, int p1) { strata::metal_engine::missing("strata::kernels::kv_block_bytes"); return {}; } }
-namespace strata::kernels { void kv_gather_q4_step(const uint8_t * p0, const uint8_t * p1, const int32_t * p2, const int32_t * p3, const int32_t * p4, int64_t p5, const QsaShapes & p6, uint16_t * p7, uint16_t * p8, void * p9) { strata::metal_engine::missing("strata::kernels::kv_gather_q4_step"); } }
-namespace strata::kernels { void kv_gather_q8_step(const int8_t * p0, const int8_t * p1, const uint16_t * p2, const uint16_t * p3, const int32_t * p4, const int32_t * p5, const int32_t * p6, int64_t p7, const QsaShapes & p8, uint16_t * p9, uint16_t * p10, void * p11) { strata::metal_engine::missing("strata::kernels::kv_gather_q8_step"); } }
-namespace strata::kernels { void kv_gather_step(const uint16_t * p0, const uint16_t * p1, const int32_t * p2, const int32_t * p3, const int32_t * p4, int64_t p5, const QsaShapes & p6, uint16_t * p7, uint16_t * p8, void * p9) { strata::metal_engine::missing("strata::kernels::kv_gather_step"); } }
-namespace strata::kernels { void kv_ring_restore(const QsaAttnPools & p0, const KvHostPools & p1, int p2, int64_t p3, int64_t p4, int64_t p5, const QsaShapes & p6, void * p7) { strata::metal_engine::missing("strata::kernels::kv_ring_restore"); } }
-namespace strata::kernels { void kv_ring_table(int32_t * p0, int64_t p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::kv_ring_table"); } }
-namespace strata::kernels { void kv_stage_from_host(const QsaAttnPools & p0, const KvHostPools & p1, int p2, int64_t p3, const QsaShapes & p4, void * p5) { strata::metal_engine::missing("strata::kernels::kv_stage_from_host"); } }
-namespace strata::kernels { KvStreamCounters kv_stream_counters(const KvStreamMap & p0) { strata::metal_engine::missing("strata::kernels::kv_stream_counters"); return {}; } }
-namespace strata::kernels { void kv_stream_reset(const KvStreamMap & p0, void * p1) { strata::metal_engine::missing("strata::kernels::kv_stream_reset"); } }
-namespace strata::kernels { void kv_stream_resolve(const KvStreamMap & p0, const QsaAttnPools & p1, const KvHostPools & p2, int p3, const int32_t * p4, const int32_t * p5, int64_t p6, int64_t p7, const QsaShapes & p8, void * p9) { strata::metal_engine::missing("strata::kernels::kv_stream_resolve"); } }
-namespace strata::kernels { void logits_nonfinite_rows(const float * p0, int p1, int p2, uint32_t * p3, void * p4) { strata::metal_engine::missing("strata::kernels::logits_nonfinite_rows"); } }
-namespace strata::kernels { void map_ids(int32_t * p0, const int32_t * p1, int p2, void * p3) { strata::metal_engine::missing("strata::kernels::map_ids"); } }
-namespace strata::kernels { void moe_combine(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, void * p6) { strata::metal_engine::missing("strata::kernels::moe_combine"); } }
-namespace strata::kernels { void moe_group_resident(const int32_t * p0, int p1, int p2, const uint8_t * p3, int64_t p4, unsigned long long * p5, int32_t * p6, int32_t * p7, int32_t * p8, int32_t * p9, void * p10) { strata::metal_engine::missing("strata::kernels::moe_group_resident"); } }
-namespace strata::kernels { void moe_grouped_s2(const unsigned long long * p0, const int32_t * p1, const int32_t * p2, const int32_t * p3, const int32_t * p4, int64_t p5, int64_t p6, const uint8_t * p7, const float * p8, void * p9, float * p10, void * p11) { strata::metal_engine::missing("strata::kernels::moe_grouped_s2"); } }
-namespace strata::kernels { void moe_hit_add(float * p0, const float * p1, const int32_t * p2, const int32_t * p3, int64_t p4, int64_t p5, void * p6) { strata::metal_engine::missing("strata::kernels::moe_hit_add"); } }
-namespace strata::kernels { void moe_hit_grouped_s2(const uint8_t * p0, const int32_t * p1, const int32_t * p2, int64_t p3, int64_t p4, const uint8_t * p5, void * p6, float * p7, void * p8, const float * p9) { strata::metal_engine::missing("strata::kernels::moe_hit_grouped_s2"); } }
-namespace strata::kernels { void moe_hit_grouped_s2_cpu_order(const uint8_t * p0, const int32_t * p1, const int32_t * p2, int64_t p3, int64_t p4, const uint8_t * p5, void * p6, float * p7, void * p8, const float * p9, float * p10) { strata::metal_engine::missing("strata::kernels::moe_hit_grouped_s2_cpu_order"); } }
-namespace strata::kernels { void moe_hit_grouped_s2_dev(const uint8_t * p0, const int32_t * p1, const int32_t * p2, const int32_t * p3, int64_t p4, int64_t p5, const uint8_t * p6, void * p7, float * p8, void * p9, const float * p10) { strata::metal_engine::missing("strata::kernels::moe_hit_grouped_s2_dev"); } }
-namespace strata::kernels { void moe_hit_select(const int32_t * p0, const int32_t * p1, int p2, int p3, int32_t * p4, int32_t * p5, int32_t * p6, void * p7) { strata::metal_engine::missing("strata::kernels::moe_hit_select"); } }
-namespace strata::kernels { void mtp_select(const float * p0, int64_t p1, const int32_t * p2, const int32_t * p3, float * p4, int32_t * p5, int32_t * p6, int p7, void * p8, const float * p9, float * p10) { strata::metal_engine::missing("strata::kernels::mtp_select"); } }
-namespace strata::kernels { bool multi_block_head_ops() { strata::metal_engine::missing("strata::kernels::multi_block_head_ops"); return {}; } }
-namespace strata::kernels { void native_expert_grouped(const NativeExpertLayout & p0, const unsigned long long * p1, const int32_t * p2, const int32_t * p3, const int32_t * p4, const int32_t * p5, int64_t p6, int64_t p7, const void * p8, void * p9, float * p10, void * p11, int64_t p12) { strata::metal_engine::missing("strata::kernels::native_expert_grouped"); } }
-namespace strata::kernels { void native_flash_attn_short_step(const float * p0, const uint16_t * p1, const uint16_t * p2, const int32_t * p3, int64_t p4, int p5, const QsaShapes & p6, float * p7, int32_t * p8, const uint16_t * p9, void * p10) { strata::metal_engine::missing("strata::kernels::native_flash_attn_short_step"); } }
-namespace strata::kernels { void native_gdn_beta_gate(float * p0, int64_t p1, void * p2) { strata::metal_engine::missing("strata::kernels::native_gdn_beta_gate"); } }
-namespace strata::kernels { void native_gdn_conv_silu(float * p0, const float * p1, const float * p2, float * p3, float * p4, int64_t p5, int64_t p6, void * p7) { strata::metal_engine::missing("strata::kernels::native_gdn_conv_silu"); } }
-namespace strata::kernels { void native_gdn_gate(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::kernels::native_gdn_gate"); } }
-namespace strata::kernels { void native_gdn_l2_norm(float * p0, int64_t p1, int64_t p2, float p3, void * p4) { strata::metal_engine::missing("strata::kernels::native_gdn_l2_norm"); } }
-namespace strata::kernels { void native_gdn_out_norm(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, float p6, void * p7) { strata::metal_engine::missing("strata::kernels::native_gdn_out_norm"); } }
-namespace strata::kernels { void native_gdn_step(float * p0, const float * p1, const float * p2, const float * p3, const float * p4, const float * p5, float * p6, const GdnShapes & p7, void * p8) { strata::metal_engine::missing("strata::kernels::native_gdn_step"); } }
-namespace strata::kernels { void native_gr_post_multi(const float * p0, const float * p1, const float * p2, float * p3, int p4, int p5, int p6, long long p7, long long p8, long long p9, void * p10) { strata::metal_engine::missing("strata::kernels::native_gr_post_multi"); } }
-namespace strata::kernels { void native_mmvq(int p0, const void * p1, const void * p2, float * p3, int p4, int p5, int p6, void * p7) { strata::metal_engine::missing("strata::kernels::native_mmvq"); } }
-namespace strata::kernels { void native_mmvq_il(int p0, const void * p1, const void * p2, const void * p3, float * p4, int p5, int p6, int p7, void * p8) { strata::metal_engine::missing("strata::kernels::native_mmvq_il"); } }
-namespace strata::kernels { void native_moe_combine(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, void * p6) { strata::metal_engine::missing("strata::kernels::native_moe_combine"); } }
-namespace strata::kernels { void native_moe_combine_multi(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, int p6, void * p7) { strata::metal_engine::missing("strata::kernels::native_moe_combine_multi"); } }
-namespace strata::kernels { void native_moe_combine_multi_hits_gated(const float * p0, const float * p1, const float * p2, const float * p3, float * p4, int64_t p5, int64_t p6, int p7, void * p8) { strata::metal_engine::missing("strata::kernels::native_moe_combine_multi_hits_gated"); } }
-namespace strata::kernels { bool native_norm_rope_usable(int p0, int p1) { strata::metal_engine::missing("strata::kernels::native_norm_rope_usable"); return {}; } }
-namespace strata::kernels { void native_ple_postops_batch(float * p0, float * p1, const float * p2, float * p3, const PleWeights & p4, float * p5, float * p6, float * p7, int p8, void * p9) { strata::metal_engine::missing("strata::kernels::native_ple_postops_batch"); } }
-namespace strata::kernels { void native_ple_postops_batch_snap(float * p0, float * p1, const float * p2, float * p3, const PleWeights & p4, float * p5, float * p6, float * p7, int p8, float * p9, void * p10) { strata::metal_engine::missing("strata::kernels::native_ple_postops_batch_snap"); } }
-namespace strata::kernels { void native_q5_k_f32(const void * p0, const float * p1, void * p2, float * p3, int p4, int p5, int p6, void * p7) { strata::metal_engine::missing("strata::kernels::native_q5_k_f32"); } }
-namespace strata::kernels { bool native_q6_k_pack(const void * p0, int p1, int p2, const char * p3) { strata::metal_engine::missing("strata::kernels::native_q6_k_pack"); return {}; } }
-namespace strata::kernels { void native_q8_0_pack_host(const void * p0, void * p1, int p2, int p3) { strata::metal_engine::missing("strata::kernels::native_q8_0_pack_host"); } }
-namespace strata::kernels { void native_q8_0_packed_register(const void * p0, const void * p1, int p2, int p3) { strata::metal_engine::missing("strata::kernels::native_q8_0_packed_register"); } }
-namespace strata::kernels { void native_q8_0_packed_unregister(const void * p0) { strata::metal_engine::missing("strata::kernels::native_q8_0_packed_unregister"); } }
-namespace strata::kernels { void native_q8_1_interleave(const void * p0, void * p1, int p2, int p3, void * p4) { strata::metal_engine::missing("strata::kernels::native_q8_1_interleave"); } }
-namespace strata::kernels { void native_qsa_gate_apply(const float * p0, const float * p1, float * p2, int p3, int p4, void * p5) { strata::metal_engine::missing("strata::kernels::native_qsa_gate_apply"); } }
-namespace strata::kernels { void native_qsa_indexer_append(const float * p0, const int32_t * p1, int32_t p2, const float * p3, float p4, const QsaIndexerBuffers & p5, const QsaShapes & p6, int64_t p7, const RopeScaling & p8, void * p9) { strata::metal_engine::missing("strata::kernels::native_qsa_indexer_append"); } }
-namespace strata::kernels { void native_qsa_indexer_append_batch(const float * p0, int64_t p1, int64_t p2, int32_t p3, const float * p4, float p5, const QsaIndexerBuffers & p6, const QsaShapes & p7, int64_t p8, const RopeScaling & p9, void * p10) { strata::metal_engine::missing("strata::kernels::native_qsa_indexer_append_batch"); } }
-namespace strata::kernels { void native_qsa_indexer_append_steps(const float * p0, const int32_t * p1, int p2, int p3, int32_t p4, const float * p5, float p6, const QsaIndexerBuffers & p7, const QsaShapes & p8, int64_t p9, const RopeScaling & p10, void * p11) { strata::metal_engine::missing("strata::kernels::native_qsa_indexer_append_steps"); } }
-namespace strata::kernels { void native_qsa_rms_norm_grouped(const float * p0, const float * p1, float * p2, int p3, int p4, int p5, float p6, void * p7) { strata::metal_engine::missing("strata::kernels::native_qsa_rms_norm_grouped"); } }
-namespace strata::kernels { void native_qsa_rms_norm_rope(const float * p0, int p1, const float * p2, float * p3, int p4, int p5, int p6, float p7, const RopeScaling & p8, const int * p9, void * p10) { strata::metal_engine::missing("strata::kernels::native_qsa_rms_norm_rope"); } }
-namespace strata::kernels { void native_qsa_rms_norm_weighted(const float * p0, const float * p1, float * p2, int p3, int p4, float p5, void * p6) { strata::metal_engine::missing("strata::kernels::native_qsa_rms_norm_weighted"); } }
-namespace strata::kernels { void native_quantize_q8_1(const float * p0, void * p1, int p2, int p3, void * p4) { strata::metal_engine::missing("strata::kernels::native_quantize_q8_1"); } }
-namespace strata::kernels { void native_rope_apply(const float * p0, float * p1, int p2, int p3, int p4, const RopeScaling & p5, const int * p6, void * p7) { strata::metal_engine::missing("strata::kernels::native_rope_apply"); } }
-namespace strata::kernels { void native_route_resident(const float * p0, int32_t * p1, float * p2, const int32_t * p3, int p4, float p5, int p6, int p7, unsigned long long * p8, void * p9) { strata::metal_engine::missing("strata::kernels::native_route_resident"); } }
-namespace strata::kernels { void native_router_top10(const float * p0, int32_t * p1, float * p2, void * p3) { strata::metal_engine::missing("strata::kernels::native_router_top10"); } }
-namespace strata::kernels { void native_router_top10_multi(const float * p0, int32_t * p1, float * p2, int p3, void * p4) { strata::metal_engine::missing("strata::kernels::native_router_top10_multi"); } }
-namespace strata::kernels { bool & pdl_scope() { strata::metal_engine::missing("strata::kernels::pdl_scope"); static std::remove_cv_t<std::remove_reference_t<bool &>> s{}; return s; } }
-namespace strata::kernels { bool pdl_supported() { strata::metal_engine::missing("strata::kernels::pdl_supported"); return {}; } }
-namespace strata::kernels { void ple_block(const float * p0, const float * p1, const float * p2, const PleWeights & p3, PleOut & p4, void * p5, void * p6) { strata::metal_engine::missing("strata::kernels::ple_block"); } }
-namespace strata::kernels { void ple_block_projected(const float * p0, const float * p1, const float * p2, const float * p3, const PleWeights & p4, PleOut & p5, void * p6, void * p7) { strata::metal_engine::missing("strata::kernels::ple_block_projected"); } }
-namespace strata::kernels { void ple_history_advance(float * p0, const float * p1, void * p2) { strata::metal_engine::missing("strata::kernels::ple_history_advance"); } }
-namespace strata::kernels { void qsa_attend_step(const float * p0, const uint16_t * p1, const uint16_t * p2, const int32_t * p3, int64_t p4, const QsaShapes & p5, float * p6, float * p7, void * p8) { strata::metal_engine::missing("strata::kernels::qsa_attend_step"); } }
-namespace strata::kernels { void qsa_block_scores(const float * p0, const float * p1, const float * p2, const int32_t * p3, int64_t p4, int64_t p5, const QsaShapes & p6, float * p7, void * p8, int64_t p9) { strata::metal_engine::missing("strata::kernels::qsa_block_scores"); } }
-namespace strata::kernels { bool qsa_block_scores_tc(const float * p0, const float * p1, const float * p2, const int32_t * p3, int64_t p4, int64_t p5, const QsaShapes & p6, float * p7, void * p8, int64_t p9) { strata::metal_engine::missing("strata::kernels::qsa_block_scores_tc"); return {}; } }
-namespace strata::kernels { void qsa_block_topk(const float * p0, const int32_t * p1, int64_t p2, int64_t p3, int64_t p4, const QsaShapes & p5, int32_t * p6, void * p7, int64_t p8) { strata::metal_engine::missing("strata::kernels::qsa_block_topk"); } }
-namespace strata::kernels { void qsa_decode_attn_batch(const float * p0, const QsaAttnPools & p1, const int32_t * p2, const int32_t * p3, int64_t p4, const QsaShapes & p5, float * p6, float * p7, int64_t p8, void * p9) { strata::metal_engine::missing("strata::kernels::qsa_decode_attn_batch"); } }
-namespace strata::kernels { void qsa_decode_attn_step(const float * p0, const QsaAttnPools & p1, const int32_t * p2, const int32_t * p3, int64_t p4, const QsaShapes & p5, float * p6, float * p7, void * p8) { strata::metal_engine::missing("strata::kernels::qsa_decode_attn_step"); } }
-namespace strata::kernels { void qsa_gate_apply_f32(const float * p0, const float * p1, const QsaShapes & p2, float * p3, void * p4) { strata::metal_engine::missing("strata::kernels::qsa_gate_apply_f32"); } }
-namespace strata::kernels { void qsa_index_step(const float * p0, const float * p1, const float * p2, const QsaShapes & p3, const int32_t * p4, int64_t p5, float * p6, void * p7) { strata::metal_engine::missing("strata::kernels::qsa_index_step"); } }
-namespace strata::kernels { bool qsa_prompt_attn_batch(const float * p0, const QsaAttnPools & p1, const int32_t * p2, const int32_t * p3, int64_t p4, const QsaShapes & p5, float * p6, int64_t p7, void * p8) { strata::metal_engine::missing("strata::kernels::qsa_prompt_attn_batch"); return {}; } }
-namespace strata::kernels { void qsa_step_fill(int32_t * p0, int64_t p1, const QsaShapes & p2) { strata::metal_engine::missing("strata::kernels::qsa_step_fill"); } }
-namespace strata::kernels { void quantize_q8_0(const float * p0, uint8_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::quantize_q8_0"); } }
-namespace strata::kernels { void quantize_q8_0_scaled(const float * p0, uint8_t * p1, float * p2, int64_t p3, void * p4) { strata::metal_engine::missing("strata::kernels::quantize_q8_0_scaled"); } }
-namespace strata::kernels { void quantize_q8_1_rows(const float * p0, int64_t p1, int64_t p2, void * p3, void * p4) { strata::metal_engine::missing("strata::kernels::quantize_q8_1_rows"); } }
-namespace strata::kernels { void quantize_q8_K(const float * p0, uint8_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::kernels::quantize_q8_K"); } }
-namespace strata::kernels { void rebase_ptrs(unsigned long long * p0, const int32_t * p1, uint8_t * p2, int64_t p3, void * p4, const unsigned long long * p5) { strata::metal_engine::missing("strata::kernels::rebase_ptrs"); } }
-namespace strata::kernels { void resident_plan(const int32_t * p0, int p1, int p2, const int32_t * p3, int p4, const uint8_t * p5, const unsigned long long * p6, long long p7, int32_t * p8, long long p9, uint32_t * p10, uint32_t p11, void * p12, uint32_t * p13) { strata::metal_engine::missing("strata::kernels::resident_plan"); } }
-namespace strata::kernels { void rms_norm_weighted(float * p0, const float * p1, int64_t p2, int64_t p3, float p4, void * p5) { strata::metal_engine::missing("strata::kernels::rms_norm_weighted"); } }
-namespace strata::kernels { void rope_neox_apply(const float * p0, float * p1, int64_t p2, int p3, int p4, const float * p5, const float * p6, const int * p7, void * p8) { strata::metal_engine::missing("strata::kernels::rope_neox_apply"); } }
-namespace strata::kernels { void route_prior_top10(const float * p0, const int32_t * p1, float p2, int32_t * p3, float * p4, int p5, void * p6) { strata::metal_engine::missing("strata::kernels::route_prior_top10"); } }
-namespace strata::kernels { void router_top10(const float * p0, int p1, int p2, int p3, int * p4, float * p5, void * p6) { strata::metal_engine::missing("strata::kernels::router_top10"); } }
-namespace strata::kernels { void row_top_prob(const float * p0, int p1, int p2, const int32_t * p3, float * p4, void * p5) { strata::metal_engine::missing("strata::kernels::row_top_prob"); } }
-namespace strata::kernels { void row_top_prob_split(const float * p0, int p1, int p2, const int32_t * p3, float * p4, void * p5, void * p6) { strata::metal_engine::missing("strata::kernels::row_top_prob_split"); } }
-namespace strata::kernels { void s2_gemv_q8(const uint8_t * p0, const uint8_t * p1, const float * p2, float * p3, int64_t p4, int64_t p5, int p6, void * p7) { strata::metal_engine::missing("strata::kernels::s2_gemv_q8"); } }
-namespace strata::kernels { void s_gemv_q8_0_split(const uint8_t * p0, const uint8_t * p1, const float * p2, const float * p3, float * p4, int64_t p5, int64_t p6, const SForm & p7, void * p8) { strata::metal_engine::missing("strata::kernels::s_gemv_q8_0_split"); } }
-namespace strata::kernels { void s_gemv_q8k_split(const uint8_t * p0, const uint8_t * p1, const float * p2, const float * p3, float * p4, int64_t p5, int64_t p6, const SForm & p7, void * p8) { strata::metal_engine::missing("strata::kernels::s_gemv_q8k_split"); } }
-namespace strata::kernels { void sample_tokens(const float * p0, int p1, int p2, const int * p3, int p4, const SamplerParams & p5, int * p6, void * p7) { strata::metal_engine::missing("strata::kernels::sample_tokens"); } }
-namespace strata::kernels { void scale_inplace(float * p0, int64_t p1, float p2, void * p3) { strata::metal_engine::missing("strata::kernels::scale_inplace"); } }
-namespace strata::kernels { void scatter_rows_f32(const float * p0, float * p1, const int32_t * p2, int64_t p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::kernels::scatter_rows_f32"); } }
-namespace strata::kernels { void shared_expert(const uint8_t * p0, const uint8_t * p1, const uint16_t * p2, const SForm & p3, const uint8_t * p4, const float * p5, const float * p6, const SForm & p7, const uint8_t * p8, const float * p9, const float * p10, const SForm & p11, const uint8_t * p12, const float * p13, const float * p14, const uint16_t * p15, float * p16, float * p17, int64_t p18, int64_t p19, int p20, void * p21, const float * p22, const NativeSharedWeights * p23) { strata::metal_engine::missing("strata::kernels::shared_expert"); } }
-namespace strata::kernels { void shared_expert_multi(int p0, const float * p1, const uint16_t * p2, const NativeSharedWeights & p3, const uint16_t * p4, float * p5, float * p6, float * p7, float * p8, int64_t p9, int64_t p10, void * p11, const void * p12, int p13) { strata::metal_engine::missing("strata::kernels::shared_expert_multi"); } }
-namespace strata::kernels { void silu_inplace(float * p0, int64_t p1, void * p2) { strata::metal_engine::missing("strata::kernels::silu_inplace"); } }
-namespace strata::kernels { void spec_draft_sample(float * p0, int p1, const int32_t * p2, const int32_t * p3, int p4, const SamplerParams * p5, int32_t * p6, int p7, int p8, const int32_t * p9, void * p10, int32_t * p11, float * p12, int32_t * p13, int p14, float p15, void * p16) { strata::metal_engine::missing("strata::kernels::spec_draft_sample"); } }
-namespace strata::kernels { void topk_512_step(const float * p0, const QsaShapes & p1, int64_t p2, const int32_t * p3, int32_t * p4, void * p5) { strata::metal_engine::missing("strata::kernels::topk_512_step"); } }
-namespace strata::kernels { void wait_flag_ge(const uint32_t * p0, uint32_t p1, void * p2) { strata::metal_engine::missing("strata::kernels::wait_flag_ge"); } }
-namespace strata::kernels { void wait_flag_ge_or(const uint32_t * p0, uint32_t p1, const uint32_t * p2, void * p3) { strata::metal_engine::missing("strata::kernels::wait_flag_ge_or"); } }
-namespace strata::kernels { void window_ids(int32_t * p0, int p1, int p2, int32_t * p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::kernels::window_ids"); } }
-namespace strata::kernels { void window_ids_floor(int32_t * p0, int p1, int p2, int32_t * p3, int64_t p4, const int32_t * p5, void * p6) { strata::metal_engine::missing("strata::kernels::window_ids_floor"); } }
-auto strata::prefill::Gemm::bf16(const uint16_t * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, int64_t p5, int64_t p6, float p7, int64_t p8, bool p9) -> void { strata::metal_engine::missing("strata::prefill::Gemm::bf16"); }
-auto strata::prefill::Gemm::bf16_converts_x() const -> bool { strata::metal_engine::missing("strata::prefill::Gemm::bf16_converts_x"); return {}; }
-auto strata::prefill::Gemm::bf16_hcd_exact(const uint16_t * p0, int64_t p1, const uint16_t * p2, float * p3, int64_t p4, int64_t p5, int64_t p6) -> bool { strata::metal_engine::missing("strata::prefill::Gemm::bf16_hcd_exact"); return {}; }
-auto strata::prefill::Gemm::f16(const uint16_t * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, int64_t p5, int64_t p6, float p7) -> void { strata::metal_engine::missing("strata::prefill::Gemm::f16"); }
-auto strata::prefill::Gemm::native(const uint16_t * p0, int p1, const void * p2, float * p3, int64_t p4, int64_t p5, int64_t p6, int64_t p7, float p8, int64_t p9) -> void { strata::metal_engine::missing("strata::prefill::Gemm::native"); }
-auto strata::prefill::Gemm::rebind(uint16_t * p0, int64_t p1, void * p2, size_t p3) -> void { strata::metal_engine::missing("strata::prefill::Gemm::rebind"); }
-namespace strata::prefill { void blob_dequant_f16(const uint8_t * p0, uint16_t * p1, uint16_t * p2, void * p3) { strata::metal_engine::missing("strata::prefill::blob_dequant_f16"); } }
-namespace strata::prefill { void copy_f32_wide(float * p0, const float * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::prefill::copy_f32_wide"); } }
-namespace strata::prefill { void copy_i32(int32_t * p0, const int32_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::prefill::copy_i32"); } }
-namespace strata::prefill { void f16_to_f32_wide(float * p0, const uint16_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::prefill::f16_to_f32_wide"); } }
-namespace strata::prefill { void gate_attn(const float * p0, const float * p1, uint16_t * p2, int64_t p3, void * p4, int64_t p5) { strata::metal_engine::missing("strata::prefill::gate_attn"); } }
-namespace strata::prefill { void gather_rows16(const uint16_t * p0, const int32_t * p1, uint16_t * p2, int64_t p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::prefill::gather_rows16"); } }
-namespace strata::prefill { void gdn_conv(float * p0, const float * p1, const float * p2, float * p3, int64_t p4, float p5, void * p6) { strata::metal_engine::missing("strata::prefill::gdn_conv"); } }
-namespace strata::prefill { void gdn_gates(const float * p0, const float * p1, const float * p2, float * p3, float * p4, int64_t p5, void * p6) { strata::metal_engine::missing("strata::prefill::gdn_gates"); } }
-namespace strata::prefill { void gdn_recurrence(float * p0, const float * p1, const float * p2, const float * p3, const float * p4, const float * p5, float p6, float * p7, uint16_t * p8, int64_t p9, void * p10, int64_t p11) { strata::metal_engine::missing("strata::prefill::gdn_recurrence"); } }
-namespace strata::prefill { void gdn_recurrence_state_only(float * p0, const float * p1, const float * p2, const float * p3, float * p4, int64_t p5, void * p6) { strata::metal_engine::missing("strata::prefill::gdn_recurrence_state_only"); } }
-namespace strata::prefill { void gr_broadcast(const float * p0, float * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::prefill::gr_broadcast"); } }
-namespace strata::prefill { void gr_mix(const float * p0, const float * p1, float * p2, uint16_t * p3, int64_t p4, void * p5, uint16_t * p6, uint16_t * p7) { strata::metal_engine::missing("strata::prefill::gr_mix"); } }
-namespace strata::prefill { void gr_mix_r(const float * p0, const float * p1, const float * p2, const float * p3, float * p4, uint16_t * p5, int64_t p6, void * p7, uint16_t * p8, uint16_t * p9) { strata::metal_engine::missing("strata::prefill::gr_mix_r"); } }
-namespace strata::prefill { void gr_norm(const float * p0, const float * p1, float p2, float * p3, uint16_t * p4, int64_t p5, void * p6, uint16_t * p7) { strata::metal_engine::missing("strata::prefill::gr_norm"); } }
-namespace strata::prefill { void gr_norm_rs(const float * p0, const float * p1, float p2, float * p3, uint16_t * p4, int64_t p5, void * p6, uint16_t * p7, int64_t p8) { strata::metal_engine::missing("strata::prefill::gr_norm_rs"); } }
-namespace strata::prefill { void gr_silu(const float * p0, uint16_t * p1, int64_t p2, void * p3, uint16_t * p4) { strata::metal_engine::missing("strata::prefill::gr_silu"); } }
-namespace strata::prefill { bool gr_upmix(const uint16_t * p0, const uint16_t * p1, const float * p2, const float * p3, const float * p4, float * p5, uint16_t * p6, uint16_t * p7, int64_t p8, void * p9) { strata::metal_engine::missing("strata::prefill::gr_upmix"); return {}; } }
-namespace strata::prefill { void gr_write(float * p0, const float * p1, const float * p2, int64_t p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::prefill::gr_write"); } }
-namespace strata::prefill { void gr_write_cvec_norm_rs(float * p0, const float * p1, const float * p2, int64_t p3, const float * p4, const float * p5, const int * p6, int p7, const float * p8, float p9, float * p10, uint16_t * p11, int64_t p12, void * p13, uint16_t * p14, int64_t p15) { strata::metal_engine::missing("strata::prefill::gr_write_cvec_norm_rs"); } }
-namespace strata::prefill { void gr_write_norm_rs(float * p0, const float * p1, const float * p2, int64_t p3, const float * p4, float p5, float * p6, uint16_t * p7, int64_t p8, void * p9, uint16_t * p10, int64_t p11) { strata::metal_engine::missing("strata::prefill::gr_write_norm_rs"); } }
-namespace strata::prefill { void kv_append(const float * p0, const float * p1, int64_t p2, int64_t p3, const int32_t * p4, int64_t p5, uint16_t * p6, uint16_t * p7, int8_t * p8, int8_t * p9, uint16_t * p10, uint16_t * p11, void * p12, const strata::kernels::KvHostPools * p13, const strata::kernels::KvHostPools * p14) { strata::metal_engine::missing("strata::prefill::kv_append"); } }
-namespace strata::prefill { void moe_combine(const float * p0, const int32_t * p1, const float * p2, const float * p3, const float * p4, float * p5, int64_t p6, void * p7) { strata::metal_engine::missing("strata::prefill::moe_combine"); } }
-namespace strata::prefill { void moe_combine_peer(const float * p0, const int32_t * p1, const float * p2, const float * p3, const float * p4, const float * p5, int64_t p6, float * p7, int64_t p8, void * p9) { strata::metal_engine::missing("strata::prefill::moe_combine_peer"); } }
-namespace strata::prefill { void moe_combine_peer16(const float * p0, const int32_t * p1, const float * p2, const float * p3, const float * p4, const uint16_t * p5, int64_t p6, float * p7, int64_t p8, void * p9) { strata::metal_engine::missing("strata::prefill::moe_combine_peer16"); } }
-namespace strata::prefill { void peer_gather_add(float * p0, const float * p1, int64_t p2, const float * p3, const int32_t * p4, const int32_t * p5, const int32_t * p6, const int32_t * p7, int64_t p8, void * p9) { strata::metal_engine::missing("strata::prefill::peer_gather_add"); } }
-namespace strata::prefill { void peer_scatter_add(float * p0, const float * p1, const float * p2, const int32_t * p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::prefill::peer_scatter_add"); } }
-namespace strata::prefill { void rms_rows(float * p0, const float * p1, int64_t p2, int64_t p3, int64_t p4, float p5, void * p6) { strata::metal_engine::missing("strata::prefill::rms_rows"); } }
-namespace strata::prefill { void rope(float * p0, int64_t p1, int64_t p2, int64_t p3, int64_t p4, int64_t p5, const strata::kernels::RopeScaling & p6, void * p7) { strata::metal_engine::missing("strata::prefill::rope"); } }
-namespace strata::prefill { void round_f16(const float * p0, float * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::prefill::round_f16"); } }
-namespace strata::prefill { void route(const float * p0, int32_t * p1, float * p2, int64_t p3, int64_t p4, void * p5) { strata::metal_engine::missing("strata::prefill::route"); } }
-namespace strata::prefill { void split_q(const float * p0, float * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::prefill::split_q"); } }
-namespace strata::prefill { void sums_to_f16(const float * p0, uint16_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::prefill::sums_to_f16"); } }
-namespace strata::prefill { void swiglu_interleaved(const float * p0, uint16_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::prefill::swiglu_interleaved"); } }
-namespace strata::prefill { void swiglu_pair(const float * p0, const float * p1, uint16_t * p2, int64_t p3, void * p4) { strata::metal_engine::missing("strata::prefill::swiglu_pair"); } }
-namespace strata::prefill { void to_bf16(const float * p0, uint16_t * p1, int64_t p2, void * p3, uint16_t * p4) { strata::metal_engine::missing("strata::prefill::to_bf16"); } }
-namespace strata::prefill { void to_f16(const float * p0, uint16_t * p1, int64_t p2, void * p3) { strata::metal_engine::missing("strata::prefill::to_f16"); } }
+auto speedy::core::RemoteExpertOpt::accumulate(const RemoteExperts & p0) -> void { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::accumulate"); }
+auto speedy::core::RemoteExpertOpt::adapt(const std::vector<float> & p0, const std::vector<int32_t> & p1, const std::vector<std::pair<int32_t, int32_t>> & p2, int p3, ExpertSource & p4) -> bool { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::adapt"); return {}; }
+auto speedy::core::RemoteExpertOpt::attach(RemoteExperts & p0) -> void { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::attach"); }
+auto speedy::core::RemoteExpertOpt::begin(const float * p0, int p1, int p2) -> void { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::begin"); }
+auto speedy::core::RemoteExpertOpt::combine(float * p0, float * p1, int p2, int p3, const uint32_t * p4, uint32_t p5, void * p6) const -> void { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::combine"); }
+auto speedy::core::RemoteExpertOpt::copy_rows(float * p0, const float * p1, int p2, int p3, const int32_t * p4, const int32_t * p5, void * p6) const -> void { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::copy_rows"); }
+auto speedy::core::RemoteExpertOpt::init(std::string & p0) -> bool { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::init"); return {}; }
+auto speedy::core::RemoteExpertOpt::metadata_bytes() -> size_t { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::metadata_bytes"); return {}; }
+auto speedy::core::RemoteExpertOpt::owns(int64_t p0, int32_t p1) const -> bool { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::owns"); return {}; }
+auto speedy::core::RemoteExpertOpt::prepare(const RemoteExperts & p0, void * p1) const -> void { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::prepare"); }
+auto speedy::core::RemoteExpertOpt::reduce(RemoteExperts & p0, const void * p1, std::string & p2) -> bool { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::reduce"); return {}; }
+speedy::core::RemoteExpertOpt::~RemoteExpertOpt() { speedy::metal_engine::missing("speedy::core::RemoteExpertOpt::~RemoteExpertOpt"); }
+namespace speedy::kernels { void add_inplace(float * p0, const float * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::add_inplace"); } }
+namespace speedy::kernels { void add_streams_broadcast(const float * p0, const float * p1, float * p2, int64_t p3, int p4, int p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::add_streams_broadcast"); } }
+namespace speedy::kernels { void argmax_rows(const float * p0, int p1, int p2, void * p3, int32_t * p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::argmax_rows"); } }
+namespace speedy::kernels { bool argmax_rows_wanted() { speedy::metal_engine::missing("speedy::kernels::argmax_rows_wanted"); return {}; } }
+namespace speedy::kernels { void bf16_gemv(const uint16_t * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::bf16_gemv"); } }
+namespace speedy::kernels { void bf16_gemv_fp32_mmvf(const float * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::bf16_gemv_fp32_mmvf"); } }
+namespace speedy::kernels { void bf16_gemv_fp32_mmvf_cols(const float * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, int p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::bf16_gemv_fp32_mmvf_cols"); } }
+namespace speedy::kernels { void bf16_gemv_fp32_mmvf_multi(const float * p0, int64_t p1, const uint16_t * p2, float * p3, int64_t p4, int64_t p5, int64_t p6, int p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::bf16_gemv_fp32_mmvf_multi"); } }
+namespace speedy::kernels { bool bf16_gemv_fp32_mmvf_multi_aux(const float * p0, int64_t p1, const uint16_t * p2, float * p3, int64_t p4, int64_t p5, int64_t p6, int p7, const uint16_t * p8, float * p9, int64_t p10, void * p11) { speedy::metal_engine::missing("speedy::kernels::bf16_gemv_fp32_mmvf_multi_aux"); return {}; } }
+namespace speedy::kernels { void bf16_gemv_split(const uint16_t * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, int p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::bf16_gemv_split"); } }
+namespace speedy::kernels { void broadcast_streams(const float * p0, float * p1, int64_t p2, int p3, int p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::broadcast_streams"); } }
+namespace speedy::kernels { void copy_from_mapped(float * p0, const float * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::copy_from_mapped"); } }
+namespace speedy::kernels { void copy_from_mapped_multi(const MappedCopy * p0, int p1, void * p2) { speedy::metal_engine::missing("speedy::kernels::copy_from_mapped_multi"); } }
+namespace speedy::kernels { void copy_i32_from_mapped(int32_t * p0, const int32_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::copy_i32_from_mapped"); } }
+namespace speedy::kernels { void copy_i32_from_mapped_unless(int32_t * p0, const int32_t * p1, long long p2, const uint32_t * p3, uint32_t p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::copy_i32_from_mapped_unless"); } }
+namespace speedy::kernels { void copy_indexed(float * p0, const float * p1, int64_t p2, const int32_t * p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::copy_indexed"); } }
+namespace speedy::kernels { void copy_or_zero_from_mapped(float * p0, const float * p1, long long p2, const uint32_t * p3, uint32_t p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::copy_or_zero_from_mapped"); } }
+namespace speedy::kernels { void copy_row_to_first(const int32_t * p0, float * p1, int64_t p2, float * p3, int64_t p4, float * p5, int64_t p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::copy_row_to_first"); } }
+namespace speedy::kernels { void copy_rows_from_mapped(float * p0, const float * p1, int64_t p2, int64_t p3, const int32_t * p4, const int32_t * p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::copy_rows_from_mapped"); } }
+namespace speedy::kernels { void copy_rows_strided(float * p0, const float * p1, int64_t p2, int64_t p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::copy_rows_strided"); } }
+namespace speedy::kernels { void coupled_draft_sample(float * p0, int p1, const int32_t * p2, const int32_t * p3, int p4, const SamplerParams * p5, int32_t * p6, int p7, int p8, const int32_t * p9, void * p10, int32_t * p11, float * p12, void * p13) { speedy::metal_engine::missing("speedy::kernels::coupled_draft_sample"); } }
+namespace speedy::kernels { size_t coupled_draft_scratch_bytes(int p0) { speedy::metal_engine::missing("speedy::kernels::coupled_draft_scratch_bytes"); return {}; } }
+namespace speedy::kernels { void coupled_draft_stage(const SamplerParams * p0, const int32_t * p1, SamplerParams * p2, int32_t * p3, int p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::coupled_draft_stage"); } }
+namespace speedy::kernels::cpu { void act_quant_q8_1(const float * p0, int p1, ActQ & p2) { speedy::metal_engine::missing("speedy::kernels::cpu::act_quant_q8_1"); } }
+namespace speedy::kernels::cpu { void act_quant_q8_1_avx1(const float * p0, int p1, ActQ & p2) { speedy::metal_engine::missing("speedy::kernels::cpu::act_quant_q8_1_avx1"); } }
+namespace speedy::kernels::cpu { void act_quant_q8_1_avx2(const float * p0, int p1, ActQ & p2) { speedy::metal_engine::missing("speedy::kernels::cpu::act_quant_q8_1_avx2"); } }
+namespace speedy::kernels::cpu { void bf16_rows_dot_multi(const uint16_t * p0, int p1, int p2, const float * p3, int p4, float * p5) { speedy::metal_engine::missing("speedy::kernels::cpu::bf16_rows_dot_multi"); } }
+namespace speedy::kernels::cpu { void bf16_rows_dot_multi_avx1(const uint16_t * p0, int p1, int p2, const float * p3, int p4, float * p5) { speedy::metal_engine::missing("speedy::kernels::cpu::bf16_rows_dot_multi_avx1"); } }
+namespace speedy::kernels::cpu { void iq128_down_rows(int p0, const uint8_t * p1, size_t p2, int p3, const void *const * p4, int p5, float *const * p6, int p7, int p8) { speedy::metal_engine::missing("speedy::kernels::cpu::iq128_down_rows"); } }
+namespace speedy::kernels::cpu { bool iq128_down_supported(int p0) noexcept { speedy::metal_engine::missing("speedy::kernels::cpu::iq128_down_supported"); return {}; } }
+namespace speedy::kernels::cpu { void iq128_gu_rows(int p0, const uint8_t * p1, size_t p2, size_t p3, int p4, const void *const * p5, int p6, float *const * p7, int p8, int p9) { speedy::metal_engine::missing("speedy::kernels::cpu::iq128_gu_rows"); } }
+namespace speedy::kernels::cpu { bool iq128_supported(int p0) noexcept { speedy::metal_engine::missing("speedy::kernels::cpu::iq128_supported"); return {}; } }
+namespace speedy::kernels::cpu { void iq256_gu_rows(int p0, const uint8_t * p1, size_t p2, size_t p3, int p4, const void *const * p5, int p6, float *const * p7, int p8, int p9) { speedy::metal_engine::missing("speedy::kernels::cpu::iq256_gu_rows"); } }
+namespace speedy::kernels::cpu { void iq4nl256_down_rows(const uint8_t * p0, size_t p1, int p2, const void *const * p3, int p4, float *const * p5, int p6, int p7) { speedy::metal_engine::missing("speedy::kernels::cpu::iq4nl256_down_rows"); } }
+namespace speedy::kernels::cpu { void iq512_gu_rows(int p0, const uint8_t * p1, size_t p2, size_t p3, int p4, const void *const * p5, int p6, float *const * p7, int p8, int p9) { speedy::metal_engine::missing("speedy::kernels::cpu::iq512_gu_rows"); } }
+namespace speedy::kernels::cpu { void kq256_gu_rows(int p0, const uint8_t * p1, size_t p2, size_t p3, int p4, const void *const * p5, int p6, float *const * p7, int p8, int p9) { speedy::metal_engine::missing("speedy::kernels::cpu::kq256_gu_rows"); } }
+namespace speedy::kernels::cpu { void kq256_rows(int p0, const uint8_t * p1, size_t p2, int p3, const void *const * p4, int p5, float *const * p6, int p7, int p8) { speedy::metal_engine::missing("speedy::kernels::cpu::kq256_rows"); } }
+namespace speedy::kernels::cpu { void q2_0_gguf_rows_multi(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { speedy::metal_engine::missing("speedy::kernels::cpu::q2_0_gguf_rows_multi"); } }
+namespace speedy::kernels::cpu { void q2_0_gguf_rows_multi_avx1(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { speedy::metal_engine::missing("speedy::kernels::cpu::q2_0_gguf_rows_multi_avx1"); } }
+namespace speedy::kernels::cpu { void q2_0_gguf_rows_multi_avx1_legacy(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { speedy::metal_engine::missing("speedy::kernels::cpu::q2_0_gguf_rows_multi_avx1_legacy"); } }
+namespace speedy::kernels::cpu { void q2_0_gguf_rows_multi_avx2(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { speedy::metal_engine::missing("speedy::kernels::cpu::q2_0_gguf_rows_multi_avx2"); } }
+namespace speedy::kernels::cpu { void q2_0_gguf_rows_multi_avx2_legacy(const uint8_t * p0, size_t p1, int p2, const ActQ *const * p3, int p4, float *const * p5, int p6, int p7) { speedy::metal_engine::missing("speedy::kernels::cpu::q2_0_gguf_rows_multi_avx2_legacy"); } }
+namespace speedy::kernels::cpu { void q8k_quant_avx1(const float * p0, void * p1, int64_t p2) { speedy::metal_engine::missing("speedy::kernels::cpu::q8k_quant_avx1"); } }
+namespace speedy::kernels::cpu { void q8k_quant_avx2(const float * p0, void * p1, int64_t p2) { speedy::metal_engine::missing("speedy::kernels::cpu::q8k_quant_avx2"); } }
+namespace speedy::kernels::cpu { void s2_expert_down_rows(const uint8_t * p0, const ActQ & p1, float * p2, int p3, int p4) { speedy::metal_engine::missing("speedy::kernels::cpu::s2_expert_down_rows"); } }
+namespace speedy::kernels::cpu { void s2_expert_down_rows_multi(const uint8_t * p0, const ActQ *const * p1, int p2, float *const * p3, int p4, int p5) { speedy::metal_engine::missing("speedy::kernels::cpu::s2_expert_down_rows_multi"); } }
+namespace speedy::kernels::cpu { void s2_expert_gu_rows(const uint8_t * p0, const ActQ & p1, float * p2, int p3, int p4) { speedy::metal_engine::missing("speedy::kernels::cpu::s2_expert_gu_rows"); } }
+namespace speedy::kernels::cpu { void s2_expert_gu_rows_multi(const uint8_t * p0, const ActQ *const * p1, int p2, float *const * p3, int p4, int p5) { speedy::metal_engine::missing("speedy::kernels::cpu::s2_expert_gu_rows_multi"); } }
+namespace speedy::kernels::cpu { void s2_expert_vnni_q(const uint8_t * p0, const ActQ & p1, float * p2, ExpertScratch & p3) { speedy::metal_engine::missing("speedy::kernels::cpu::s2_expert_vnni_q"); } }
+namespace speedy::kernels { void cvec_apply(float * p0, int64_t p1, int64_t p2, int64_t p3, const float * p4, int64_t p5, const float * p6, int64_t p7, bool p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::cvec_apply"); } }
+namespace speedy::kernels { bool cvec_replicate(std::string & p0) { speedy::metal_engine::missing("speedy::kernels::cvec_replicate"); return {}; } }
+namespace speedy::kernels { void cvec_set_enabled(bool p0) { speedy::metal_engine::missing("speedy::kernels::cvec_set_enabled"); } }
+namespace speedy::kernels { bool cvec_tables(const float ** p0, const float ** p1, const int ** p2) { speedy::metal_engine::missing("speedy::kernels::cvec_tables"); return {}; } }
+namespace speedy::kernels { bool cvec_upload(const std::vector<float> & p0, const std::vector<float> & p1, int p2, int p3, int p4, int64_t p5, int64_t p6, std::string & p7) { speedy::metal_engine::missing("speedy::kernels::cvec_upload"); return {}; } }
+namespace speedy::kernels { void doorbell_publish(const float * p0, const int32_t * p1, const float * p2, int64_t p3, int64_t p4, float * p5, int32_t * p6, float * p7, uint32_t * p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::doorbell_publish"); } }
+namespace speedy::kernels { void doorbell_publish_res(const float * p0, const int32_t * p1, const int32_t * p2, int p3, int64_t p4, int64_t p5, float * p6, int32_t * p7, uint32_t * p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::doorbell_publish_res"); } }
+namespace speedy::kernels { void doorbell_ring(uint32_t * p0, void * p1) { speedy::metal_engine::missing("speedy::kernels::doorbell_ring"); } }
+namespace speedy::kernels { void doorbell_wait(const uint32_t * p0, const uint32_t * p1, void * p2) { speedy::metal_engine::missing("speedy::kernels::doorbell_wait"); } }
+namespace speedy::kernels { void embedding_gather(const uint8_t * p0, const float * p1, const float * p2, int64_t p3, int p4, int p5, int p6, float * p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::embedding_gather"); } }
+namespace speedy::kernels { void embedding_gather_dev(const uint8_t * p0, const float * p1, const float * p2, const int32_t * p3, int p4, int64_t p5, int p6, int p7, int p8, uint64_t p9, uint64_t p10, float * p11, void * p12) { speedy::metal_engine::missing("speedy::kernels::embedding_gather_dev"); } }
+namespace speedy::kernels { void f32_to_bf16_bulk(const float * p0, uint16_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::f32_to_bf16_bulk"); } }
+namespace speedy::kernels { void fetch_blobs(const unsigned long long * p0, const int32_t * p1, uint8_t * p2, int64_t p3, int p4, void * p5, const unsigned long long * p6) { speedy::metal_engine::missing("speedy::kernels::fetch_blobs"); } }
+namespace speedy::kernels { void force_token(int32_t * p0, const int32_t * p1, int p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::force_token"); } }
+namespace speedy::kernels { void fused_gdn_ab(const float * p0, const uint16_t * p1, const uint16_t * p2, const float * p3, const float * p4, float * p5, float * p6, int p7, int p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::fused_gdn_ab"); } }
+namespace speedy::kernels { void fused_gdn_conv_l2(float * p0, const float * p1, const float * p2, float * p3, int p4, int p5, float p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::fused_gdn_conv_l2"); } }
+namespace speedy::kernels { void fused_gdn_step_norm(float * p0, const float * p1, const float * p2, const float * p3, const float * p4, const float * p5, const float * p6, const float * p7, float p8, float * p9, int p10, int p11, void * p12) { speedy::metal_engine::missing("speedy::kernels::fused_gdn_step_norm"); } }
+namespace speedy::kernels { void fused_gr_dequant_q8_0(const uint8_t * p0, uint16_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::fused_gr_dequant_q8_0"); } }
+namespace speedy::kernels { void fused_gr_quantize_q8_0(const uint16_t * p0, uint8_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::fused_gr_quantize_q8_0"); } }
+namespace speedy::kernels { void fused_gr_read(const FusedGrArgs & p0, void * p1) { speedy::metal_engine::missing("speedy::kernels::fused_gr_read"); } }
+namespace speedy::kernels { bool fused_gr_read_multi(const FusedGrArgs * p0, int p1, float * p2, void * p3, unsigned long long * p4, int p5) { speedy::metal_engine::missing("speedy::kernels::fused_gr_read_multi"); return {}; } }
+namespace speedy::kernels { bool fused_gr_supported(int64_t p0, int64_t p1, int64_t p2) { speedy::metal_engine::missing("speedy::kernels::fused_gr_supported"); return {}; } }
+namespace speedy::kernels { void fwht256_cuda(const float * p0, float * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::fwht256_cuda"); } }
+namespace speedy::kernels { void gdn_ab_multi(const float * p0, const uint16_t * p1, const uint16_t * p2, const float * p3, const float * p4, float * p5, float * p6, int p7, int p8, int p9, void * p10) { speedy::metal_engine::missing("speedy::kernels::gdn_ab_multi"); } }
+namespace speedy::kernels { void gdn_beta_gate(float * p0, int64_t p1, void * p2) { speedy::metal_engine::missing("speedy::kernels::gdn_beta_gate"); } }
+namespace speedy::kernels { void gdn_conv_commit(float * p0, const float * p1, int p2, const int32_t * p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::gdn_conv_commit"); } }
+namespace speedy::kernels { void gdn_conv_l2_multi(const float * p0, const float * p1, const float * p2, float * p3, int p4, int p5, float p6, int p7, void * p8, int p9, bool p10) { speedy::metal_engine::missing("speedy::kernels::gdn_conv_l2_multi"); } }
+namespace speedy::kernels { void gdn_conv_step(float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::gdn_conv_step"); } }
+namespace speedy::kernels { void gdn_gate(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::gdn_gate"); } }
+namespace speedy::kernels { void gdn_l2_norm(float * p0, int64_t p1, int64_t p2, float p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::gdn_l2_norm"); } }
+namespace speedy::kernels { void gdn_out_norm(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, float p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::gdn_out_norm"); } }
+namespace speedy::kernels { void gdn_step(float * p0, const float * p1, const float * p2, const float * p3, const float * p4, const float * p5, float * p6, const GdnShapes & p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::gdn_step"); } }
+namespace speedy::kernels { void gdn_step_norm_multi(float * p0, const float * p1, int p2, const float * p3, const float * p4, const float * p5, const float * p6, float p7, float * p8, int p9, int p10, int p11, const int32_t * p12, void * p13, int p14, void * p15) { speedy::metal_engine::missing("speedy::kernels::gdn_step_norm_multi"); } }
+namespace speedy::kernels { void gpu_noop(void * p0) { speedy::metal_engine::missing("speedy::kernels::gpu_noop"); } }
+namespace speedy::kernels { void gpu_stamp(unsigned long long * p0, int p1, void * p2) { speedy::metal_engine::missing("speedy::kernels::gpu_stamp"); } }
+namespace speedy::kernels { void gr_read(const float * p0, const float * p1, const uint16_t * p2, const uint16_t * p3, const uint16_t * p4, float p5, const GrShapes & p6, const GrWorkspace & p7, float * p8, float * p9, void * p10) { speedy::metal_engine::missing("speedy::kernels::gr_read"); } }
+namespace speedy::kernels { void gr_write(const float * p0, const float * p1, const float * p2, const GrShapes & p3, float * p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::gr_write"); } }
+namespace speedy::kernels { void gr_write_multi(const float * p0, const float * p1, const float * p2, const GrShapes & p3, float * p4, int p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::gr_write_multi"); } }
+namespace speedy::kernels { void indexer_key_append(const float * p0, const int32_t * p1, int32_t p2, const float * p3, float p4, const QsaIndexerBuffers & p5, const QsaShapes & p6, const float * p7, const float * p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::indexer_key_append"); } }
+namespace speedy::kernels { void iq_dequant_f16(int p0, const void * p1, int64_t p2, uint16_t * p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::iq_dequant_f16"); } }
+namespace speedy::kernels { void iq_dequant_f32(int p0, const void * p1, int64_t p2, float * p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::iq_dequant_f32"); } }
+namespace speedy::kernels { void iq_dequant_gu_f16(int p0, const void * p1, const void * p2, int64_t p3, int64_t p4, uint16_t * p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::iq_dequant_gu_f16"); } }
+namespace speedy::kernels { void iq_embed_rows(int p0, const void * p1, size_t p2, const int32_t * p3, int64_t p4, int64_t p5, float * p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::iq_embed_rows"); } }
+namespace speedy::kernels { void kv_append_q4(uint8_t * p0, uint8_t * p1, const int32_t * p2, int64_t p3, int64_t p4, const float * p5, const float * p6, const QsaShapes & p7, void * p8, const KvHostPools * p9, const KvHostPools * p10) { speedy::metal_engine::missing("speedy::kernels::kv_append_q4"); } }
+namespace speedy::kernels { void kv_append_q4_step(uint8_t * p0, uint8_t * p1, const int32_t * p2, const int32_t * p3, const float * p4, const float * p5, const QsaShapes & p6, void * p7, const KvHostPools * p8) { speedy::metal_engine::missing("speedy::kernels::kv_append_q4_step"); } }
+namespace speedy::kernels { void kv_append_q4_steps(uint8_t * p0, uint8_t * p1, const int32_t * p2, const int32_t * p3, int p4, int p5, const float * p6, const float * p7, const QsaShapes & p8, void * p9, const KvHostPools * p10) { speedy::metal_engine::missing("speedy::kernels::kv_append_q4_steps"); } }
+namespace speedy::kernels { void kv_append_q8_step(int8_t * p0, int8_t * p1, uint16_t * p2, uint16_t * p3, const int32_t * p4, const int32_t * p5, const float * p6, const float * p7, const QsaShapes & p8, void * p9, const KvHostPools * p10) { speedy::metal_engine::missing("speedy::kernels::kv_append_q8_step"); } }
+namespace speedy::kernels { void kv_append_q8_steps(int8_t * p0, int8_t * p1, uint16_t * p2, uint16_t * p3, const int32_t * p4, const int32_t * p5, int p6, const float * p7, const float * p8, int p9, int p10, const QsaShapes & p11, void * p12, const KvHostPools * p13) { speedy::metal_engine::missing("speedy::kernels::kv_append_q8_steps"); } }
+namespace speedy::kernels { void kv_append_step(uint16_t * p0, uint16_t * p1, const int32_t * p2, const int32_t * p3, const float * p4, const float * p5, const QsaShapes & p6, void * p7, const KvHostPools * p8) { speedy::metal_engine::missing("speedy::kernels::kv_append_step"); } }
+namespace speedy::kernels { uint64_t kv_block_bytes(const QsaShapes & p0, int p1) { speedy::metal_engine::missing("speedy::kernels::kv_block_bytes"); return {}; } }
+namespace speedy::kernels { void kv_gather_q4_step(const uint8_t * p0, const uint8_t * p1, const int32_t * p2, const int32_t * p3, const int32_t * p4, int64_t p5, const QsaShapes & p6, uint16_t * p7, uint16_t * p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::kv_gather_q4_step"); } }
+namespace speedy::kernels { void kv_gather_q8_step(const int8_t * p0, const int8_t * p1, const uint16_t * p2, const uint16_t * p3, const int32_t * p4, const int32_t * p5, const int32_t * p6, int64_t p7, const QsaShapes & p8, uint16_t * p9, uint16_t * p10, void * p11) { speedy::metal_engine::missing("speedy::kernels::kv_gather_q8_step"); } }
+namespace speedy::kernels { void kv_gather_step(const uint16_t * p0, const uint16_t * p1, const int32_t * p2, const int32_t * p3, const int32_t * p4, int64_t p5, const QsaShapes & p6, uint16_t * p7, uint16_t * p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::kv_gather_step"); } }
+namespace speedy::kernels { void kv_ring_restore(const QsaAttnPools & p0, const KvHostPools & p1, int p2, int64_t p3, int64_t p4, int64_t p5, const QsaShapes & p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::kv_ring_restore"); } }
+namespace speedy::kernels { void kv_ring_table(int32_t * p0, int64_t p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::kv_ring_table"); } }
+namespace speedy::kernels { void kv_stage_from_host(const QsaAttnPools & p0, const KvHostPools & p1, int p2, int64_t p3, const QsaShapes & p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::kv_stage_from_host"); } }
+namespace speedy::kernels { KvStreamCounters kv_stream_counters(const KvStreamMap & p0) { speedy::metal_engine::missing("speedy::kernels::kv_stream_counters"); return {}; } }
+namespace speedy::kernels { void kv_stream_reset(const KvStreamMap & p0, void * p1) { speedy::metal_engine::missing("speedy::kernels::kv_stream_reset"); } }
+namespace speedy::kernels { void kv_stream_resolve(const KvStreamMap & p0, const QsaAttnPools & p1, const KvHostPools & p2, int p3, const int32_t * p4, const int32_t * p5, int64_t p6, int64_t p7, const QsaShapes & p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::kv_stream_resolve"); } }
+namespace speedy::kernels { void logits_nonfinite_rows(const float * p0, int p1, int p2, uint32_t * p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::logits_nonfinite_rows"); } }
+namespace speedy::kernels { void map_ids(int32_t * p0, const int32_t * p1, int p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::map_ids"); } }
+namespace speedy::kernels { void moe_combine(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::moe_combine"); } }
+namespace speedy::kernels { void moe_group_resident(const int32_t * p0, int p1, int p2, const uint8_t * p3, int64_t p4, unsigned long long * p5, int32_t * p6, int32_t * p7, int32_t * p8, int32_t * p9, void * p10) { speedy::metal_engine::missing("speedy::kernels::moe_group_resident"); } }
+namespace speedy::kernels { void moe_grouped_s2(const unsigned long long * p0, const int32_t * p1, const int32_t * p2, const int32_t * p3, const int32_t * p4, int64_t p5, int64_t p6, const uint8_t * p7, const float * p8, void * p9, float * p10, void * p11) { speedy::metal_engine::missing("speedy::kernels::moe_grouped_s2"); } }
+namespace speedy::kernels { void moe_hit_add(float * p0, const float * p1, const int32_t * p2, const int32_t * p3, int64_t p4, int64_t p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::moe_hit_add"); } }
+namespace speedy::kernels { void moe_hit_grouped_s2(const uint8_t * p0, const int32_t * p1, const int32_t * p2, int64_t p3, int64_t p4, const uint8_t * p5, void * p6, float * p7, void * p8, const float * p9) { speedy::metal_engine::missing("speedy::kernels::moe_hit_grouped_s2"); } }
+namespace speedy::kernels { void moe_hit_grouped_s2_cpu_order(const uint8_t * p0, const int32_t * p1, const int32_t * p2, int64_t p3, int64_t p4, const uint8_t * p5, void * p6, float * p7, void * p8, const float * p9, float * p10) { speedy::metal_engine::missing("speedy::kernels::moe_hit_grouped_s2_cpu_order"); } }
+namespace speedy::kernels { void moe_hit_grouped_s2_dev(const uint8_t * p0, const int32_t * p1, const int32_t * p2, const int32_t * p3, int64_t p4, int64_t p5, const uint8_t * p6, void * p7, float * p8, void * p9, const float * p10) { speedy::metal_engine::missing("speedy::kernels::moe_hit_grouped_s2_dev"); } }
+namespace speedy::kernels { void moe_hit_select(const int32_t * p0, const int32_t * p1, int p2, int p3, int32_t * p4, int32_t * p5, int32_t * p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::moe_hit_select"); } }
+namespace speedy::kernels { void mtp_select(const float * p0, int64_t p1, const int32_t * p2, const int32_t * p3, float * p4, int32_t * p5, int32_t * p6, int p7, void * p8, const float * p9, float * p10) { speedy::metal_engine::missing("speedy::kernels::mtp_select"); } }
+namespace speedy::kernels { bool multi_block_head_ops() { speedy::metal_engine::missing("speedy::kernels::multi_block_head_ops"); return {}; } }
+namespace speedy::kernels { void native_expert_grouped(const NativeExpertLayout & p0, const unsigned long long * p1, const int32_t * p2, const int32_t * p3, const int32_t * p4, const int32_t * p5, int64_t p6, int64_t p7, const void * p8, void * p9, float * p10, void * p11, int64_t p12) { speedy::metal_engine::missing("speedy::kernels::native_expert_grouped"); } }
+namespace speedy::kernels { void native_flash_attn_short_step(const float * p0, const uint16_t * p1, const uint16_t * p2, const int32_t * p3, int64_t p4, int p5, const QsaShapes & p6, float * p7, int32_t * p8, const uint16_t * p9, void * p10) { speedy::metal_engine::missing("speedy::kernels::native_flash_attn_short_step"); } }
+namespace speedy::kernels { void native_gdn_beta_gate(float * p0, int64_t p1, void * p2) { speedy::metal_engine::missing("speedy::kernels::native_gdn_beta_gate"); } }
+namespace speedy::kernels { void native_gdn_conv_silu(float * p0, const float * p1, const float * p2, float * p3, float * p4, int64_t p5, int64_t p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::native_gdn_conv_silu"); } }
+namespace speedy::kernels { void native_gdn_gate(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::native_gdn_gate"); } }
+namespace speedy::kernels { void native_gdn_l2_norm(float * p0, int64_t p1, int64_t p2, float p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::native_gdn_l2_norm"); } }
+namespace speedy::kernels { void native_gdn_out_norm(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, float p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::native_gdn_out_norm"); } }
+namespace speedy::kernels { void native_gdn_step(float * p0, const float * p1, const float * p2, const float * p3, const float * p4, const float * p5, float * p6, const GdnShapes & p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::native_gdn_step"); } }
+namespace speedy::kernels { void native_gr_post_multi(const float * p0, const float * p1, const float * p2, float * p3, int p4, int p5, int p6, long long p7, long long p8, long long p9, void * p10) { speedy::metal_engine::missing("speedy::kernels::native_gr_post_multi"); } }
+namespace speedy::kernels { void native_mmvq(int p0, const void * p1, const void * p2, float * p3, int p4, int p5, int p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::native_mmvq"); } }
+namespace speedy::kernels { void native_mmvq_il(int p0, const void * p1, const void * p2, const void * p3, float * p4, int p5, int p6, int p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::native_mmvq_il"); } }
+namespace speedy::kernels { void native_moe_combine(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::native_moe_combine"); } }
+namespace speedy::kernels { void native_moe_combine_multi(const float * p0, const float * p1, const float * p2, float * p3, int64_t p4, int64_t p5, int p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::native_moe_combine_multi"); } }
+namespace speedy::kernels { void native_moe_combine_multi_hits_gated(const float * p0, const float * p1, const float * p2, const float * p3, float * p4, int64_t p5, int64_t p6, int p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::native_moe_combine_multi_hits_gated"); } }
+namespace speedy::kernels { bool native_norm_rope_usable(int p0, int p1) { speedy::metal_engine::missing("speedy::kernels::native_norm_rope_usable"); return {}; } }
+namespace speedy::kernels { void native_ple_postops_batch(float * p0, float * p1, const float * p2, float * p3, const PleWeights & p4, float * p5, float * p6, float * p7, int p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::native_ple_postops_batch"); } }
+namespace speedy::kernels { void native_ple_postops_batch_snap(float * p0, float * p1, const float * p2, float * p3, const PleWeights & p4, float * p5, float * p6, float * p7, int p8, float * p9, void * p10) { speedy::metal_engine::missing("speedy::kernels::native_ple_postops_batch_snap"); } }
+namespace speedy::kernels { void native_q5_k_f32(const void * p0, const float * p1, void * p2, float * p3, int p4, int p5, int p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::native_q5_k_f32"); } }
+namespace speedy::kernels { bool native_q6_k_pack(const void * p0, int p1, int p2, const char * p3) { speedy::metal_engine::missing("speedy::kernels::native_q6_k_pack"); return {}; } }
+namespace speedy::kernels { void native_q8_0_pack_host(const void * p0, void * p1, int p2, int p3) { speedy::metal_engine::missing("speedy::kernels::native_q8_0_pack_host"); } }
+namespace speedy::kernels { void native_q8_0_packed_register(const void * p0, const void * p1, int p2, int p3) { speedy::metal_engine::missing("speedy::kernels::native_q8_0_packed_register"); } }
+namespace speedy::kernels { void native_q8_0_packed_unregister(const void * p0) { speedy::metal_engine::missing("speedy::kernels::native_q8_0_packed_unregister"); } }
+namespace speedy::kernels { void native_q8_1_interleave(const void * p0, void * p1, int p2, int p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::native_q8_1_interleave"); } }
+namespace speedy::kernels { void native_qsa_gate_apply(const float * p0, const float * p1, float * p2, int p3, int p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::native_qsa_gate_apply"); } }
+namespace speedy::kernels { void native_qsa_indexer_append(const float * p0, const int32_t * p1, int32_t p2, const float * p3, float p4, const QsaIndexerBuffers & p5, const QsaShapes & p6, int64_t p7, const RopeScaling & p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::native_qsa_indexer_append"); } }
+namespace speedy::kernels { void native_qsa_indexer_append_batch(const float * p0, int64_t p1, int64_t p2, int32_t p3, const float * p4, float p5, const QsaIndexerBuffers & p6, const QsaShapes & p7, int64_t p8, const RopeScaling & p9, void * p10) { speedy::metal_engine::missing("speedy::kernels::native_qsa_indexer_append_batch"); } }
+namespace speedy::kernels { void native_qsa_indexer_append_steps(const float * p0, const int32_t * p1, int p2, int p3, int32_t p4, const float * p5, float p6, const QsaIndexerBuffers & p7, const QsaShapes & p8, int64_t p9, const RopeScaling & p10, void * p11) { speedy::metal_engine::missing("speedy::kernels::native_qsa_indexer_append_steps"); } }
+namespace speedy::kernels { void native_qsa_rms_norm_grouped(const float * p0, const float * p1, float * p2, int p3, int p4, int p5, float p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::native_qsa_rms_norm_grouped"); } }
+namespace speedy::kernels { void native_qsa_rms_norm_rope(const float * p0, int p1, const float * p2, float * p3, int p4, int p5, int p6, float p7, const RopeScaling & p8, const int * p9, void * p10) { speedy::metal_engine::missing("speedy::kernels::native_qsa_rms_norm_rope"); } }
+namespace speedy::kernels { void native_qsa_rms_norm_weighted(const float * p0, const float * p1, float * p2, int p3, int p4, float p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::native_qsa_rms_norm_weighted"); } }
+namespace speedy::kernels { void native_quantize_q8_1(const float * p0, void * p1, int p2, int p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::native_quantize_q8_1"); } }
+namespace speedy::kernels { void native_rope_apply(const float * p0, float * p1, int p2, int p3, int p4, const RopeScaling & p5, const int * p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::native_rope_apply"); } }
+namespace speedy::kernels { void native_route_resident(const float * p0, int32_t * p1, float * p2, const int32_t * p3, int p4, float p5, int p6, int p7, unsigned long long * p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::native_route_resident"); } }
+namespace speedy::kernels { void native_router_top10(const float * p0, int32_t * p1, float * p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::native_router_top10"); } }
+namespace speedy::kernels { void native_router_top10_multi(const float * p0, int32_t * p1, float * p2, int p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::native_router_top10_multi"); } }
+namespace speedy::kernels { bool & pdl_scope() { speedy::metal_engine::missing("speedy::kernels::pdl_scope"); static std::remove_cv_t<std::remove_reference_t<bool &>> s{}; return s; } }
+namespace speedy::kernels { bool pdl_supported() { speedy::metal_engine::missing("speedy::kernels::pdl_supported"); return {}; } }
+namespace speedy::kernels { void ple_block(const float * p0, const float * p1, const float * p2, const PleWeights & p3, PleOut & p4, void * p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::ple_block"); } }
+namespace speedy::kernels { void ple_block_projected(const float * p0, const float * p1, const float * p2, const float * p3, const PleWeights & p4, PleOut & p5, void * p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::ple_block_projected"); } }
+namespace speedy::kernels { void ple_history_advance(float * p0, const float * p1, void * p2) { speedy::metal_engine::missing("speedy::kernels::ple_history_advance"); } }
+namespace speedy::kernels { void qsa_attend_step(const float * p0, const uint16_t * p1, const uint16_t * p2, const int32_t * p3, int64_t p4, const QsaShapes & p5, float * p6, float * p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::qsa_attend_step"); } }
+namespace speedy::kernels { void qsa_block_scores(const float * p0, const float * p1, const float * p2, const int32_t * p3, int64_t p4, int64_t p5, const QsaShapes & p6, float * p7, void * p8, int64_t p9) { speedy::metal_engine::missing("speedy::kernels::qsa_block_scores"); } }
+namespace speedy::kernels { bool qsa_block_scores_tc(const float * p0, const float * p1, const float * p2, const int32_t * p3, int64_t p4, int64_t p5, const QsaShapes & p6, float * p7, void * p8, int64_t p9) { speedy::metal_engine::missing("speedy::kernels::qsa_block_scores_tc"); return {}; } }
+namespace speedy::kernels { void qsa_block_topk(const float * p0, const int32_t * p1, int64_t p2, int64_t p3, int64_t p4, const QsaShapes & p5, int32_t * p6, void * p7, int64_t p8) { speedy::metal_engine::missing("speedy::kernels::qsa_block_topk"); } }
+namespace speedy::kernels { void qsa_decode_attn_batch(const float * p0, const QsaAttnPools & p1, const int32_t * p2, const int32_t * p3, int64_t p4, const QsaShapes & p5, float * p6, float * p7, int64_t p8, void * p9) { speedy::metal_engine::missing("speedy::kernels::qsa_decode_attn_batch"); } }
+namespace speedy::kernels { void qsa_decode_attn_step(const float * p0, const QsaAttnPools & p1, const int32_t * p2, const int32_t * p3, int64_t p4, const QsaShapes & p5, float * p6, float * p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::qsa_decode_attn_step"); } }
+namespace speedy::kernels { void qsa_gate_apply_f32(const float * p0, const float * p1, const QsaShapes & p2, float * p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::qsa_gate_apply_f32"); } }
+namespace speedy::kernels { void qsa_index_step(const float * p0, const float * p1, const float * p2, const QsaShapes & p3, const int32_t * p4, int64_t p5, float * p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::qsa_index_step"); } }
+namespace speedy::kernels { bool qsa_prompt_attn_batch(const float * p0, const QsaAttnPools & p1, const int32_t * p2, const int32_t * p3, int64_t p4, const QsaShapes & p5, float * p6, int64_t p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::qsa_prompt_attn_batch"); return {}; } }
+namespace speedy::kernels { void qsa_step_fill(int32_t * p0, int64_t p1, const QsaShapes & p2) { speedy::metal_engine::missing("speedy::kernels::qsa_step_fill"); } }
+namespace speedy::kernels { void quantize_q8_0(const float * p0, uint8_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::quantize_q8_0"); } }
+namespace speedy::kernels { void quantize_q8_0_scaled(const float * p0, uint8_t * p1, float * p2, int64_t p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::quantize_q8_0_scaled"); } }
+namespace speedy::kernels { void quantize_q8_1_rows(const float * p0, int64_t p1, int64_t p2, void * p3, void * p4) { speedy::metal_engine::missing("speedy::kernels::quantize_q8_1_rows"); } }
+namespace speedy::kernels { void quantize_q8_K(const float * p0, uint8_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::quantize_q8_K"); } }
+namespace speedy::kernels { void rebase_ptrs(unsigned long long * p0, const int32_t * p1, uint8_t * p2, int64_t p3, void * p4, const unsigned long long * p5) { speedy::metal_engine::missing("speedy::kernels::rebase_ptrs"); } }
+namespace speedy::kernels { void resident_plan(const int32_t * p0, int p1, int p2, const int32_t * p3, int p4, const uint8_t * p5, const unsigned long long * p6, long long p7, int32_t * p8, long long p9, uint32_t * p10, uint32_t p11, void * p12, uint32_t * p13) { speedy::metal_engine::missing("speedy::kernels::resident_plan"); } }
+namespace speedy::kernels { void rms_norm_weighted(float * p0, const float * p1, int64_t p2, int64_t p3, float p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::rms_norm_weighted"); } }
+namespace speedy::kernels { void rope_neox_apply(const float * p0, float * p1, int64_t p2, int p3, int p4, const float * p5, const float * p6, const int * p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::rope_neox_apply"); } }
+namespace speedy::kernels { void route_prior_top10(const float * p0, const int32_t * p1, float p2, int32_t * p3, float * p4, int p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::route_prior_top10"); } }
+namespace speedy::kernels { void router_top10(const float * p0, int p1, int p2, int p3, int * p4, float * p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::router_top10"); } }
+namespace speedy::kernels { void row_top_prob(const float * p0, int p1, int p2, const int32_t * p3, float * p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::row_top_prob"); } }
+namespace speedy::kernels { void row_top_prob_split(const float * p0, int p1, int p2, const int32_t * p3, float * p4, void * p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::row_top_prob_split"); } }
+namespace speedy::kernels { void s2_gemv_q8(const uint8_t * p0, const uint8_t * p1, const float * p2, float * p3, int64_t p4, int64_t p5, int p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::s2_gemv_q8"); } }
+namespace speedy::kernels { void s_gemv_q8_0_split(const uint8_t * p0, const uint8_t * p1, const float * p2, const float * p3, float * p4, int64_t p5, int64_t p6, const SForm & p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::s_gemv_q8_0_split"); } }
+namespace speedy::kernels { void s_gemv_q8k_split(const uint8_t * p0, const uint8_t * p1, const float * p2, const float * p3, float * p4, int64_t p5, int64_t p6, const SForm & p7, void * p8) { speedy::metal_engine::missing("speedy::kernels::s_gemv_q8k_split"); } }
+namespace speedy::kernels { void sample_tokens(const float * p0, int p1, int p2, const int * p3, int p4, const SamplerParams & p5, int * p6, void * p7) { speedy::metal_engine::missing("speedy::kernels::sample_tokens"); } }
+namespace speedy::kernels { void scale_inplace(float * p0, int64_t p1, float p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::scale_inplace"); } }
+namespace speedy::kernels { void scatter_rows_f32(const float * p0, float * p1, const int32_t * p2, int64_t p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::scatter_rows_f32"); } }
+namespace speedy::kernels { void shared_expert(const uint8_t * p0, const uint8_t * p1, const uint16_t * p2, const SForm & p3, const uint8_t * p4, const float * p5, const float * p6, const SForm & p7, const uint8_t * p8, const float * p9, const float * p10, const SForm & p11, const uint8_t * p12, const float * p13, const float * p14, const uint16_t * p15, float * p16, float * p17, int64_t p18, int64_t p19, int p20, void * p21, const float * p22, const NativeSharedWeights * p23) { speedy::metal_engine::missing("speedy::kernels::shared_expert"); } }
+namespace speedy::kernels { void shared_expert_multi(int p0, const float * p1, const uint16_t * p2, const NativeSharedWeights & p3, const uint16_t * p4, float * p5, float * p6, float * p7, float * p8, int64_t p9, int64_t p10, void * p11, const void * p12, int p13) { speedy::metal_engine::missing("speedy::kernels::shared_expert_multi"); } }
+namespace speedy::kernels { void silu_inplace(float * p0, int64_t p1, void * p2) { speedy::metal_engine::missing("speedy::kernels::silu_inplace"); } }
+namespace speedy::kernels { void spec_draft_sample(float * p0, int p1, const int32_t * p2, const int32_t * p3, int p4, const SamplerParams * p5, int32_t * p6, int p7, int p8, const int32_t * p9, void * p10, int32_t * p11, float * p12, int32_t * p13, int p14, float p15, void * p16) { speedy::metal_engine::missing("speedy::kernels::spec_draft_sample"); } }
+namespace speedy::kernels { void topk_512_step(const float * p0, const QsaShapes & p1, int64_t p2, const int32_t * p3, int32_t * p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::topk_512_step"); } }
+namespace speedy::kernels { void wait_flag_ge(const uint32_t * p0, uint32_t p1, void * p2) { speedy::metal_engine::missing("speedy::kernels::wait_flag_ge"); } }
+namespace speedy::kernels { void wait_flag_ge_or(const uint32_t * p0, uint32_t p1, const uint32_t * p2, void * p3) { speedy::metal_engine::missing("speedy::kernels::wait_flag_ge_or"); } }
+namespace speedy::kernels { void window_ids(int32_t * p0, int p1, int p2, int32_t * p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::kernels::window_ids"); } }
+namespace speedy::kernels { void window_ids_floor(int32_t * p0, int p1, int p2, int32_t * p3, int64_t p4, const int32_t * p5, void * p6) { speedy::metal_engine::missing("speedy::kernels::window_ids_floor"); } }
+auto speedy::prefill::Gemm::bf16(const uint16_t * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, int64_t p5, int64_t p6, float p7, int64_t p8, bool p9) -> void { speedy::metal_engine::missing("speedy::prefill::Gemm::bf16"); }
+auto speedy::prefill::Gemm::bf16_converts_x() const -> bool { speedy::metal_engine::missing("speedy::prefill::Gemm::bf16_converts_x"); return {}; }
+auto speedy::prefill::Gemm::bf16_hcd_exact(const uint16_t * p0, int64_t p1, const uint16_t * p2, float * p3, int64_t p4, int64_t p5, int64_t p6) -> bool { speedy::metal_engine::missing("speedy::prefill::Gemm::bf16_hcd_exact"); return {}; }
+auto speedy::prefill::Gemm::f16(const uint16_t * p0, const uint16_t * p1, float * p2, int64_t p3, int64_t p4, int64_t p5, int64_t p6, float p7) -> void { speedy::metal_engine::missing("speedy::prefill::Gemm::f16"); }
+auto speedy::prefill::Gemm::native(const uint16_t * p0, int p1, const void * p2, float * p3, int64_t p4, int64_t p5, int64_t p6, int64_t p7, float p8, int64_t p9) -> void { speedy::metal_engine::missing("speedy::prefill::Gemm::native"); }
+auto speedy::prefill::Gemm::rebind(uint16_t * p0, int64_t p1, void * p2, size_t p3) -> void { speedy::metal_engine::missing("speedy::prefill::Gemm::rebind"); }
+namespace speedy::prefill { void blob_dequant_f16(const uint8_t * p0, uint16_t * p1, uint16_t * p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::blob_dequant_f16"); } }
+namespace speedy::prefill { void copy_f32_wide(float * p0, const float * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::copy_f32_wide"); } }
+namespace speedy::prefill { void copy_i32(int32_t * p0, const int32_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::copy_i32"); } }
+namespace speedy::prefill { void f16_to_f32_wide(float * p0, const uint16_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::f16_to_f32_wide"); } }
+namespace speedy::prefill { void gate_attn(const float * p0, const float * p1, uint16_t * p2, int64_t p3, void * p4, int64_t p5) { speedy::metal_engine::missing("speedy::prefill::gate_attn"); } }
+namespace speedy::prefill { void gather_rows16(const uint16_t * p0, const int32_t * p1, uint16_t * p2, int64_t p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::prefill::gather_rows16"); } }
+namespace speedy::prefill { void gdn_conv(float * p0, const float * p1, const float * p2, float * p3, int64_t p4, float p5, void * p6) { speedy::metal_engine::missing("speedy::prefill::gdn_conv"); } }
+namespace speedy::prefill { void gdn_gates(const float * p0, const float * p1, const float * p2, float * p3, float * p4, int64_t p5, void * p6) { speedy::metal_engine::missing("speedy::prefill::gdn_gates"); } }
+namespace speedy::prefill { void gdn_recurrence(float * p0, const float * p1, const float * p2, const float * p3, const float * p4, const float * p5, float p6, float * p7, uint16_t * p8, int64_t p9, void * p10, int64_t p11) { speedy::metal_engine::missing("speedy::prefill::gdn_recurrence"); } }
+namespace speedy::prefill { void gdn_recurrence_state_only(float * p0, const float * p1, const float * p2, const float * p3, float * p4, int64_t p5, void * p6) { speedy::metal_engine::missing("speedy::prefill::gdn_recurrence_state_only"); } }
+namespace speedy::prefill { void gr_broadcast(const float * p0, float * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::gr_broadcast"); } }
+namespace speedy::prefill { void gr_mix(const float * p0, const float * p1, float * p2, uint16_t * p3, int64_t p4, void * p5, uint16_t * p6, uint16_t * p7) { speedy::metal_engine::missing("speedy::prefill::gr_mix"); } }
+namespace speedy::prefill { void gr_mix_r(const float * p0, const float * p1, const float * p2, const float * p3, float * p4, uint16_t * p5, int64_t p6, void * p7, uint16_t * p8, uint16_t * p9) { speedy::metal_engine::missing("speedy::prefill::gr_mix_r"); } }
+namespace speedy::prefill { void gr_norm(const float * p0, const float * p1, float p2, float * p3, uint16_t * p4, int64_t p5, void * p6, uint16_t * p7) { speedy::metal_engine::missing("speedy::prefill::gr_norm"); } }
+namespace speedy::prefill { void gr_norm_rs(const float * p0, const float * p1, float p2, float * p3, uint16_t * p4, int64_t p5, void * p6, uint16_t * p7, int64_t p8) { speedy::metal_engine::missing("speedy::prefill::gr_norm_rs"); } }
+namespace speedy::prefill { void gr_silu(const float * p0, uint16_t * p1, int64_t p2, void * p3, uint16_t * p4) { speedy::metal_engine::missing("speedy::prefill::gr_silu"); } }
+namespace speedy::prefill { bool gr_upmix(const uint16_t * p0, const uint16_t * p1, const float * p2, const float * p3, const float * p4, float * p5, uint16_t * p6, uint16_t * p7, int64_t p8, void * p9) { speedy::metal_engine::missing("speedy::prefill::gr_upmix"); return {}; } }
+namespace speedy::prefill { void gr_write(float * p0, const float * p1, const float * p2, int64_t p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::prefill::gr_write"); } }
+namespace speedy::prefill { void gr_write_cvec_norm_rs(float * p0, const float * p1, const float * p2, int64_t p3, const float * p4, const float * p5, const int * p6, int p7, const float * p8, float p9, float * p10, uint16_t * p11, int64_t p12, void * p13, uint16_t * p14, int64_t p15) { speedy::metal_engine::missing("speedy::prefill::gr_write_cvec_norm_rs"); } }
+namespace speedy::prefill { void gr_write_norm_rs(float * p0, const float * p1, const float * p2, int64_t p3, const float * p4, float p5, float * p6, uint16_t * p7, int64_t p8, void * p9, uint16_t * p10, int64_t p11) { speedy::metal_engine::missing("speedy::prefill::gr_write_norm_rs"); } }
+namespace speedy::prefill { void kv_append(const float * p0, const float * p1, int64_t p2, int64_t p3, const int32_t * p4, int64_t p5, uint16_t * p6, uint16_t * p7, int8_t * p8, int8_t * p9, uint16_t * p10, uint16_t * p11, void * p12, const speedy::kernels::KvHostPools * p13, const speedy::kernels::KvHostPools * p14) { speedy::metal_engine::missing("speedy::prefill::kv_append"); } }
+namespace speedy::prefill { void moe_combine(const float * p0, const int32_t * p1, const float * p2, const float * p3, const float * p4, float * p5, int64_t p6, void * p7) { speedy::metal_engine::missing("speedy::prefill::moe_combine"); } }
+namespace speedy::prefill { void moe_combine_peer(const float * p0, const int32_t * p1, const float * p2, const float * p3, const float * p4, const float * p5, int64_t p6, float * p7, int64_t p8, void * p9) { speedy::metal_engine::missing("speedy::prefill::moe_combine_peer"); } }
+namespace speedy::prefill { void moe_combine_peer16(const float * p0, const int32_t * p1, const float * p2, const float * p3, const float * p4, const uint16_t * p5, int64_t p6, float * p7, int64_t p8, void * p9) { speedy::metal_engine::missing("speedy::prefill::moe_combine_peer16"); } }
+namespace speedy::prefill { void peer_gather_add(float * p0, const float * p1, int64_t p2, const float * p3, const int32_t * p4, const int32_t * p5, const int32_t * p6, const int32_t * p7, int64_t p8, void * p9) { speedy::metal_engine::missing("speedy::prefill::peer_gather_add"); } }
+namespace speedy::prefill { void peer_scatter_add(float * p0, const float * p1, const float * p2, const int32_t * p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::prefill::peer_scatter_add"); } }
+namespace speedy::prefill { void rms_rows(float * p0, const float * p1, int64_t p2, int64_t p3, int64_t p4, float p5, void * p6) { speedy::metal_engine::missing("speedy::prefill::rms_rows"); } }
+namespace speedy::prefill { void rope(float * p0, int64_t p1, int64_t p2, int64_t p3, int64_t p4, int64_t p5, const speedy::kernels::RopeScaling & p6, void * p7) { speedy::metal_engine::missing("speedy::prefill::rope"); } }
+namespace speedy::prefill { void round_f16(const float * p0, float * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::round_f16"); } }
+namespace speedy::prefill { void route(const float * p0, int32_t * p1, float * p2, int64_t p3, int64_t p4, void * p5) { speedy::metal_engine::missing("speedy::prefill::route"); } }
+namespace speedy::prefill { void split_q(const float * p0, float * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::split_q"); } }
+namespace speedy::prefill { void sums_to_f16(const float * p0, uint16_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::sums_to_f16"); } }
+namespace speedy::prefill { void swiglu_interleaved(const float * p0, uint16_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::swiglu_interleaved"); } }
+namespace speedy::prefill { void swiglu_pair(const float * p0, const float * p1, uint16_t * p2, int64_t p3, void * p4) { speedy::metal_engine::missing("speedy::prefill::swiglu_pair"); } }
+namespace speedy::prefill { void to_bf16(const float * p0, uint16_t * p1, int64_t p2, void * p3, uint16_t * p4) { speedy::metal_engine::missing("speedy::prefill::to_bf16"); } }
+namespace speedy::prefill { void to_f16(const float * p0, uint16_t * p1, int64_t p2, void * p3) { speedy::metal_engine::missing("speedy::prefill::to_f16"); } }

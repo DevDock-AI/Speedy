@@ -3,10 +3,10 @@
 #include <cstdio>
 #include <vector>
 
-#include "strata/prefill/lm_walk_rule.hpp"
+#include "speedy/prefill/lm_walk_rule.hpp"
 
-using strata::prefill::lm_expert_count;
-using strata::prefill::lm_streamed_experts;
+using speedy::prefill::lm_expert_count;
+using speedy::prefill::lm_streamed_experts;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)

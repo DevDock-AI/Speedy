@@ -1,12 +1,12 @@
 // tests/hip/prefill_hc_bench.cpp - the prompt path's hyper-connection kernels one by one at the production
-// shapes (N 2560, HC 4, LR 320, STRATA_PF_HCDOWN=1 + STRATA_HC_UPMIX=1 + the fused write-back), with the bytes and FLOPs
+// shapes (N 2560, HC 4, LR 320, SPEEDY_PF_HCDOWN=1 + SPEEDY_HC_UPMIX=1 + the fused write-back), with the bytes and FLOPs
 // each moves, so each can be placed against the 7900 XTX roofs (~960 GB/s, ~123 TFLOPS FP16/BF16 WMMA).  One half-layer:
 //   write   gr_write_norm_rs   R += bo * 2 sigmoid(inj / 4); the next half's rs and BF16 image xn16 (padded stride)
-//   down    strata_pf_hcdown   lo = xn16 Wd^T (320), inj = xn16 Wi^T (4), BF16 WMMA, FP32 out
+//   down    speedy_pf_hcdown   lo = xn16 Wd^T (320), inj = xn16 Wi^T (4), BF16 WMMA, FP32 out
 //   silu    gr_silu            lo16 = bf16(silu(lo / 4))
 //   upmix   gr_upmix           mixed = sum_c sigmoid(lo16 Wu^T)[c] * xn(R) / 4 (+ BF16 / FP16 images)
 //   prefill_hc_bench [T=16384] [reps=20]
-#include "strata/prefill/kernels.hpp"
+#include "speedy/prefill/kernels.hpp"
 #include "../../src/prefill/wmma_gemm.h"
 
 #include <cuda_runtime.h>
@@ -47,16 +47,16 @@ int main(int argc, char** argv) {
     bool upok = true;
     for (int r = 0; r < reps + 2; ++r) {
         cudaEventRecord(e[0], s);
-        strata::prefill::gr_write_norm_rs(R, bo, inj, HC, wn, 1e-6f, rs, xn16, T, s, nullptr, ldx, false);
+        speedy::prefill::gr_write_norm_rs(R, bo, inj, HC, wn, 1e-6f, rs, xn16, T, s, nullptr, ldx, false);
         cudaEventRecord(e[1], s);
-        if (!strata_pf_hcdown_bf16(xn16, ldx, Wd, Wi, LR, HC, lo, injo, T, D, s)) { std::printf("hcdown refused\n"); return 1; }
+        if (!speedy_pf_hcdown_bf16(xn16, ldx, Wd, Wi, LR, HC, lo, injo, T, D, s)) { std::printf("hcdown refused\n"); return 1; }
         cudaEventRecord(e[2], s);
-        strata::prefill::gr_silu(lo, lo16, T, s);
+        speedy::prefill::gr_silu(lo, lo16, T, s);
         cudaEventRecord(e[3], s);
-        upok = strata::prefill::gr_upmix(lo16, Wu, R, rs, wn, mixed, mixed16, mixedh, T, s);
+        upok = speedy::prefill::gr_upmix(lo16, Wu, R, rs, wn, mixed, mixed16, mixedh, T, s);
         cudaEventRecord(e[4], s);
         cudaEventSynchronize(e[4]);
-        if (r == 0) {   // the outputs' checksum, to compare kernel variants bit for bit (STRATA_HC_UPMIX_NT, STRATA_HC_WN4)
+        if (r == 0) {   // the outputs' checksum, to compare kernel variants bit for bit (SPEEDY_HC_UPMIX_NT, SPEEDY_HC_WN4)
             std::vector<float> rr((size_t) T * D), rsh((size_t) T * HC);
             std::vector<uint16_t> xh((size_t) T * ldx);
             cudaMemcpy(rr.data(), R, rr.size() * 4, cudaMemcpyDeviceToHost);

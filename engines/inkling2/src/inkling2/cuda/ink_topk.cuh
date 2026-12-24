@@ -17,7 +17,7 @@
 #include <cuda_runtime.h>
 #include "ink_pdl_dev.cuh"
 
-namespace strata {
+namespace speedy {
 namespace ink {
 
 constexpr int kTopkCand = 128;
@@ -159,4 +159,4 @@ inline float ink_topk_key_value(uint64_t key) {
 inline int32_t ink_topk_key_index(uint64_t key) { return (int32_t)(0xFFFFFFFFu - (uint32_t)(key & 0xFFFFFFFFu)); }
 
 }  // namespace ink
-}  // namespace strata
+}  // namespace speedy

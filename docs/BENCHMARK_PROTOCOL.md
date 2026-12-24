@@ -1,7 +1,7 @@
-# Strata standard benchmark protocol
+# Speedy standard benchmark protocol
 
-**Status: draft, implemented in `strata bench run`; pilot validation pending.** Protocol ID: `strata-qwen38-thinking-v1-draft.1`.
-Result format: `strata-standard-benchmark`, schema version `1`.
+**Status: draft, implemented in `speedy bench run`; pilot validation pending.** Protocol ID: `strata-qwen38-thinking-v1-draft.1`.
+Result format: `speedy-standard-benchmark`, schema version `1`.
 
 This document specifies a repeatable community benchmark and the data a future website can consume. The
 required suite took **2 to 4 minutes after model loading** on the two machines it has been run on (RTX 3060 and
@@ -10,9 +10,9 @@ Slower machines take longer; everyone runs the same work. Downloads, installatio
 excluded; so is the hashing of the model files that the runner does first (about 1 to 5 minutes for a 44 to 71 GB model).
 Report their duration separately if measured.
 
-`strata bench run` implements this protocol from Strata 0.2.1. It sends the frozen fixtures in
+`speedy bench run` implements this protocol from Strata 0.2.1. It sends the frozen fixtures in
 `bench/prompts/standard-v1` (corpus SHA-256 `e75eff8b9feea04f745520b392c4c17d97aefc1ba185e222aa6740efa8f68407`)
-and writes the result format below. `BENCH.bat`, `./bench.sh`, and `tools/strata_bench.py` do not implement it.
+and writes the result format below. `BENCH.bat`, `./bench.sh`, and `tools/speedy_bench.py` do not implement it.
 They stay the quick speed check described in the [community guide](COMMUNITY_BENCHMARKS.md). Do not rename their
 output or add a protocol ID to make it appear standard. The draft becomes final only after the measured pilot in the
 [activation checklist](#activation-checklist). The approved manifest described here does not exist yet.
@@ -27,11 +27,11 @@ output or add a protocol ID to make it appear standard. The draft becomes final 
 
 ## Run it
 
-Install Strata, set up the Flash-Next model you want to measure, and close other programs that use the GPU. Then:
+Install Speedy, set up the Flash-Next model you want to measure, and close other programs that use the GPU. Then:
 
 ```sh
-strata bench run --profile NAME --track default --track-notes "0.2.1 release, setup defaults"
-strata bench run --url http://127.0.0.1:8080          # a server that is already running
+speedy bench run --profile NAME --track default --track-notes "0.2.1 release, setup defaults"
+speedy bench run --url http://127.0.0.1:8080          # a server that is already running
 ```
 
 With `--profile` the runner starts that profile's engine, waits for the model to load, runs the protocol, and stops
@@ -41,7 +41,7 @@ server that has already answered requests is not freshly loaded, and the report 
 
 The runner checks every fixture against the bundle manifest before it sends anything, refuses to run if one byte
 differs, and rejects flags that would change the workload (`--concurrency`, `--repeat`, `--request-timeout`).
-`strata bench report DIR` prints a saved result again and re-validates it. Output goes to
+`speedy bench report DIR` prints a saved result again and re-validates it. Output goes to
 `bench/results/<UTC-date>-standard-<gpu>-<run-id>/` when the current folder has `bench/results`, otherwise to
 `./bench-results/`. Read the folder once before you share it: home folders, user and host names, private addresses,
 and keys are replaced, but the runner cannot know everything you consider private.
@@ -128,7 +128,7 @@ protocol Git commit. Changes to prompts, order, scoring, caps, or defaults requi
 changes use a separate schema version.
 
 `python tools/build_standard_corpus.py --tokenizer PACK/tokenizer` rebuilds the bundle byte for byte. It needs the
-tokenizer files (`vocab.json`, `merges.txt`, `token_type.json`) of a Flash-Next pack and the chat template Strata
+tokenizer files (`vocab.json`, `merges.txt`, `token_type.json`) of a Flash-Next pack and the chat template Speedy
 ships (`serve/chat_template.jinja`). The frozen counts are 211 records for `prompt-4k` (4,093 tokens) and 858
 records for `prompt-16k` (16,386 tokens). Besides each request's token count, the bundle stores the longest token
 prefix the request shares with any other request (`max_shared_prefix_tokens`); that is the cache reuse the
@@ -193,7 +193,7 @@ errors, and skipped cases individually. Only a completed, correct response passe
 
 ### How the runner reads the protocol
 
-Where the rules leave room, `strata bench run` takes the most literal reading. These are its choices; a different
+Where the rules leave room, `speedy bench run` takes the most literal reading. These are its choices; a different
 reading needs a new protocol ID.
 
 - **Settings.** Every request carries all sampling values, `reasoning_effort: "xhigh"`, both thinking flags, the
@@ -255,7 +255,7 @@ README.
 
 ### Where the numbers come from
 
-Strata's streaming chat answer ends with a chunk that carries `usage` and `timings` (llama.cpp's names). The runner
+Speedy's streaming chat answer ends with a chunk that carries `usage` and `timings` (llama.cpp's names). The runner
 maps them as follows. Nothing else feeds a throughput rate.
 
 | Protocol field | Source in the answer |
@@ -307,11 +307,11 @@ explaining why, including not-applicable values. Empty arrays mean genuinely no 
 
 | Field | Required content |
 | --- | --- |
-| `format`, `schema_version` | `"strata-standard-benchmark"`, `1`; distinct from the current runner's legacy `schema: 1`. |
+| `format`, `schema_version` | `"speedy-standard-benchmark"`, `1`; distinct from the current runner's legacy `schema: 1`. |
 | `protocol` | `id`, `git_commit`, `profile`, `corpus_sha256`, `model_card_revision`. Git commits are full immutable IDs. |
 | `run` | Unique string `id`, `started_at`, `status`, `required_duration_s`, `optional_duration_s`, boolean `optional_concurrency`, and sanitized command string `command`. Status is `complete`, `partial`, or `nonconforming`; optional duration is null with a reason when not selected. |
 | `hardware` | `gpus` array of `{device_index, name, memory_bytes, memory_kind, power_limit_w}`; string `cpu`, integer `ram_bytes`, `storage` array of `{kind, model, bus}`, and `background_workloads` array of strings. GPU index is an integer, names/storage attributes are strings. Memory kind is `dedicated` or `shared`; do not count shared VRAM again as extra system RAM. |
-| `software` | `os` as `{name, version}`, `drivers` and `runtime` arrays of `{name, version}`, strings `strata_commit`, `engine_version`, `build_kind`, `runner_commit`, and string-array `build_options`. Build kind is `release` or `source`; names/versions are strings. |
+| `software` | `os` as `{name, version}`, `drivers` and `runtime` arrays of `{name, version}`, strings `speedy_commit`, `engine_version`, `build_kind`, `runner_commit`, and string-array `build_options`. Build kind is `release` or `source`; names/versions are strings. |
 | `model` | `id`, `revision`, `source_revision`, `quantization`, `files` array of `{path, sha256}`, `tokenizer_revision`, and `custom_pack` (description/preparation reference, or null when absent). Model file paths identify pack-relative filenames, not private machine paths. |
 | `configuration` | Strings `track`, `track_notes`; integers `context_tokens`, `server_capacity`; objects `kv_cache`, `expert_cache`, `offloading`, `prefill`, `mtp`, `calibration`, `experimental_options`; `template` as `{path, sha256}` pointing to the attached template; `sampling` and `chat_template_kwargs` objects. Configuration objects preserve effective engine option names and JSON values. `sampling` contains temperature, top_p, top_k, min_p, presence_penalty, repetition_penalty, and reasoning_effort. The two thinking flags belong in `chat_template_kwargs`; seeds/caps are per request. |
 | `request_counts` | Objects for `warmup`, `performance`, `sanity`, `concurrency`, each with `planned`, `attempted`, `completed`, `truncated`, `failed`, `skipped`. |
@@ -323,7 +323,7 @@ explaining why, including not-applicable values. Empty arrays mean genuinely no 
 | `missing` | Map of JSON Pointers to specific reasons for null values. |
 | `extensions` | Optional object for data beyond this contract; never a substitute for required fields. |
 
-Where the software fields come from. `strata_commit` and `runner_commit` are the full commit of the install: `git rev-parse
+Where the software fields come from. `speedy_commit` and `runner_commit` are the full commit of the install: `git rev-parse
 HEAD` in a source checkout, or the `COMMIT` file a release archive carries (written by `packaging/package_terminal.py`).
 An install with neither has no commit, and the run is `nonconforming`. `engine_version` is the engine's own version
 from `/props` (`build_info`), or `/v1/status` when `/props` has none. `build_kind` is `source` when the
@@ -466,7 +466,7 @@ After activation, use **submission → maintainer review → approved manifest e
 contributor. A maintainer adds an entry only after reviewing the exact artifacts. A merged report alone does not
 mean it is in the approved list. Do not create a populated manifest for this draft.
 
-The proposed manifest has `format: "strata-approved-benchmarks"`, `schema_version: 1`, and an `entries` array.
+The proposed manifest has `format: "speedy-approved-benchmarks"`, `schema_version: 1`, and an `entries` array.
 Each entry has the following fields; the example has placeholders, no approved result:
 
 ```json
@@ -504,15 +504,15 @@ actual lengths/cache counts, and concurrency; there is no universal combined sco
 
 ## Activation checklist
 
-`tools/strata_bench.py` (behind `BENCH.bat` and `./bench.sh`) hardcodes temperature `0`, turns thinking off by default,
+`tools/speedy_bench.py` (behind `BENCH.bat` and `./bench.sh`) hardcodes temperature `0`, turns thinking off by default,
 has no twelve-case sanity suite, reads changing repository files into its agent workload, and can fall back from token
-counts to stream-chunk counts. `--think` alone does not fix those differences. `strata bench run` does not share
+counts to stream-chunk counts. `--think` alone does not fix those differences. `speedy bench run` does not share
 them: it is the protocol's runner.
 
 Done in 0.2.1, with tests against a scripted mock server (`tests/terminal/test_bench_standard.py`) and the real
 API server's mock engine:
 
-- The fixtures, the profile settings, the runner, a strict result validator (`strata bench report` runs it), and the
+- The fixtures, the profile settings, the runner, a strict result validator (`speedy bench report` runs it), and the
   evidence files. Complete runs, early EOS, cap truncation, wrong answers, malformed JSON and tool calls, duplicate JSON
   keys, missing usage or timings, empty deltas and keep-alives, timeouts, cancellation, a stream cut before its end,
   server death, count identities, summary reconstruction, unexpected payload reuse, a refused setting, a remote server,

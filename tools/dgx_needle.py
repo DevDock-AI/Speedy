@@ -57,7 +57,7 @@ def main() -> int:
     cfg["log"] = "/tmp/dgx-needle.log"
     cpath = Path("/tmp/dgx-needle.json")
     cpath.write_text(json.dumps(cfg, indent=1))
-    proc = subprocess.Popen([sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config",
+    proc = subprocess.Popen([sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "speedy", "--config",
                              str(cpath), "--port", str(a.port)], cwd=str(ROOT),
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ok = 0

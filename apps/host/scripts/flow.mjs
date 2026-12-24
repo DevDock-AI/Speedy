@@ -13,7 +13,7 @@ const executablePath = [
   join(homedir(), 'Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell'),
 ].find((p) => existsSync(p));
 
-const BASE = process.env.STRATA_URL ?? 'http://localhost:5199';
+const BASE = process.env.SPEEDY_URL ?? 'http://localhost:5199';
 const flow = process.argv[2] ?? 'chat';
 const shots = resolve('.shots');
 mkdirSync(shots, { recursive: true });
@@ -1100,7 +1100,7 @@ if (flow === 'readmark') {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(9000);
   console.log('proposal names a real file:',
-    await page.evaluate(() => /strata\/README\.md/.test(document.body.innerText)));
+    await page.evaluate(() => /speedy\/README\.md/.test(document.body.innerText)));
   await page.click('button:has-text("Approve")');
   await page.waitForTimeout(2500);
   console.log('persisted  :', await page.evaluate(() => localStorage.getItem('strata.touched.v1')));

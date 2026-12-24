@@ -1,5 +1,5 @@
-"""Speedy 0.5.3: the tool-call opening after `<tool_call>` (STRATA_TOOLCALL_CONSTRAIN), "says X, does Y"
-(STRATA_TOOLCALL_INTENT) and junk writes in the loop rules.
+"""Speedy 0.5.3: the tool-call opening after `<tool_call>` (SPEEDY_TOOLCALL_CONSTRAIN), "says X, does Y"
+(SPEEDY_TOOLCALL_INTENT) and junk writes in the loop rules.
 
 What went wrong before (0.4.6 .. 0.5.3-pre): the server stopped at every `<tool_call>`, wrote "\\n<function=" itself and
 let the model pick the name's tokens.  Qwen's vocabulary writes `<function=bash>` as `<function` `=b` `ash` `>` (and
@@ -215,7 +215,7 @@ class Served(unittest.TestCase):
     def start(self, engine, **env):
         self.logdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.logdir.cleanup)
-        p = mock.patch.dict(os.environ, {"STRATA_TOOLCALL_FAIL_LOG": os.path.join(self.logdir.name, "f.jsonl"), **env})
+        p = mock.patch.dict(os.environ, {"SPEEDY_TOOLCALL_FAIL_LOG": os.path.join(self.logdir.name, "f.jsonl"), **env})
         p.start()
         self.addCleanup(p.stop)
         self.tok, self.engine = engine.tok, engine
@@ -253,14 +253,14 @@ class Served(unittest.TestCase):
     # ---- the model's own valid choice is never replaced
     def test_the_models_bash_stays_bash(self):
         """Fails before 0.5.3: "\\n<function=" was forced, and after its bare `=` the pick was `write`."""
-        self.start(NativeEngine(MergedTokenizer(), reply("bash")), STRATA_TOOLCALL_CONSTRAIN="1")
+        self.start(NativeEngine(MergedTokenizer(), reply("bash")), SPEEDY_TOOLCALL_CONSTRAIN="1")
         c = self.post()
         self.assertEqual((c["names"], c["args"]), (["bash"], [{"arg": "v"}]))
 
     def test_a_valid_opening_costs_no_request(self):
         for name in NAMES:
             with self.subTest(name=name):
-                self.start(NativeEngine(MergedTokenizer(), reply(name), want=name), STRATA_TOOLCALL_CONSTRAIN="1")
+                self.start(NativeEngine(MergedTokenizer(), reply(name), want=name), SPEEDY_TOOLCALL_CONSTRAIN="1")
                 self.assertEqual(self.post()["names"], [name])
                 self.assertEqual(len(self.engine.calls), 1)             # one pass, nothing asked again
                 self.assertNotIn("constrained tool call", self.log)
@@ -269,13 +269,13 @@ class Served(unittest.TestCase):
         self.start(NativeEngine(MergedTokenizer(), reply("execute")))
         self.assertEqual(self.post()["names"], ["edit"])                # "e" was written: `edit` is what can come of it
         for off in ("0", "off", "false"):
-            self.start(NativeEngine(MergedTokenizer(), reply("execute")), STRATA_TOOLCALL_CONSTRAIN=off)
+            self.start(NativeEngine(MergedTokenizer(), reply("execute")), SPEEDY_TOOLCALL_CONSTRAIN=off)
             c = self.post()
             self.assertEqual(c["names"], [])
             self.assertEqual(len(self.engine.calls), 1)
 
     def test_streaming_shows_the_name_once(self):
-        self.start(NativeEngine(MergedTokenizer(), reply("bash")), STRATA_TOOLCALL_CONSTRAIN="1")
+        self.start(NativeEngine(MergedTokenizer(), reply("bash")), SPEEDY_TOOLCALL_CONSTRAIN="1")
         c = self.post(stream=True)
         self.assertEqual(c["names"], ["bash"])
         self.assertNotIn("<function", c["content"])
@@ -283,7 +283,7 @@ class Served(unittest.TestCase):
     def test_another_letter_case_and_no_newline_are_left_alone(self):
         for first in ("ok</think>\n\n<tool_call>\n<function=Bash>\n" + PARAMS, "ok</think>\n\n<tool_call><function=bash>\n" + PARAMS):
             with self.subTest(first=first):
-                self.start(NativeEngine(MergedTokenizer(), first), STRATA_TOOLCALL_CONSTRAIN="1")
+                self.start(NativeEngine(MergedTokenizer(), first), SPEEDY_TOOLCALL_CONSTRAIN="1")
                 self.assertEqual(self.post()["names"], ["bash"])
                 self.assertEqual(len(self.engine.calls), 1)
 
@@ -292,7 +292,7 @@ class Served(unittest.TestCase):
         tools = TOOLS + [tool(long), tool("fs.read_file")]
         for written in (long, long.replace("__", "_"), "fs__read_file", "read_file", "tools.bash"):
             with self.subTest(written=written):
-                self.start(NativeEngine(MergedTokenizer(), reply(written), want=written), STRATA_TOOLCALL_CONSTRAIN="1")
+                self.start(NativeEngine(MergedTokenizer(), reply(written), want=written), SPEEDY_TOOLCALL_CONSTRAIN="1")
                 c = self.post(tools=tools)
                 self.assertEqual(len(c["names"]), 1)
                 self.assertEqual(self.biased(), [])                     # nothing was asked, nothing replaced
@@ -301,7 +301,7 @@ class Served(unittest.TestCase):
     def test_claude_code_names(self):
         tools = [tool(n) for n in ("Bash", "Read", "Edit", "Write", "Grep", "Glob", "TodoWrite")]
         for name in ("Bash", "Grep", "TodoWrite"):
-            self.start(NativeEngine(MergedTokenizer(), reply(name), want=name), STRATA_TOOLCALL_CONSTRAIN="1")
+            self.start(NativeEngine(MergedTokenizer(), reply(name), want=name), SPEEDY_TOOLCALL_CONSTRAIN="1")
             self.assertEqual(self.post(tools=tools)["names"], [name])
             self.assertEqual(len(self.engine.calls), 1)
 
@@ -315,7 +315,7 @@ class Served(unittest.TestCase):
     def test_a_broken_opening_is_finished_with_the_models_own_ranking(self):
         """`<4>` where `<function=NAME>` belongs: the `<` stays, `function` is the only way on, then the model picks
         among `=` / `=b` / `=g` / `=read` - and takes its own `=b`."""
-        self.start(NativeEngine(MergedTokenizer(), "ok</think>\n\n<tool_call>\n<4>\n" + PARAMS), STRATA_TOOLCALL_CONSTRAIN="1")
+        self.start(NativeEngine(MergedTokenizer(), "ok</think>\n\n<tool_call>\n<4>\n" + PARAMS), SPEEDY_TOOLCALL_CONSTRAIN="1")
         c = self.post()
         self.assertEqual(c["names"], ["bash"])
         self.assertNotIn("<4>", c["content"])
@@ -327,20 +327,20 @@ class Served(unittest.TestCase):
         self.assertEqual({v for v in asked[0][1]["logit_bias"].values()}, {g.CONSTRAIN_BIAS})   # one bias for all: a mask
         self.assertEqual(asked[0][1].get("repetition_penalty"), 1.0)
         self.assertIn("names no declared tool", self.log)
-        self.assertIn("[strata] constrained tool call: bash (1 picks", self.log)
+        self.assertIn("[speedy] constrained tool call: bash (1 picks", self.log)
 
     def test_an_undeclared_name_becomes_the_declared_one_it_started(self):
-        self.start(NativeEngine(MergedTokenizer(), reply("grepper"), want="grep"), STRATA_TOOLCALL_CONSTRAIN="1")
+        self.start(NativeEngine(MergedTokenizer(), reply("grepper"), want="grep"), SPEEDY_TOOLCALL_CONSTRAIN="1")
         c = self.post()
         self.assertEqual(c["names"], ["grep"])
         self.assertEqual(self.biased(), [])                             # "=g" "rep" stood: only ">\n" was left to write
 
     def test_the_turn_ending_inside_the_opening(self):
-        self.start(NativeEngine(MergedTokenizer(), "ok</think>\n\n<tool_call>\n<function=ba"), STRATA_TOOLCALL_CONSTRAIN="1")
+        self.start(NativeEngine(MergedTokenizer(), "ok</think>\n\n<tool_call>\n<function=ba"), SPEEDY_TOOLCALL_CONSTRAIN="1")
         self.assertEqual(self.post()["names"], ["bash"])
 
     def test_the_requests_own_bans_stay(self):
-        self.start(NativeEngine(MergedTokenizer(), "ok</think>\n\n<tool_call>\n<4>\n" + PARAMS), STRATA_TOOLCALL_CONSTRAIN="1")
+        self.start(NativeEngine(MergedTokenizer(), "ok</think>\n\n<tool_call>\n<4>\n" + PARAMS), SPEEDY_TOOLCALL_CONSTRAIN="1")
         tok = self.tok
         body = {"model": "m", "messages": self.ASK, "tools": TOOLS, "max_tokens": 400,
                 "logit_bias": {str(tok.encode("=b")[0]): -100}}
@@ -354,7 +354,7 @@ class Served(unittest.TestCase):
 
     # ---- eager: the 0.4.6 flow, without the forced `=`
     def test_eager_asks_at_every_opening_and_still_gets_bash(self):
-        self.start(NativeEngine(MergedTokenizer(), reply("bash")), STRATA_TOOLCALL_CONSTRAIN="eager")
+        self.start(NativeEngine(MergedTokenizer(), reply("bash")), SPEEDY_TOOLCALL_CONSTRAIN="eager")
         self.assertEqual(self.post()["names"], ["bash"])
         asked = self.biased()
         self.assertEqual(len(asked), 1)
@@ -364,7 +364,7 @@ class Served(unittest.TestCase):
     def test_repair_opening(self):
         """Fails before 0.5.3: the repair wrote "<tool_call>\\n<function=" and got `write`."""
         self.start(NativeEngine(MergedTokenizer(), "ok</think>\n\n<tool_call>\n<4>\n" + PARAMS),
-                   STRATA_TOOLCALL_CONSTRAIN="0", STRATA_TOOLCALL_REPAIR="1")
+                   SPEEDY_TOOLCALL_CONSTRAIN="0", SPEEDY_TOOLCALL_REPAIR="1")
         self.assertEqual(self.post()["names"], ["bash"])
         self.assertIn("tool call repair", self.log)
 
@@ -377,7 +377,7 @@ class Served(unittest.TestCase):
         self.assertEqual(c["names"], ["bash"])
         self.assertEqual(len(self.engine.calls), 2)                     # the reply, then on from "<function=bash>\n"
         self.assertTrue(self.tok.decode(self.engine.calls[1][0]).endswith("<tool_call>\n<function=bash>\n"))
-        self.assertIn("[strata] tool intent: the reply said bash, the call opened as write", self.log)
+        self.assertIn("[speedy] tool intent: the reply said bash, the call opened as write", self.log)
         self.assertEqual(self.svc.totals.get("tool_calls_repicked"), 1)
 
     def test_said_bash_streaming_never_shows_write(self):
@@ -407,7 +407,7 @@ class Served(unittest.TestCase):
         self.assertEqual(self.post()["names"], ["write"])
 
     def test_intent_off(self):
-        self.start(NativeEngine(MergedTokenizer(), reply("write", think=self.SAID), want="write"), STRATA_TOOLCALL_INTENT="0")
+        self.start(NativeEngine(MergedTokenizer(), reply("write", think=self.SAID), want="write"), SPEEDY_TOOLCALL_INTENT="0")
         self.assertEqual(self.post()["names"], ["write"])
 
     def test_only_the_first_call_of_a_reply(self):

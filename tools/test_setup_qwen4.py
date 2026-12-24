@@ -30,16 +30,16 @@ class Qwen4Setup(unittest.TestCase):
 
     def test_preset_is_generic(self):
         text = sq.PRESET.read_text(encoding="utf-8")
-        for bad in ("/srv/", "/root/", "GPU-", "STRATA_CHAT_LOG_DIR", "STRATA_DRAFT_STATS_LOG"):
+        for bad in ("/srv/", "/root/", "GPU-", "SPEEDY_CHAT_LOG_DIR", "SPEEDY_DRAFT_STATS_LOG"):
             self.assertNotIn(bad, text)
         p = self.preset()
         a = p["args"]
         self.assertEqual(a[a.index("--max-context") + 1], "1048576")
-        self.assertEqual(p["env"]["STRATA_PREFILL_MAX"], "8192")      # 0.7.1: 8192 on 20 GB + 10 GB (CUDA0 keeps its buffers)
+        self.assertEqual(p["env"]["SPEEDY_PREFILL_MAX"], "8192")      # 0.7.1: 8192 on 20 GB + 10 GB (CUDA0 keeps its buffers)
         self.assertEqual(a[a.index("--prefill") + 1], "auto:8192")
         self.assertEqual(a[a.index("--vram-reserve-later-mib") + 1], "919")
         self.assertEqual(a[a.index("--spec") + 1], "2")
-        self.assertEqual(p["env"].get("STRATA_ROUTE_PRIOR"), "0")  # off: closer to llama.cpp (0.6.8)
+        self.assertEqual(p["env"].get("SPEEDY_ROUTE_PRIOR"), "0")  # off: closer to llama.cpp (0.6.8)
         self.assertEqual(p["sampling"], {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0,
                                          "presence_penalty": 0.0})
 
@@ -48,7 +48,7 @@ class Qwen4Setup(unittest.TestCase):
         a = k["args"]
         self.assertEqual(a[a.index("--max-context") + 1], "524288")
         a[a.index("--max-context") + 1] = "1048576"
-        k["env"]["STRATA_PREFILL_MAX"] = "8192"
+        k["env"]["SPEEDY_PREFILL_MAX"] = "8192"
         k["log"] = k["log"].replace("512k", "1m")
         self.assertEqual(k, p)
 
@@ -100,7 +100,11 @@ class Qwen4Setup(unittest.TestCase):
 
     def test_qwen4_cards_turn_route_prior_off(self):
         for f in sorted(sq.CARDS.glob("*/strata-qwen4-*.json")):
-            self.assertEqual(json.loads(f.read_text())["env"].get("STRATA_ROUTE_PRIOR"), "0", f.name)
+            env = json.loads(f.read_text())["env"]
+            if f.name.endswith("-fastcore.json"):           # the new core has a switch of its own, off unless set
+                self.assertIn(env.get("SPEEDY_FC_ROUTE_PRIOR", "0"), ("", "0"), f.name)
+            else:
+                self.assertEqual(env.get("SPEEDY_ROUTE_PRIOR"), "0", f.name)
 
     def test_pick_preset(self):
         self.assertEqual(sq.pick_preset([("a", 19.6), ("b", 9.7)]), (sq.PRESET, [("a", 19.6), ("b", 9.7)]))
@@ -126,10 +130,10 @@ class Qwen4Setup(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf), _mock.patch.dict("os.environ", {"SPEEDY_MTP_DRAFTER": "stock"}):
             self.assertEqual(sq.main(["--dry-run", "--build", "--gpus", "a", "--models-dir", "/nonexistent-models",
-                                      "--engine", "/nonexistent-engine/strata"]), 0)
+                                      "--engine", "/nonexistent-engine/speedy"]), 0)
         out = buf.getvalue()
-        for want in ("iq_pack.py", "--compat-bf16", "--n-layer 40", "mtp_qwen4_rt.py", "STRATA_SHAPE=qwen4_35b",
-                     "strata-vision"):
+        for want in ("iq_pack.py", "--compat-bf16", "--n-layer 40", "mtp_qwen4_rt.py", "SPEEDY_SHAPE=qwen4_35b",
+                     "speedy-vision"):
             self.assertIn(want, out)
 
     def test_dry_run_q2(self):
@@ -277,7 +281,7 @@ class AnyHardware(unittest.TestCase):
         for cards in ([20.0, 10.0], [10.0], [8.0]):
             p, cfg = self.config(cards)
             self.assertEqual(self.arg(cfg, "--prefill"), "auto:8192", cards)
-            self.assertEqual(cfg["env"]["STRATA_PREFILL_MAX"], "8192", cards)
+            self.assertEqual(cfg["env"]["SPEEDY_PREFILL_MAX"], "8192", cards)
 
     def test_measured_cases_unchanged(self):
         self.assertEqual(sq.pick_preset([("a", 20.0), ("b", 10.0)])[0], sq.PRESET)
@@ -455,39 +459,39 @@ class PfFusedDefault(unittest.TestCase):
     def test_presets_carry_both_keys(self):
         for p in (sq.PRESET, sq.PRESET_512K, sq.PRESET_ORCA):
             env = json.loads(p.read_text(encoding="utf-8"))["env"]
-            self.assertEqual((env["STRATA_PF_FUSED"], env["STRATA_PF_FUSED_KQD"]), ("1", "1"))
+            self.assertEqual((env["SPEEDY_PF_FUSED"], env["SPEEDY_PF_FUSED_KQD"]), ("1", "1"))
 
     def test_sm86_and_newer_get_both(self):
         for caps in ([8.6, 8.6], [8.9], [12.0, 8.6]):
             env = sq.set_pf_fused({"env": {}}, caps, environ={})["env"]
-            self.assertEqual((env["STRATA_PF_FUSED"], env["STRATA_PF_FUSED_KQD"]), ("1", "1"))
+            self.assertEqual((env["SPEEDY_PF_FUSED"], env["SPEEDY_PF_FUSED_KQD"]), ("1", "1"))
 
     def test_older_unknown_amd_off(self):
         for caps in ([7.5], [8.6, 7.5], [6.0], []):        # [] = no nvidia-smi (AMD, CPU)
             env = sq.set_pf_fused(self.cfg(), caps, environ={})["env"]
-            self.assertNotIn("STRATA_PF_FUSED", env)
-            self.assertNotIn("STRATA_PF_FUSED_KQD", env)
+            self.assertNotIn("SPEEDY_PF_FUSED", env)
+            self.assertNotIn("SPEEDY_PF_FUSED_KQD", env)
 
     def test_user_value_kept(self):
-        env = sq.set_pf_fused(self.cfg(), [8.6], environ={"STRATA_PF_FUSED": "0"})["env"]
-        self.assertEqual(env["STRATA_PF_FUSED"], "0")
-        env = sq.set_pf_fused({"env": {}}, [7.5], environ={"STRATA_PF_FUSED": "1"})["env"]
-        self.assertEqual(env["STRATA_PF_FUSED"], "1")
-        self.assertNotIn("STRATA_PF_FUSED_KQD", env)
+        env = sq.set_pf_fused(self.cfg(), [8.6], environ={"SPEEDY_PF_FUSED": "0"})["env"]
+        self.assertEqual(env["SPEEDY_PF_FUSED"], "0")
+        env = sq.set_pf_fused({"env": {}}, [7.5], environ={"SPEEDY_PF_FUSED": "1"})["env"]
+        self.assertEqual(env["SPEEDY_PF_FUSED"], "1")
+        self.assertNotIn("SPEEDY_PF_FUSED_KQD", env)
 
     def test_server_shell_value_beats_config(self):
         sys.path.insert(0, str(ROOT / "serve"))
         import server  # noqa: E402
-        cfg = {"env": {"STRATA_PF_FUSED": "1", "STRATA_PF_FUSED_KQD": "1", "STRATA_PREFILL_MAX": "8192"}}
-        shell = {k: v for k, v in server.os.environ.items() if not k.startswith("STRATA_")}
-        with _mock.patch.dict(server.os.environ, {**shell, "STRATA_PF_FUSED": "0", "STRATA_PF_FUSED_KQD": "0",
-                                                  "STRATA_PREFILL_MAX": "1"}, clear=True):
+        cfg = {"env": {"SPEEDY_PF_FUSED": "1", "SPEEDY_PF_FUSED_KQD": "1", "SPEEDY_PREFILL_MAX": "8192"}}
+        shell = {k: v for k, v in server.os.environ.items() if not k.startswith("SPEEDY_")}
+        with _mock.patch.dict(server.os.environ, {**shell, "SPEEDY_PF_FUSED": "0", "SPEEDY_PF_FUSED_KQD": "0",
+                                                  "SPEEDY_PREFILL_MAX": "1"}, clear=True):
             env = server.child_env(cfg)
-        self.assertEqual((env["STRATA_PF_FUSED"], env["STRATA_PF_FUSED_KQD"]), ("0", "0"))
-        self.assertEqual(env["STRATA_PREFILL_MAX"], "8192")          # other keys: the config still wins
+        self.assertEqual((env["SPEEDY_PF_FUSED"], env["SPEEDY_PF_FUSED_KQD"]), ("0", "0"))
+        self.assertEqual(env["SPEEDY_PREFILL_MAX"], "8192")          # other keys: the config still wins
         with _mock.patch.dict(server.os.environ, shell, clear=True):
             env = server.child_env(cfg)
-        self.assertEqual((env["STRATA_PF_FUSED"], env["STRATA_PF_FUSED_KQD"]), ("1", "1"))
+        self.assertEqual((env["SPEEDY_PF_FUSED"], env["SPEEDY_PF_FUSED_KQD"]), ("1", "1"))
 
 if __name__ == "__main__":
     unittest.main()

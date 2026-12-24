@@ -1,6 +1,6 @@
 // The Drafting choice in the app (MTP / DFlash2 / Off / Auto): the Models screen row, the setting the host saves, what the host asks Control before
 // a load, the download plan line, and the words in all nine languages. The table of which card gets which drafter lives in Python
-// (strata_control/drafting.py, tests/terminal/test_drafting.py); the app never reads it.
+// (speedy_control/drafting.py, tests/terminal/test_drafting.py); the app never reads it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ test('the Models screen offers the choice next to context, DFlash2 only for Qwen
 
 test('the host asks Control before a load, and Control decides (the app never reads the table)', async () => {
   const calls = [];
-  const control = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'strata.py' }, run: async (args, options) => {
+  const control = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'speedy.py' }, run: async (args, options) => {
     calls.push({ args, options });
     return args[1] === 'plan'
       ? { code: 0, json: { ok: true, needed: true, gb: 1.2, line: 'Drafting: DFlash2' }, text: '', stderr: '' }
@@ -59,7 +59,7 @@ test('the host asks Control before a load, and Control decides (the app never re
   assert.deepEqual(calls[1].args, ['drafting', 'fetch', '--config', 'C:/w/cfg.json', '--mode', 'dflash2', '--if-needed', '--output', 'jsonl']);
   assert.equal(calls[1].options.acquire, true, 'only this explicit step may reach the network');
   assert.equal(calls[0].options.acquire, undefined, 'planning never does');
-  const failing = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'strata.py' }, run: async () => ({ code: 5, json: { ok: false, error: { code: 'drafting_failed', message: 'The DFlash2 download did not finish.' } }, text: '', stderr: '' }) });
+  const failing = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'speedy.py' }, run: async () => ({ code: 5, json: { ok: false, error: { code: 'drafting_failed', message: 'The DFlash2 download did not finish.' } }, text: '', stderr: '' }) });
   await assert.rejects(failing.draftingFetch({ configPath: 'x' }), /DFlash2 download did not finish/);
 });
 

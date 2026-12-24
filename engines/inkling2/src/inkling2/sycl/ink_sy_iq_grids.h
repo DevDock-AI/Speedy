@@ -1,5 +1,5 @@
 // ink_sy_iq_grids.h - Native GGUF IQ codebooks for Intel Arc SYCL (GSQ-RCO IQ3_S / IQ2 / IQ1_S / IQ3_XXS)
-// Generated from engine/src/inkling2/cuda/ink_iq_grids.cuh and engine/include/strata/quant/strata-quant-common.h.
+// Generated from engine/src/inkling2/cuda/ink_iq_grids.cuh and engine/include/speedy/quant/speedy-quant-common.h.
 // Stored once in global device USM (32 KiB, L1/L2 cached) so IGC produces zero private-memory spills on Battlemage bmg-g31!
 #pragma once
 

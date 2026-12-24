@@ -1,4 +1,4 @@
-// Strata. src/dsv41/ds4_store.hpp - the RAM tier of the DeepSeek-V4.1 routed experts as a cache of its own: whole experts read
+// Speedy. src/dsv41/ds4_store.hpp - the RAM tier of the DeepSeek-V4.1 routed experts as a cache of its own: whole experts read
 // from the model's files by unbuffered requests (the OS page cache neither used nor disturbed), kept in a fixed arena of slots
 // that a replacement policy owns, filled on demand (the CPU lane's picks) and ahead of time (the lookahead's guesses).
 //
@@ -33,7 +33,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::ds4 {
+namespace speedy::ds4 {
 
 class ExpertStore {
 public:
@@ -588,4 +588,4 @@ private:
     Stats st_;
 };
 
-}  // namespace strata::ds4
+}  // namespace speedy::ds4

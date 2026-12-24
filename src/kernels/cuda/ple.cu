@@ -1,6 +1,6 @@
 // src/kernels/cuda/ple.cu - P2.S4: the PLE block's GPU half.
 //
-// See include/strata/kernels/ple.hpp for the structure and for the `normalized`-is-the-conv-input finding.
+// See include/speedy/kernels/ple.hpp for the structure and for the `normalized`-is-the-conv-input finding.
 //
 // The legacy arithmetic below follows the captured CPU ggml graph
 // (`bench/micro/ple_in.bin` / `ple_out.bin`, produced by `ple_layer_xcheck.cpp`):
@@ -13,14 +13,14 @@
 //
 // The opt-in native BF16 path replaces only ple_value with the pinned CUDA single-token BF16/F32 MMVF.
 // A separate opt-in native postops path follows the pinned CUDA arithmetic after both projections.
-#include "strata/kernels/ple.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/s2_gemv_q8.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_ple_postops.hpp"
+#include "speedy/kernels/ple.hpp"
+#include "speedy/kernels/bf16_gemv.hpp"
+#include "speedy/kernels/f16_bits.hpp"
+#include "speedy/kernels/ngram.hpp"
+#include "speedy/kernels/quantize_act.hpp"
+#include "speedy/kernels/s2_gemv_q8.hpp"
+#include "speedy/kernels/native_mmvq.hpp"
+#include "speedy/kernels/native_ple_postops.hpp"
 
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
@@ -31,7 +31,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 
 constexpr int THREADS = 256;
@@ -236,7 +236,7 @@ void ple_block(const float* emb, const float* hidden, const float* hist_rows, co
         throw std::invalid_argument("ple_block: native key requires Q2_0, IQ3_XXS, IQ4_XS or Q8_0 weights, input/output, private scratch and explicit stream");
     if (emb == nullptr || hidden == nullptr || hist_rows == nullptr || out.result == nullptr) return;
     const int n_embd = NG_N_EMBD, hc = NG_HC, hc_dim = NG_HC_DIM;
-#if !defined(STRATA_SHAPE_QWEN4_35B)
+#if !defined(SPEEDY_SHAPE_QWEN4_35B)
     static_assert(NG_N_EMBD == 2560 && NG_HC_DIM == 10240, "native PLE key geometry changed");
 #else
     static_assert(NG_N_EMBD == 2048 && NG_HC_DIM == 8192, "the Qwen4-35B edition's PLE key geometry");
@@ -414,4 +414,4 @@ void ple_iq4nl_dequant(const uint8_t* raw, int64_t rows, float* out, void* strea
     ple_iq4nl_dequant_kernel<<<(unsigned) ((n + 255) / 256), 256, 0, (cudaStream_t) stream>>>(raw, n, out);
 }
 
-}  // namespace strata::kernels
+}  // namespace speedy::kernels

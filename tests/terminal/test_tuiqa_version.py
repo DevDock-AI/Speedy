@@ -8,7 +8,7 @@ import sys
 import unittest
 from pathlib import Path
 
-import strata_cli
+import speedy_cli
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "packaging"))
@@ -24,16 +24,16 @@ class ProductVersion(unittest.TestCase):
         # 0.2.3.1 is a Control-only hotfix: the Terminal says 0.2.3.1 while the app (and its updater entry) stay 0.2.3
         # 0.2.4 is a Terminal release: the app stays 0.2.3 (the Terminal is never older than the app)
         as_tuple = lambda v: tuple(int(p) for p in v.split("."))
-        self.assertGreaterEqual(as_tuple(strata_cli.PRODUCT_VERSION), as_tuple(m.group(1)))
-        self.assertEqual(as_tuple(strata_cli.PRODUCT_VERSION)[:2], as_tuple(m.group(1))[:2])
+        self.assertGreaterEqual(as_tuple(speedy_cli.PRODUCT_VERSION), as_tuple(m.group(1)))
+        self.assertEqual(as_tuple(speedy_cli.PRODUCT_VERSION)[:2], as_tuple(m.group(1))[:2])
 
     def test_dash_dash_version_leads_with_it_and_keeps_the_build_number(self):
-        out = subprocess.run([sys.executable, str(ROOT / "strata.py"), "--version"], capture_output=True, text=True, check=True).stdout
-        self.assertTrue(out.startswith(f"strata {strata_cli.PRODUCT_VERSION} (build {strata_cli.version()};"), out)
+        out = subprocess.run([sys.executable, str(ROOT / "speedy.py"), "--version"], capture_output=True, text=True, check=True).stdout
+        self.assertTrue(out.startswith(f"speedy {speedy_cli.PRODUCT_VERSION} (build {speedy_cli.version()};"), out)
         self.assertIn(sys.executable, out)                                  # the packaging smoke test reads the interpreter back from this line
 
     def test_the_build_number_stays_numeric_for_the_engine_compatibility_checks(self):
-        self.assertRegex(strata_cli.version(), r"^[0-9]+(\.[0-9]+)+$")
+        self.assertRegex(speedy_cli.version(), r"^[0-9]+(\.[0-9]+)+$")
 
 
 class Readme(unittest.TestCase):
@@ -45,7 +45,7 @@ class Readme(unittest.TestCase):
         self.assertNotIn("Starting and serving never install or download anything", text)
         self.assertIn("Serving and watching", text)
         self.assertIn("Only two commands fetch files", text)
-        self.assertIn("`strata launch`", text)
+        self.assertIn("`speedy launch`", text)
 
     def test_the_launch_doc_it_points_at_is_in_the_archive(self):
         self.assertIn("docs/TERMINAL_LAUNCH.md", self.readme("linux-x86_64"))

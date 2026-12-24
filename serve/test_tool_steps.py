@@ -151,7 +151,7 @@ class SplitSteps(unittest.TestCase):
         from unittest import mock
         merged = [USER, {"role": "assistant", "content": "", "tool_calls": [call(A0), call(B0)]},
                   result(A0, "ra0"), result(B0, "rb0")]
-        with mock.patch.dict(os.environ, {"STRATA_TOOL_STEP_SPLIT": "0"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_TOOL_STEP_SPLIT": "0"}):
             got = openai_to_messages({"messages": merged})[0]
         self.assertEqual(roles(got), [("user", 0), ("assistant", 2), ("tool", 0), ("tool", 0)])
 

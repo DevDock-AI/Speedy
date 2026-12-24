@@ -6,5 +6,5 @@ One CMake fragment per glm-dsa feature (for example `20-glm-dsa-attention.cmake`
 `MAYA_ENABLE_CUDA`) and its tests inside `if(MAYA_BUILD_TESTS)`, labelling GPU tests `LABELS gpu`.
 Labels: `gpu` (needs a device; exit 77 without one), `realpack` (needs a real model file; register it only when the
 path exists), `fixture` (a FIXTURES_SETUP generator). `90-ci-tests.cmake` runs last and labels Maya's device tests,
-so `ctest -LE gpu` is green on a CPU box (docs/strata/engine/TESTS.md). An edit of a Maya-owned file needs an
-STRATA-EDITS.txt line and a docs/strata/fork-allowlist.txt entry in the same commit.
+so `ctest -LE gpu` is green on a CPU box (docs/speedy/engine/TESTS.md). An edit of a Maya-owned file needs an
+SPEEDY-EDITS.txt line and a docs/speedy/fork-allowlist.txt entry in the same commit.

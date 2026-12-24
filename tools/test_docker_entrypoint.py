@@ -1,7 +1,7 @@
-"""docker/entrypoint.sh: environment variables become `strata launch` flags, the key never appears on a command line, an engine
+"""docker/entrypoint.sh: environment variables become `speedy launch` flags, the key never appears on a command line, an engine
 that does not fit the card ends the start with a plain message, a started server is kept up, and SIGTERM runs `launch --stop`.
 
-Runs the real script in a temporary tree with a stub for the `strata` command (POSIX sh needed: skipped on Windows).
+Runs the real script in a temporary tree with a stub for the `speedy` command (POSIX sh needed: skipped on Windows).
 
     python -m unittest tools.test_docker_entrypoint
 """
@@ -31,7 +31,7 @@ case "$*" in
   *"launch --status"*) echo '{"running": [{"name": "docker", "state": "ready"}]}'; exit 0 ;;
   *"--show-key"*) echo "KEY-FROM-PRESET-0123456789"; exit 0 ;;
   *"launch --stop"*) echo "stopped" >> "$STUB_LOG"; exit 0 ;;
-  *"launch --no-tui"*) echo "key-env=${STRATA_LAUNCH_KEY:-}" >> "$STUB_LOG"; [ -n "${STUB_FAIL:-}" ] && exit 6; exit 0 ;;
+  *"launch --no-tui"*) echo "key-env=${SPEEDY_LAUNCH_KEY:-}" >> "$STUB_LOG"; [ -n "${STUB_FAIL:-}" ] && exit 6; exit 0 ;;
 esac
 exit 0
 """
@@ -43,19 +43,19 @@ class Entrypoint(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         (self.tmp / "opt" / "terminal" / "bin").mkdir(parents=True)
-        stub = self.tmp / "opt" / "terminal" / "bin" / "strata"
+        stub = self.tmp / "opt" / "terminal" / "bin" / "speedy"
         stub.write_text(STUB, encoding="utf-8")
         stub.chmod(0o755)
         self.log = self.tmp / "calls.log"
         text = (ROOT / "docker" / "entrypoint.sh").read_text(encoding="utf-8")
-        text = (text.replace("/opt/strata", str(self.tmp / "opt")).replace("/data", str(self.tmp / "data"))
-                .replace("/run/strata-phase", str(self.tmp / "phase")).replace("mkdir -p ", "mkdir -p " + str(self.tmp / "run") + " ", 1))
+        text = (text.replace("/opt/speedy", str(self.tmp / "opt")).replace("/data", str(self.tmp / "data"))
+                .replace("/run/speedy-phase", str(self.tmp / "phase")).replace("mkdir -p ", "mkdir -p " + str(self.tmp / "run") + " ", 1))
         self.script = self.tmp / "entry.sh"
         self.script.write_text(text, encoding="utf-8")
 
     def env(self, **extra):
         env = {k: v for k, v in os.environ.items() if k not in ("MODEL", "API_KEY", "CONTEXT", "VISION", "TUNE", "PORT", "GPU", "GPUS")}
-        env.update(STUB_LOG=str(self.log), STRATA_CPUINFO=str(self.tmp / "cpuinfo"), **extra)
+        env.update(STUB_LOG=str(self.log), SPEEDY_CPUINFO=str(self.tmp / "cpuinfo"), **extra)
         (self.tmp / "cpuinfo").write_text("flags : fpu avx2 sse4_2\n")
         return env
 
@@ -82,12 +82,12 @@ class Entrypoint(unittest.TestCase):
         (self.tmp / "models").mkdir()
         (self.tmp / "models" / "m-00001-of-00002.gguf").write_text("x")
         p = self.start(MODEL="IQ3_XXS", CONTEXT="64k", PARALLEL="2", VISION="yes", TUNE="quick", GPUS="0,1", PORT="8123", PRESET="office",
-                       API_KEY="a-long-enough-key-123456", MODEL_PATH=str(self.tmp / "models"), STRATA_SET="prefill=65536 STRATA_PIN_BY_NEED=1")
+                       API_KEY="a-long-enough-key-123456", MODEL_PATH=str(self.tmp / "models"), SPEEDY_SET="prefill=65536 SPEEDY_PIN_BY_NEED=1")
         log = self.wait_for("--show-key")
         line = self.launch_line(log)
         for want in ("--access lan", "--port 8123", "--model IQ3_XXS", "--model-path " + str(self.tmp / "models"), "--context 64k", "--parallel 2",
-                     "--vision on", "--gpu 0,1", "--tune quick", "--set prefill=65536", "--set STRATA_PIN_BY_NEED=1",
-                     "--save-preset office", "--api-key-env STRATA_LAUNCH_KEY"):
+                     "--vision on", "--gpu 0,1", "--tune quick", "--set prefill=65536", "--set SPEEDY_PIN_BY_NEED=1",
+                     "--save-preset office", "--api-key-env SPEEDY_LAUNCH_KEY"):
             self.assertIn(want, line)
         self.assertNotIn("a-long-enough-key", line)                      # the key is passed by environment, never on a command line
         self.assertIn("key-env=a-long-enough-key-123456", log)
@@ -210,10 +210,10 @@ class Entrypoint(unittest.TestCase):
         install.mkdir(parents=True)
         here = self.tmp / "opt" / "components" / "engine" / "0.1.46-cuda12"
         here.mkdir(parents=True)
-        (here / "strata-vision").write_text("x")
+        (here / "speedy-vision").write_text("x")
         gone = self.tmp / "opt" / "components" / "engine" / "0.1.46-cuda13"
-        (install / "strata-a.json").write_text('{"exe": "component:strata-engine", "vision": {"exe": "%s/strata-vision"}}' % gone)
-        (install / "strata-b.json").write_text('{"exe": "component:strata-engine", "vision": {"exe": "%s/strata-vision"}}' % here)
+        (install / "strata-a.json").write_text('{"exe": "component:strata-engine", "vision": {"exe": "%s/speedy-vision"}}' % gone)
+        (install / "strata-b.json").write_text('{"exe": "component:strata-engine", "vision": {"exe": "%s/speedy-vision"}}' % here)
         (install / "strata-c.json").write_text('{"exe": "component:strata-engine", "args": []}')
         (install / "strata-bad.json").write_text("not json")
         p = self.start(MODEL="IQ3_XXS")
@@ -229,13 +229,13 @@ class Entrypoint(unittest.TestCase):
     def test_nvidia_card_without_gpu_access_ends_before_any_work(self):
         dev = self.tmp / "dev"
         dev.mkdir()
-        r = subprocess.run([SH, str(self.script)], env=self.env(STUB_BACKEND="cuda", STRATA_DEV_DIR=str(dev), MODEL="Q2_0"),
+        r = subprocess.run([SH, str(self.script)], env=self.env(STUB_BACKEND="cuda", SPEEDY_DEV_DIR=str(dev), MODEL="Q2_0"),
                            capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 3)
         self.assertIn("--gpus all", r.stderr)
         self.assertNotIn("launch --no-tui", self.log.read_text())
         (dev / "nvidia0").write_text("")                                  # with the device files the start goes on
-        p = self.start(STUB_BACKEND="cuda", STRATA_DEV_DIR=str(dev), MODEL="Q2_0")
+        p = self.start(STUB_BACKEND="cuda", SPEEDY_DEV_DIR=str(dev), MODEL="Q2_0")
         self.wait_for("launch --no-tui")
         self.stop(p)
 
@@ -262,10 +262,10 @@ class Entrypoint(unittest.TestCase):
         p = self.start(MODEL_PATH=str(self.tmp / "g"))
         self.wait_for("--show-key")
         code, out, err = self.stop(p)
-        self.assertIn("Starting Strata: the model files in " + str(self.tmp / "g"), out)
+        self.assertIn("Starting Speedy: the model files in " + str(self.tmp / "g"), out)
 
     def test_other_commands_run_instead_of_the_server(self):
-        r = subprocess.run([SH, str(self.script), "strata", "launch", "--plan", "--model", "q2_0"], env=self.env(), capture_output=True,
+        r = subprocess.run([SH, str(self.script), "speedy", "launch", "--plan", "--model", "q2_0"], env=self.env(), capture_output=True,
                            text=True, timeout=30)
         self.assertEqual(r.returncode, 0)
         self.assertIn("launch --plan --model q2_0", self.log.read_text())

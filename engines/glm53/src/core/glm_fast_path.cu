@@ -1672,7 +1672,7 @@ bool Glm5Model::fast_setup(std::string& err) {
                                      "encoder\n", dev_, per, vb >> 20);
             }
         }
-        // the expert profile (--expert-profile, Strata's profile.bin): read once per half, before the split below
+        // the expert profile (--expert-profile, Speedy's profile.bin): read once per half, before the split below
         if (!profile_path_.empty() && profile_.empty()) {
             int64_t pslots = 0;
             std::string perr;
@@ -1699,7 +1699,7 @@ bool Glm5Model::fast_setup(std::string& err) {
             std::vector<std::vector<double>> share((size_t) NL);
             // a profile's ranking as shares: each layer's experts in profile order, valued 1 / (1 + their rank in
             // the whole profile) - the split below then gives the next slot to the layer whose next expert ranks
-            // highest, so VRAM fills in the profile's order (Strata's --expert-profile), above the floors
+            // highest, so VRAM fills in the profile's order (Speedy's --expert-profile), above the floors
             for (size_t r = 0; r < profile_.size(); ++r) {
                 const int il = profile_[r].first;
                 if (il >= l0_ && il < lt_ && F->L[(size_t) il].moe) share[(size_t) il].push_back(1.0 / (1.0 + (double) r));
@@ -2448,7 +2448,7 @@ bool Glm5Model::fast_setup(std::string& err) {
                 std::fprintf(stderr, "glm fast: CUDA%d RAM-resident mode: every non-VRAM expert gets a slot (+%d slack/layer); disk evictions are OFF\n",
                              dev_, F->ram_slack);
         }
-        // the prompt path's lend cap (Strata's, from the share of the expert bytes held pinned), now that it is known
+        // the prompt path's lend cap (Speedy's, from the share of the expert bytes held pinned), now that it is known
         if (pf_ != nullptr) {
             double held = (double) F->ram_bytes, all = 0;
             for (int il = l0_; il < lt_; ++il)
@@ -2475,7 +2475,7 @@ bool Glm5Model::fast_setup(std::string& err) {
         if (const char* v = getenv("MAYA_GLM_DISK_SKIP_W")) F->disk_skip_w = (float) std::max(0.0, std::atof(v));
         // MAYA_GLM_MISS_SKIP_W=<share> (changes the answers): a routed expert NOT IN VRAM whose share of the route's
         // weights is below this is left out (no PCIe fetch, no CPU work), on layers from MAYA_GLM_MISS_SKIP_FROM
-        // (default 0) on; a request's strata_tune miss_skip_w / miss_skip_from override both for it - TRUNK_KEEP's
+        // (default 0) on; a request's speedy_tune miss_skip_w / miss_skip_from override both for it - TRUNK_KEEP's
         // idea by weight instead of rank.  GLM-5.3's late layers take it far better than its early ones (Maya-S24 on an
         // RTX 3090, layers 23+: 0.12 / 0.14 / 0.16 -> KL 0.037 / 0.052 / 0.075 against the full model, decode +7-13%)
         if (const char* v = getenv("MAYA_GLM_MISS_SKIP_W")) F->miss_w = (float) std::max(0.0, std::min(1.0, std::atof(v)));
@@ -4212,7 +4212,7 @@ bool Glm5Model::fast_cpu_lane_setup(std::string& err) {
     if (lv == nullptr) lv = getenv("MAYA_GLM_CPU_LANE");
     // a split of 3+ GPUs runs its parts one after another - a decode token visits the cards in turn, and the pipelined
     // speculative decode, which runs two at once, is a two-part one - so ONE pool serves every part, sized as one
-    // GPU's (Strata: one expert pool for the process).  A pool per part, cores / parts each, left most of the CPU idle -
+    // GPU's (Speedy: one expert pool for the process).  A pool per part, cores / parts each, left most of the CPU idle -
     // and as idle workers spin 20 ms after a batch, more threads a part would have spun against the card at work.
     // Maya-L on 9 GPUs, 88 vCPUs, fresh prompts (95.8% VRAM hits): 9 threads a card 0.74 ms a RAM-tier expert, 25.7
     // tok/s; one pool of 40 0.32 ms, 30.7 tok/s; an 8K prompt, whose chunks take the pool in turn, 1265 -> 1466 tok/s.
@@ -5013,7 +5013,7 @@ std::string Glm5Model::usage_path() const { return glmfast::usage_file(); }
 bool Glm5Model::save_usage() {
     const std::string up = usage_path();
     if (up.empty() || fast_ == nullptr) return false;
-    std::string out = "# strata expert usage: routes per expert across sessions (the warm-up fills the tiers in this "
+    std::string out = "# speedy expert usage: routes per expert across sessions (the warm-up fills the tiers in this "
                       "order)\n";
     for (Glm5Model* m = this; m != nullptr; m = m->split_next_.get()) {
         FastState* F = m->fast_;
@@ -7892,7 +7892,7 @@ bool Glm5Model::fast_layers(int64_t p, bool hop_in, std::string& err) {
         return v == nullptr || std::atoi(v) != 0;
     }();
     F->kda_graph_on = graphs;
-    // MAYA_GLM_DEFER_CPU=1 (LOSSY, after lighttransport/Strata glm53f's expert deferral): a MoE layer's CPU-lane
+    // MAYA_GLM_DEFER_CPU=1 (LOSSY, after lighttransport/Speedy glm53f's expert deferral): a MoE layer's CPU-lane
     // experts are added after the NEXT layer's mixer instead of before its read - the CPU's work overlaps that layer's
     // attention; that attention misses them (the streams get them before its FFN-side read; the last layer waits)
     // 1 = the first part of a split only (!hop_in, as before); 2 = every part: each part has its own CPU lane, MoeDev and
@@ -8786,7 +8786,7 @@ std::pair<size_t, size_t> Glm5Model::commit_capped() const {
 }
 
 // The floor a lend leaves the pool: a layer keeps one route's experts and the device's spares, +2 for the token that
-// lands as the loan is taken back (Strata's number, the same in the prompt path's sizing, the lend and its refusal).
+// lands as the loan is taken back (Speedy's number, the same in the prompt path's sizing, the lend and its refusal).
 // MAYA_GLM_PREFILL_KEEP=<slots> lowers it - the prompt path's buffers then take more of the pool and the chunk
 // grows, at the resident cache's expense (the tail still serves decode between prompts); route + spares is the floor
 // the pool's own sizing needs (fast_setup's `need`), so a smaller number is clamped up, not obeyed.

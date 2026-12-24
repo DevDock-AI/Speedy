@@ -1,4 +1,4 @@
-// src/artifact/gguf_reader.cpp - the `strata-gguf` CLI.  The reader itself is header-only in
+// src/artifact/gguf_reader.cpp - the `speedy-gguf` CLI.  The reader itself is header-only in
 // include/maya/artifact/gguf_reader.hpp; this file is just the entry point, so it cannot drift
 // from the library it exercises.
 #include "maya/artifact/gguf_reader.hpp"

@@ -1,0 +1,45 @@
+{
+ "arch": "nemochonk",
+ "exe": "<SPEEDY_DIR>/build/speedy",
+ "args": [
+  "--native",
+  "<MODELS_DIR>/nemochonk-nano-95b/UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf",
+  "--max-context",
+  "32768",
+  "--mtp-gguf",
+  "<MODELS_DIR>/nemochonk-nano-95b/mtp/mtp-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf",
+  "--mtp-depth",
+  "2",
+  "--mmproj",
+  "<MODELS_DIR>/nemochonk-nano-95b/mmproj/mmproj-BF16.gguf",
+  "--elastic",
+  "1",
+  "--promote",
+  "3",
+  "--vram-reserve-gb",
+  "0.5",
+  "--gpu-ids",
+  "0",
+  "--peer-device",
+  "1",
+  "--peer-direct",
+  "1",
+  "--batch",
+  "1"
+ ],
+ "cwd": "<SPEEDY_DIR>",
+ "serve_dir": "<SPEEDY_DIR>",
+ "tokenizer": "<MODELS_DIR>/nemochonk-nano-95b/tokenizer",
+ "model_name": "mistral-5-nano",
+ "log": "<LOG_DIR>/mistral5-nano-20g10-32k.log",
+ "port": 8295,
+ "host": "127.0.0.1",
+ "env": {
+  "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+  "CUDA_VISIBLE_DEVICES": "<GPU1_UUID>,<GPU2_UUID>"
+ },
+ "lib_dirs": [
+  "<SPEEDY_DIR>/build",
+  "/usr/local/cuda/lib64"
+ ]
+}

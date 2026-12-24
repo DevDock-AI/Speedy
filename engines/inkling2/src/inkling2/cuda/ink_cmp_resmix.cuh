@@ -1,18 +1,18 @@
-// engine/src/inkling2/cuda/ink_cmp_resmix.cuh - opt-in sm_80 attention-residual depth mix for small M (STRATA_INK_CMP)
+// engine/src/inkling2/cuda/ink_cmp_resmix.cuh - opt-in sm_80 attention-residual depth mix for small M (SPEEDY_INK_CMP)
 //
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// STRATA_INK_CMP: attn_res_mix for small M: one CTA per token, D/4 threads (one float4 per thread and state),
+// SPEEDY_INK_CMP: attn_res_mix for small M: one CTA per token, D/4 threads (one float4 per thread and state),
 // every state loaded into registers up front, grouped reductions (2 barriers + 1 with the RMSNorm).
 #pragma once
 #include <cstdlib>
-namespace strata { namespace ink {
+namespace speedy { namespace ink {
 template <int NQ>
 __global__ void __launch_bounds__(576) k_ink_attn_res_mix_cmp(DepthStatePtrs states, const float* __restrict__ queries, float* __restrict__ out,
                                                               int M, int D, const float* __restrict__ nw0, const float* __restrict__ nw1,
                                                               const float* __restrict__ nw2) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     const int m = blockIdx.x, tid = threadIdx.x, lane = tid & 31, warp = tid >> 5, nwarp = blockDim.x >> 5;

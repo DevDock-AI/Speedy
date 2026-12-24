@@ -1,10 +1,10 @@
 """#1012 (the old #792): requests waiting for the engine's control lines when the engine is restarted.
 
-restart() runs StrataEngine.__init__ again; it used to make a new condition variable, lock, wait counter and wait
+restart() runs SpeedyEngine.__init__ again; it used to make a new condition variable, lock, wait counter and wait
 list while the waiters still held the old ones: they hung for good, or failed with `list.remove(x): x not in
 list`.  The admission state is now kept across a restart.  A waiter either goes on with the new engine or ends
 with a clean 503; never a hang, never a ValueError.  The fake engine of test_parallel runs behind the real
-StrataEngine and Service.
+SpeedyEngine and Service.
 
     python -m unittest serve.test_restart_waiters -v
 """
@@ -22,9 +22,9 @@ from unittest import mock
 from serve import test_parallel
 
 
-# 0.7.0: STRATA_ENGINE_DIED_RETRY is on by default; these tests check the path without the retry (it has its own tests
+# 0.7.0: SPEEDY_ENGINE_DIED_RETRY is on by default; these tests check the path without the retry (it has its own tests
 # in test_engine_died_retry.py), so they pin it off.
-_DIED_RETRY_OFF = __import__("unittest.mock").mock.patch.dict(__import__("os").environ, {"STRATA_ENGINE_DIED_RETRY": "0"})
+_DIED_RETRY_OFF = __import__("unittest.mock").mock.patch.dict(__import__("os").environ, {"SPEEDY_ENGINE_DIED_RETRY": "0"})
 
 
 def setUpModule():
@@ -47,7 +47,7 @@ class RestartWaiters(unittest.TestCase):
         import serve.server as server
         real = REAL_POPEN
         self._start(slots, fit=fit)
-        script = Path(self.tmp.name) / "fake_strata.py"
+        script = Path(self.tmp.name) / "fake_speedy.py"
         patch = mock.patch.object(server.subprocess, "Popen",
                                   lambda cmd, **kw: real([sys.executable, str(script), *cmd[1:]], **kw))
         patch.start()

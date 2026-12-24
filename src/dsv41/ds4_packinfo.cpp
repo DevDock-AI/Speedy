@@ -1,4 +1,4 @@
-// Strata. `strata-dsv41 --pack-info`: the pack as a description, before anything is loaded onto a GPU - the type map
+// Speedy. `speedy-dsv41 --pack-info`: the pack as a description, before anything is loaded onto a GPU - the type map
 // (layer x role), the bytes an expert and a token, the tier sizes, and the tensors whose type has no device kernel (they
 // would go to the CPU lane, or stop the load).  Host only, no device, no weights read: tensors.txt and ds4.txt are the
 // pack's whole description (tools/dsv41/pack_gguf.py).  The same report is the first line of every benchmark log.
@@ -19,7 +19,7 @@
 #include <cstring>
 #define strtok_r strtok_s
 #endif
-namespace strata::ds4 {
+namespace speedy::ds4 {
 namespace {
 
 // The ggml block types the device kernels take (ds4_iq.cu's Ty<> / DS4_IQ_SWITCH + ds4_gguf.cu's MXFP4).  A name here
@@ -270,4 +270,4 @@ int pack_info(const std::string& dir, std::FILE* out) {
     return 0;
 }
 
-}  // namespace strata::ds4
+}  // namespace speedy::ds4

@@ -1,6 +1,6 @@
-# QSA_ROWS: the decode window's QSA block scores with the queries in registers (`STRATA_QSA_ROWS=1`, opt-in)
+# QSA_ROWS: the decode window's QSA block scores with the queries in registers (`SPEEDY_QSA_ROWS=1`, opt-in)
 
-Opt-in: `STRATA_QSA_ROWS=1` (exactly `1`). Unset the engine runs the kernels it ran before. CUDA, the verify window's
+Opt-in: `SPEEDY_QSA_ROWS=1` (exactly `1`). Unset the engine runs the kernels it ran before. CUDA, the verify window's
 decode (calls of `qsa_block_scores` without `active_blocks` and with up to 4 queries); the prompt path and HIP are not
 touched. Scores and top-k ids are bitwise the multi kernel's (`qsa_rows_bench --rows` checks it).
 
@@ -48,9 +48,9 @@ microseconds. Exit 0 (77: no GPU; 1: a parity failure).
 | | T=1 | T=2 | T=3 | T=4 | per row |
 |---|---|---|---|---|---|
 | RTX 2080 Ti, multi (reference) | 47.2 | 56.9 | 78.2 | 101.2 | +18.0 |
-| RTX 2080 Ti, `STRATA_QSA_ROWS=1` | 36.2 | 38.0 | 49.2 | 54.6 | +6.1 |
+| RTX 2080 Ti, `SPEEDY_QSA_ROWS=1` | 36.2 | 38.0 | 49.2 | 54.6 | +6.1 |
 | RTX 3060, multi | 73.4 | 109.4 | 151.9 | 193.5 | +40.0 |
-| RTX 3060, `STRATA_QSA_ROWS=1` | 63.3 | 75.5 | 98.0 | 130.2 | +22.3 |
+| RTX 3060, `SPEEDY_QSA_ROWS=1` | 63.3 | 75.5 | 98.0 | 130.2 | +22.3 |
 
 Parity: 8 cases per card, 0 differ. On the RTX 3060 at T=4 the
 kernel is at 94 registers (2 CTAs per SM); a two-pass version of 2 queries would stay at 63 if that card matters.
@@ -67,4 +67,4 @@ layers). End to end on a deterministic 131k bench (forced tokens and window size
 A multi-row attention kernel (K/V of a cell read once for all the rows that selected it) is possible bit for bit only
 if every row keeps its own chunk partition; at the decode window's sizes (cap 2051 cells, T <= 4) the blocks of all rows
 fit in one wave and the kernel is bound by its block's latency chain, so the gain is bounded by ~0.1-0.2 ms per row on
-8 layers: not worth it here. `STRATA_QSA_ROWS` turns on the scores kernel only.
+8 layers: not worth it here. `SPEEDY_QSA_ROWS` turns on the scores kernel only.

@@ -1,4 +1,4 @@
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Speedy profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -15,24 +15,24 @@ const isWin = process.platform === 'win32';
 function controlDir(parent, name, version) {
   const dir = join(parent, name);
   mkdirSync(join(dir, 'python', ...(isWin ? [] : ['bin'])), { recursive: true });
-  mkdirSync(join(dir, 'strata_control'), { recursive: true });
+  mkdirSync(join(dir, 'speedy_control'), { recursive: true });
   writeFileSync(bundledPython(dir), 'x');
-  writeFileSync(join(dir, 'strata.py'), '# cli');
+  writeFileSync(join(dir, 'speedy.py'), '# cli');
   if (version) writeFileSync(join(dir, 'BUNDLE.json'), JSON.stringify({ version }));
   return dir;
 }
 
-test('only the update step may acquire: Control keeps STRATA_NO_ACQUIRE unless `acquire` is asked for', () => {
-  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/strata.py' };
-  assert.equal(controlEnvironment(control, { env: {}, components: '/k' }).STRATA_NO_ACQUIRE, '1');
-  const env = controlEnvironment(control, { env: { STRATA_NO_ACQUIRE: '1' }, components: '/k', acquire: true });
-  assert.equal('STRATA_NO_ACQUIRE' in env, false);
-  assert.equal(env.STRATA_COMPONENTS_DIR, '/k');
+test('only the update step may acquire: Control keeps SPEEDY_NO_ACQUIRE unless `acquire` is asked for', () => {
+  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/speedy.py' };
+  assert.equal(controlEnvironment(control, { env: {}, components: '/k' }).SPEEDY_NO_ACQUIRE, '1');
+  const env = controlEnvironment(control, { env: { SPEEDY_NO_ACQUIRE: '1' }, components: '/k', acquire: true });
+  assert.equal('SPEEDY_NO_ACQUIRE' in env, false);
+  assert.equal(env.SPEEDY_COMPONENTS_DIR, '/k');
   assert.equal(env.PYTHONNOUSERSITE, '1');
 });
 
 test('an updated Control wins only when it is newer than the bundled one, and only when whole', () => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-update-control-'));
+  const root = mkdtempSync(join(tmpdir(), 'speedy-update-control-'));
   try {
     const install = join(root, 'install');
     mkdirSync(join(install, 'host'), { recursive: true });
@@ -46,7 +46,7 @@ test('an updated Control wins only when it is newer than the bundled one, and on
     assert.equal(find().dir, bundled, 'an app update that ships a newer Control is not held back by an older updated one');
     writeFileSync(join(bundled, 'BUNDLE.json'), JSON.stringify({ version: '0.1.46' }));
     assert.equal(find().dir, bundled, 'a tie keeps the bundled one');
-    rmSync(join(updated, 'strata.py'));
+    rmSync(join(updated, 'speedy.py'));
     writeFileSync(join(bundled, 'BUNDLE.json'), JSON.stringify({ version: '0.1.45' }));
     assert.equal(find().dir, bundled, 'a half-installed updated Control is not used');
     writeFileSync(join(components, 'control', 'active.json'), JSON.stringify({ version: '0.1.46', folder: '../../etc' }));
@@ -71,22 +71,22 @@ function fakeSpawn(lines, code = 0, seen = []) {
 test('runCli streams JSON lines as events and returns the last record; `acquire` reaches the environment', async () => {
   const seen = [];
   const events = [];
-  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/strata.py' };
+  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/speedy.py' };
   const spawnProcess = fakeSpawn([{ event: 'phase', phase: 'feed', message: 'Reading' }, { event: 'progress', percent: 50, label: 'engine 0.1.46' }, { ok: true, results: [] }], 0, seen);
-  const result = await runCli(control, ['update', '--output', 'jsonl'], { spawnProcess, env: { STRATA_NO_ACQUIRE: '1' }, acquire: true, onLine: e => events.push(e) });
+  const result = await runCli(control, ['update', '--output', 'jsonl'], { spawnProcess, env: { SPEEDY_NO_ACQUIRE: '1' }, acquire: true, onLine: e => events.push(e) });
   assert.equal(events.length, 3);
   assert.equal(events[1].percent, 50);
   assert.deepEqual(result.json, { ok: true, results: [] });
-  assert.equal('STRATA_NO_ACQUIRE' in seen[0].options.env, false);
+  assert.equal('SPEEDY_NO_ACQUIRE' in seen[0].options.env, false);
   await runCli(control, ['models', 'list'], { spawnProcess: fakeSpawn([{ ok: true }], 0, seen), env: {} });
-  assert.equal(seen[1].options.env.STRATA_NO_ACQUIRE, '1', 'everything else keeps the switch on');
+  assert.equal(seen[1].options.env.SPEEDY_NO_ACQUIRE, '1', 'everything else keeps the switch on');
 });
 
 test('createControl: the update calls ask the explicit commands; a failed step carries its message and exit code', async () => {
   const seen = [];
   const reply = { ok: true, results: [{ component: 'engine', status: 'updated' }] };
   const control = createControl({
-    control: { dir: '/c', python: '/p', cli: '/c/strata.py' }, env: { STRATA_UPDATE_FEED: 'http://127.0.0.1:1/strata-feed.json', STRATA_APP_VERSION: '0.1.0' },
+    control: { dir: '/c', python: '/p', cli: '/c/speedy.py' }, env: { SPEEDY_UPDATE_FEED: 'http://127.0.0.1:1/strata-feed.json', SPEEDY_APP_VERSION: '0.1.0' },
     run: async (args, options) => { seen.push([args.join(' '), !!options.acquire]); return { code: 0, json: args.includes('--check') ? { ok: true, engine: {} } : args[0] === 'components' ? { ok: true, to: '0.1.45' } : reply, text: '', stderr: '' }; },
   });
   await control.updateCheck();
@@ -98,7 +98,7 @@ test('createControl: the update calls ask the explicit commands; a failed step c
     ['components rollback --output json', false],
   ], 'only the check and the update acquire; the rollback downloads nothing');
   const failing = createControl({
-    control: { dir: '/c', python: '/p', cli: '/c/strata.py' }, env: {},
+    control: { dir: '/c', python: '/p', cli: '/c/speedy.py' }, env: {},
     run: async () => ({ code: 7, json: { ok: false, results: [{ component: 'engine', status: 'failed', error: 'app-1 is serving.', exit_code: 7 }] }, text: '', stderr: '' }),
   });
   await assert.rejects(failing.update({}), err => err.code === 'engine_serving' && /serving/.test(err.message) && err.exitCode === 7);
@@ -108,17 +108,17 @@ test('the Settings check says so, in plain words, when the own update check of t
   const feed = (control = { installed: '0.2.5', offered: '0.2.5', status: 'current' }) => ({ version: '0.2.5', async updateCheck() { return { ok: true, feed: { sequence: 3 }, engine: { installed: { version: '0.1.50' }, offered: { version: '0.1.50' }, status: 'current' }, control, app: { status: 'not-in-feed' } }; } });
   const failing = { check: async () => { throw new Error('error decoding response body for url (http://127.0.0.1:19090/latest.json)'); } };
   const nothing = await checkComponentUpdates({ control: feed(), appUpdater: failing, appVersion: '0.2.5' });
-  assert.equal(nothing.strata.status, 'error', 'it no longer says "up to date" when the app could not be checked');
-  assert.match(nothing.strata.message, /couldn't check for a new version of the app itself/);
-  assert.doesNotMatch(nothing.strata.message, /decoding|http|latest\.json/, 'no raw text in the main line');
-  assert.match(nothing.strata.details, /error decoding response body/);
+  assert.equal(nothing.speedy.status, 'error', 'it no longer says "up to date" when the app could not be checked');
+  assert.match(nothing.speedy.message, /couldn't check for a new version of the app itself/);
+  assert.doesNotMatch(nothing.speedy.message, /decoding|http|latest\.json/, 'no raw text in the main line');
+  assert.match(nothing.speedy.details, /error decoding response body/);
   const withControl = await checkComponentUpdates({ control: feed({ installed: '0.2.5', offered: '0.2.6', status: 'available' }), appUpdater: failing, appVersion: '0.2.5' });
-  assert.equal(withControl.strata.status, 'available');
-  assert.match(withControl.strata.message, /new version of Strata is available.*couldn't check for a new version of the app itself/s);
-  assert.match(withControl.strata.details, /decoding/);
+  assert.equal(withControl.speedy.status, 'available');
+  assert.match(withControl.speedy.message, /new version of Speedy is available.*couldn't check for a new version of the app itself/s);
+  assert.match(withControl.speedy.details, /decoding/);
   const fine = await checkComponentUpdates({ control: feed(), appUpdater: { check: async () => ({ available: false }) }, appVersion: '0.2.5' });
-  assert.equal(fine.strata.status, 'current');
-  assert.equal(fine.strata.details, undefined);
+  assert.equal(fine.speedy.status, 'current');
+  assert.equal(fine.speedy.details, undefined);
 });
 
 test('the Settings update check maps the feed to the existing result shape', async () => {
@@ -130,7 +130,7 @@ test('the Settings update check maps the feed to the existing result shape', asy
   assert.match(result.engine.message, /new engine is available \(505 MB\)/);
   assert.doesNotMatch(result.engine.message, /0\.1\.4|sha|exit/i);
   assert.equal(result.engine.canInstall, true);
-  assert.equal(result.strata.status, 'current');
+  assert.equal(result.speedy.status, 'current');
   result = await checkComponentUpdates({ control: make(report({ engine: { installed: null, offered: { version: '0.1.46' }, status: 'install', download_bytes: 505_000_000 } })) });
   assert.equal(result.engine.status, 'available');
   assert.match(result.engine.message, /needs an engine to run models\. Press Update engine/);
@@ -146,7 +146,7 @@ test('the Settings update check maps the feed to the existing result shape', asy
   assert.match(result.engine.message, /Nothing was changed/, 'the app says why in plain words, not that no engine exists for the card');
   assert.doesNotMatch(result.engine.message, /isn't an engine for this PC/);
   result = await checkComponentUpdates({ control: make(new Error('this build trusts no update key')) });
-  assert.equal(result.strata.status, 'error');
+  assert.equal(result.speedy.status, 'error');
   assert.equal(result.engine.status, 'error');
   assert.doesNotMatch(result.engine.message, /update key/);
   assert.match(result.engine.details, /no update key/);
@@ -154,14 +154,14 @@ test('the Settings update check maps the feed to the existing result shape', asy
   // the app's verdict comes from the shell's updater when the bridge exists
   const appUpdater = { check: async () => ({ available: true, version: '0.2.0', notes: 'Faster starts.' }) };
   result = await checkComponentUpdates({ control: make(report()), appUpdater, appVersion: '0.1.0' });
-  assert.equal(result.strata.status, 'available');
-  assert.equal(result.strata.latestVersion, '0.2.0');
-  assert.match(result.strata.message, /new version of Strata is available\. Faster starts/);
+  assert.equal(result.speedy.status, 'available');
+  assert.equal(result.speedy.latestVersion, '0.2.0');
+  assert.match(result.speedy.message, /new version of Speedy is available\. Faster starts/);
 });
 
 test('the shell bridge client exists only inside the desktop app, speaks to loopback with the token, and polls to the end', async () => {
   assert.equal(createAppUpdater({ env: {} }), null);
-  assert.equal(createAppUpdater({ env: { STRATA_SHELL_BRIDGE: 'http://example.com:80', STRATA_SHELL_TOKEN: 'x' } }), null, 'not a loopback address');
+  assert.equal(createAppUpdater({ env: { SPEEDY_SHELL_BRIDGE: 'http://example.com:80', SPEEDY_SHELL_TOKEN: 'x' } }), null, 'not a loopback address');
   const calls = [];
   const states = [{ state: 'downloading', downloaded: 10, total: 100 }, { state: 'downloading', downloaded: 100, total: 100 }, { state: 'done' }];
   const fetcher = async (url, init) => {
@@ -169,14 +169,14 @@ test('the shell bridge client exists only inside the desktop app, speaks to loop
     if (url.endsWith('/app-update/status')) return Response.json(states.shift());
     return Response.json(url.endsWith('/check') ? { available: true, version: '0.2.0' } : { state: 'downloading' });
   };
-  const updater = createAppUpdater({ env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:4000', STRATA_SHELL_TOKEN: 'tok' }, fetcher, sleep: async () => {} });
+  const updater = createAppUpdater({ env: { SPEEDY_SHELL_BRIDGE: 'http://127.0.0.1:4000', SPEEDY_SHELL_TOKEN: 'tok' }, fetcher, sleep: async () => {} });
   assert.equal((await updater.check()).version, '0.2.0');
   const progress = [];
   await updater.install({ onProgress: p => progress.push(p.downloaded ?? null) });
   assert.deepEqual(progress, [10, 100, null]);
   assert.ok(calls.every(c => c[2] === 'Bearer tok'));
   assert.deepEqual(calls.map(c => c[0] + ' ' + c[1].split('/').pop()), ['GET check', 'POST install', 'GET status', 'GET status', 'GET status']);
-  const failing = createAppUpdater({ env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:4000', STRATA_SHELL_TOKEN: 'tok' }, sleep: async () => {},
+  const failing = createAppUpdater({ env: { SPEEDY_SHELL_BRIDGE: 'http://127.0.0.1:4000', SPEEDY_SHELL_TOKEN: 'tok' }, sleep: async () => {},
     fetcher: async url => Response.json(url.endsWith('/status') ? { state: 'error', error: 'signature mismatch' } : {}) });
   await assert.rejects(failing.install(), /signature mismatch/);
 });
@@ -184,10 +184,10 @@ test('the shell bridge client exists only inside the desktop app, speaks to loop
 // ---------------------------------------------------------------------------------- the Settings buttons in the packaged app
 
 function fixture({ withApp = false, update, appInstall } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-update-ops-'));
+  const root = mkdtempSync(join(tmpdir(), 'speedy-update-ops-'));
   const install = join(root, 'install'), data = join(root, 'data');
   mkdirSync(install, { recursive: true });
-  process.env.STRATA_INSTALL_DIR = install;      // the app's own install folder: the host always names it to Control
+  process.env.SPEEDY_INSTALL_DIR = install;      // the app's own install folder: the host always names it to Control
   const config = join(install, 'strata-iq2_xs.json');
   writeFileSync(config, JSON.stringify({ exe: 'component:strata-engine', tokenizer: join(install, 'tok'), args: ['--max-context', '32768'], model_name: 'Qwen', port: 8080 }));
   const calls = [];
@@ -213,7 +213,7 @@ function fixture({ withApp = false, update, appInstall } = {}) {
     check: async () => ({ available: true, version: '0.2.0' }),
     install: appInstall ?? (async ({ onProgress }) => { calls.push(['app-install']); onProgress({ downloaded: 50, total: 100 }); return { state: 'done' }; }),
   } : null;
-  const native = createNativeControl({ control, appUpdater, directory: data, spawnProcess: (...args) => { if (!args[1]?.some(a => String(a).endsWith('strata_mcp.py'))) spawned.push(args); throw new Error('no process but the installer tool (Control strata_mcp.py, absent in this fixture) may be started by the host in packaged mode'); }, fetcher: async () => Response.json({}), requests: () => [] });
+  const native = createNativeControl({ control, appUpdater, directory: data, spawnProcess: (...args) => { if (!args[1]?.some(a => String(a).endsWith('speedy_mcp.py'))) spawned.push(args); throw new Error('no process but the installer tool (Control speedy_mcp.py, absent in this fixture) may be started by the host in packaged mode'); }, fetcher: async () => Response.json({}), requests: () => [] });
   return { native, calls, spawned, data, control, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 const finish = async (native, id) => { for (let i = 0; i < 400; i++) { const job = native.state().jobs.find(j => j.id === id); if (job.state !== 'running') return job; await new Promise(r => setTimeout(r, 10)); } throw new Error('job did not finish'); };
@@ -271,31 +271,31 @@ test('packaged: no update while a model is loaded; calibration is still refused'
   } finally { await f.native.close(); f.cleanup(); }
 });
 
-test('packaged: "Update Strata" updates Control through the feed, then the app through the shell', async () => {
+test('packaged: "Update Speedy" updates Control through the feed, then the app through the shell', async () => {
   const f = fixture({ withApp: true });
   try {
     await f.native.refresh(true);
-    const job = await finish(f.native, f.native.operation('update-strata', {}).id);
+    const job = await finish(f.native, f.native.operation('update-speedy', {}).id);
     assert.equal(job.state, 'done', job.error);
     assert.deepEqual(f.calls.map(c => c[0]), ['update', 'app-install']);
     assert.deepEqual(f.calls[0], ['update', false, true]);
-    assert.match(job.summary, /app update is installed\. Strata will restart/);
+    assert.match(job.summary, /app update is installed\. Speedy will restart/);
   } finally { await f.native.close(); f.cleanup(); }
 });
 
 test('packaged: an app update that ends the app is recorded as finished by the new version, not as an interrupted operation', async () => {
-  const before = process.env.STRATA_APP_VERSION;
-  process.env.STRATA_APP_VERSION = '0.2.2';
+  const before = process.env.SPEEDY_APP_VERSION;
+  process.env.SPEEDY_APP_VERSION = '0.2.2';
   const f = fixture({ withApp: true, appInstall: () => new Promise(() => {}) });      // the installer ends the app: install() never returns
   try {
     await f.native.refresh(true);
-    const started = f.native.operation('update-strata', {});
+    const started = f.native.operation('update-speedy', {});
     await new Promise(r => setTimeout(r, 60));
     assert.equal(f.native.state().jobs.find(j => j.id === started.id).state, 'running');
     const saved = JSON.parse(readFileSync(join(f.data, 'native-jobs.json'), 'utf8')).find(j => j.id === started.id);
     assert.equal(saved.appUpdateFrom, '0.2.2', 'the job was saved with the version it started from before the app was ended');
     // the app is gone; the installer starts the new one (0.2.3) on the same data
-    process.env.STRATA_APP_VERSION = '0.2.3';
+    process.env.SPEEDY_APP_VERSION = '0.2.3';
     const again = createNativeControl({ control: f.control, directory: f.data, spawnProcess: () => { throw new Error('no process'); }, fetcher: async () => Response.json({}), requests: () => [] });
     const job = again.state().jobs.find(j => j.id === started.id);
     assert.equal(job.state, 'done');
@@ -303,22 +303,22 @@ test('packaged: an app update that ends the app is recorded as finished by the n
     assert.match(job.summary, /updated to 0\.2\.3/);
     await again.close();
     // the same record read by an app that did NOT change version stays an interruption
-    process.env.STRATA_APP_VERSION = '0.2.2';
+    process.env.SPEEDY_APP_VERSION = '0.2.2';
     const same = createNativeControl({ control: f.control, directory: f.data, spawnProcess: () => { throw new Error('no process'); }, fetcher: async () => Response.json({}), requests: () => [] });
     const unfinished = same.state().jobs.find(j => j.id === started.id);
     assert.equal(unfinished.state, 'error');
     assert.match(unfinished.error, /update to 0\.2\.[0-9] did not finish.*releases/s, 'the app came back as the old version: the installer did not finish, and the alert says so');
     await same.close();
-  } finally { if (before === undefined) delete process.env.STRATA_APP_VERSION; else process.env.STRATA_APP_VERSION = before; await f.native.close(); f.cleanup(); }
+  } finally { if (before === undefined) delete process.env.SPEEDY_APP_VERSION; else process.env.SPEEDY_APP_VERSION = before; await f.native.close(); f.cleanup(); }
 });
 
 test('packaged: an update job an OLDER host left running is finished when the app program file is newer than the job', async () => {
-  // <install>/strata-desktop(.exe) as seen from <install>/host; native-control.mjs looks for the name of the platform it runs on
-  const exe = new URL(process.platform === 'win32' ? '../../strata-desktop.exe' : '../../strata-desktop', import.meta.url);
+  // <install>/speedy-desktop(.exe) as seen from <install>/host; native-control.mjs looks for the name of the platform it runs on
+  const exe = new URL(process.platform === 'win32' ? '../../speedy-desktop.exe' : '../../speedy-desktop', import.meta.url);
   const f = fixture({ withApp: true });
   try {
     const { fileURLToPath } = await import('node:url');
-    const old = { id: 'old-1', kind: 'update-strata', state: 'running', startedAt: new Date(Date.now() - 60_000).toISOString(), summary: 'Starting…', result: null, error: null };
+    const old = { id: 'old-1', kind: 'update-speedy', state: 'running', startedAt: new Date(Date.now() - 60_000).toISOString(), summary: 'Starting…', result: null, error: null };
     writeFileSync(join(f.data, 'native-jobs.json'), JSON.stringify([old]));
     const mk = () => createNativeControl({ control: f.control, directory: f.data, spawnProcess: () => { throw new Error('no process'); }, fetcher: async () => Response.json({}), requests: () => [] });
     const before = mk();
@@ -339,7 +339,7 @@ test('packaged: "Update engine" works in the first seconds, before the native sn
   const f = fixture();
   try {
     assert.equal(f.native.state().available, false, 'nothing has been read yet');
-    const started = f.native.operation('update-engine', {});      // used to throw "Connect the native Strata installation first."
+    const started = f.native.operation('update-engine', {});      // used to throw "Connect the native Speedy installation first."
     const job = await finish(f.native, started.id);
     assert.equal(job.state, 'done', job.error);
   } finally { await f.native.close(); f.cleanup(); }
@@ -379,11 +379,11 @@ test('first-run card data: an offer with its size, nothing-fits with reasons, of
   assert.equal(offline.status, 'offline');
 });
 
-test('without the shell bridge "Update Strata" still updates Control and says nothing false about the app', async () => {
+test('without the shell bridge "Update Speedy" still updates Control and says nothing false about the app', async () => {
   const f = fixture();
   try {
     await f.native.refresh(true);
-    const job = await finish(f.native, f.native.operation('update-strata', {}).id);
+    const job = await finish(f.native, f.native.operation('update-speedy', {}).id);
     assert.equal(job.state, 'done', job.error);
     assert.doesNotMatch(job.summary, /app update is installed/);
   } finally { await f.native.close(); f.cleanup(); }
@@ -436,16 +436,16 @@ test('offline, the signed-feed check says there is no internet connection in pla
   for (const raw of ['fetch failed', '<urlopen error [Errno 11001] getaddrinfo failed>', 'getaddrinfo ENOTFOUND updates.example']) {
     const control = { version: '0.1.45', async updateCheck() { throw new Error(raw); } };
     const result = await checkComponentUpdates({ control, appVersion: '0.2.0' });
-    assert.equal(result.strata.status, 'error', raw);
-    assert.equal(result.strata.message, "No internet connection. Try again when you're online.", raw);
+    assert.equal(result.speedy.status, 'error', raw);
+    assert.equal(result.speedy.message, "No internet connection. Try again when you're online.", raw);
     assert.equal(result.engine.message, "No internet connection. Try again when you're online.", raw);
-    assert.equal(result.strata.details, raw);
+    assert.equal(result.speedy.details, raw);
   }
 });
 
 test('the app updater and the host never reach the network by themselves: only check() does', async () => {
   const calls = [];
-  const updater = createAppUpdater({ env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:4000', STRATA_SHELL_TOKEN: 'tok' }, fetcher: async url => { calls.push(url); return Response.json({ available: false }); } });
+  const updater = createAppUpdater({ env: { SPEEDY_SHELL_BRIDGE: 'http://127.0.0.1:4000', SPEEDY_SHELL_TOKEN: 'tok' }, fetcher: async url => { calls.push(url); return Response.json({ available: false }); } });
   assert.ok(updater);
   assert.equal(calls.length, 0, 'creating the updater makes no call');
   await updater.check();

@@ -1,4 +1,4 @@
-"""CPU-only tests for the opt-in staged reasoning nudge (rb-1118, config "reasoning_nudge" / STRATA_REASONING_NUDGE):
+"""CPU-only tests for the opt-in staged reasoning nudge (rb-1118, config "reasoning_nudge" / SPEEDY_REASONING_NUDGE):
 python -m unittest serve.test_reasoning_nudge."""
 import unittest
 

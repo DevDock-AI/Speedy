@@ -1,5 +1,5 @@
 {
-  description = "Nix environment for Strata";
+  description = "Nix environment for Speedy";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";

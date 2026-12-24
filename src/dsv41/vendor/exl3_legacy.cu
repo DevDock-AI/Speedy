@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/kernels/cuda/exl3_legacy.cu - v1.1.8's EXL3 decode kernels, kept for NVIDIA GPUs before sm_80 (V100, T4,
 // RTX 20): #180's decode kernels run the tiles on the tensor cores from sm_80 on, and their CUDA-core fallback was
 // slower here than these (a V100 with EXL3-3.05bpw: decode 4.9 -> 4.4 tok/s).  exl3.cu's mv / moe_gate_up / moe_down
-// / win_experts / prepare / several_ok call these on such a GPU (STRATA_GLM_EXL3_DECODE=legacy|new picks one on any
+// / win_experts / prepare / several_ok call these on such a GPU (SPEEDY_GLM_EXL3_DECODE=legacy|new picks one on any
 // GPU); the prompt path is exl3.cu's on every GPU.  The code below is v1.1.8's as it was, the prompt path's kernels
 // left out.
 //
@@ -18,9 +18,9 @@
 //   * a matrix with more than 4096 inputs, or too few output blocks to fill the device, splits its inputs over
 //     blocks: the partial sums go to a per-stream scratch and the LAST block of an output block adds them up in
 //     split order (deterministic) and runs the output rotation.
-#if !defined(STRATA_USE_HIP)   // (AMD runs exl3.cu's kernels; EXL3 does not run there anyway)
-#include "../ds4_launch.h"   // strata_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
-#include "strata/dsv41/exl3.hpp"
+#if !defined(SPEEDY_USE_HIP)   // (AMD runs exl3.cu's kernels; EXL3 does not run there anyway)
+#include "../ds4_launch.h"   // speedy_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
+#include "speedy/dsv41/exl3.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -32,7 +32,7 @@
 #include <mutex>
 #include <utility>
 
-namespace strata::dsv41k::exl3::legacy {
+namespace speedy::dsv41k::exl3::legacy {
 namespace {
 
 constexpr int kThreads = 256, kWarps = 8;
@@ -56,7 +56,7 @@ void launch_check(const char* what) {
 
 // ---------------------------------------------------------------- the codebooks
 __device__ __forceinline__ uint32_t bytesum_plus(uint32_t x, uint32_t acc) {
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
     return acc + (x & 0xffu) + ((x >> 8) & 0xffu) + ((x >> 16) & 0xffu) + (x >> 24);
 #else
     return __dp4a(x, 0x01010101u, acc);
@@ -659,21 +659,21 @@ bool dispatch(int K, int cb, A&&... args) {
 }
 
 template <int K, int cb> struct RunMv {
-    static void run(const KBatch& b, int blocks, cudaStream_t s) { strata_ds4_launch(mv_kernel<K, cb>, blocks, kThreads, 0, s, b); }
+    static void run(const KBatch& b, int blocks, cudaStream_t s) { speedy_ds4_launch(mv_kernel<K, cb>, blocks, kThreads, 0, s, b); }
 };
 template <int K, int cb> struct RunMvN {
     static void run(const KBatch& b, int blocks, cudaStream_t s) {
-        strata_ds4_launch(mv_n_kernel<K, cb>, blocks, kThreads, smem_n_bytes(K), s, b);
+        speedy_ds4_launch(mv_n_kernel<K, cb>, blocks, kThreads, smem_n_bytes(K), s, b);
     }
 };
 template <int K, int cb> struct RunWin {
     static void run(const KWin& a, int groups, cudaStream_t s) {
-        strata_ds4_launch(win_gu_kernel<K, cb>, dim3((unsigned) (a.n_ff / kCols), (unsigned) groups), kThreads, smem_n_bytes(K), s, a);
+        speedy_ds4_launch(win_gu_kernel<K, cb>, dim3((unsigned) (a.n_ff / kCols), (unsigned) groups), kThreads, smem_n_bytes(K), s, a);
     }
 };
 template <int K, int cb> struct RunWinDown {
     static void run(const KWin& a, int groups, cudaStream_t s) {
-        strata_ds4_launch(win_down_kernel<K, cb>, dim3((unsigned) (a.n_embd / kCols), (unsigned) groups), kThreads, smem_n_bytes(K),
+        speedy_ds4_launch(win_down_kernel<K, cb>, dim3((unsigned) (a.n_embd / kCols), (unsigned) groups), kThreads, smem_n_bytes(K),
                                  s, a);
     }
 };
@@ -687,12 +687,12 @@ template <int K, int cb> struct AllowSmemN {
 };
 template <int K, int cb> struct RunGU {
     static void run(const KMoe& a, cudaStream_t s) {
-        strata_ds4_launch(moe_gate_up_kernel<K, cb>, dim3((unsigned) (a.n_ff / kCols), (unsigned) a.k), kThreads, 0, s, a);
+        speedy_ds4_launch(moe_gate_up_kernel<K, cb>, dim3((unsigned) (a.n_ff / kCols), (unsigned) a.k), kThreads, 0, s, a);
     }
 };
 template <int K, int cb> struct RunDown {
     static void run(const KMoe& a, cudaStream_t s) {
-        strata_ds4_launch(moe_down_kernel<K, cb>, dim3((unsigned) (a.n_embd / kCols), (unsigned) a.k), kThreads, 0, s, a);
+        speedy_ds4_launch(moe_down_kernel<K, cb>, dim3((unsigned) (a.n_embd / kCols), (unsigned) a.k), kThreads, 0, s, a);
     }
 };
 // ---------------------------------------------------------------- per-stream scratch
@@ -959,10 +959,10 @@ bool win_experts(const WinArgs& a, cudaStream_t s) {
     if (!dispatch<RunWin>(a.lay.K[0], a.lay.cb, w, groups, s) ||
         !dispatch<RunWinDown>(a.lay.K[2], a.lay.cb, w, groups, s))
         return false;
-    strata_ds4_launch(win_combine_kernel, dim3((unsigned) (a.n_embd / kCols), (unsigned) a.T), kCols, 0, s, w);
+    speedy_ds4_launch(win_combine_kernel, dim3((unsigned) (a.n_embd / kCols), (unsigned) a.T), kCols, 0, s, w);
     launch_check("win_experts");
     return true;
 }
 
-}  // namespace strata::dsv41k::exl3::legacy
+}  // namespace speedy::dsv41k::exl3::legacy
 #endif

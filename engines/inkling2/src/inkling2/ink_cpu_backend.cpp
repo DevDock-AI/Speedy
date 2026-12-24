@@ -1,4 +1,4 @@
-// engine/src/inkling2/ink_cpu_backend.cpp - Exact Multi-Slot (B=1..64) CPU Backend for strata-inkling
+// engine/src/inkling2/ink_cpu_backend.cpp - Exact Multi-Slot (B=1..64) CPU Backend for speedy-inkling
 // Implements 24->48 looped visits, AttnRes, 4x Rank-64 controllers, 4-tap static+dynamic ShortConv,
 // Paged SWA-1024 + Global KV (FP16/FP8), coalesced multi-slot MoE (SF4/MX8/paired-2-row S_K + SITU),
 // and embedded DSpark Block-8 Recurrent Markov drafter.
@@ -7,12 +7,12 @@
 #include "ink_backend.h"
 #include "ink_cold_store.hpp"
 #include "ink_vision.h"
-#include "strata/core/moe_wave_plan.hpp"
-#include "strata/core/router_lookahead_v2.hpp"
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/platform/cgroup_mem.hpp"
-#include "strata/quant/isa.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "speedy/core/moe_wave_plan.hpp"
+#include "speedy/core/router_lookahead_v2.hpp"
+#include "speedy/inkling2/inkling2_loop.hpp"
+#include "speedy/platform/cgroup_mem.hpp"
+#include "speedy/quant/isa.hpp"
+#include "speedy/quant/sk_codecs.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,8 +28,8 @@
 namespace ink2 {
 namespace {
 
-using namespace strata::inkling2;
-using namespace strata::quant::sk;
+using namespace speedy::inkling2;
+using namespace speedy::quant::sk;
 
 // Decode any Section 1 trunk/DSpark tensor format (F32, BF16, F16, Q8_ROW, S2_K..S8_K) into FP32
 std::vector<float> decode_section1_tensor(const uint8_t* sec1, const TInfo& ti) {
@@ -61,9 +61,9 @@ std::vector<float> decode_section1_tensor(const uint8_t* sec1, const TInfo& ti) 
     return out;
 }
 
-// Dense float32 dot: the ISA tier of strata::quant::sk (AVX-512 / AVX2 / NEON, chosen at run time by caps(); plain 4-accumulator C++ on a CPU with none of them).
+// Dense float32 dot: the ISA tier of speedy::quant::sk (AVX-512 / AVX2 / NEON, chosen at run time by caps(); plain 4-accumulator C++ on a CPU with none of them).
 inline float dot_f32_fast(const float* a, const float* b, int n) noexcept {
-    return strata::quant::sk::dot_f32(a, b, static_cast<size_t>(n));
+    return speedy::quant::sk::dot_f32(a, b, static_cast<size_t>(n));
 }
 
 // y[M, N] = x[M, K] . w[N, K]^T (+ bias).  Parallel over the weight rows, not over the activation rows: a one-token matmul (decode, M = 1) uses every thread, and
@@ -132,7 +132,7 @@ public:
 #ifdef _OPENMP
         nth = omp_get_max_threads();
 #endif
-        return std::string("CPU (") + strata::quant::isa_name(strata::quant::best_isa()) + ", " + std::to_string(nth) + " threads)";
+        return std::string("CPU (") + speedy::quant::isa_name(speedy::quant::best_isa()) + ", " + std::to_string(nth) + " threads)";
     }
 
     BackendStats stats() const override {
@@ -228,10 +228,10 @@ public:
         const auto& dir = model.expert_directory();
         expert_bodies_.assign(dir.size(), {});
         size_t ram_cap_bytes = (opts.ram_experts_gb >= 0.0)
-            ? static_cast<size_t>(strata::platform::cgroup_mem::gib_to_bytes(opts.ram_experts_gb))
+            ? static_cast<size_t>(speedy::platform::cgroup_mem::gib_to_bytes(opts.ram_experts_gb))
             : static_cast<size_t>(-1);
-        const auto cg = strata::platform::cgroup_mem::probe_cgroup_room(strata::platform::cgroup_mem::kUnlimited);
-        if (cg.limited && cg.available_bytes != strata::platform::cgroup_mem::kUnlimited && cg.available_bytes > 0) {
+        const auto cg = speedy::platform::cgroup_mem::probe_cgroup_room(speedy::platform::cgroup_mem::kUnlimited);
+        if (cg.limited && cg.available_bytes != speedy::platform::cgroup_mem::kUnlimited && cg.available_bytes > 0) {
             const uint64_t reserve = std::min<uint64_t>(cg.available_bytes / 8, 2ULL << 30);
             const size_t cg_cap = static_cast<size_t>(
                 cg.available_bytes > reserve ? cg.available_bytes - reserve : 0);
@@ -783,14 +783,14 @@ public:
                             if (fill_k[b] < c_.top_k) tok_ids[static_cast<size_t>(b) * c_.top_k + fill_k[b]++] = e;
                         }
                     }
-                    const auto w_pe = strata::core::compute_pe128_scores(tok_ids.data(), B, c_.top_k, c_.n_experts);
+                    const auto w_pe = speedy::core::compute_pe128_scores(tok_ids.data(), B, c_.top_k, c_.n_experts);
                     std::vector<uint8_t> is_res(c_.n_experts, 0);
                     for (int e : active_exps) {
                         const int di = model_->dir_index_of[ip * c_.n_experts + e];
                         if (di >= 0 && !expert_bodies_[di].empty()) is_res[e] = 1;
                     }
                     std::vector<int32_t> act32(active_exps.begin(), active_exps.end());
-                    const auto wplan = strata::core::plan_moe_waves(act32, is_res, w_pe, std::max(16, cold_store_.num_slots()));
+                    const auto wplan = speedy::core::plan_moe_waves(act32, is_res, w_pe, std::max(16, cold_store_.num_slots()));
                     active_exps.clear();
                     for (int32_t e : wplan.wave0_residents) active_exps.push_back(e);
                     for (const auto& wv : wplan.cold_waves) {
@@ -818,7 +818,7 @@ public:
                     auto it_gw = trunk_f32_.find(np + ".mlp.gate.weight");
                     auto it_gb = trunk_f32_.find(np + ".mlp.gate.bias");
                     if (it_gw != trunk_f32_.end() && it_gb != trunk_f32_.end()) {
-                        auto pred = strata::core::predict_router_topk_f32(
+                        auto pred = speedy::core::predict_router_topk_f32(
                             nv, ahead, cur.data(), it_gw->second.data(), it_gb->second.data(),
                             D, c_.n_experts, c_.top_k, true);
                         for (int64_t pe : pred.experts) {
@@ -1290,7 +1290,7 @@ public:
             }
         }
         // 5. Verify Section 5 payload if .strata model is loaded
-        if (model_ && model_->kind == ModelSourceKind::Strata) {
+        if (model_ && model_->kind == ModelSourceKind::Speedy) {
             std::vector<uint8_t> s5;
             if (!model_->rd.read_section(5, s5, err)) return false;
             if (s5.empty()) {

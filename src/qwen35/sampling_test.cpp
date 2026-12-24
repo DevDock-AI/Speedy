@@ -1,14 +1,14 @@
-// The qwen35 host sampler's penalties (include/strata/qwen35/sampling.hpp), CPU only, no model.
+// The qwen35 host sampler's penalties (include/speedy/qwen35/sampling.hpp), CPU only, no model.
 // #3911: a history token outside a short logit row (--draft-vocab N) must not write past the row.
-#include "strata/qwen35/sampling.hpp"
+#include "speedy/qwen35/sampling.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
 
-using strata::qwen35::Sampling;
-using strata::qwen35::apply_penalties;
+using speedy::qwen35::Sampling;
+using speedy::qwen35::apply_penalties;
 
 namespace {
 int checks = 0;

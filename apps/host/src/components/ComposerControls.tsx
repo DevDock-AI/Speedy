@@ -141,11 +141,11 @@ export function ComposerControls({ session, onPreview, onAttach, onError, onSlas
         const website = () => { setUrlOpen(true); setError(''); };
         const preview = () => previewFile.current?.click();
         const dropped = (e: Event) => { if (!streaming && !reading) void addFilesLatest.current((e as CustomEvent<File[]>).detail ?? []); };
-        window.addEventListener('strata:drop-files', dropped);
+        window.addEventListener('speedy:drop-files', dropped);
         window.addEventListener('keydown', key);
-        window.addEventListener('strata:open-website', website);
-        window.addEventListener('strata:open-preview', preview);
-        return () => { window.removeEventListener('strata:drop-files', dropped); window.removeEventListener('keydown', key); window.removeEventListener('strata:open-website', website); window.removeEventListener('strata:open-preview', preview); };
+        window.addEventListener('speedy:open-website', website);
+        window.addEventListener('speedy:open-preview', preview);
+        return () => { window.removeEventListener('speedy:drop-files', dropped); window.removeEventListener('keydown', key); window.removeEventListener('speedy:open-website', website); window.removeEventListener('speedy:open-preview', preview); };
     }, [streaming, reading]);
     useEffect(() => {
         if (preferences !== 'mode')

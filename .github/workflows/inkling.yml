@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   cuda:
-    name: strata-inkling CUDA compile-only (sm_${{ matrix.arch }}, no GPU)
+    name: speedy-inkling CUDA compile-only (sm_${{ matrix.arch }}, no GPU)
     runs-on: ubuntu-24.04
     container: nvidia/cuda:12.8.1-devel-ubuntu24.04
     strategy:
@@ -20,11 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: apt-get update && apt-get install -y cmake ninja-build git python3
-      - run: cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=${{ matrix.arch }} -DSTRATA_INK_CUDA_ARCHS=${{ matrix.arch }}
-      - run: cmake --build build-inkling --target strata-inkling -j 4
+      - run: cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=${{ matrix.arch }} -DSPEEDY_INK_CUDA_ARCHS=${{ matrix.arch }}
+      - run: cmake --build build-inkling --target speedy-inkling -j 4
 
   windows:
-    name: strata-inkling CUDA compile-only, Windows MSVC (sm_86, no GPU)
+    name: speedy-inkling CUDA compile-only, Windows MSVC (sm_86, no GPU)
     runs-on: windows-2022
     timeout-minutes: 240
     steps:
@@ -34,5 +34,5 @@ jobs:
           cuda: "13.0.3"
           method: local
       - uses: ilammy/msvc-dev-cmd@v1
-      - run: cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 -DSTRATA_INK_CUDA_ARCHS=86 -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
-      - run: cmake --build build-inkling --target strata-inkling -j 4
+      - run: cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 -DSPEEDY_INK_CUDA_ARCHS=86 -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - run: cmake --build build-inkling --target speedy-inkling -j 4

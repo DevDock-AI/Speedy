@@ -7,7 +7,7 @@
 #include "tier_common.hpp"
 
 #include "../registry.hpp"
-#include "strata/quant/act.hpp"
+#include "speedy/quant/act.hpp"
 
 #if defined(_MSC_VER) && !defined(__clang__) && defined(__AVX512VL__) && !defined(__AVX512VNNI__)
 #define __AVX512VNNI__ 1
@@ -17,7 +17,7 @@
 #error "act_avx512.cpp needs AVX-512 F, BW, and VL"
 #endif
 
-namespace strata::quant {
+namespace speedy::quant {
 namespace avx512 {
 
 static inline int q8k_ctz32_avx512(unsigned int m) {
@@ -30,11 +30,11 @@ static inline int q8k_ctz32_avx512(unsigned int m) {
 #endif
 }
 
-void quantize_q8_0_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int64_t k) {
+void quantize_q8_0_avx512(const float* SPEEDY_RESTRICT x, void* SPEEDY_RESTRICT vy, int64_t k) {
     assert(QK8_0 == 32);
     assert(k % QK8_0 == 0);
     const int64_t nb = k / QK8_0;
-    block_q8_0* STRATA_RESTRICT y = (block_q8_0*) vy;
+    block_q8_0* SPEEDY_RESTRICT y = (block_q8_0*) vy;
     const __m512 absm = _mm512_castsi512_ps(_mm512_set1_epi32(0x7fffffff));
 
     for (int64_t i = 0; i < nb; ++i, x += 32) {
@@ -63,11 +63,11 @@ void quantize_q8_0_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT 
     }
 }
 
-void quantize_q8_1_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int64_t k) {
+void quantize_q8_1_avx512(const float* SPEEDY_RESTRICT x, void* SPEEDY_RESTRICT vy, int64_t k) {
     assert(QK8_1 == 32);
     assert(k % QK8_1 == 0);
     const int64_t nb = k / QK8_1;
-    block_q8_1* STRATA_RESTRICT y = (block_q8_1*) vy;
+    block_q8_1* SPEEDY_RESTRICT y = (block_q8_1*) vy;
     const __m512 absm = _mm512_castsi512_ps(_mm512_set1_epi32(0x7fffffff));
 
     for (int64_t i = 0; i < nb; ++i, x += 32) {
@@ -96,9 +96,9 @@ void quantize_q8_1_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT 
     }
 }
 
-void quantize_q8_K_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int64_t k) {
+void quantize_q8_K_avx512(const float* SPEEDY_RESTRICT x, void* SPEEDY_RESTRICT vy, int64_t k) {
     assert(k % QK_K == 0);
-    block_q8_K* STRATA_RESTRICT y = (block_q8_K*) vy;
+    block_q8_K* SPEEDY_RESTRICT y = (block_q8_K*) vy;
     const int64_t nb = k / QK_K;
 
     const __m512 absm = _mm512_castsi512_ps(_mm512_set1_epi32(0x7fffffff));
@@ -198,4 +198,4 @@ const ActKernel kTable[] = {
 
 ActTable avx512_act_table() noexcept { return {kTable, (int) (sizeof kTable / sizeof kTable[0])}; }
 
-}  // namespace strata::quant
+}  // namespace speedy::quant

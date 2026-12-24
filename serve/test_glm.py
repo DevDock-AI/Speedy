@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-import strata_tokenizer as ST  # noqa: E402
+import speedy_tokenizer as ST  # noqa: E402
 from serve import frontend, glm, server  # noqa: E402
 from serve.frontend import ChatTemplate, OutputParser  # noqa: E402
 from serve.glm import GlmOutputParser, GlmTranslator, to_glm_force  # noqa: E402
@@ -314,16 +314,16 @@ class Api(unittest.TestCase):
 
 class Wire(unittest.TestCase):
     def test_glm_runner_has_no_session_files(self):
-        e = server.StrataEngine.__new__(server.StrataEngine)
+        e = server.SpeedyEngine.__new__(server.SpeedyEngine)
         e.glm_engine = True
         with self.assertRaises(server.SessionRefused):
             e._session_file("save", "/tmp/x")
 
     def test_glm_flag_from_args(self):
-        e = server.StrataEngine("strata", ["--glm-pack", "/p/glm", "--serve"], lazy=True)
+        e = server.SpeedyEngine("speedy", ["--glm-pack", "/p/glm", "--serve"], lazy=True)
         self.assertTrue(e.glm_engine)
         self.assertEqual(e.model_path, "/p/glm")
-        e = server.StrataEngine("strata", ["--native", "/p/q", "--serve"], lazy=True)
+        e = server.SpeedyEngine("speedy", ["--native", "/p/q", "--serve"], lazy=True)
         self.assertFalse(e.glm_engine)
 
 

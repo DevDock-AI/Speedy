@@ -15,18 +15,18 @@ const delay = ms => new Promise(r => setTimeout(r, ms));
 async function freePort() { const s = net.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
 
 async function startHost() {
-  const home = await mkdtemp(join(tmpdir(), 'strata-host-guard-'));
+  const home = await mkdtemp(join(tmpdir(), 'speedy-host-guard-'));
   await mkdir(join(home, 'dist'));
-  await writeFile(join(home, 'dist', 'index.html'), '<!doctype html><html><head><title>Strata</title></head><body><div id="root"></div></body></html>');
+  await writeFile(join(home, 'dist', 'index.html'), '<!doctype html><html><head><title>Speedy</title></head><body><div id="root"></div></body></html>');
   const port = await freePort();
   const env = {
-    ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_PORT: String(port), STRATA_DIST: join(home, 'dist'), STRATA_AGENT: 'off',
-    STRATA_SHARE_PORT: String(await freePort()), STRATA_TUNNEL_PORT: String(await freePort()), STRATA_REAL_ENGINE: '1',
-    STRATA_SETTINGS_FILE: join(home, 'app-settings.json'), STRATA_COMPONENTS_DIR: join(home, 'components'),
+    ...process.env, SPEEDY_HOME: home, SPEEDY_MODELS_DIR: join(home, 'models'), SPEEDY_PORT: String(port), SPEEDY_DIST: join(home, 'dist'), SPEEDY_AGENT: 'off',
+    SPEEDY_SHARE_PORT: String(await freePort()), SPEEDY_TUNNEL_PORT: String(await freePort()), SPEEDY_REAL_ENGINE: '1',
+    SPEEDY_SETTINGS_FILE: join(home, 'app-settings.json'), SPEEDY_COMPONENTS_DIR: join(home, 'components'),
     LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'), XDG_DATA_HOME: join(home, 'xdg-data'),
     XDG_STATE_HOME: join(home, 'xdg-state'), XDG_CONFIG_HOME: join(home, 'xdg-config'), HOME: home, USERPROFILE: home,
   };
-  delete env.STRATA_PACKAGED; delete env.STRATA_ALLOWED_HOSTS; delete env.STRATA_DEV_ORIGINS;
+  delete env.SPEEDY_PACKAGED; delete env.SPEEDY_ALLOWED_HOSTS; delete env.SPEEDY_DEV_ORIGINS;
   const host = spawn(process.execPath, ['server/index.mjs'], { cwd: root, stdio: 'ignore', env });
   const exit = new Promise(r => host.once('exit', (code, signal) => r({ code, signal })));
   let up = false;
@@ -66,14 +66,14 @@ test('the host refuses other sites, other localhost ports and rebound names; its
     // the page: carries the token for the host's own page and nobody else
     const page = await request(h.port, 'GET', '/');
     assert.equal(page.status, 200);
-    const token = /<meta name="strata-token" content="([0-9a-f]{64})">/.exec(page.body)?.[1];
+    const token = /<meta name="speedy-token" content="([0-9a-f]{64})">/.exec(page.body)?.[1];
     assert.ok(token, 'the served page carries the launch token');
     assert.equal(page.headers['x-frame-options'], 'SAMEORIGIN');
     assert.match(page.headers['content-security-policy'], /frame-ancestors 'self'/);
     assert.equal(page.headers['access-control-allow-origin'], undefined, 'the page answers no other origin');
-    assert.equal((await request(h.port, 'GET', '/', { Origin: 'https://evil.example' })).body.includes('strata-token'), false, 'a page of another site is not given the token');
-    assert.equal((await request(h.port, 'GET', '/', { 'Sec-Fetch-Site': 'cross-site' })).body.includes('strata-token'), false);
-    assert.equal((await request(h.port, 'GET', '/', { Origin: 'http://localhost:9999' })).body.includes('strata-token'), false, 'another localhost port is not given the token');
+    assert.equal((await request(h.port, 'GET', '/', { Origin: 'https://evil.example' })).body.includes('speedy-token'), false, 'a page of another site is not given the token');
+    assert.equal((await request(h.port, 'GET', '/', { 'Sec-Fetch-Site': 'cross-site' })).body.includes('speedy-token'), false);
+    assert.equal((await request(h.port, 'GET', '/', { Origin: 'http://localhost:9999' })).body.includes('speedy-token'), false, 'another localhost port is not given the token');
     const again = await request(h.port, 'GET', '/');
     assert.equal(/content="([0-9a-f]{64})"/.exec(again.body)?.[1], token, 'one token for the whole launch');
 
@@ -113,7 +113,7 @@ test('the host refuses other sites, other localhost ports and rebound names; its
       for (const path of ['/api/health', '/api/chats', '/', '/v1/models']) {
         const r = await request(h.port, 'GET', path, { Host: hostHeader, 'x-strata-client': 'x' });
         assert.equal(r.status, 403, `Host ${hostHeader} ${path}`);
-        assert.equal(r.body.includes('strata-token'), false);
+        assert.equal(r.body.includes('speedy-token'), false);
       }
       assert.equal((await request(h.port, 'POST', '/api/chat/mode', { Host: hostHeader, Origin: `http://${hostHeader}`, 'x-strata-token': token }, MODE)).status, 403);
     }
@@ -136,7 +136,7 @@ test('the host refuses other sites, other localhost ports and rebound names; its
 
 test('guard rules in isolation: packaged accepts only its own origin, a development run also accepts Vite, a host open to the network skips the Host rule', () => {
   const req = (headers, method = 'POST') => ({ method, headers });
-  const packaged = createRequestGuard({ port: 47831, bind: '127.0.0.1', env: { STRATA_PACKAGED: '1' }, token: 't'.repeat(64) });
+  const packaged = createRequestGuard({ port: 47831, bind: '127.0.0.1', env: { SPEEDY_PACKAGED: '1' }, token: 't'.repeat(64) });
   const tok = { 'x-strata-token': 't'.repeat(64) };
   assert.equal(packaged.refusal(req({ host: '127.0.0.1:47831', origin: 'http://127.0.0.1:47831', ...tok }), '/api/chat/mode', 'POST'), null);
   assert.equal(packaged.refusal(req({ host: '127.0.0.1:47831', origin: 'http://localhost:5199', ...tok }), '/api/chat/mode', 'POST')?.code, 'bad-origin', 'packaged: no Vite origin');
@@ -147,14 +147,14 @@ test('guard rules in isolation: packaged accepts only its own origin, a developm
   const dev = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: {}, token: 't'.repeat(64) });
   assert.equal(dev.refusal(req({ host: '127.0.0.1:8791', origin: 'http://localhost:5199' }), '/api/chat/mode', 'POST'), null, 'Vite through its proxy (no token in the dev page)');
   assert.equal(dev.refusal(req({ host: '127.0.0.1:8791', origin: 'http://localhost:9999' }), '/api/chat/mode', 'POST')?.code, 'bad-origin');
-  const devExtra = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: { STRATA_DEV_ORIGINS: 'http://localhost:6000' } });
+  const devExtra = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: { SPEEDY_DEV_ORIGINS: 'http://localhost:6000' } });
   assert.equal(devExtra.refusal(req({ host: '127.0.0.1:8791', origin: 'http://localhost:6000' }), '/api/x', 'POST'), null);
 
-  const lan = createRequestGuard({ port: 8791, bind: '0.0.0.0', env: { STRATA_PACKAGED: '1' }, token: 't'.repeat(64) });
+  const lan = createRequestGuard({ port: 8791, bind: '0.0.0.0', env: { SPEEDY_PACKAGED: '1' }, token: 't'.repeat(64) });
   assert.equal(lan.refusal(req({ host: '192.168.1.5:8791', origin: 'http://192.168.1.5:8791', ...tok }), '/api/chat/mode', 'POST'), null, 'same origin as the Host, on a host that is open to the network');
   assert.equal(lan.refusal(req({ host: '192.168.1.5:8791', origin: 'http://192.168.1.5:3000', ...tok }), '/api/chat/mode', 'POST')?.code, 'bad-origin');
-  const named = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: { STRATA_ALLOWED_HOSTS: 'strata.lan' } });
-  assert.equal(named.refusal(req({ host: 'strata.lan:8791' }, 'GET'), '/api/health', 'GET'), null);
+  const named = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: { SPEEDY_ALLOWED_HOSTS: 'speedy.lan' } });
+  assert.equal(named.refusal(req({ host: 'speedy.lan:8791' }, 'GET'), '/api/health', 'GET'), null);
 });
 
 // esbuild is a dev dependency: without node_modules this one check is skipped (the rest needs only node)
@@ -162,7 +162,7 @@ const esbuild = await import('esbuild').catch(() => null);
 test('the page adds the token to its own /api changes and to nothing else', { skip: esbuild ? false : 'esbuild is not installed (npm ci)' }, async () => {
   const { code } = await esbuild.transform(await readFile(new URL('../src/lib/host-token.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'esm' });
   const calls = [];
-  globalThis.document = { querySelector: selector => selector === 'meta[name="strata-token"]' ? { getAttribute: () => 'tok123' } : null };
+  globalThis.document = { querySelector: selector => selector === 'meta[name="speedy-token"]' ? { getAttribute: () => 'tok123' } : null };
   globalThis.window = { location: { href: 'http://127.0.0.1:47831/#/chat' }, fetch: (input, init) => { calls.push({ input: String(input?.url ?? input), headers: init?.headers }); return Promise.resolve(new Response('{}')); } };
   const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
   mod.installHostToken();

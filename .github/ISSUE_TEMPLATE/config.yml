@@ -8,7 +8,7 @@ contact_links:
     about: Which preset fits your pack and card, and what every flag does.
   - name: Built-in defaults (docs/SPEEDY_DEFAULTS.md)
     url: https://github.com/DevDock-AI/Speedy/blob/main/docs/SPEEDY_DEFAULTS.md
-    about: The STRATA_* defaults Speedy sets, and STRATA_UPSTREAM_DEFAULTS=1 to compare with upstream Strata.
+    about: The SPEEDY_* defaults Speedy sets, and SPEEDY_UPSTREAM_DEFAULTS=1 to compare with upstream Strata.
   - name: Engine bugs that also happen on upstream Strata
     url: https://github.com/Niko1221/Strata/issues
-    about: If STRATA_UPSTREAM_DEFAULTS=1 on upstream Strata shows the same bug, report it upstream.
+    about: If SPEEDY_UPSTREAM_DEFAULTS=1 on upstream Strata shows the same bug, report it upstream.

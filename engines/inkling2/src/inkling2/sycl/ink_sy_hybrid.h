@@ -1,13 +1,13 @@
-// ink_sy_hybrid.h - Strata Predictive CPU/RAM Hybrid + Elastic VRAM Cache Ring +
+// ink_sy_hybrid.h - Speedy Predictive CPU/RAM Hybrid + Elastic VRAM Cache Ring +
 // Double-Buffered Prefill Expert Streaming for Intel Arc SYCL (A750 8 GB, B580 12 GB, A770 16 GB, B70 32 GB)
 //
 // CRITICAL BATTLEMAGE B70 RULE: Strictly INK_REQD_SG16 (zero SG8!).
 // 100% MIT clean-room implementation.
 //
-// Architecture (matches Strata's Hyper-Inference Hybrid Engine across CUDA/HIP/SYCL):
+// Architecture (matches Speedy's Hyper-Inference Hybrid Engine across CUDA/HIP/SYCL):
 //   1. Decode & DSpark Verify (M <= 8, n_host_experts > 0):
 //      - Coherent pinned USM Host Doorbell (`InkSyDoorbell`) + persistent spin-wait AVX-512/AVX2 CPU
-//        expert worker pool (`strata::inkling2::eval_inkling2_expert_batch`) executing cold RAM experts
+//        expert worker pool (`speedy::inkling2::eval_inkling2_expert_batch`) executing cold RAM experts
 //        at full DDR4/DDR5 bandwidth IN PARALLEL with GPU VRAM experts!
 //      - Transfers ONLY 9 KB/expert output vectors back to GPU (500x less PCIe traffic than 4.5 MB weights!).
 //   2. Predictive Async USM Prefetcher + Elastic VRAM Cache Ring:
@@ -33,8 +33,8 @@
 #include "ink_sy_codecs.h"
 #include "ink_sy_xmx.h"
 #include "ink_sy_common.h"
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "speedy/inkling2/inkling2_loop.hpp"
+#include "speedy/quant/sk_codecs.hpp"
 
 namespace ink_sycl {
 
@@ -50,7 +50,7 @@ struct alignas(64) InkSyDoorbell {
     float   x_in[kSyHybridMaxBatch * kSyHybridD];
     int32_t cpu_pair_ids[kSyHybridMaxPairs];
     float   y_cpu[kSyHybridMaxPairs * kSyHybridD];
-    // Iso-Time Hybrid (STRATA_INK_INTELARC=1): pinned USM VRAM plan read directly by GPU (0 h2d_sync stalls!)
+    // Iso-Time Hybrid (SPEEDY_INK_INTELARC=1): pinned USM VRAM plan read directly by GPU (0 h2d_sync stalls!)
     int32_t vram_uexp[128];
     int32_t vram_uoff[128];
     int32_t vram_ucnt[128];
@@ -446,10 +446,10 @@ struct InkSyHybridEngine {
                                 bell->x_in + (size_t)g.tok_ids[t] * kSyHybridD,
                                 kSyHybridD * sizeof(float));
                 }
-                strata::inkling2::eval_inkling2_expert_batch(
+                speedy::inkling2::eval_inkling2_expert_batch(
                     hbody,
-                    static_cast<strata::quant::sk::SkCode>(ed.gu_code),
-                    static_cast<strata::quant::sk::SkCode>(ed.dn_code),
+                    static_cast<speedy::quant::sk::SkCode>(ed.gu_code),
+                    static_cast<speedy::quant::sk::SkCode>(ed.dn_code),
                     ed.dn_off, x_local.data(), m, kSyHybridD, kSyHybridI, y_local.data());
                 for (size_t t = 0; t < m; ++t) {
                     const int oi = g.out_base + (int)t;
@@ -544,7 +544,7 @@ struct InkSyHybridEngine {
         active = true;
         fprintf(stderr,
                 "[ink_sycl_hybrid] ACTIVE: cpu_pool=%d (%s) | vram_cache_ring=%d slots (%.1f MiB) | prefill_pingpong=2x%.1f MiB | host_experts=%d\n",
-                n_workers, strata::quant::sk::active_sk_isa(), n_cache_slots,
+                n_workers, speedy::quant::sk::active_sk_isa(), n_cache_slots,
                 (n_cache_slots * slot_stride) / (1024.0 * 1024.0),
                 slot_stride / (1024.0 * 1024.0), m.n_host_experts);
     }
@@ -643,7 +643,7 @@ struct InkSyHybridEngine {
         const float freq_inc = is_core ? 3.0f : 1.0f;
 
         // OFF: M <= 2 CPU worker pool.
-        // STRATA_INK_INTELARC=1 (Phase 8 Iso-Time Hybrid): M <= 16 concurrent CPU+GPU decode/DFlash2 verify with
+        // SPEEDY_INK_INTELARC=1 (Phase 8 Iso-Time Hybrid): M <= 16 concurrent CPU+GPU decode/DFlash2 verify with
         // pinned USM vram_plan (0 h2d_sync stalls!).
         const auto& acfg = arc_cfg();
         const int max_cpu_m = acfg.active ? acfg.hybrid_max_m : 2;

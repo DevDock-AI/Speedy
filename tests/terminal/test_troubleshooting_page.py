@@ -15,7 +15,7 @@ PAGE = ROOT / "docs" / "TROUBLESHOOTING.md"
 
 # One distinctive phrase from the title of each entry the v0.2.4.2 page had (the page may reword the rest).
 ENTRIES = [
-    "couldn't find an engine for this computer", "needs a newer engine", "damaged and can't be opened", "strata doctor", "Sending logs for a bug report",
+    "couldn't find an engine for this computer", "needs a newer engine", "damaged and can't be opened", "speedy doctor", "Sending logs for a bug report",
     "froze, or got very slow", "app keeps more graphics memory free", "A download stopped", "driver is too old", "Port 8080 is already in use",
     "Smart App Control", "new engine misbehaves", "git pull did not succeed", "build tools could not be installed", "does not compile",
     "Startup takes a long time", "does not match GitHub's checksum", "It is slow and the disk light", "engine stopped unexpectedly", "exit code -9",
@@ -55,7 +55,7 @@ class TroubleshootingPage(unittest.TestCase):
         details = (ROOT / "docs" / "DETAILS.md").read_text(encoding="utf-8")
         for line in details.splitlines():
             if "TROUBLESHOOTING.md" in line:
-                for name in re.findall(r"STRATA_[A-Z0-9_]+", line):
+                for name in re.findall(r"SPEEDY_[A-Z0-9_]+", line):
                     self.assertIn(name, self.text, f"DETAILS.md sends readers here for {name}")
 
     def test_links_into_the_page_and_out_of_it_resolve(self):

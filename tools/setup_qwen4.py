@@ -1,8 +1,8 @@
 """tools/setup_qwen4.py - install Qwen4-35B-A3B on Speedy (NVIDIA; Linux and Windows): files, engine, pack, drafter, config.
 
     ./setup.sh --family qwen4            (setup.py hands over to this script)
-    python3 tools/setup_qwen4.py [--quant Q4_K_XL|Q3_K_XL|Q2_K_XL|Q6_K|Q8_0|orca] [--context 1m|512k] [--models-dir DIR]
-                                 [--gpus UUID1,UUID2] [--no-vision] [--dry-run] [--yes]
+    python3 tools/setup_qwen4.py [--quant Q4_K_XL|Q3_K_XL|Q2_K_XL|Q6_K|Q8_0|orca] [--context 1m|512k|4x256k] [--models-dir DIR]
+                                 [--gpus UUID1,UUID2] [--core auto|new|old] [--no-vision] [--dry-run] [--yes]
 
 The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.md):
 
@@ -11,20 +11,34 @@ The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.
      unsloth/Qwen4-35B-A3B-GGUF at a fixed commit; sizes and SHA-256 are checked
   2. llama.cpp at QWEN4_LLAMA_CPP_COMMIT (the first upstream commits that know Qwen4): its gguf-py for the tools
      below and its mtmd library for the picture reader
-  3. the engine for the Qwen4 shape: the release zip for this card family (RTX 20-50; Linux: the one-engine strata), else (or --build)
-     `cmake -DSTRATA_SHAPE=qwen4_35b` into build-qwen4/
+  3. the engine for the Qwen4 shape: the release zip for this card family (RTX 20-50; Linux: the one-engine speedy), else (or --build)
+     `cmake -DSPEEDY_SHAPE=qwen4_35b` into build-qwen4/
   4. the pack (tools/iq_pack.py --compat-bf16), the expert profile (tools/make_profile.py --no-base --n-layer 40
      --n-expert 256) and the MTP drafter runtime (tools/mtp_qwen4_rt.py)
-  5. strata-vision against that llama.cpp (CPU encoder, as measured) into build-vision-qwen4/, unless --no-vision
+  5. speedy-vision against that llama.cpp (CPU encoder, as measured) into build-vision-qwen4/, unless --no-vision
   6. configs/mine/<preset> from the ready-made preset with your paths and cards: 20 GB + 10 GB or bigger (the bigger
      one first) -> the measured two-card preset (1M; --context 512k for the 512K one); one card of 20 GB or more -> the
      measured one-card preset (512K).  Any other NVIDIA card(s), 1 to 8, any VRAM: a preset GENERATED from the measured
      one (layers split by VRAM, expert cache auto, context / K-V / reserves fitted to the cards and the RAM)
 
+Two engines can run this model: the one of the earlier releases and the new core (`speedy --engine fastcore`), which is used wherever it can
+run (tools/engine_pick.py has the limits).  Setup then also downloads its draft model, writes BOTH configs and tests both on this PC
+(tools/core_check.py): the old one is used when the new one does not start, answers wrong or is slower.  `--core old` or `--core new`
+decides it yourself, any time.
+
 Linux and Windows (Windows: the release zip, or Visual Studio + the CUDA toolkit to compile).  Measured on 20 GB + 10 GB
 and on one 20 GB card; other setups get a generated preset (docs/QWEN4.md).
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.append(str(_Path(__file__).resolve().parents[1]))
+try:                                               # first: settings under the earlier name are read as SPEEDY_ ones
+    from speedy_control import oldnames as speedy_oldnames  # noqa: E402,F401
+except ImportError:                                # (this file alone, copied out of the checkout)
+    speedy_oldnames = None
 
 import argparse
 import hashlib
@@ -36,12 +50,32 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+import core_check  # noqa: E402
+import engine_pick  # noqa: E402
+
+# The packaged Terminal and the desktop app run this with their own Python (SPEEDY_CONTROL_INSTALL=1): the scripts stay in ROOT,
+# everything written goes to a folder of the user (SPEEDY_INSTALL_DIR), as in setup.py.
+CONTROL = os.environ.get("SPEEDY_CONTROL_INSTALL") == "1"
+_CONTROL_HOME = Path(os.environ["SPEEDY_INSTALL_DIR"]).resolve() if CONTROL and os.environ.get("SPEEDY_INSTALL_DIR") else None
+
+
+SETUP = "speedy install --" if CONTROL else "./setup.sh"           # how the person runs setup again
+
+
+def home() -> Path:
+    """Where the engine, the models, the configs and the logs go (a function: the tests point ROOT elsewhere)."""
+    return _CONTROL_HOME or ROOT
+
+
 HF_REPO = "unsloth/Qwen4-35B-A3B-GGUF"
 HF_REV = "85a51187d937d87d799be9a10fa30732ee31432c"
 # path in the repository -> (size, sha256 or None)
@@ -53,7 +87,7 @@ QUANTS = {
     "Q6_K": (29186981984, "51a62faf719e54096d462a20aa7cb8061213bc5a875c6ba59697461ad3cf52f4"),     # UD-Q6_K
     "Q8_0": (38232743776, "f39d36937454185d1b29cd90efba3a00ab83ff99e21dccd63df153948a8909f8"),
 }
-HIGH = ("Q6_K", "Q8_0")          # smoke-tested on two cards at 512K only (Q6_K needs -DSTRATA_Q6K_EXPERTS=ON, the default)
+HIGH = ("Q6_K", "Q8_0")          # smoke-tested on two cards at 512K only (Q6_K needs -DSPEEDY_Q6K_EXPERTS=ON, the default)
 # shard 2 = the per-layer embeddings (PLE): the same file in every quant.  It must sit next to shard 1 under the same
 # quant's name (llama.cpp and the picture reader look for it there; a shard 2 of another name gives
 # "duplicate split shard number")
@@ -71,13 +105,13 @@ CUSTOM_SIZES: dict = {}            # CUSTOM -> (shard 1 bytes, PLE bytes), set b
 QWEN4_ARCH = "qwen4exp"            # general.architecture of the Qwen4-35B-A3B files the presets are for
 QWEN4_EXPERTS = 256
 # The expert types the engine runs natively: is_iq() in src/kernels/cuda/iq_kernels.cu (ggml type ids).  The engine is
-# built with -DSTRATA_Q6K_EXPERTS=ON (ENGINE_FLAGS), which adds Q6_K (14).  tools/test_setup_qwen4_gguf.py parses
+# built with -DSPEEDY_Q6K_EXPERTS=ON (ENGINE_FLAGS), which adds Q6_K (14).  tools/test_setup_qwen4_gguf.py parses
 # is_iq() and checks both lists against it, so they cannot drift.
 ENGINE_EXPERT_TYPES = frozenset({16, 17, 18, 20, 21, 22, 23, 29, 42, 11, 12, 13, 7, 6, 2, 3, 8, 40,
                                  144, 145, 146, 147, 148, 149})
 ENGINE_EXPERT_TYPES_Q6K = frozenset({14})
 # #51: is_iq() is not enough: the grouped expert kernels have one list of gate/up types and another of down types
-# (STRATA_GU_FMTS / STRATA_D_FMTS in iq_kernels.cu, the -DSTRATA_Q6K_EXPERTS=ON variant); a file with e.g. an IQ2_XXS
+# (SPEEDY_GU_FMTS / SPEEDY_D_FMTS in iq_kernels.cu, the -DSPEEDY_Q6K_EXPERTS=ON variant); a file with e.g. an IQ2_XXS
 # or IQ3_XXS down passes is_iq() but the engine refuses it at load.  tools/test_setup_qwen4_gguf.py parses both lists.
 ENGINE_GU_TYPES = frozenset({16, 17, 18, 21, 22, 23, 29, 42, 12, 13, 14, 6, 2, 3, 8, 40, 144, 145, 147, 148, 149})
 ENGINE_DOWN_TYPES = frozenset({20, 21, 23, 42, 12, 7, 6, 2, 3, 8, 13, 14, 40, 144, 146, 147, 148, 149})
@@ -217,6 +251,9 @@ MTP_FT_FILES = {
 # upstream llama.cpp after "model: qwen4" (#33626): the qwen4 pre-tokenizer the picture reader's vocabulary load needs
 QWEN4_LLAMA_CPP_COMMIT = "73fea302f79394ea56cf0a2d057fdd13f663f571"
 QWEN4_LLAMA_CPP_ZIP_SHA256 = "d8c465d3446e4286ae9dc1876bdb709c6085fd246ecbfb014762ed73e111aef3"   # GitHub's archive of it
+# The new core's draft model (Apache-2.0), at a fixed commit
+DFLASH_REPO, DFLASH_REV = "RadixArk/Qwen4-35B-A3B-Dflash2", "162f0a55c9d0649a91eaf7d4514df15f6c5c95c8"
+DFLASH_FILE = ("dflash2/model.safetensors", 790326352, "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d")
 RELEASES_API = "https://api.github.com/repos/DevDock-AI/Speedy/releases/tags/v{version}"
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
@@ -224,17 +261,19 @@ CARDS = ROOT / "configs" / "cards" / "rtx3080-20gb"
 PRESET = CARDS / "2x" / "strata-qwen4-35b-a3b-1m-20g10-vision.json"          # two cards, 20 GB + 10 GB, 1M (default, measured)
 PRESET_512K = CARDS / "2x" / "strata-qwen4-35b-a3b-512k-20g10-vision.json"   # two cards, 512K (measured)
 PRESET_1X = CARDS / "1x" / "strata-qwen4-35b-a3b-512k-vision.json"          # one card of 20 GB or more, 512K (measured)
+PRESET_NEW = CARDS / "2x" / "strata-qwen4-35b-a3b-1m-20g10-vision-fastcore.json"         # the new core: one chat of up to 1M (measured)
+PRESET_NEW_4X = CARDS / "2x" / "strata-qwen4-35b-a3b-4x256k-20g10-vision-fastcore.json"  # the new core: 4 chats at once of up to 256K (measured)
 PRESET_ORCA = CARDS / "2x" / "strata-qwen4-35b-a3b-orca-1m-20g10-vision.json"  # --quant orca: two cards, 1M (measured)
 MIN_VRAM_GB = 19.5                               # one 20 GB card, or the measured pair
-# 0.7.2: the Linux release ships the one-engine strata (every model, engines/one) as strata-linux-x64-<family>.zip; Windows
+# 0.7.2: the Linux release ships the one-engine speedy (every model, engines/one) as speedy-linux-x64-<family>.zip; Windows
 # keeps the Qwen4 engine's own zip.  LEGACY_RELEASE_URL: the Linux -qwen4 zip of 0.6.5-0.7.1, tried when the first is missing.
-RELEASE_URL = ("https://github.com/DevDock-AI/Speedy/releases/download/v{version}/strata-"
+RELEASE_URL = ("https://github.com/DevDock-AI/Speedy/releases/download/v{version}/speedy-"
                + ("windows-x64-{fam}-qwen4.zip" if WIN else "linux-x64-{fam}.zip"))
-LEGACY_RELEASE_URL = "https://github.com/DevDock-AI/Speedy/releases/download/v{version}/strata-linux-x64-{fam}-qwen4.zip"
+LEGACY_RELEASE_URL = "https://github.com/DevDock-AI/Speedy/releases/download/v{version}/speedy-linux-x64-{fam}-qwen4.zip"
 FAMILY_OF_ARCH = {"75": "rtx20", "86": "rtx30", "89": "rtx40", "120": "rtx50"}
-ENGINE_FLAGS = ["-DCMAKE_BUILD_TYPE=Release", "-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_MMQ_KQUANTS=ON",
-                "-DSTRATA_MMQ_TQ_OVERLAY=ON", "-DSTRATA_NATIVE_EXPERTS=ON", "-DSTRATA_Q6K_EXPERTS=ON",
-                "-DSTRATA_SHAPE=qwen4_35b"]
+ENGINE_FLAGS = ["-DCMAKE_BUILD_TYPE=Release", "-DSPEEDY_ENABLE_CUDA=ON", "-DSPEEDY_MMQ_KQUANTS=ON",
+                "-DSPEEDY_MMQ_TQ_OVERLAY=ON", "-DSPEEDY_NATIVE_EXPERTS=ON", "-DSPEEDY_Q6K_EXPERTS=ON",
+                "-DSPEEDY_SHAPE=qwen4_35b"]
 
 
 def say(msg: str) -> None:
@@ -440,6 +479,9 @@ def find_existing(name: str, size: int | None, digest: str | None, skip: Path, d
                     continue
                 if not verify:
                     return f
+                if os.environ.get("SPEEDY_REUSE_BY_SIZE") == "1":        # tools/hw_check.py --quick: files somebody checked already
+                    say(f"  found {f} (same size; SHA-256 not checked)")
+                    return f
                 say(f"  found {f} - checking its SHA-256")
                 if sha256(f) == digest:
                     return f
@@ -563,7 +605,7 @@ def use_mtp_ft(cfg: dict, models_dir: Path) -> dict:
 
 
 def get_llama_cpp(dry: bool) -> Path:
-    d = ROOT / "third_party" / f"llama.cpp-qwen4-{QWEN4_LLAMA_CPP_COMMIT[:7]}"
+    d = home() / "third_party" / f"llama.cpp-qwen4-{QWEN4_LLAMA_CPP_COMMIT[:7]}"
     if (d / "gguf-py").is_dir() or dry:
         return d
     z = d.with_suffix(".zip")
@@ -596,10 +638,10 @@ def release_digest(version: str, asset: str) -> tuple | None:
 
 
 # -- which release the engine and the picture reader came from -----------------------------------------------------
-# A stamp beside each file (strata.speedy.json) says which Speedy version installed it and how.  No stamp (an install from
+# A stamp beside each file (speedy.speedy.json) says which Speedy version installed it and how.  No stamp (an install from
 # before the stamps), another version, or a file of another size: the file is not this release's and is replaced.
 PARTS = ("engine", "vision")
-UPDATE_CMD = "START-HERE.bat --update" if WIN else "./setup.sh --update"
+UPDATE_CMD = "speedy install --update" if CONTROL else "START-HERE.bat --update" if WIN else "./setup.sh --update"
 
 
 def speedy_version() -> str:
@@ -610,12 +652,32 @@ def speedy_version() -> str:
 
 
 def part_exe(part: str) -> Path:
-    return (ROOT / "build-qwen4" / ("strata" + EXE) if part == "engine"
-            else ROOT / "build-vision-qwen4" / "bin" / ("strata-vision" + EXE))
+    return (home() / "build-qwen4" / ("speedy" + EXE) if part == "engine"
+            else home() / "build-vision-qwen4" / "bin" / ("speedy-vision" + EXE))
+
+
+def old_part_exe(part: str) -> Path:
+    """The same file under the name an earlier version gave it."""
+    exe = part_exe(part)
+    return exe.with_name(speedy_oldnames.old_name(exe.name)) if speedy_oldnames else exe
+
+
+def adopt_old_part(part: str) -> None:
+    """An engine installed under the earlier name also gets the new one, so it is updated like any other.  The old file
+    stays: the way back to the version before still finds it, and the server takes the new name beside it."""
+    exe, old = part_exe(part), old_part_exe(part)
+    if exe.exists() or not old.is_file():
+        return
+    tmp = exe.with_name(exe.name + ".adopt")
+    try:
+        shutil.copy2(old, tmp)
+        os.replace(tmp, exe)
+    except OSError:
+        tmp.unlink(missing_ok=True)
 
 
 def part_build_dir(part: str) -> Path:
-    return ROOT / ("build-qwen4" if part == "engine" else "build-vision-qwen4")
+    return home() / ("build-qwen4" if part == "engine" else "build-vision-qwen4")
 
 
 def stamp_path(exe: Path) -> Path:
@@ -668,11 +730,11 @@ def compile_part(part: str, dry: bool, llama: Path | None = None) -> None:
     try:
         if part == "vision":
             run(["cmake", "-S", ROOT / "tools" / "vision", "-B", bdir, f"-DLLAMA_DIR={llama or get_llama_cpp(dry)}",
-                 *([] if configured else ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DSTRATA_PORTABLE=OFF"])], dry)
+                 *([] if configured else ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DSPEEDY_PORTABLE=OFF"])], dry)
         elif not configured:
             run(["cmake", "-S", ROOT, "-B", bdir, "-G", "Ninja", *ENGINE_FLAGS,
                  f"-DCMAKE_CUDA_ARCHITECTURES={cuda_arch()}"], dry)
-        run(["cmake", "--build", bdir, "--target", "strata" if part == "engine" else "strata-vision", "-j"], dry)
+        run(["cmake", "--build", bdir, "--target", "speedy" if part == "engine" else "speedy-vision", "-j"], dry)
         if not dry:
             write_stamp(exe, "compiled")
     except BaseException:                                # Ctrl+C too
@@ -692,6 +754,8 @@ def refresh(part: str, dry: bool, build: bool = False, llama: Path | None = None
     if part_current(part):
         say(f"  have the {name} of v{version}")
         return True
+    if not dry:
+        adopt_old_part(part)
     if not exe.exists():
         if part == "vision" or build or not prebuilt(cuda_arch(), dry):
             compile_part(part, dry, llama)
@@ -725,12 +789,13 @@ def refresh(part: str, dry: bool, build: bool = False, llama: Path | None = None
 def used_parts() -> tuple:
     """(the parts the configs in configs/mine use from this folder, the engines of your own they name instead)."""
     def key(p) -> str:
-        p = os.path.join(ROOT, str(p))                   # an absolute path stays as it is
+        p = os.path.join(home(), str(p))                   # an absolute path stays as it is
         n = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
         return os.path.normcase(n[:-4] if n.lower().endswith(".exe") else n)
     ours = {key(part_exe(p)): p for p in PARTS}
+    ours.update({key(old_part_exe(p)): p for p in PARTS})   # a config of an earlier version names the file it had
     used, own = set(), []
-    for f in sorted((ROOT / "configs" / "mine").glob("strata-*.json")):
+    for f in sorted((home() / "configs" / "mine").glob("strata-*.json")):
         try:
             cfg = json.loads(f.read_text(encoding="utf-8-sig"))
             exes = [cfg["exe"], (cfg.get("vision") or {}).get("exe")]
@@ -771,12 +836,25 @@ def update_engine(dry: bool = False) -> int:
         failed = True
     if failed:
         say(f"  To try again: {UPDATE_CMD}")
+    elif "engine" in used:
+        tell_of_the_new_core()
     return int(failed)
 
 
+def tell_of_the_new_core() -> None:
+    """After an update: one line when this PC can run the new core for its Q4_K_XL config and does not have it. Nothing is changed."""
+    names = [p.name for p in (home() / "configs" / "mine").glob("strata-qwen4-*.json")]
+    if any("fastcore" in n for n in names) or not any(re.match(r"strata-qwen4-35b-a3b-(1m|512k|generated)-", n) for n in names):
+        return
+    pick = engine_pick.pick_engine("qwen4", "Q4_K_XL", card_caps(gpu_list()), "windows" if WIN else sys.platform, ram_gib())
+    if pick.engine == "new":
+        say(f"  New: Qwen4-35B-A3B has a new engine core. {SETUP} --core new adds it (0.8 GB to download) and tests it against yours on this PC. "
+            "Your config stays as it is, and --core old goes back.")
+
+
 def prebuilt(arch: str, dry: bool, parts=PARTS) -> bool:
-    """The release's Qwen4 engine + strata-vision-qwen4 into build-qwen4/ and build-vision-qwen4/bin/ (False: none fits).
-    The engine is the zip's strata-qwen4 (Windows, Linux up to 0.7.1) or its one-engine strata (Linux 0.7.2+).  They are
+    """The release's Qwen4 engine + speedy-vision-qwen4 into build-qwen4/ and build-vision-qwen4/bin/ (False: none fits).
+    The engine is the zip's speedy-qwen4 (Windows, Linux up to 0.7.1) or its one-engine speedy (Linux 0.7.2+).  They are
     unpacked aside and moved into place, so an installed (even running) engine is there until the new one is complete."""
     fam = FAMILY_OF_ARCH.get(arch)
     if fam is None:
@@ -788,7 +866,7 @@ def prebuilt(arch: str, dry: bool, parts=PARTS) -> bool:
     say(f"  ready-made engine: {urls[0]}")
     if dry:
         return True
-    z = ROOT / "build-qwen4" / f"release-{SPEEDY_VERSION}-{fam}.zip"
+    z = home() / "build-qwen4" / f"release-{SPEEDY_VERSION}-{fam}.zip"
     for i, url in enumerate(urls):
         pub = release_digest(SPEEDY_VERSION, url.rsplit("/", 1)[1])
         if pub is None and i + 1 < len(urls) and not z.exists():
@@ -819,8 +897,8 @@ def prebuilt(arch: str, dry: bool, parts=PARTS) -> bool:
         shutil.rmtree(new, ignore_errors=True)
         with zipfile.ZipFile(z) as f:
             names = set(f.namelist())
-            eng = "strata-qwen4" + EXE if "strata-qwen4" + EXE in names else "strata" + EXE   # one-engine zip: strata
-            member = {"engine": eng, "vision": "strata-vision-qwen4" + EXE}
+            eng = "speedy-qwen4" + EXE if "speedy-qwen4" + EXE in names else "speedy" + EXE   # one-engine zip: speedy
+            member = {"engine": eng, "vision": "speedy-vision-qwen4" + EXE}
             for p in parts:
                 f.extract(member[p], new)
         for p in parts:
@@ -845,14 +923,17 @@ CUDA_WHEELS = ["nvidia-cublas==13.0.2.14", "nvidia-cuda-runtime==13.0.96"]
 
 
 def pip_cuda_libs(dry: bool) -> None:
-    run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", *CUDA_WHEELS], dry)
+    where = ["--target", home() / "cuda-libs"] if CONTROL else []      # the packaged Python itself is never changed
+    if CONTROL and cuda_lib_dirs():
+        return say("  have them")
+    run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", *where, *CUDA_WHEELS], dry)
 
 
 def cuda_lib_dirs() -> list:
     """Where pip put cuBLAS (nvidia/cu13/bin/x86_64 on Windows, nvidia/cu13/lib on Linux)."""
     pattern = "cublas64_13.dll" if WIN else "libcublas.so.13*"
     dirs = []
-    for sp in {Path(p) for p in sys.path if p.endswith("site-packages")}:
+    for sp in {Path(p) for p in sys.path if p.endswith("site-packages")} | ({home() / "cuda-libs"} if CONTROL else set()):
         for hit in (sp / "nvidia").rglob(pattern) if (sp / "nvidia").is_dir() else []:
             if str(hit.parent) not in dirs:
                 dirs.append(str(hit.parent))
@@ -860,30 +941,64 @@ def cuda_lib_dirs() -> list:
 
 
 def cuda_arch() -> str:
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
-                             capture_output=True, text=True, timeout=60).stdout.split()
-        return min(out, key=float).replace(".", "") if out else "86"
-    except (OSError, subprocess.SubprocessError):
-        return "86"
+    """The family of the release's program for this PC: its oldest card that can run the engine (see compute_caps)."""
+    caps = compute_caps()
+    return f"{min(caps):.1f}".replace(".", "") if caps else "86"
 
 
 def compute_caps() -> list:
-    """Compute capability of every NVIDIA card as floats (8.6 for an RTX 3080), [] when nvidia-smi does not answer."""
+    """Compute capability of every NVIDIA card the engine can use, as floats (8.6 for an RTX 3080), [] when nvidia-smi does not answer. An older
+    card beside a usable one (a GT 1030 for the screen) does not count; when all are older they are all listed, so that setup can say it."""
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
                              capture_output=True, text=True, timeout=60).stdout.split()
-        return [float(x) for x in out]
+        caps = [float(x) for x in out]
     except (OSError, subprocess.SubprocessError, ValueError):
         return []
+    return [c for c in caps if c >= engine_pick.MIN_CC] or caps
 
 
-PF_FUSED_KEYS = ("STRATA_PF_FUSED", "STRATA_PF_FUSED_KQD")   # fused int8 prompt kernels (Strata 0.2.28 port)
+def caps_by_uuid() -> dict:
+    """{uuid: compute capability} of every NVIDIA card nvidia-smi can say it for."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=uuid,compute_cap", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    caps = {}
+    for line in out.splitlines():
+        u, _, c = line.partition(",")
+        try:
+            caps[u.strip()] = float(c)
+        except ValueError:
+            pass
+    return caps
+
+
+def without_old_cards(cards: dict | list):
+    """gpu_table() / gpu_list() without the cards older than RTX 20 (no release program runs on them), unless there are only such cards."""
+    caps = caps_by_uuid()
+    def usable(card):
+        return caps.get(card[0], engine_pick.MIN_CC) >= engine_pick.MIN_CC
+    if isinstance(cards, dict):
+        return {i: c for i, c in cards.items() if usable(c)} or cards
+    return [c for c in cards if usable(c)] or cards
+
+
+def need_driver() -> None:
+    """Stop with one sentence when the NVIDIA driver is older than the release's program needs (every model's installer)."""
+    drv = driver_version()
+    if drv is not None and drv < MIN_DRIVER:
+        raise SystemExit(f"the NVIDIA driver {drv} is too old for this engine (CUDA 13 needs driver {MIN_DRIVER} or newer): update it from "
+                         f"https://www.nvidia.com/drivers (Linux: your distribution's nvidia-driver-{MIN_DRIVER} package or newer), then run this again")
+
+
+PF_FUSED_KEYS = ("SPEEDY_PF_FUSED", "SPEEDY_PF_FUSED_KQD")   # fused int8 prompt kernels (Strata 0.2.28 port)
 PF_FUSED_MIN_CC = 8.6                                          # tested on 2x RTX 3080 (sm_86): prompt +12-15 %
 
 
 def set_pf_fused(cfg: dict, caps: list, environ=None) -> dict:
-    """STRATA_PF_FUSED=1 + STRATA_PF_FUSED_KQD=1 in the config's env when every card is sm_86 or newer (the tested set;
+    """SPEEDY_PF_FUSED=1 + SPEEDY_PF_FUSED_KQD=1 in the config's env when every card is sm_86 or newer (the tested set;
     set in the config, not a start-up table, because the engine reads them at static initialisation).  Older or unknown
     cards: both keys removed.  A value the user set in the environment wins (written as is)."""
     environ = os.environ if environ is None else environ
@@ -920,7 +1035,7 @@ def gpu_table() -> dict:
     except (OSError, subprocess.SubprocessError):
         return {}
     rows = [[x.strip() for x in line.split(",")] for line in out.strip().splitlines() if line.count(",") >= 2]
-    return {int(r[0]): (r[1], float(r[2]) / 1024) for r in rows if r[0].isdigit()}
+    return without_old_cards({int(r[0]): (r[1], float(r[2]) / 1024) for r in rows if r[0].isdigit()})
 
 
 def gpu_list() -> list:
@@ -932,7 +1047,7 @@ def gpu_list() -> list:
         return []
     rows = [line.split(",") for line in out.strip().splitlines() if "," in line]
     rows = [(r[0].strip(), float(r[1]) / 1024) for r in rows]
-    return sorted(rows, key=lambda r: -r[1])
+    return sorted(without_old_cards(rows), key=lambda r: -r[1])
 
 
 def pick_preset(cards: list, context: str = "1m") -> tuple:
@@ -992,6 +1107,18 @@ def ple_gib(quant: str) -> float:
     return (PLE_SHARD[0] if quant == ORCA else ple(quant)[0]) / 2 ** 30
 
 
+def container_gib(root: str = "/sys/fs/cgroup") -> float:
+    """The RAM limit of the container this runs in (Docker, a rented PC), in GiB; infinite without one."""
+    for name in ("memory.max", "memory/memory.limit_in_bytes"):
+        try:
+            limit = Path(root, name).read_text().strip()
+        except OSError:
+            continue
+        if limit.isdigit():
+            return int(limit) / 2 ** 30
+    return float("inf")
+
+
 def ram_gib() -> float:
     """Total system RAM in GiB (0: unknown)."""
     try:
@@ -1008,7 +1135,7 @@ def ram_gib() -> float:
             return m.total / 2 ** 30
         for line in Path("/proc/meminfo").read_text().splitlines():
             if line.startswith("MemTotal:"):
-                return int(line.split()[1]) / 2 ** 20
+                return min(int(line.split()[1]) / 2 ** 20, container_gib())
     except (OSError, ValueError, AttributeError):
         pass
     return 0.0
@@ -1098,7 +1225,7 @@ def plan_any(cards: list, quant: str = "Q4_K_XL", context: str = "1m", ram: floa
     if min(room) < MIN_CACHE_GIB:
         ctx_cap = min(ctx_cap, 131072)
     ctx = min(1048576 if context == "1m" else 524288, ctx_cap)
-    # prompt chunk ceiling (--prefill auto:N and STRATA_PREFILL_MAX): 8192 on every card of the 8 GB class or more.
+    # prompt chunk ceiling (--prefill auto:N and SPEEDY_PREFILL_MAX): 8192 on every card of the 8 GB class or more.
     # It is a ceiling, not an allocation: --prefill auto lends the prompt buffers from the expert cache and picks the
     # largest chunk the cache can lend (at most 85 % of its slots, 128 left; generate.cpp kAutoLendPct), so a smaller
     # card simply gets a smaller chunk; with nothing to lend the engine falls back to its own 2048-token buffers
@@ -1171,7 +1298,7 @@ def generate_preset(base: dict, p: dict) -> dict:
     _set(a, "--expert-cache", "auto")
     if not p["mtp"]:
         _set(a, "--mtp", None)          # --spec stays: a native pack needs --spec 2 or more (the engine exits 2 without)
-    cfg["env"]["STRATA_PREFILL_MAX"] = str(p["prefill_max"])
+    cfg["env"]["SPEEDY_PREFILL_MAX"] = str(p["prefill_max"])
     cfg["env"]["CUDA_VISIBLE_DEVICES"] = ",".join(f"<GPU{i + 1}_UUID>" for i in range(n))
     cfg["log"] = re.sub(r"[^/\\]*\.log$", "strata-qwen4-35b-a3b-generated.log", cfg["log"])
     cfg["generated"] = {"cards_gib": [round(v, 1) for _, v in p["cards"]],
@@ -1207,14 +1334,123 @@ def fill_preset(preset: dict, speedy_dir: Path, models_dir: Path, log_dir: Path,
     return cfg
 
 
+def card_caps(cards: list) -> list:
+    """[(GiB, compute capability)] of [(uuid, GiB)], 0 for a card nvidia-smi does not list (a config written for another PC)."""
+    caps = caps_by_uuid()
+    return [(v, caps.get(u, 0.0)) for u, v in cards]
+
+
+def choose_core(asked: str, quant: str, cards: list, ram: float, plain: bool, bits: int = 6) -> engine_pick.Pick:
+    """The engine for this PC.  `asked`: --core; `plain`: no option that belongs to the old engine (--build, --generate); `bits`: of the experts."""
+    system = "windows" if WIN else "linux" if sys.platform.startswith("linux") else sys.platform
+    seen = card_caps(cards)
+    if asked == "old":
+        return engine_pick.Pick("old", "asked for with --core old")
+    if asked == "new":
+        no = engine_pick.can_run("qwen4", quant, system)
+        if no:
+            raise SystemExit(f"--core new: {no}; leave --core out (or --core old)")
+        pick = engine_pick.pick_engine("qwen4", quant, seen, system, ram, bits)
+        return engine_pick.Pick("new", "asked for with --core new" + ("" if pick.engine == "new" else f" (note: {pick.why})"))
+    if not plain:
+        return engine_pick.Pick("old", "the options given are for the engine of the earlier releases")
+    return engine_pick.pick_engine("qwen4", quant, seen, system, ram, bits)
+
+
+def knows_new_core(engine: Path, libs: list) -> bool:
+    """Has this program the new core (`speedy --engines` lists it)?"""
+    env = dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join([*libs, os.environ.get("LD_LIBRARY_PATH", "")]).strip(os.pathsep))
+    try:
+        r = subprocess.run([str(engine), "--engines"], capture_output=True, text=True, timeout=120, env=env)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0 and "fastcore" in r.stdout
+
+
+def new_core_config(context: str, plan: engine_pick.Plan, used: list, models_dir: Path, vision: bool, engine: Path, bits: int = 6) -> tuple:
+    """(the config's file name, the new core's preset filled for these cards): context and split from tools/engine_pick.py; the program itself
+    shortens the context when less memory is free.  --context 512k lowers it, 4x256k (two cards) takes the preset for four chats."""
+    four = context == "4x256k" and len(used) > 1
+    base = json.loads((PRESET_NEW_4X if four else PRESET_NEW).read_text(encoding="utf-8"))
+    args = base["args"]
+    tokens = 1048576 if four else min(plan.context, 524288 if context == "512k" else plan.context)
+    _set(args, "--max-context", tokens)
+    if plan.split:
+        _set(args, "--split", plan.split)
+    base["env"]["SPEEDY_FC_EXPERT_BITS"] = str(bits)
+    cfg = fill_preset(in_home(base), ROOT, models_dir, home() / "logs", [u for u, _ in used], vision, engine)
+    cfg["env"]["CUDA_VISIBLE_DEVICES"] = ",".join(u for u, _ in used)   # (fill_preset counts cards by --layer-split, which this engine has not)
+    if len(used) == 2 and (four or tokens == 1048576):
+        name = (PRESET_NEW_4X if four else PRESET_NEW).name
+    else:
+        name = f"strata-qwen4-35b-a3b-{'1m' if tokens == 1048576 else f'{tokens // 1024}k'}-{len(used)}gpu-vision-fastcore.json"
+    return name.replace(".json", "-4bit.json") if bits == 4 else name, cfg
+
+
+def in_home(preset: dict) -> dict:
+    """The programs setup installs are under home(); only in the packaged Terminal is that another folder than the scripts'."""
+    if home() == ROOT:
+        return preset
+    return json.loads(json.dumps(preset).replace("<SPEEDY_DIR>/build", json.dumps(str(home()))[1:-1] + "/build"))
+
+
+def used_mib(uuids: list) -> dict:
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=uuid,memory.used", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    rows = [line.split(",") for line in out.splitlines() if "," in line]
+    return {r[0].strip(): int(r[1]) for r in rows if r[0].strip() in uuids and r[1].strip().isdigit()}
+
+
+CHECK_FILE = "qwen4-core-check.txt"       # in configs/mine: what the test of the new core found on this PC
+
+
+def test_new_core(new_cfg: Path, old_cfg: Path, doubt: bool) -> core_check.Verdict | None:
+    """Run both engines on this PC (tools/core_check.py) and keep the result; None: not tried, the cards are in use."""
+    uuids = json.loads(new_cfg.read_text(encoding="utf-8"))["env"]["CUDA_VISIBLE_DEVICES"].split(",")
+    if any(m > 2048 for m in used_mib(uuids).values()):
+        return None
+    say("  testing the new core on this PC, then the engine of the earlier releases (about 3 minutes; --no-start-check skips it) ...")
+    result = core_check.compare(new_cfg, old_cfg, doubt)
+    new_cfg.with_name(CHECK_FILE).write_text(core_check.report(*result), encoding="utf-8")
+    return result[0]
+
+
+def write_config(path: Path, cfg: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    (home() / "logs").mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+
+
+def start_line(cfg: Path) -> str:
+    """The command that starts this config."""
+    py, server = ((quote_path(sys.executable), quote_path(ROOT / "serve" / "server.py")) if CONTROL else
+                  (r".venv\Scripts\python" if WIN else ".venv/bin/python", "serve/server.py"))
+    return f"{py} {server} --engine speedy --config {quote_path(cfg)} --port 8080"
+
+
+def make_newest(path: Path) -> None:
+    """./setup.sh starts the config written last."""
+    newest = max((p.stat().st_mtime_ns for p in path.parent.glob("strata-qwen4-*.json")), default=0)
+    t = max(time.time_ns(), newest + 1_000_000)
+    os.utime(path, ns=(t, t))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quant", choices=[*QUANTS, ORCA], default="Q4_K_XL",
                     help="Unsloth UD quant: Q4_K_XL (default, best answers), Q3_K_XL or Q2_K_XL (smaller download, a bit "
                          "faster); Q6_K or Q8_0 (bigger, slower, two cards, 512K); orca: OrcaRouter's abliterated model (gated on Hugging Face, two cards, 1M)")
-    ap.add_argument("--context", choices=["1m", "512k"], default="1m",
-                    help="two cards: 1M (default) or 512K tokens; one card is always 512K")
-    ap.add_argument("--models-dir", default=str(ROOT / "models"), help="where the files go (about 41 GB free for Q4_K_XL; 32-65 GB by --quant)")
+    ap.add_argument("--context", choices=["1m", "512k", "4x256k"], default="1m",
+                    help="two cards: 1M (default) or 512K tokens; 4x256k: four chats at once of up to 256K each (new core); "
+                         "one card is always 512K (new core: by its memory)")
+    ap.add_argument("--core", choices=engine_pick.CORES, default="auto",
+                    help="new: the new core, old: the engine of the earlier releases (default: the new one where it can run, tested on this PC)")
+    ap.add_argument("--fast-4bit", action="store_true", help="new core: keep the experts with 4 bits instead of 6: faster on small cards, less exact on long texts")
+    ap.add_argument("--no-start-check", action="store_true", help="do not test the new core against the earlier engine at the end (about 3 minutes)")
+    ap.add_argument("--models-dir", default=str(home() / "models"), help="where the files go (about 41 GB free for Q4_K_XL; 32-65 GB by --quant)")
     ap.add_argument("--gpus", help="CUDA GPU UUIDs, any number (default: every card nvidia-smi lists)")
     ap.add_argument("--vram-gb", help="with --gpus: each card's VRAM in GiB, comma-separated (or one for all)")
     ap.add_argument("--generate", action="store_true",
@@ -1258,6 +1494,9 @@ def main(argv=None) -> int:
     orca = q == ORCA
     if orca and a.context == "512k":
         raise SystemExit("--quant orca comes as a 1M preset only")
+    for given, name in ((a.context == "4x256k", "--context 4x256k"), (a.fast_4bit, "--fast-4bit")):
+        if given and a.core == "old":
+            raise SystemExit(f"{name} needs the new core (leave out --core old)")
     # the cards first: a PC without a usable NVIDIA card stops here, not after a 40 GB download
     cards = parse_cards(a.gpus, a.vram_gb)
     if cards is None:
@@ -1266,15 +1505,16 @@ def main(argv=None) -> int:
         raise SystemExit("no NVIDIA card found (nvidia-smi did not answer): Qwen4 on Speedy needs an NVIDIA card and its "
                          "driver (nvidia-smi must work). To only write a config for other cards, pass --gpus UUID[,UUID..] "
                          "--vram-gb N[,N..]")
-    drv = driver_version()
-    if drv is not None and drv < MIN_DRIVER and not a.engine:
-        raise SystemExit(f"the NVIDIA driver {drv} is too old for the Qwen4 engine (CUDA 13 needs driver {MIN_DRIVER} or "
-                         "newer): update it from https://www.nvidia.com/drivers (Linux: your distribution's "
-                         f"nvidia-driver-{MIN_DRIVER} package or newer), then run this again")
+    if not a.engine:
+        need_driver()
+    ram = ram_gib()
+    bits = 4 if a.fast_4bit else 6
+    pick = choose_core("new" if (a.context == "4x256k" or a.fast_4bit) and a.core == "auto" else a.core, q, cards, ram,
+                       not (a.build or a.generate), bits)
     if not dry:
         mroot = Path(a.models_dir).resolve()
         probe = next((d for d in (mroot, *mroot.parents) if d.exists()), mroot)
-        need = need_disk_gb(q, orca, vision, mdir) + 2
+        need = need_disk_gb(q, orca, vision, mdir) + 2 + (0.8 if pick.engine == "new" else 0)
         free = shutil.disk_usage(probe).free / 1e9
         if free < need:
             raise SystemExit(f"not enough disk space under {mroot}: {free:.0f} GB free, about {need:.0f} GB needed "
@@ -1302,9 +1542,13 @@ def main(argv=None) -> int:
         dst = mdir / ("mmproj/" + path if path == VISION_FILE else path)
         download(hf_url(path), dst, size, digest, dry)
 
+    if pick.engine == "new":
+        say("  draft model of the new core (" + DFLASH_REPO + ", Apache-2.0)")
+        download(hf_url("model.safetensors", DFLASH_REPO, DFLASH_REV), mdir / DFLASH_FILE[0], *DFLASH_FILE[1:], dry)
+
     say("2. llama.cpp (gguf-py, mtmd) at " + QWEN4_LLAMA_CPP_COMMIT[:12])
     llama = get_llama_cpp(dry)
-    env = {**os.environ, "STRATA_GGUF_PY": str(llama / "gguf-py")}
+    env = {**os.environ, "SPEEDY_GGUF_PY": str(llama / "gguf-py")}
 
     say("3. engine (Qwen4 shape)")
     engine = Path(a.engine) if a.engine else part_exe("engine")
@@ -1329,15 +1573,15 @@ def main(argv=None) -> int:
         run([py, ROOT / "tools" / "mtp_qwen4_rt.py", "--gguf", mtp_src, "--out", mdir / mtp], dry, env)
 
     if vision:
-        say("5. picture reader (strata-vision, CPU)")
+        say("5. picture reader (speedy-vision, CPU)")
         if kept and part_exe("vision").exists() and not compiled_here("vision"):
             say("  kept as it is, like the engine (they come in one zip)")
         elif not refresh("vision", dry, llama=llama):
             kept.append("picture reader")
 
     say("6. config")
-    preset, used = (None, []) if a.generate else pick_preset(cards, a.context)
-    ram = ram_gib()
+    old_context = "512k" if a.context == "512k" else "1m"
+    preset, used = (None, []) if a.generate else pick_preset(cards, old_context)
     if preset is not None and 0 < ram < measured_ram_gib(q):
         say(f"  {ram:.0f} GiB RAM is less than the measured preset needs (about {measured_ram_gib(q):.0f} GiB): "
             "a preset generated for this RAM instead")
@@ -1357,9 +1601,9 @@ def main(argv=None) -> int:
     else:
         if orca and a.context == "512k":
             raise SystemExit("--quant orca comes as a 1M preset only")
-        gen = plan_any(cards, q, a.context, ram)
+        gen = plan_any(cards, q, old_context, ram)
         used = gen["cards"]
-        preset = base_preset(q, a.context)
+        preset = base_preset(q, old_context)
         base = generate_preset(json.loads(preset.read_text(encoding="utf-8")), gen)
         say("  NOTE: untested hardware, generated preset (from the measured 20 GB + 10 GB one): "
             + " + ".join(f"{v:.0f} GB" for _, v in used)
@@ -1369,8 +1613,8 @@ def main(argv=None) -> int:
         for n in gen["notes"]:
             say("  note: " + n)
     say(f"  preset: {preset.relative_to(ROOT)}{' (generated from it)' if gen else ''}  ({label})")
-    cfg = fill_preset(base, ROOT, Path(a.models_dir).resolve(),
-                      ROOT / "logs", [u for u, _ in used], vision, engine, q)
+    cfg = fill_preset(in_home(base), ROOT, Path(a.models_dir).resolve(),
+                      home() / "logs", [u for u, _ in used], vision, engine, q)
     set_pf_fused(cfg, compute_caps())
     if custom:
         set_model_paths(cfg, model, ple_path, pack)
@@ -1383,18 +1627,56 @@ def main(argv=None) -> int:
         preset = preset.with_name(f"strata-qwen4-35b-a3b-generated-{len(used)}gpu-vision.json")
     sub = re.sub(r"[^a-z0-9._-]+", "-", custom.stem.lower()) if custom else q.lower()
     name = preset.name if q in ("Q4_K_XL", ORCA) else preset.name.replace("qwen4-35b-a3b-", f"qwen4-35b-a3b-{sub}-")
-    out = ROOT / "configs" / "mine" / name
-    if not dry:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        (ROOT / "logs").mkdir(exist_ok=True)
-        out.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    py_run = r".venv\Scripts\python" if WIN else "ulimit -l unlimited\n  .venv/bin/python"
-    start = f"{py_run} serve/server.py --engine strata --config {quote_path(out)} --port 8080"
-    say(f"  {'would write' if dry else 'wrote'} {out}\n\nStart it:\n  {start}")
+    out = home() / "configs" / "mine" / name
+    kept_cfg = pick.engine == "new" and out.exists()             # adding the new core never changes the config you have
+    if not dry and not kept_cfg:
+        write_config(out, cfg)
+        if pick.engine == "old":
+            make_newest(out)
+    say(f"  {'kept' if kept_cfg else 'would write' if dry else 'wrote'} {out}")
+    say(f"  engine: {'the new core' if pick.engine == 'new' else 'the one of the earlier releases'} - {pick.why}")
+    if pick.engine == "new":
+        seen = card_caps(cards)
+        plan = engine_pick.new_core_plan(seen, bits) or engine_pick.Plan(list(range(min(2, len(cards)))), 131072, "", 0.0, False)
+        slow = engine_pick.likely_slower(seen, bits)
+        if not dry and not knows_new_core(engine, cfg.get("lib_dirs", [])):
+            pick = engine_pick.Pick("old", "")
+            say(f"  NOTE: {engine} has no new core (it comes with the ready-made engine): the config above is used")
+        else:
+            nname, ncfg = new_core_config(a.context, plan, [cards[i] for i in plan.cards], Path(a.models_dir).resolve(), vision, engine, bits)
+            ncfg["lib_dirs"] = cfg.get("lib_dirs", ncfg["lib_dirs"])
+            nout, verdict = out.with_name(nname), None
+            if a.context == "4x256k" and len(plan.cards) == 1:
+                say("  NOTE: four chats at once need two cards: this config runs one chat at a time")
+            if not dry:
+                write_config(nout, ncfg)
+                if not a.no_start_check:
+                    verdict = test_new_core(nout, out, slow)
+            asked = a.core == "new" or a.fast_4bit
+            if verdict is not None and not verdict.new and not (asked and "slower" in verdict.why):   # (asked for: slower is the person's choice)
+                pick = engine_pick.Pick("old", "")
+                say(f"  The engine of the earlier releases is used: {verdict.why}.\n  ({out}; the new core's log: {ncfg['log']}; to use it "
+                    f"anyway: {SETUP} --core new)")
+                make_newest(out)
+            else:
+                if verdict is not None:
+                    say(f"  {verdict.why}")
+                elif not dry:
+                    say(f"  NOTE: the new core was not tested here ({'--no-start-check' if a.no_start_check else 'a card is in use by another program'})."
+                        f" If it fails or is slow: {SETUP} --core old")
+                say(f"  {'would write' if dry else 'wrote'} {nout} (this one is used; back to the other: {SETUP} --core old)")
+                out, gen = nout, None
+                if not dry:
+                    make_newest(out)
+            if bits == 6 and engine_pick.fast_4bit_hint(seen):
+                say(f"  {SETUP} --fast-4bit: {engine_pick.fast_4bit_hint(seen)}")
+    elif pick.why == engine_pick.SLOW_ALONE:
+        say(f"  {SETUP} --core new uses the new core all the same; {SETUP} --fast-4bit: {engine_pick.fast_4bit_hint(card_caps(cards))}")
+    say(f"\nStart it:\n  {'' if WIN else 'ulimit -l unlimited' + chr(10) + '  '}{start_line(out)}")
     if gen:
         say(f"  note: conversation cache {gen['conv_mib']} MiB; with more free RAM you can raise "
             "--conversation-cache-mib in the config")
-    say(f"\nYour config: {out.resolve()} (start it with ./setup.sh, or the command above; "
+    say(f"\nYour config: {out.resolve()} (start it with {'' if CONTROL else './setup.sh, or '}the command above; "
         "configs live in configs/mine/, there is no model.json)")
     if kept:
         say(f"\nWARNING: the {' and the '.join(kept)} could NOT be updated to v{speedy_version()} (the reason is above); the "
@@ -1427,7 +1709,7 @@ def ensure_venv(argv: list, script=__file__) -> None:
     """Run under the project's .venv (numpy for the pack, pip for the CUDA wheels), as ./setup.sh does: a plain
     `python3 tools/setup_qwen4.py` makes .venv if needed, installs requirements.txt into it and runs again there."""
     vpy = venv_python()
-    if "--dry-run" in argv or os.environ.get("SPEEDY_QWEN4_NO_VENV") == "1" or Path(sys.prefix).resolve() == (ROOT / ".venv").resolve():
+    if CONTROL or "--dry-run" in argv or os.environ.get("SPEEDY_QWEN4_NO_VENV") == "1" or Path(sys.prefix).resolve() == (ROOT / ".venv").resolve():
         return
     fix = ("python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && "
            ".venv/bin/python tools/setup_qwen4.py ...  (or just ./setup.sh --gguf FILE)")

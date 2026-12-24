@@ -1,8 +1,8 @@
 // Speedy C4: the PSI parser and the shed decision (CPU only, no /proc dependency except the optional live read).
-#include "strata/core/memory_pressure.hpp"
+#include "speedy/core/memory_pressure.hpp"
 #include <cstdio>
 
-using namespace strata::core;
+using namespace speedy::core;
 
 int main() {
     int fails = 0;

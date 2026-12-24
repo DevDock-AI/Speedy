@@ -36,7 +36,7 @@ class MtpHf(unittest.TestCase):
                         mock.patch.dict(setup.MTP_TUNED, {"size": size, "sha256": sha}),
                         mock.patch.object(setup, "download", self.fake_download),
                         mock.patch.object(setup, "warn", lambda *a, **k: None),
-                        mock.patch.dict(os.environ, {"STRATA_MTP_HF": "", "HF_ENDPOINT": ""})]
+                        mock.patch.dict(os.environ, {"SPEEDY_MTP_HF": "", "HF_ENDPOINT": ""})]
         for p in self.patches:
             p.start()
 
@@ -91,7 +91,7 @@ class MtpHf(unittest.TestCase):
         self.assertEqual(self.dense.read_bytes(), HF_BYTES)
 
     def test_opt_out_env_skips_hf(self):
-        with mock.patch.dict(os.environ, {"STRATA_MTP_HF": "0"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_MTP_HF": "0"}):
             setup.tuned_mtp_dir(self.rt)
         self.assertEqual([u.split("/")[2] for u in self.urls], ["github.com"])
 
@@ -104,7 +104,7 @@ class MtpHf(unittest.TestCase):
         cfg = {"model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl", "mtp_drafter": "stock",
                "args": ["--mtp", str(self.rt)]}
         self.assertTrue(setup._env_says_stock(cfg))
-        self.assertTrue(setup._env_says_stock({"env": {"STRATA_MTP_DRAFTER": "stock"}}))
+        self.assertTrue(setup._env_says_stock({"env": {"SPEEDY_MTP_DRAFTER": "stock"}}))
 
     def test_which_models(self):
         for name in ("qwen3.8-flash-next-unsloth-ud-q4_k_xl", "qwen3.8-flash-next-unsloth-ud-iq4_xs",
@@ -133,7 +133,7 @@ class MtpHfFull(unittest.TestCase):
                         mock.patch.object(setup, "warn", lambda *a, **k: None),
                         mock.patch.object(setup, "ok", lambda *a, **k: None),
                         mock.patch.object(setup, "say", lambda *a, **k: None),
-                        mock.patch.dict(os.environ, {"STRATA_MTP_HF": "", "HF_ENDPOINT": "", "STRATA_MTP_DRAFTER": ""})]
+                        mock.patch.dict(os.environ, {"SPEEDY_MTP_HF": "", "HF_ENDPOINT": "", "SPEEDY_MTP_DRAFTER": ""})]
         for p in self.patches:
             p.start()
 
@@ -193,12 +193,12 @@ class MtpHfFull(unittest.TestCase):
         self.assertEqual(self.urls, [])
 
     def test_stock_env_old_path(self):
-        with mock.patch.dict(os.environ, {"STRATA_MTP_DRAFTER": "stock"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_MTP_DRAFTER": "stock"}):
             self.assertIsNone(self.layer())
         self.old_path_used()
 
     def test_hf_off_old_path(self):
-        with mock.patch.dict(os.environ, {"STRATA_MTP_HF": "0"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_MTP_HF": "0"}):
             self.assertIsNone(self.layer())
         self.old_path_used()
         self.assertEqual(self.urls, [])

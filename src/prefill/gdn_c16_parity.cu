@@ -1,7 +1,7 @@
-// src/prefill/gdn_c16_parity.cu - STRATA_GDN_FUSED16's chunk-16 recurrence (src/prefill/gdn_c16.cuh) against the
-// production FP32 recurrence (gdn_rec_cols_pipe_kernel), both run through strata_prefill's real dispatch with the
-// GdnProbe of include/strata/prefill/gdn_probe.hpp forcing the path (no kernel copies).  The build's compiled shape
-// (Flash-Next or -DSTRATA_SHAPE=qwen4_35b) is read from strata/core/geometry.hpp, so the test runs in both builds.
+// src/prefill/gdn_c16_parity.cu - SPEEDY_GDN_FUSED16's chunk-16 recurrence (src/prefill/gdn_c16.cuh) against the
+// production FP32 recurrence (gdn_rec_cols_pipe_kernel), both run through speedy_prefill's real dispatch with the
+// GdnProbe of include/speedy/prefill/gdn_probe.hpp forcing the path (no kernel copies).  The build's compiled shape
+// (Flash-Next or -DSPEEDY_SHAPE=qwen4_35b) is read from speedy/core/geometry.hpp, so the test runs in both builds.
 //
 // Synthetic inputs (q / k L2-normalized per key head as gdn_conv leaves them, v in [-1, 1), log gates in [-0.6, -0.01),
 // betas in [0.05, 0.95), a non-zero state as after an earlier chunk), no model.  Cases: chunk lengths 128, 200, 1037
@@ -21,15 +21,15 @@
 #include <random>
 #include <vector>
 
-#include "strata/core/geometry.hpp"
-#include "strata/prefill/gdn_probe.hpp"
-#include "strata/prefill/kernels.hpp"
+#include "speedy/core/geometry.hpp"
+#include "speedy/prefill/gdn_probe.hpp"
+#include "speedy/prefill/kernels.hpp"
 
-namespace sp = strata::prefill;
+namespace sp = speedy::prefill;
 
 namespace {
-constexpr int S = (int) strata::core::kCompiledGeometry.ssm_state_size, HK = (int) strata::core::kCompiledGeometry.ssm_k_heads,
-              HV = (int) strata::core::kCompiledGeometry.ssm_v_heads, C = (int) strata::core::kCompiledGeometry.ssm_conv_channels;
+constexpr int S = (int) speedy::core::kCompiledGeometry.ssm_state_size, HK = (int) speedy::core::kCompiledGeometry.ssm_k_heads,
+              HV = (int) speedy::core::kCompiledGeometry.ssm_v_heads, C = (int) speedy::core::kCompiledGeometry.ssm_conv_channels;
 constexpr double kTol = 3e-2;
 
 void ck(cudaError_t e, const char* what) {

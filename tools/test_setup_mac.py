@@ -119,7 +119,7 @@ class Config(unittest.TestCase):
         self.assertTrue(M.stream_mtp(False, 16) and M.stream_mtp(True, 128) and not M.stream_mtp(True, 64))
 
     def test_config_is_a_model_config_with_the_metal_backend(self):
-        cfg = M.mac_config(Path("/r/build-metal/strata"), ["--pack", "x"], Path("/p"), "qwen3.8-flash-next-q2_0",
+        cfg = M.mac_config(Path("/r/build-metal/speedy"), ["--pack", "x"], Path("/p"), "qwen3.8-flash-next-q2_0",
                            "Q2_0", 8080)
         self.assertEqual(cfg["backend"], "metal")
         self.assertEqual(cfg["tokenizer"], str(Path("/p") / "tokenizer"))
@@ -130,7 +130,7 @@ class Vision(unittest.TestCase):
     def test_the_projector_is_pinned_and_the_encoder_builds_with_metal(self):
         self.assertIn("mmproj-Qwen3.8-Flash-Next-BF16.gguf", M.VISION_SHA256)
         src = (ROOT / "metal" / "setup_mac.py").read_text(encoding="utf-8")
-        self.assertIn('"-DSTRATA_VISION_CUDA=OFF"', src)
+        self.assertIn('"-DSPEEDY_VISION_CUDA=OFF"', src)
         self.assertIn('cfg["args"] += ["--vision"]', src)
 
 
@@ -238,7 +238,7 @@ class RepackGuard(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            gguf, exe = d / "m-metal.gguf", d / "strata"
+            gguf, exe = d / "m-metal.gguf", d / "speedy"
             gguf.write_bytes(b"x")
             exe.write_bytes(b"x")
             cfg = d / "strata-x.json"
@@ -262,8 +262,8 @@ M4 = {"machdep.cpu.brand_string": "Apple M4", "hw.memsize": str(32 * 2 ** 30), "
 
 
 class ControlMode(unittest.TestCase):
-    """The app on a Mac (STRATA_CONTROL_INSTALL=1): model files and a run config naming the engine component. No source build, no
-    metal/setup_mac.py, no Command Line Tools; the Mac rules are strata_control/mac_fit.py's, the module setup_mac.py uses too."""
+    """The app on a Mac (SPEEDY_CONTROL_INSTALL=1): model files and a run config naming the engine component. No source build, no
+    metal/setup_mac.py, no Command Line Tools; the Mac rules are speedy_control/mac_fit.py's, the module setup_mac.py uses too."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -282,7 +282,7 @@ class ControlMode(unittest.TestCase):
             self.files.append(f)
 
     def run_setup(self, hw=M4, argv=("--yes", "--no-start", "--family", "qwen", "--model", "Q2_0", "--context", "8192"), clt_rc=0):
-        from strata_control import engine_component, mac_fit
+        from speedy_control import engine_component, mac_fit
         ran = []
 
         def fake_tool(cmd, **kw):
@@ -333,7 +333,7 @@ class ControlMode(unittest.TestCase):
         self.assertNotIn("--mtp", args)
         self.assertEqual(args[args.index("--suffix-draft") + 1], "0")
         self.assertEqual(args[args.index("--max-context") + 1], "8192")
-        self.assertEqual(cfg["env"], {"STRATA_METAL_STREAM": "1"})
+        self.assertEqual(cfg["env"], {"SPEEDY_METAL_STREAM": "1"})
         self.assertEqual(cfg["tokenizer"], str(self.data / "packs" / "q2_0" / "tokenizer"))
         self.assertEqual(len(ran), 1, "only the pack is made (tools/iq_pack.py): no draft layer, no build")
         self.assertTrue(ran[0][1].endswith("iq_pack.py"))
@@ -344,7 +344,7 @@ class ControlMode(unittest.TestCase):
         self.assertEqual(rc, 0)
         cfg = self.config("iq3_xxs")
         self.assertIn("--mtp", cfg["args"])
-        self.assertEqual(cfg["env"], {"STRATA_METAL_STREAM": "0"})
+        self.assertEqual(cfg["env"], {"SPEEDY_METAL_STREAM": "0"})
         self.assertEqual(cfg["args"][cfg["args"].index("--max-context") + 1], "65536")      # the default context by memory
 
     def test_no_command_line_tools_needed_and_the_unsloth_files_are_not_offered(self):
@@ -365,7 +365,7 @@ class ControlMode(unittest.TestCase):
         self.assertEqual(args[args.index("--native") + 1], str(g), "the one file is the model")
         self.assertEqual(args[args.index("--ple-gguf") + 1], str(g), "... and holds its n-gram table")
         self.assertEqual(cfg["backend"], "metal")
-        self.assertEqual(cfg["env"], {"STRATA_METAL_STREAM": "1"}, "29.7 GB of weights stream on a 32 GB Mac")
+        self.assertEqual(cfg["env"], {"SPEEDY_METAL_STREAM": "1"}, "29.7 GB of weights stream on a 32 GB Mac")
         self.assertNotIn("--mtp", args)
         self.assertTrue(ran[0][1].endswith("iq_pack.py"))
         self.assertIn("--compat-bf16", ran[0], "Gyro's pack converts the small Q6_K / Q5_K tensors (docs/GYRO.md)")
@@ -415,7 +415,7 @@ class UpdateFlow(unittest.TestCase):
                 mock.patch.object(M.S, "warn", lambda *a, **k: self.warned.append(" ".join(str(x) for x in a))), \
                 mock.patch.object(M.S, "pip_install", lambda *a, **k: None), \
                 mock.patch.object(M.S, "get_llama_cpp", lambda: self.data / "llama"), \
-                mock.patch.object(M, "build_engine", lambda llama, jobs=None: self.data / "strata"), \
+                mock.patch.object(M, "build_engine", lambda llama, jobs=None: self.data / "speedy"), \
                 mock.patch.object(M.S, "download", side_effect=AssertionError("an update must not download")):
             return M.main([*argv, "--data-dir", str(self.data), "--gguf-dir", str(self.models)])
 
@@ -555,7 +555,7 @@ class Qwen4(unittest.TestCase):
         for c in configs:
             p = self.dir / f"strata-{c}.json"
             shape = "qwen4_35b" if c == "qwen4" else "flash_next"
-            p.write_text(M.json.dumps({"backend": "metal", "exe": str(M.SHAPE_DIRS[shape] / "strata"), "args": []}))
+            p.write_text(M.json.dumps({"backend": "metal", "exe": str(M.SHAPE_DIRS[shape] / "speedy"), "args": []}))
             paths.append(p)
         with mock.patch.object(M, "mac_configs", lambda: paths), \
                 mock.patch.object(M, "engine_current", lambda shape="flash_next": current), \
@@ -593,11 +593,11 @@ class Source(unittest.TestCase):
     """setup.py hands a Mac over before its own parser runs, so the Mac parser has to know --source:
     source_hint() recommends it on every platform (#2363)."""
 
-    def test_the_source_flag_reaches_strata_source(self):
+    def test_the_source_flag_reaches_speedy_source(self):
         env = mock.patch.dict(os.environ, {}, clear=False)
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("STRATA_SOURCE", None)
+        os.environ.pop("SPEEDY_SOURCE", None)
         warnings = []
         # setup.data_folder() is mocked: the real one moves the model files of this checkout and of the data folder in
         # the user's settings.json into --data-dir, and saves that dir as the new data folder; with a temp dir that
@@ -610,7 +610,7 @@ class Source(unittest.TestCase):
                 mock.patch.object(setup, "ok", lambda *a, **k: None), \
                 mock.patch.object(setup, "step", lambda *a, **k: None):
             M.main(["--source", "modelscope", "--yes", "--check", "--data-dir", tmp])
-        self.assertEqual(os.environ.get("STRATA_SOURCE"), "modelscope")
+        self.assertEqual(os.environ.get("SPEEDY_SOURCE"), "modelscope")
         self.assertFalse([w for w in warnings if "--source" in w],
                          f"--source was not used: {warnings}")
 

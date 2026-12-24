@@ -3,7 +3,7 @@
 #
 # glm_warm_seq.cpp is plain C++ (the switches, the file order, the run count, the counters); glm_warm_seq_model.cu the
 # engine side (the parts' turn on the disk, the digests).  Maya-owned glm_fast_path.cu calls both from fast_warm
-# (STRATA-EDITS.txt), so they join maya_engine on any GPU backend (a HIP build compiles src/*.cu as HIP).
+# (SPEEDY-EDITS.txt), so they join maya_engine on any GPU backend (a HIP build compiles src/*.cu as HIP).
 if(TARGET maya_engine)
   target_sources(maya_engine PRIVATE src/core/glm_warm_seq.cpp src/core/glm_warm_seq_model.cu)
 endif()

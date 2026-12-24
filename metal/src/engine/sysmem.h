@@ -14,7 +14,7 @@
 #include <mach/task_info.h>
 #include <sys/sysctl.h>
 
-namespace strata::metal_engine {
+namespace speedy::metal_engine {
 
 /// What the process holds now, all of it (task_info TASK_VM_INFO): phys_footprint is its anonymous + wired +
 /// compressed memory (not the clean file pages it only maps), resident_size is the RSS (those pages too).  Bytes;
@@ -63,4 +63,4 @@ inline double sys_avail(double fallback) {
     return fallback;
 }
 
-}  // namespace strata::metal_engine
+}  // namespace speedy::metal_engine

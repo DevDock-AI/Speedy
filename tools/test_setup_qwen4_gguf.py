@@ -54,18 +54,18 @@ class EngineTypes(unittest.TestCase):
     def test_python_list_matches_is_iq(self):
         src = (ROOT / "src" / "kernels" / "cuda" / "iq_kernels.cu").read_text(encoding="utf-8")
         body = re.search(r"bool is_iq\(int t\) \{(.*?)\n\}", src, re.S).group(1)
-        m = re.match(r"(.*?)#ifdef STRATA_Q6K_EXPERTS(.*?)#else(.*?)#endif", body, re.S)
+        m = re.match(r"(.*?)#ifdef SPEEDY_Q6K_EXPERTS(.*?)#else(.*?)#endif", body, re.S)
         ids = lambda s: {int(x) for x in re.findall(r"t == (\d+)", s)}
         common, with_q6k, without = ids(m.group(1)), ids(m.group(2)), ids(m.group(3))
         self.assertEqual(sq.ENGINE_EXPERT_TYPES, common | without)
         self.assertEqual(sq.ENGINE_EXPERT_TYPES_Q6K, with_q6k - without)
-        self.assertIn("-DSTRATA_Q6K_EXPERTS=ON", sq.ENGINE_FLAGS)     # the Q6_K extra is only valid with it
+        self.assertIn("-DSPEEDY_Q6K_EXPERTS=ON", sq.ENGINE_FLAGS)     # the Q6_K extra is only valid with it
 
     def test_role_lists_match_kernel_macros(self):
         """#51: gate/up and down are checked against the kernels' own lists (the Q6K build's)."""
         src = (ROOT / "src" / "kernels" / "cuda" / "iq_kernels.cu").read_text(encoding="utf-8")
-        for macro, have in (("STRATA_GU_FMTS", sq.ENGINE_GU_TYPES), ("STRATA_D_FMTS", sq.ENGINE_DOWN_TYPES)):
-            m = re.search(r"#ifdef STRATA_Q6K_EXPERTS[^\n]*\n#define " + macro + r"\(X\)([^\n]*)", src)
+        for macro, have in (("SPEEDY_GU_FMTS", sq.ENGINE_GU_TYPES), ("SPEEDY_D_FMTS", sq.ENGINE_DOWN_TYPES)):
+            m = re.search(r"#ifdef SPEEDY_Q6K_EXPERTS[^\n]*\n#define " + macro + r"\(X\)([^\n]*)", src)
             self.assertTrue(m, macro)
             self.assertEqual(have, {int(x) for x in re.findall(r"X\((\d+)\)", m.group(1))}, macro)
             self.assertLessEqual(have, sq.ENGINE_EXPERT_TYPES | sq.ENGINE_EXPERT_TYPES_Q6K)

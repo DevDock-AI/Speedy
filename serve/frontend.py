@@ -80,8 +80,14 @@ class ChatTemplate:
         self._is_inkling2 = "<|content_invoke_tool_json|>" in self.source or "tool_declare<|content_xml|>" in self.source
         from serve import glm as _glm
         self._is_glm = not self._is_inkling2 and _glm.is_glm_template(self.source)   # GLM-5.3 (serve/glm.py)
+        self._is_mistral5 = False
+        if not self._is_inkling2 and not self._is_glm:
+            from serve import mistral5 as _mistral5
+            self._is_mistral5 = _mistral5.is_mistral_template(self.source)           # Mistral 5 Nano (serve/mistral5.py)
+        from serve import muse as _muse
+        self._is_muse = not (self._is_inkling2 or self._is_glm or self._is_mistral5) and _muse.is_muse_template(self.source)   # Muse Glimmer 1.5 (serve/muse.py)
         self.template = env.from_string(self.source)
-        # opt-in (the server sets it from STRATA_SKIP_EMPTY_THINK): a history turn without thinking renders no
+        # opt-in (the server sets it from SPEEDY_SKIP_EMPTY_THINK): a history turn without thinking renders no
         # thinking block instead of an empty one (a template that does not know the variable ignores it)
         self.skip_empty_think = False
         self._is_qwen4, self._qwen4_strict_effort = self._detect_qwen4()
@@ -90,13 +96,19 @@ class ChatTemplate:
     def render(self, messages: list[dict], tools: list[dict] | None = None, add_generation_prompt: bool = True,
                **kwargs) -> str:
         # Do not use completed empty assistant turns as examples for the next reply. Keep the final message.
-        # (#843.  STRATA_KEEP_EMPTY_TURNS=1 renders them as before.)
+        # (#843.  SPEEDY_KEEP_EMPTY_TURNS=1 renders them as before.)
         messages = [m for i, m in enumerate(messages)
-                    if i == len(messages) - 1 or os.environ.get("STRATA_KEEP_EMPTY_TURNS") == "1" or not (isinstance(m, dict) and m.get("role") == "assistant"
+                    if i == len(messages) - 1 or os.environ.get("SPEEDY_KEEP_EMPTY_TURNS") == "1" or not (isinstance(m, dict) and m.get("role") == "assistant"
                                                       and not _text_of(m.get("content")).strip()
                                                       and not _has_image(m.get("content")) and not m.get("tool_calls"))]
         if self.skip_empty_think:
-            kwargs.setdefault("strata_skip_empty_think", True)
+            kwargs.setdefault("speedy_skip_empty_think", True)
+        if self._is_mistral5:                   # Mistral 5 Nano (serve/mistral5.py): wrapped tools, its level words
+            from serve import mistral5
+            return mistral5.render(self.template, messages, tools, add_generation_prompt, **kwargs)
+        if self._is_muse:                       # Muse Glimmer 1.5 (serve/muse.py)
+            from serve import muse
+            return muse.render(self.template, messages, tools, add_generation_prompt, **kwargs)
         if self._is_inkling2:                   # Inkling 2 Mini (serve/inkling_dialect.py): parsed call arguments, its level words
             from serve import inkling_dialect
             messages = inkling_dialect.prepare_messages(messages)
@@ -115,7 +127,8 @@ class ChatTemplate:
 
     def _detect_qwen4(self) -> tuple[bool, bool]:
         """Detect Qwen4's compact `<think></think>` template and whether it rejects `reasoning_effort='medium'`."""
-        if getattr(self, "_is_hy4", False) or self._is_inkling2 or getattr(self, "_is_glm", False):
+        if getattr(self, "_is_hy4", False) or self._is_inkling2 or getattr(self, "_is_glm", False) or \
+                getattr(self, "_is_mistral5", False) or getattr(self, "_is_muse", False):
             return False, False
         probe_msgs = [{"role": "user", "content": "x"}]
         try:
@@ -134,7 +147,7 @@ class ChatTemplate:
         return True, strict
 
     def _detect_caps(self) -> dict[str, bool]:
-        """llama.cpp's capability names, checked at load time against this template and Strata's tool-call format.
+        """llama.cpp's capability names, checked at load time against this template and Speedy's tool-call format.
         These are rendering hints, not a guarantee that the model will follow a request."""
         def render(messages, tools=None):
             try:
@@ -145,23 +158,23 @@ class ChatTemplate:
                 LOGGER.debug("chat template capability probe failed: %s", exc, exc_info=True)
                 return ""
 
-        user = {"role": "user", "content": "strata_caps_user"}
-        tools = [{"name": f"strata_caps_call_{i}", "description": "strata_caps_description",
+        user = {"role": "user", "content": "speedy_caps_user"}
+        tools = [{"name": f"speedy_caps_call_{i}", "description": "speedy_caps_description",
                   "parameters": {"type": "object", "properties": {"arg": {"type": "string"}}}}
                  for i in range(2)]
         tool_prompt = render([user], tools)
 
         def calls_supported(count):
-            calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}}
+            calls = [{"name": f"speedy_caps_call_{i}", "arguments": {"arg": f"speedy_caps_arg_{i}"}}
                      for i in range(count)]
             messages = [user, {"role": "assistant", "content": "",
                                "tool_calls": [{"function": call} for call in calls]}]
-            replies = [f"strata_caps_result_{i}" for i in range(count)]
+            replies = [f"speedy_caps_result_{i}" for i in range(count)]
             messages += [{"role": "tool", "content": reply} for reply in replies] + [user]
             prompt = render(messages, tools)
             # Instructions include example XML and literal tag names, which are not model output. Parse only
             # complete calls to our probe functions, using the same body parser as OutputParser.
-            bodies = re.findall(r"<tool_call>\s*(<function=strata_caps_call_\d+>.*?</function>)\s*</tool_call>",
+            bodies = re.findall(r"<tool_call>\s*(<function=speedy_caps_call_\d+>.*?</function>)\s*</tool_call>",
                                 prompt, re.S)
             try:
                 parsed = [parse_tool_call(body) for body in bodies]
@@ -170,43 +183,49 @@ class ChatTemplate:
             return [{"name": call.name, "arguments": call.arguments} for call in parsed] == calls \
                 and all(reply in prompt for reply in replies)
 
-        history = [user, {"role": "assistant", "content": "strata_caps_answer",
-                          "reasoning_content": "strata_caps_reasoning"}, user]
+        history = [user, {"role": "assistant", "content": "speedy_caps_answer",
+                          "reasoning_content": "speedy_caps_reasoning"}, user]
+        if self._is_mistral5:
+            from serve import mistral5
+            return mistral5.template_caps(render, user, tools, tool_prompt, history)
+        if self._is_muse:
+            from serve import muse
+            return muse.template_caps(render, user, tools, tool_prompt, history)
         if self._is_glm:                        # GLM-5.3: its own call spelling (serve/glm.py)
             def glm_calls(count):
-                calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}} for i in range(count)]
+                calls = [{"name": f"speedy_caps_call_{i}", "arguments": {"arg": f"speedy_caps_arg_{i}"}} for i in range(count)]
                 messages = [user, {"role": "assistant", "content": "", "tool_calls": [{"function": call} for call in calls]}]
-                messages += [{"role": "tool", "content": f"strata_caps_result_{i}"} for i in range(count)] + [user]
+                messages += [{"role": "tool", "content": f"speedy_caps_result_{i}"} for i in range(count)] + [user]
                 prompt = render(messages, tools)
-                return all(f"<tool_call>strata_caps_call_{i}<arg_key>arg</arg_key><arg_value>strata_caps_arg_{i}</arg_value>"
-                           f"</tool_call>" in prompt and f"strata_caps_result_{i}" in prompt for i in range(count))
-            return {"supports_tools": all(s in tool_prompt for s in ("strata_caps_call_0", "strata_caps_description", "<arg_key>")),
+                return all(f"<tool_call>speedy_caps_call_{i}<arg_key>arg</arg_key><arg_value>speedy_caps_arg_{i}</arg_value>"
+                           f"</tool_call>" in prompt and f"speedy_caps_result_{i}" in prompt for i in range(count))
+            return {"supports_tools": all(s in tool_prompt for s in ("speedy_caps_call_0", "speedy_caps_description", "<arg_key>")),
                     "supports_tool_calls": glm_calls(1),
-                    "supports_system_role": "strata_caps_system" in render([{"role": "system", "content": "strata_caps_system"}, user]),
+                    "supports_system_role": "speedy_caps_system" in render([{"role": "system", "content": "speedy_caps_system"}, user]),
                     "supports_parallel_tool_calls": glm_calls(2),
-                    "supports_preserve_reasoning": "strata_caps_reasoning" in render(history)}
+                    "supports_preserve_reasoning": "speedy_caps_reasoning" in render(history)}
         if self._is_inkling2:                   # Inkling 2 Mini: its own spelling of the same capabilities (Strata 0.2.23)
             def inkling_calls(count):
-                calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}} for i in range(count)]
+                calls = [{"name": f"speedy_caps_call_{i}", "arguments": {"arg": f"speedy_caps_arg_{i}"}} for i in range(count)]
                 messages = [user, {"role": "assistant", "content": "", "tool_calls": [{"function": call} for call in calls]}]
-                messages += [{"role": "tool", "name": f"strata_caps_call_{i}", "content": f"strata_caps_result_{i}"}
+                messages += [{"role": "tool", "name": f"speedy_caps_call_{i}", "content": f"speedy_caps_result_{i}"}
                              for i in range(count)] + [user]
                 prompt = render(messages, tools)
-                return all(f"<|message_model|>strata_caps_call_{i}<|content_invoke_tool_json|>" in prompt
-                           and f"strata_caps_result_{i}" in prompt for i in range(count))
-            return {"supports_tools": all(s in tool_prompt for s in ("strata_caps_call_0", "strata_caps_description",
+                return all(f"<|message_model|>speedy_caps_call_{i}<|content_invoke_tool_json|>" in prompt
+                           and f"speedy_caps_result_{i}" in prompt for i in range(count))
+            return {"supports_tools": all(s in tool_prompt for s in ("speedy_caps_call_0", "speedy_caps_description",
                                                                      "tool_declare<|content_xml|>")),
                     "supports_tool_calls": inkling_calls(1),
-                    "supports_system_role": "strata_caps_system" in render([{"role": "system", "content": "strata_caps_system"}, user]),
+                    "supports_system_role": "speedy_caps_system" in render([{"role": "system", "content": "speedy_caps_system"}, user]),
                     "supports_parallel_tool_calls": inkling_calls(2),
                     "supports_preserve_reasoning": False}
         return {"supports_tools": all(s in tool_prompt for s in
-                                      ("strata_caps_call_0", "strata_caps_description", "<tool_call>", "<function=")),
+                                      ("speedy_caps_call_0", "speedy_caps_description", "<tool_call>", "<function=")),
                 "supports_tool_calls": calls_supported(1),
-                "supports_system_role": "strata_caps_system" in render(
-                    [{"role": "system", "content": "strata_caps_system"}, user]),
+                "supports_system_role": "speedy_caps_system" in render(
+                    [{"role": "system", "content": "speedy_caps_system"}, user]),
                 "supports_parallel_tool_calls": calls_supported(2),
-                "supports_preserve_reasoning": "strata_caps_reasoning" in render(history)}
+                "supports_preserve_reasoning": "speedy_caps_reasoning" in render(history)}
 
 
 # ------------------------------------------------------------------------------------------------ requests
@@ -266,8 +285,22 @@ def use_family(family: str | None) -> None:
         EFFORT.update(glm.EFFORT)
         _NUMERIC_EFFORT = False
         return
+    if family == "mistral5":                     # Mistral 5 Nano: it always thinks; low, medium, high, max (serve/mistral5.py)
+        from serve import mistral5
+        EFFORT.update(mistral5.EFFORT)
+        _NUMERIC_EFFORT = False
+        return
+    if family == "muse":                         # Muse Glimmer 1.5: it always thinks; low, medium, high, xhigh (serve/muse.py)
+        from serve import muse
+        EFFORT.update(muse.EFFORT)
+        _NUMERIC_EFFORT = False
+        return
     EFFORT.update(EFFORT_DEEPSEEK if family == "deepseek41" else _EFFORT_QWEN)
     _NUMERIC_EFFORT = family == "deepseek41"
+
+
+def current_family() -> str | None:
+    return _FAMILY
 
 
 def effort_kwargs(value) -> dict:
@@ -484,9 +517,38 @@ def literal_tags(controls) -> dict[str, str]:
     return dict(sorted(tags.items(), key=lambda t: -len(t[0])))
 
 
+_TAG_INDEX: dict[int, tuple] = {}
+
+
+def _present(text: str, tags: dict[str, str]) -> set[str]:
+    """The tags that stand in the text.  A vocabulary can have thousands of control tokens: looking for each of them in a
+    chat of 300,000 characters took half a second, so the text is looked at only where two characters open a tag."""
+    kept = _TAG_INDEX.get(id(tags))
+    if kept is None or kept[0] is not tags or kept[1] != len(tags):
+        heads: dict[str, set[int]] = {}
+        for tag in tags:
+            heads.setdefault(tag[:2], set()).add(len(tag))
+        if len(_TAG_INDEX) > 16:
+            _TAG_INDEX.clear()
+        kept = _TAG_INDEX[id(tags)] = (tags, len(tags), [(h, sorted(n)) for h, n in heads.items()])
+    found = set()
+    for head, sizes in kept[2]:
+        at = text.find(head)
+        while at >= 0:
+            for n in sizes:
+                piece = text[at:at + n]
+                if piece in tags:
+                    found.add(piece)
+            at = text.find(head, at + 1)
+    return found
+
+
 def _mark(text: str, tags: dict[str, str] = LITERAL_TAGS) -> str:
-    for tag, mark in tags.items():
-        text = text.replace(tag, mark)
+    here = _present(text, tags)                 # (a mark is no part of any tag: a tag that is not here cannot come up)
+    if here:
+        for tag, mark in tags.items():          # in the order of `tags`: the longest first
+            if tag in here:
+                text = text.replace(tag, mark)
     return text
 
 
@@ -502,7 +564,7 @@ def _mark_deep(v, tags: dict[str, str] = LITERAL_TAGS):
 
 def _has_tag(v, tags: dict[str, str] = LITERAL_TAGS) -> bool:
     if isinstance(v, str):
-        return any(tag in v for tag in tags)
+        return bool(_present(v, tags))
     if isinstance(v, dict):
         return any(_has_tag(x, tags) for x in v.values())
     if isinstance(v, list):
@@ -585,9 +647,12 @@ def unmark_think_literals(prompt: str, tags: dict[str, str] = LITERAL_TAGS) -> t
     """The rendered prompt with THINK_TAGS' marks turned back into the tags' text, and the (start, end) spans of those
     tags in it: the server encodes them as ordinary text (the tokenizer's encode_plain_spans)."""
     marks = THINK_MARKS if tags is LITERAL_TAGS else {v: k for k, v in tags.items()}
-    mark_re = _THINK_MARK_RE if tags is LITERAL_TAGS else re.compile("|".join(map(re.escape, marks)))
+    # (one range over all the marks: looking for 2,000 of them one by one took a second in a chat of 300,000 characters)
+    mark_re = _THINK_MARK_RE if tags is LITERAL_TAGS or not marks else re.compile(f"[{min(marks)}-{max(marks)}]")
     out, spans, pos, n = [], [], 0, 0
     for m in mark_re.finditer(prompt):
+        if m.group(0) not in marks:
+            continue
         out.append(prompt[pos:m.start()])
         n += m.start() - pos
         tag = marks[m.group(0)]
@@ -755,7 +820,7 @@ def require_messages(messages: list) -> None:
 
 
 def _name_tool_results(messages: list[dict]) -> None:
-    """Give each tool result the name of the function whose call it answers (Strata #7051), while the call ids are here.
+    """Give each tool result the name of the function whose call it answers (Speedy #7051), while the call ids are here.
 
     Inkling's template writes the header `<|message_tool|>NAME<|content_text|>` from `message.name`.  The calls are those
     of the assistant message before the whole run of results; a result whose id matches no call, or more than one, stays
@@ -819,8 +884,8 @@ def _split_tool_steps(messages: list[dict]) -> list[dict]:
     Text sent with the calls stays with the first step while the turn is running and becomes the closing
     assistant message once it went on; reasoning goes with the last step.  Anything unexpected (an id not in this
     server's form, a response's calls not adjacent, a repeated id, a result of an unknown call or a repeated
-    result) leaves the message as it was sent.  STRATA_TOOL_STEP_SPLIT=0 turns it off."""
-    if os.environ.get("STRATA_TOOL_STEP_SPLIT", "1") == "0":
+    result) leaves the message as it was sent.  SPEEDY_TOOL_STEP_SPLIT=0 turns it off."""
+    if os.environ.get("SPEEDY_TOOL_STEP_SPLIT", "1") == "0":
         return messages
     out, i = [], 0
     while i < len(messages):
@@ -1154,6 +1219,8 @@ CALL_END = "</tool_call>"
 PARAM_END = "</parameter>"
 FUNC_START = "<function="
 FUNC_END = "</function>"
+_ORPHAN_CLOSERS = (PARAM_END, FUNC_END, CALL_END)   # a call format's closing tags; see OutputParser._orphan_tail
+_CALL_TEXT = re.compile(r"<\s*(?:tool|function|parameter)", re.I)   # an opener of a call format, also misspelt
 # #3441: the opener a model writes when it drifts by a token inside the envelope the template documents:
 # `<=NAME>` (the word `function` dropped), `<function:NAME>`, `<function =NAME>`, or the bare `<NAME>`
 _LOOSE_OPEN = re.compile(r"<\s*(?:function\s*[=:]\s*|=\s*)?([A-Za-z0-9_.\-]+)\s*>")
@@ -1413,7 +1480,7 @@ def forced_call(tool_choice, tools: list[dict] | None) -> str | None:
         return CALL_START + "\n"
     if kind == "named" and name in names:
         return CALL_START + f"\n<function={name}>\n"
-    print(f"[strata] tool_choice {json.dumps(tool_choice)[:200]} is not supported here (or names no tool of the "
+    print(f"[speedy] tool_choice {json.dumps(tool_choice)[:200]} is not supported here (or names no tool of the "
           "request): the model decides, as with \"auto\"", flush=True)
     return None
 
@@ -1638,7 +1705,7 @@ def coerce_value(value: str, declared, notes: list | None = None):
             notes.append("a damaged JSON " + ("array" if isinstance(v, list) else "object") + " argument was read as written")
         return v
     if (isinstance(declared, list) and _declares(declared, "string") and not isinstance(v, str)
-            and os.environ.get("STRATA_TOOL_UNION_TYPES", "1") == "1" and not any(_json_kind(v, k) for k in declared)):
+            and os.environ.get("SPEEDY_TOOL_UNION_TYPES", "1") == "1" and not any(_json_kind(v, k) for k in declared)):
         return value                     # a union with text: JSON of a type the union does not allow stays the text
     if isinstance(v, str) and (_declares(declared, "array") or _declares(declared, "object")) and v.lstrip().startswith(("[", "{")):
         try:
@@ -1665,7 +1732,7 @@ def _declared_type(prop):
         return None
     t = prop.get("type")
     enum = prop.get("enum")
-    if t is None and os.environ.get("STRATA_TOOL_UNION_TYPES", "1") == "1":
+    if t is None and os.environ.get("SPEEDY_TOOL_UNION_TYPES", "1") == "1":
         # anyOf/oneOf of typed branches (e.g. [{"type": "string"}, {"type": "object"}]): the list of their types, so a
         # value is read by every type the union allows (upstream #1194 class: mixed text/JSON parameters)
         for key in ("anyOf", "oneOf"):
@@ -1770,7 +1837,7 @@ def _fold_key_case(out, props):
 
 
 def _fold_args(args, schema):
-    if os.environ.get("STRATA_TOOLCALL_ARGKEY_REPAIR", "1") == "0":
+    if os.environ.get("SPEEDY_TOOLCALL_ARGKEY_REPAIR", "1") == "0":
         return args
     props, _ = _tool_params(schema)
     out = dict(args)
@@ -1803,7 +1870,7 @@ def repair_arguments(args, schema=None, notes=None):
             out[k] = v
         if notes is not None:
             notes.append("an `arguments` object was read as the call's own parameters")
-    if os.environ.get("STRATA_TOOLCALL_ARGKEY_REPAIR", "1") != "0":
+    if os.environ.get("SPEEDY_TOOLCALL_ARGKEY_REPAIR", "1") != "0":
         cased = _fold_key_case(out, props)
         if cased and notes is not None:
             notes.append("an argument key written in another letter case was read as the declared one")
@@ -1932,6 +1999,9 @@ class OutputParser:
         # one assistant message can be read back in the order they were written (_split_tool_steps)
         self.step, self.ncalls, self.issued = uuid.uuid4().hex[:16], 0, set()
         self.buf = ""
+        self._force_think_end = False   # the server's own </think> (close-retry, budget wrap-up): never a quoted tag
+        self._call_text = False         # the answer showed a call format as text (see _orphan_tail)
+        self._call_seen = ""
         self.lead = False
         self.schemas = {t.get("name"): t for t in tools or []}
         # #4663: the request defers tools (Anthropic's tool search, see anthropic_tools): the client holds back more tools
@@ -1976,8 +2046,8 @@ class OutputParser:
         # #6486: a client that declares MCP tools as `mcp__server__tool` next to plain tools (`web_fetch`, `memory`): Qwen carries
         # the prefix over to a plain tool (`mcp__web_fetch`), drops it from an MCP tool (`server__tool`), or keeps it and drops the
         # server (`mcp__tool`, the #5281 last segment with its prefix).  Spellings of a declared name, under the same
-        # unambiguous-alias rule; a server name that differs (`mcp__serevr__tool`) is not guessed.  STRATA_TOOL_ALIAS_MCP=0 turns it off.
-        if os.environ.get("STRATA_TOOL_ALIAS_MCP", "1") != "0":
+        # unambiguous-alias rule; a server name that differs (`mcp__serevr__tool`) is not guessed.  SPEEDY_TOOL_ALIAS_MCP=0 turns it off.
+        if os.environ.get("SPEEDY_TOOL_ALIAS_MCP", "1") != "0":
             for name in self.schemas:
                 if not isinstance(name, str) or not name or "." in name:
                     continue
@@ -2012,6 +2082,8 @@ class OutputParser:
         self.notes: list[str] = []   # #4427: what was repaired in the arguments of the calls (a damaged JSON array or object)
         self.after_think = False     # #4077: the reasoning ended at a bare `</think>` (a second one in the answer is a stray)
         self.stray_think = 0         # ... and the strays of that kind dropped from the answer
+        self.opening = not thinking and type(self) is OutputParser   # thinking off, nothing written yet: a `</think>` here is dropped
+        self.opening_close = 0       # ... 1 when it was
         self.refused = 0             # declared calls kept as reasoning text (quoted, or the turn was cut)
         self.fence, self.line, self.ticks = "", "", 0
         self._prev_blank = self._indented = False   # #4703: the line before was blank / this is inside an indented (4-space) code block
@@ -2162,6 +2234,11 @@ class OutputParser:
     def _track(self, text: str) -> str:
         """Follow the reasoning text that has gone out: the open code fence, the current line and the inline-code
         parity of the paragraph.  Returns the text."""
+        if self.state == "content" and not self._call_text and text:
+            seen = self._call_seen[-12:] + text          # (an opener may go out in pieces)
+            self._call_seen = seen[-12:]
+            if "<" in seen and _CALL_TEXT.search(seen):
+                self._call_text = True   # the answer shows a call format as text (any form): closing tags after it are its own
         # Most token fragments stay on the current line. Fence and line
         # bookkeeping happens only when a newline completes that line.
         if "\n" not in text:
@@ -2227,15 +2304,66 @@ class OutputParser:
         return (not self.fence and self.ticks % 2 == 0 and not self._in_indented_block()
                 and (not self.line.strip() or tail.endswith(THINK_END) or tail.endswith(CALL_END)))
 
+    def _inline_open(self, p: int):
+        """#10174 (recover): the `<tool_call>` at self.buf[p] stands in the middle of a line of the reasoning and may still be the
+        model's call: written right behind its prose or a closed tag (`...in the tests:<tool_call>`), or after whitespace that
+        follows a sentence's end (`.`, `:`, `!`, `?`).  Outside code, and the call's own `<function=` must follow.  The other
+        gates are the call's (declared tool, closing tags, nothing but calls after it, a natural stop).  A call named in a
+        sentence (`I could run <tool_call>`: a word, then a space) stays reasoning text.  -> True; False; None while what
+        follows the tag has not arrived."""
+        snap = self._snap()
+        self._track(self.buf[:p])
+        line, in_code = self.line, self._in_code()
+        self._restore(snap)
+        if in_code or not line.strip():
+            return False
+        if line[-1:].isspace() and line.rstrip()[-1:] not in (".", ":", "!", "?"):
+            return False
+        kind = self._follower(self.buf[p + len(CALL_START):].lstrip())
+        return None if kind == "wait" else kind == "call"
+
+    def _orphan_tail(self, final: bool = False) -> int:
+        """Where self.buf (answer text) ends in an orphan tool-call tail: only closing tags (`</parameter>`, `</function>`,
+        `</tool_call>`) and whitespace up to the end, with no call open, at the start of a line or glued to the prose before
+        it, outside code.  A closer written after a word and a space (`the tag is </tool_call>`) is a mention and stays.
+        Until `final` a partial closer at the end counts (held until the next characters show what it is).  -1 for none."""
+        buf = self.buf
+        if self._call_text:
+            return -1
+        k = buf.find("</")
+        while k >= 0:
+            rest, ok = buf[k:], False
+            while True:
+                rest = rest.lstrip()
+                if not rest:
+                    ok = True
+                    break
+                c = next((c for c in _ORPHAN_CLOSERS if rest.startswith(c)), None)
+                if c is None:
+                    ok = not final and any(c.startswith(rest) for c in _ORPHAN_CLOSERS)
+                    break
+                rest = rest[len(c):]
+            if ok:
+                head = (self.line + buf[:k]).rsplit("\n", 1)[-1]
+                if head.strip() and head[-1:].isspace():
+                    return -1
+                snap = self._snap()
+                self._track(buf[:k])
+                in_code = self._in_code()
+                self._restore(snap)
+                return -1 if in_code else k
+            k = buf.find("</", k + 1)
+        return -1
+
     def _in_indented_block(self) -> bool:
         """#4703: the current line is part of an indented code block: four spaces or a tab, after a blank line or another such line."""
         return (self._prev_blank or self._indented) and self.line.startswith(("    ", "\t"))
 
     def _snap(self) -> tuple:
-        return (self.fence, self.line, self.ticks, self._prev_blank, self._indented)
+        return (self.fence, self.line, self.ticks, self._prev_blank, self._indented, self._call_text, self._call_seen)
 
     def _restore(self, snap: tuple) -> None:
-        self.fence, self.line, self.ticks, self._prev_blank, self._indented = snap
+        self.fence, self.line, self.ticks, self._prev_blank, self._indented, self._call_text, self._call_seen = snap
 
     def _reset_track(self) -> None:
         self.fence, self.line, self.ticks = "", "", 0
@@ -2253,7 +2381,7 @@ class OutputParser:
         Also quoted: the escaped form, a typed `\\n` right before the tag with a quote or backtick at most four
         characters back, as in `\\n</think>\\n\\n`: the model writes about its own tag there.
         Not quoted: a quote that closes a sentence, `."</think>The answer` (sentence punctuation right before the
-        quote), unless a quote or backtick follows the tag as well (a pair around it).  STRATA_THINK_CLOSE_QUOTE=0
+        quote), unless a quote or backtick follows the tag as well (a pair around it).  SPEEDY_THINK_CLOSE_QUOTE=0
         turns that exception off."""
         context = self.buf[:i] if i >= 4 else self.line[-4:] + self.buf[:i]
         before = context[-1:]
@@ -2266,12 +2394,23 @@ class OutputParser:
         if before not in ('"', "'", "`") and not (context[-2:] == "\\n" and any(q in context[-4:] for q in "\"'`")):
             return False
         after = self.buf[i + len(THINK_END):]
+        if self.schemas and after and before in ('"', "'", "`"):
+            # A call glued to the tag (`...code;` + tag + `<tool_call>` + `<function=`) is the real end of the thinking, not
+            # a quote of the tag.  A partial opener is held until the next characters show whether it is one.
+            if after.startswith(CALL_START):
+                kind = self._follower(after[len(CALL_START):].lstrip())
+                if kind == "wait":
+                    return None
+                if kind == "call":
+                    return False
+            elif CALL_START.startswith(after):
+                return None
         if not after:
             return None
         if after[0] in "\r\n":
             return False
-        if before == "`" and after[0] == "`" and os.environ.get("STRATA_THINK_FENCE", "1") == "1":
-            # STRATA_THINK_FENCE=1: three or more backticks right behind the tag open the answer's code fence, as in
+        if before == "`" and after[0] == "`" and os.environ.get("SPEEDY_THINK_FENCE", "1") == "1":
+            # SPEEDY_THINK_FENCE=1: three or more backticks right behind the tag open the answer's code fence, as in
             # "`cmd`</think>```" (a blank reply before: the answer went out as reasoning).  Fewer than three with
             # nothing else yet: wait for the rest of the run.  One backtick on each side is still a quoted mention.
             run = len(after) - len(after.lstrip("`"))
@@ -2280,7 +2419,7 @@ class OutputParser:
             if run == len(after):
                 return None
         if (before in _CLOSE_QUOTES and context[-2:-1] in _SENTENCE_END and after[0] not in _CLOSE_QUOTES
-                and os.environ.get("STRATA_THINK_CLOSE_QUOTE", "1") != "0"):
+                and os.environ.get("SPEEDY_THINK_CLOSE_QUOTE", "1") != "0"):
             return False                     # the quote closes a sentence: the thinking ends here
         return True
 
@@ -2762,9 +2901,14 @@ class OutputParser:
                     self.state, self.bare = "rcall", True
                     continue
                 if tool >= 0 and (i < 0 or tool < i):
+                    inline = False
+                    if self.recover and not self._ok_at(tool):
+                        inline = self._inline_open(tool)      # #10174: a call written right behind prose, on the same line
+                        if inline is None:
+                            return out                        # held, prose and tag, until its `<function=` has arrived
                     if tool:
                         out.append(Event("reasoning", self._track(self.buf[:tool])))
-                    if self._opener_ok():
+                    if inline or self._opener_ok():
                         self.buf = self.buf[tool:]
                         self.state = "rcall"
                     else:                            # mid-sentence, in a fence or in inline code: a quote
@@ -2777,7 +2921,7 @@ class OutputParser:
                         out.append(Event("reasoning", self._track(self.buf[:len(self.buf) - keep])))
                         self.buf = self.buf[len(self.buf) - keep:]
                     return out
-                quoted = self._quoted_think_end(i)
+                quoted = False if self._force_think_end else self._quoted_think_end(i)
                 if quoted is None:                   # held like a partial tag until the character after it is here
                     if i:
                         out.append(Event("reasoning", self._track(self.buf[:i])))
@@ -2793,6 +2937,18 @@ class OutputParser:
                 self.state, self.lead, self.after_think = "content", True, True
                 self._reset_track()                               # the answer's own text starts here
             elif self.state == "content":
+                if self.opening:
+                    # thinking is off and the prompt already closed the (empty) block; now and then the model closes it once more
+                    # as its very first text.  That one tag is no part of the answer; any later one is text like any other.
+                    s = self.buf.lstrip()
+                    if len(s) < len(THINK_END) and THINK_END.startswith(s):
+                        return out                      # nothing but whitespace yet, or the tag is still arriving
+                    self.opening = False
+                    if s.startswith(THINK_END):
+                        self.buf = s[len(THINK_END):]
+                        self.lead = True
+                        self.opening_close = 1
+                        continue
                 if self.lead:                                   # newlines right after </think> or a call
                     stripped = self.buf.lstrip("\n")
                     if not stripped:
@@ -2837,6 +2993,10 @@ class OutputParser:
                         tail = self.buf[k:]
                         opener = tail.lstrip(" \t")         # indented like _opener_ok allows: whole parsing takes it
                         if tail and FUNC_START.startswith(opener) and self._ok_at(k + len(tail) - len(opener)):
+                            j = min(j, k)
+                    if self.schemas:                             # an orphan tool-call tail may be arriving: held
+                        k = self._orphan_tail()
+                        if k >= 0:
                             j = min(j, k)
                     while j > 0 and self.buf[j - 1] == "\n":
                         j -= 1
@@ -3069,6 +3229,17 @@ class OutputParser:
             return out
         if self.state == "reasoning" and self.buf == THINK_END:   # the output ends on a held `</think>`: its end
             self.buf, self.state = "", "content"
+        if self.state == "content" and self.schemas and self.buf and reason in (None, "stop"):
+            # The answer ends in a lone `<tool_call>` (held: no call followed) or in an orphan tail of closing tags with no
+            # call open: leftovers of a call format, never text for the client.
+            k = self.buf.find(CALL_START)
+            head = (self.line + self.buf[:k]).rsplit("\n", 1)[-1]
+            if self.buf.strip() == CALL_START and not self._call_text and not head[-1:].isspace():
+                self.buf = ""
+            else:
+                k = self._orphan_tail(final=True)
+                if k >= 0:
+                    self.buf = self.buf[:k] if self.buf[:k].strip() else ""
         if self.buf:
             # an unfinished call inside the reasoning (#804) is reasoning text, never a call
             kind = {"reasoning": "reasoning", "rcall": "reasoning", "content": "content"}.get(self.state, "content")

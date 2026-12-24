@@ -16,7 +16,7 @@ body:
       options:
         - "[Engine]  (speed, kernels, models, the server and API)"
         - "[GUI]  (the desktop app)"
-        - "[TUI]  (the Terminal: strata launch, connect, monitor)"
+        - "[TUI]  (the Terminal: speedy launch, connect, monitor)"
         - "[Benchmark]  (measurements and reports)"
         - "[Docs]  (documentation)"
         - "[Other]  (anything else, including setup and installation)"

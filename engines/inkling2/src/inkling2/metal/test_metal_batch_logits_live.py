@@ -1,12 +1,12 @@
 """Live test on a Mac: the Metal Inkling engine returns the right logits for every request of a batch (0.2.21 GRID: with --parallel 32
 and long prompts, 9 of 32 clients got a wrong first token).
 
-Runs strata-inkling --batch-check: slot 0's logits alone versus inside a batch of K slots whose prompts end in the same scheduler
+Runs speedy-inkling --batch-check: slot 0's logits alone versus inside a batch of K slots whose prompts end in the same scheduler
 iteration with more than 64 rows in the batch.  Before the fix the wanted rows beyond the first 64 came back as zeros: the prompt-end
 logits had a KL of about 10 against the solo run and the top-1 was token 0.  Rounding-level differences (chunk shape, MPP prefill) are
 about 0.01 to 0.1; the test fails above 1.0 and when the first token (step 0) differs.
 
-  python3 test_metal_batch_logits_live.py --engine ~/.../strata-inkling --model .../Inkling-2-Mini-SQ-10.strata --vision .../Inkling-2-Mini-Vision.strata
+  python3 test_metal_batch_logits_live.py --engine ~/.../speedy-inkling --model .../Inkling-2-Mini-SQ-10.strata --vision .../Inkling-2-Mini-Vision.speedy
 """
 import argparse
 import os

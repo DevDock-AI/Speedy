@@ -44,7 +44,7 @@ bool parse_tile_name(const char* s, int out[4]) {
 
 // the name a launch is built from and the TN its grid divides by are two spellings of the same number, so every
 // tile's name is parsed back and checked against the TN it declares
-bool name_matches_tn(const strata::metal_engine::MoeTile& t) {
+bool name_matches_tn(const speedy::metal_engine::MoeTile& t) {
     int f[4];
     return parse_tile_name(t.name, f) && f[1] == t.tn;
 }
@@ -52,7 +52,7 @@ bool name_matches_tn(const strata::metal_engine::MoeTile& t) {
 }  // namespace
 
 int main() {
-    using namespace strata::metal_engine;
+    using namespace speedy::metal_engine;
 
     // every type a routed expert can carry in this tree (ref_quant.h's ids), with the name the tree gives it
     const struct { int t; const char* n; } types[] = {

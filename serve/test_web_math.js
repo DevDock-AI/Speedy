@@ -79,7 +79,7 @@ const cases = {
     }
     const box = (slots) => ({querySelectorAll: () => slots, contains: (s) => slots.includes(s)});
     const mk = (tag) => ({tag, cloneNode() { return {tag, cloned: true}; }});
-    globalThis.StrataMathAdapter = {
+    globalThis.SpeedyMathAdapter = {
       async initialize() { calls.push("init"); },
       async render(source, {display}) {
         calls.push("render " + source);
@@ -104,7 +104,7 @@ const cases = {
     // an answer that was replaced while a formula was drawn does not get the old drawing
     const old = new Slot("slow", false);
     const stale = box([old]);
-    globalThis.StrataMathAdapter.render = async (s) => { await new Promise((r) => setTimeout(r, 15)); return {ok: true, element: mk(s)}; };
+    globalThis.SpeedyMathAdapter.render = async (s) => { await new Promise((r) => setTimeout(r, 15)); return {ok: true, element: mk(s)}; };
     math.hydrate(stale);
     math.hydrate(box([])); // a different container is a different generation; the same container is bumped below
     stale._mathGeneration++;
@@ -112,11 +112,11 @@ const cases = {
     assert.equal(old.children.length, 0, "stale generation ignored");
     // a formula over 16 KiB is not drawn, and no adapter means source text
     assert.deepEqual(await math.result("x".repeat(20000), false), {ok: false, reason: "limit"});
-    math.reset(); delete globalThis.StrataMathAdapter;
+    math.reset(); delete globalThis.SpeedyMathAdapter;
     assert.deepEqual(await math.result("y", false), {ok: false, reason: "unavailable"});
-    math.reset(); globalThis.StrataMathAdapter = {initialize: async () => { throw new Error("no engine"); }, render: async () => ({ok: true})};
+    math.reset(); globalThis.SpeedyMathAdapter = {initialize: async () => { throw new Error("no engine"); }, render: async () => ({ok: true})};
     assert.deepEqual(await math.result("z", false), {ok: false, reason: "unavailable"}, "an engine that cannot start leaves the source");
-    delete globalThis.StrataMathAdapter;
+    delete globalThis.SpeedyMathAdapter;
   },
   katex_options_are_the_safe_ones() {
     const {OPTIONS} = require(path.join(web, "math-adapter.js"));

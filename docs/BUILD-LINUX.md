@@ -7,29 +7,29 @@ RTX 3080 10 GB LHR (10de:2216) on PCIe 4.0 x16, ReBAR on (BAR1 16 GiB), NVIDIA 6
 ```bash
 # CUDA from NVIDIA's apt repo (cuda-toolkit-13-4); nvcc is not on PATH by default
 export PATH=/usr/local/cuda/bin:$PATH
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 \
-      -DSTRATA_MMQ_KQUANTS=ON -DSTRATA_NATIVE_EXPERTS=ON
-cmake --build build --target strata -j 24
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 \
+      -DSPEEDY_MMQ_KQUANTS=ON -DSPEEDY_NATIVE_EXPERTS=ON
+cmake --build build --target speedy -j 24
 ```
-The CMake cache options of the production build (everything else default): `STRATA_MMQ_KQUANTS=ON` (K-quant prompt
-kernels, `libstrata_kq.so`, used by `STRATA_MMQ_KQ=1`), `STRATA_Q6K_EXPERTS=ON`, `STRATA_NATIVE_EXPERTS=ON`,
-`STRATA_PREFILL_MMQ=OFF`, `STRATA_MMQ_TAB=OFF`, `STRATA_PORTABLE=OFF`.
+The CMake cache options of the production build (everything else default): `SPEEDY_MMQ_KQUANTS=ON` (K-quant prompt
+kernels, `libspeedy_kq.so`, used by `SPEEDY_MMQ_KQ=1`), `SPEEDY_Q6K_EXPERTS=ON`, `SPEEDY_NATIVE_EXPERTS=ON`,
+`SPEEDY_PREFILL_MMQ=OFF`, `SPEEDY_MMQ_TAB=OFF`, `SPEEDY_PORTABLE=OFF`.
 
 ## Tests
 ```bash
 # CPU + CUDA parity targets (ctest; GPU parity tests need the card, not the model)
-cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 -DSTRATA_BUILD_TESTS=ON
+cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 -DSPEEDY_BUILD_TESTS=ON
 cmake --build build-tests -j 24
 ctest --test-dir build-tests -j 1   # serial: the GPU parity tests each need most of a 10 GB card (stop any running server)
 # ThreadSanitizer build of the CPU expert pool (no CUDA)
-cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSTRATA_BUILD_TESTS=ON \
+cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSPEEDY_BUILD_TESTS=ON \
   -DCMAKE_CXX_FLAGS=-fsanitize=thread -DCMAKE_C_FLAGS=-fsanitize=thread -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread
 cmake --build build-tsan --target pool_test pool_tasks_test pool_stress pool_dep_test
 ```
 
 ## Python side
 `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`; `data/expert-profile.bin` ships in the repo.
-Packs (`Strata-data/packs/<quant>`, `mtp/rt`) are built by Strata's setup and are accepted unchanged across
+Packs (`Strata-data/packs/<quant>`, `mtp/rt`) are built by Speedy's setup and are accepted unchanged across
 Windows/Linux.
 
 ## Runtime environment
@@ -60,17 +60,17 @@ See docs/TUNING-HISTORY.md.
 
 ## Known test results (v0.2.7.1 base, RTX 3080 10 GB, CUDA 13.4)
 `ctest -j 1` with the GPU free: all tests pass except three that do not depend on Speedy's changes:
-`ple_parity` (needs the Flash-Next Q2_0 GGUF and its pack: configure with `-DSTRATA_PLE_GGUF=<...-00002-of-00002.gguf>
--DSTRATA_PLE_PACK=<pack dir>`, shard 1 beside shard 2; the block reference is in the repo, see
+`ple_parity` (needs the Flash-Next Q2_0 GGUF and its pack: configure with `-DSPEEDY_PLE_GGUF=<...-00002-of-00002.gguf>
+-DSPEEDY_PLE_PACK=<pack dir>`, shard 1 beside shard 2; the block reference is in the repo, see
 [tests/fixtures/ple/README.md](../tests/fixtures/ple/README.md); without the model files it is Skipped), `isa_guard_check` (two AVX-512
-reference functions in `libstrata_kernels_cpu.a` flagged by the ISA lint under GCC 14) and `cuda_spill_guard` (two
+reference functions in `libspeedy_kernels_cpu.a` flagged by the ISA lint under GCC 14) and `cuda_spill_guard` (two
 fused native prompt kernels use 48 bytes of stack on sm_86 with nvcc 13.4). Running ctest with `-j 6` on a 10 GB card
 fails ~80 GPU tests with `out of memory`; that is the parallelism, not a bug.
 
 ## One engine for every model
 
-On Linux one `strata` runs every model and picks the engine from the model file. `strata --engines` lists them, `--which-engine` shows the
-pick, `--engine NAME` (or `STRATA_ENGINE`) forces one. Build it with
+On Linux one `speedy` runs every model and picks the engine from the model file. `speedy --engines` lists them, `--which-engine` shows the
+pick, `--engine NAME` (or `SPEEDY_ENGINE`) forces one. Build it with
 `cmake -S engines/one -B build-one -G Ninja -DCMAKE_CUDA_ARCHITECTURES=86 && cmake --build build-one`
 (75 for RTX 20, 86 for RTX 30, 89 for RTX 40, 120 for RTX 50).
 

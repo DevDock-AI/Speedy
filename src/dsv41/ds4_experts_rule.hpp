@@ -1,4 +1,4 @@
-// Strata. Experts per word: the "faster mode" rule of the DeepSeek V4.1 engine.  Header only, no GPU code (tests/dsv41/experts_rule_test.cpp).
+// Speedy. Experts per word: the "faster mode" rule of the DeepSeek V4.1 engine.  Header only, no GPU code (tests/dsv41/experts_rule_test.cpp).
 //
 // The model routes every word to its top 6 experts.  On a PC with a small graphics card the CPU lane and the SSD set the speed, and
 // each expert dropped saves their bytes: the router's top N are kept and their weights renormalised (the same selection the full
@@ -11,7 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::ds4 {
+namespace speedy::ds4 {
 
 // DS4_DEFAULTS=026: the master switch.  Every default the DeepSeek engine changed since v0.2.6 goes back to what v0.2.6 did, so "off" in the app's
 // "DeepSeek speed-ups" really is version 0.2.6.  Each rule below takes `v026` (the engine passes defaults_026()); an explicit per-feature variable or
@@ -56,8 +56,8 @@ inline int experts_per_word(int requested, uint64_t vram_bytes, int model_k, boo
 // Alloc failure halves the chunk at load (4096 -> 2048 -> 1024 ...), KV and score buffers are allocated whole at the full --max-context.
 constexpr uint64_t kChunk4096MinVram = 10ull << 30;
 constexpr uint64_t kChunkInPlace4096Below = 16ull << 30;
-// own_default: a run with tp 1 and no --threads (`strata launch` writes --tp 1 for 4 or more AMD cards); multi_tp: two or more cards, tp above 1
-// and no `--threads on` (the engine's own default tp is 2, and `strata launch` writes --tp 2 for 2-3 cards); gpu_share: the share of the
+// own_default: a run with tp 1 and no --threads (`speedy launch` writes --tp 1 for 4 or more AMD cards); multi_tp: two or more cards, tp above 1
+// and no `--threads on` (the engine's own default tp is 2, and `speedy launch` writes --tp 2 for 2-3 cards); gpu_share: the share of the
 // routed experts the cards can hold (1 = all);
 // gguf_copy: a GGUF pack with --mmap-experts off; file_experts: the experts stay in the files; hip: a HIP build; min_vram_bytes: the
 // smallest card; big: the chunk of the streamed case (the engine's kVlRows, 8192)
@@ -65,7 +65,7 @@ inline int prefill_chunk_default(bool own_default, double gpu_share, bool gguf_c
                                  int big = 8192, bool multi_tp = false, bool v026 = false) {
     if (v026) multi_tp = false;   // 0.2.6: the 1024 chunk for a --tp 1 run only
     // The cards hold most of the experts: the small chunk is the measured one.  Two datapoints, both on 4 x R9700: with `--tp 1` (what
-    // `strata launch` writes for 4 or more AMD cards), share 0.86: 1024 370 against 214 tok/s at 8192; and with the engine's own default tp
+    // `speedy launch` writes for 4 or more AMD cards), share 0.86: 1024 370 against 214 tok/s at 8192; and with the engine's own default tp
     // (2, pairs of cards, nothing written), where the rule used to fall through to 2048/8192: 2.25 bpw, --dspark auto, ids 5705e1164a, 8K
     // warm prompts 1024 -> 1247 ppts against 690 at 8192, decode unchanged.  So a multi-card tp run takes it too.  One card with the default
     // tp, `--threads on` (it stalled at the first 8K prompt in the 4-card runs) and a system that is not RDNA4 keep their old defaults: not measured with 1024.
@@ -154,7 +154,7 @@ inline int experts_test_override(int chosen, int model_k) {
 }
 
 
-// The base of the attention slab, MB of q (rows = MB / the heads' width, rounded to 64): STRATA_DS4_A_MB when given; 0.2.6 and a discrete card 8 MB;
+// The base of the attention slab, MB of q (rows = MB / the heads' width, rounded to 64): SPEEDY_DS4_A_MB when given; 0.2.6 and a discrete card 8 MB;
 // a unified-memory GPU 32 MB (main's 3133160ed, Strix Halo).
 inline size_t attn_slab_base_mb(bool unified, size_t env_mb, bool v026 = false) {
     if (env_mb != 0) return env_mb;
@@ -182,7 +182,7 @@ inline bool fast_attn_default(int env, bool gfx12, bool v026 = false) {
     return !v026 && gfx12;
 }
 
-// The drafter's cumulative confidence cut (STRATA_DS4_DSPARK_CUM, a request's dspark_cum): the variable when set; 0.2.6: 0; 0.2.7: 0.5 on gfx1200 / gfx1201.
+// The drafter's cumulative confidence cut (SPEEDY_DS4_DSPARK_CUM, a request's dspark_cum): the variable when set; 0.2.6: 0; 0.2.7: 0.5 on gfx1200 / gfx1201.
 inline float dspark_cum_value(bool has_env, float env_value, bool gfx12, bool v026 = false) {
     if (has_env) return env_value;
     return !v026 && gfx12 ? 0.5f : 0.0f;
@@ -213,10 +213,10 @@ inline int head_per_default(bool v026 = false) { return v026 ? 4 : 8; }
 inline bool markov_head_q8_default(bool v026 = false) { return !v026; }
 // The gate/up tiles read the layer's F16 copy of the activations (0.2.7, bit-identical) or the F32 rows (0.2.6).
 inline bool gate_up_x16_default(bool v026 = false) { return !v026; }
-// STRATA_DENSE_PFGEMM (the RDNA3 WMMA dense GEMM before hipBLAS; -1 unset, else 0 / 1): 0.2.6 did not have it.
+// SPEEDY_DENSE_PFGEMM (the RDNA3 WMMA dense GEMM before hipBLAS; -1 unset, else 0 / 1): 0.2.6 did not have it.
 inline bool dense_pfgemm_default(int env, bool v026 = false) {
     if (env >= 0) return env != 0;
     return !v026;
 }
 
-}  // namespace strata::ds4
+}  // namespace speedy::ds4

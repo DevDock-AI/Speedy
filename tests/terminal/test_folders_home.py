@@ -1,4 +1,4 @@
-"""strata_control/folders.problem: a system folder is refused, except inside the running user's own home (root's /root included)."""
+"""speedy_control/folders.problem: a system folder is refused, except inside the running user's own home (root's /root included)."""
 from __future__ import annotations
 
 import os
@@ -7,14 +7,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import folders
+from speedy_control import folders
 
 
 class OwnHome(unittest.TestCase):
     def test_a_system_folder_is_still_refused(self):
         root = folders._system_roots()[0]
         with mock.patch.dict(os.environ, {"HOME": tempfile.gettempdir(), "USERPROFILE": tempfile.gettempdir()}):
-            p = folders.problem(str(Path(root) / "strata-models"))
+            p = folders.problem(str(Path(root) / "speedy-models"))
         self.assertIsNotNone(p)
         self.assertIn("system folder", p[0])
 

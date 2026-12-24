@@ -1,4 +1,4 @@
-// engine/src/inkling2/cuda/ink_cmp_rescat.cuh - opt-in sm_80 depth-mix + concat RMS kernels for small M (STRATA_INK_CMP)
+// engine/src/inkling2/cuda/ink_cmp_rescat.cuh - opt-in sm_80 depth-mix + concat RMS kernels for small M (SPEEDY_INK_CMP)
 //
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
@@ -7,7 +7,7 @@
 // D/4 threads per CTA, one float4 per thread and state, states in registers, softmax on one warp.
 #pragma once
 #include <cstdlib>
-namespace strata { namespace ink { namespace cmpres {
+namespace speedy { namespace ink { namespace cmpres {
 constexpr int kMaxW = 18;
 __device__ __forceinline__ float wsum(float x) {
 #pragma unroll
@@ -109,7 +109,7 @@ __device__ __forceinline__ void mix_reg2(const DepthStatePtrs& da, const float* 
 __global__ void __launch_bounds__(576) k_attn_res_3x_cat_rms(DepthStatePtrs stp, const float* __restrict__ q_res, bool is_swa, DepthStatePtrs bst,
                                                              const float* __restrict__ q_msg, float* __restrict__ mixed_out, float* __restrict__ msgs_out,
                                                              float* __restrict__ cat3_out, int M, int D) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     __shared__ float sred[kMaxW][16];
@@ -133,7 +133,7 @@ __global__ void __launch_bounds__(576) k_attn_res_3x_cat_rms(DepthStatePtrs stp,
 }
 __global__ void __launch_bounds__(576) k_mlp_res_cat_rms(DepthStatePtrs stp, const float* __restrict__ q_mlp, const float* __restrict__ msg_m,
                                                          float* __restrict__ moe_in_out, float* __restrict__ cat_out, int M, int D) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     __shared__ float sred[kMaxW][16];

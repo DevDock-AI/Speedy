@@ -1244,7 +1244,7 @@ void Glm5Model::prefill_cap(int T, const char* why) {
     S->T = T;
 }
 
-// Strata's lend cap, settled once the RAM tier exists (prefill_setup sized the chunk with its 90): 90% of the pool's
+// Speedy's lend cap, settled once the RAM tier exists (prefill_setup sized the chunk with its 90): 90% of the pool's
 // slots when at least 90% of this card's expert bytes are held pinned - in the VRAM pool or the RAM tier, whose copies
 // are DMA - else 85% (the rest comes from the disk through host copies, the limit there: lending more only streams
 // more through them)
@@ -1406,14 +1406,14 @@ bool Glm5Model::prefill_setup(std::string& err) {
                      f16_why.substr(0, 400).c_str());
     }
     const size_t ws_bytes = kPfWorkspace;
-    // ---- the chunk T, as Strata's --prefill (the config's args; MAYA_GLM_PREFILL, unset = auto).  `auto`: the
+    // ---- the chunk T, as Speedy's --prefill (the config's args; MAYA_GLM_PREFILL, unset = auto).  `auto`: the
     // largest chunk on the 256-token grid, up to 32768 on one GPU and 8192 on a split (each the faster there: one V100,
     // 26K-token prompts 559 tok/s at 32768 against 367 at 8192; two V100s 709 at 8192 against 551 at 32768), whose
     // buffers the expert pool fast_setup carves next can lend.
-    // The pool lends at most MAYA_PREFILL_LEND_PCT of its slots - Strata's 90 when at least 90% of the expert bytes
+    // The pool lends at most MAYA_PREFILL_LEND_PCT of its slots - Speedy's 90 when at least 90% of the expert bytes
     // are held pinned (the copies are DMA), 85 when host copies are the limit; that share is known once the RAM tier
     // exists, so the chunk is sized with 90 here and prefill_settle() takes it down to 85's when the share falls short
-    // - and keeps every layer a route's experts and the spares (fast_setup's floor).  The prestage buffer is Strata's
+    // - and keeps every layer a route's experts and the spares (fast_setup's floor).  The prestage buffer is Speedy's
     // ring and comes out of the same loan: the chunk is the largest that leaves it whole, else the largest that leaves
     // it 16 slots, else none.  A number N: chunks of N tokens, halved until the pool can lend them (only the floor
     // applies - the operator's number).  A split reads in its smallest part's chunk (load_pack_split).
@@ -1436,7 +1436,7 @@ bool Glm5Model::prefill_setup(std::string& err) {
     const int64_t keep = Glm5Model::pool_keep(g.n_exp_used);
     if (getenv("MAYA_GLM_PREFILL_KEEP") != nullptr)
         std::fprintf(stderr, "glm prefill: CUDA%d the pool keeps %lld slots a layer while a prompt runs "
-                             "(MAYA_GLM_PREFILL_KEEP; the floor is %d, Strata's is %d)\n",
+                             "(MAYA_GLM_PREFILL_KEEP; the floor is %d, Speedy's is %d)\n",
                      dev_, (long long) keep, g.n_exp_used + gf::kSpares, g.n_exp_used + gf::kSpares + 2);
     size_t avail = part_budget(dev_free, dev_total, (size_t) keep * stride_sum, stride_max).avail;
     // ... less the prompt path's MMQ scratch pool: fast_setup sizes the expert pool without it, so the lendable the
@@ -1505,7 +1505,7 @@ bool Glm5Model::prefill_setup(std::string& err) {
             if (T < kPreMinT || gstride == 0) return ring_max;   // (a chunk this short carves no prestage buffer)
             return std::min<int64_t>(ring_max, (int64_t) ((lendable - nr - 256) / gstride));
         };
-        // Strata's biggest_chunk: every test rises with T, so the largest chunk that passes is a bisection on the grid.
+        // Speedy's biggest_chunk: every test rises with T, so the largest chunk that passes is a bisection on the grid.
         // A test for a prestage buffer (floor > 0) is searched from kPreMinT up: a shorter chunk carves none, so it
         // "passed" any floor, the test was not monotonic there, and a card whose pool could not hold the whole ring
         // beside a 1024-token chunk got 768-token chunks with no ring at all instead of the largest chunk with a part

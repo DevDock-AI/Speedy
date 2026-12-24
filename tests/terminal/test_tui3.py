@@ -9,10 +9,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch import runner as R
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import LaunchError, Runner
+from speedy_cli.launch import settings as S
+from speedy_cli.launch import runner as R
+from speedy_cli.launch.catalog import Catalog
+from speedy_cli.launch.runner import LaunchError, Runner
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 
@@ -40,8 +40,8 @@ class FailedStart(unittest.TestCase):
             srv.listen(1)
             port = srv.getsockname()[1]
             r = self.runner(port)
-            with mock.patch("strata_control.runtime.status", return_value={"state": "stopped"}), \
-                 mock.patch("strata_control.runtime.start", side_effect=AssertionError("must not start")):
+            with mock.patch("speedy_control.runtime.status", return_value={"state": "stopped"}), \
+                 mock.patch("speedy_control.runtime.start", side_effect=AssertionError("must not start")):
                 with self.assertRaises(LaunchError) as cm:
                     r.start()
         self.assertIn(f"Port {port} is already in use by another program.", cm.exception.text)
@@ -50,13 +50,13 @@ class FailedStart(unittest.TestCase):
     def test_the_cause_comes_from_this_attempts_server_log_not_the_old_engine_log(self):
         engine = self.base / "engine.log"
         server = self.base / "srv.log"
-        engine.write_text("strata verify: captured the 2-token window\nlong ago error: old cause\n")
+        engine.write_text("speedy verify: captured the 2-token window\nlong ago error: old cause\n")
         server.write_text("")
         cfg = self.base / "cfg.json"
         cfg.write_text(json.dumps({"log": str(engine)}))
         marks = {str(engine): engine.stat().st_size, str(server): 0}
         with open(server, "a") as f:
-            f.write("server.py: error: port 8190 is already in use - is Strata (or another server) already running?\n")
+            f.write("server.py: error: port 8190 is already in use - is Speedy (or another server) already running?\n")
         text, nxt = R.explain_engine_exit({"state": "failed", "error": "server_exited", "engine_exit_code": 2}, cfg, marks=marks, server_log=server)
         self.assertIn("Port 8190 is already in use by another program.", text)
         self.assertIn("--port 8191", nxt)
@@ -76,11 +76,11 @@ class FailedStart(unittest.TestCase):
         r = self.runner()
         r.config_path = None
         calls = []
-        with mock.patch("strata_control.runtime.status", return_value={"state": "stopped"}), \
+        with mock.patch("speedy_control.runtime.status", return_value={"state": "stopped"}), \
              mock.patch.object(Runner, "check_port_free"), \
-             mock.patch("strata_control.runtime.start", return_value={"ok": False, "state": "failed", "error": "server_exited", "engine_exit_code": 2}), \
-             mock.patch("strata_control.runtime.stop", side_effect=lambda n, timeout=0: calls.append(("stop", n))), \
-             mock.patch("strata_control.runtime.cleanup", side_effect=lambda n=None: calls.append(("cleanup", n))):
+             mock.patch("speedy_control.runtime.start", return_value={"ok": False, "state": "failed", "error": "server_exited", "engine_exit_code": 2}), \
+             mock.patch("speedy_control.runtime.stop", side_effect=lambda n, timeout=0: calls.append(("stop", n))), \
+             mock.patch("speedy_control.runtime.cleanup", side_effect=lambda n=None: calls.append(("cleanup", n))):
             with self.assertRaises(LaunchError):
                 r.start()
         self.assertEqual(calls, [("stop", "launch-gyro"), ("cleanup", "launch-gyro")])
@@ -88,18 +88,18 @@ class FailedStart(unittest.TestCase):
     def test_a_start_that_raises_also_ends_its_host(self):
         r = self.runner()
         calls = []
-        with mock.patch("strata_control.runtime.status", return_value={"state": "stopped"}), \
+        with mock.patch("speedy_control.runtime.status", return_value={"state": "stopped"}), \
              mock.patch.object(Runner, "check_port_free"), \
-             mock.patch("strata_control.runtime.start", side_effect=RuntimeError("runtime host failed to start")), \
-             mock.patch("strata_control.runtime.stop", side_effect=lambda n, timeout=0: calls.append("stop")), \
-             mock.patch("strata_control.runtime.cleanup", side_effect=lambda n=None: calls.append("cleanup")):
+             mock.patch("speedy_control.runtime.start", side_effect=RuntimeError("runtime host failed to start")), \
+             mock.patch("speedy_control.runtime.stop", side_effect=lambda n, timeout=0: calls.append("stop")), \
+             mock.patch("speedy_control.runtime.cleanup", side_effect=lambda n=None: calls.append("cleanup")):
             with self.assertRaises(LaunchError):
                 r.start()
         self.assertEqual(calls, ["stop", "cleanup"])
 
 
 class FolderChangeMovesNothing(unittest.TestCase):
-    """The Folder step text: changing the folder never moves the models Strata already keeps (only --move-data / strata models move do)."""
+    """The Folder step text: changing the folder never moves the models Speedy already keeps (only --move-data / speedy models move do)."""
 
     def setUp(self):
         self.home = Home().__enter__()
@@ -118,14 +118,14 @@ class FolderChangeMovesNothing(unittest.TestCase):
         import io
         import setup
         base = self.home.base
-        old, new, root = base / "old-data", base / "new-data", base / "Strata"
+        old, new, root = base / "old-data", base / "new-data", base / "Speedy"
         root.mkdir()
         weights = old / "models" / "Q2_0" / "w.gguf"
         weights.parent.mkdir(parents=True)
         weights.write_bytes(b"x" * 100)
         env = {"APPDATA": str(base / "appdata"), "XDG_CONFIG_HOME": str(base / "appdata")}
         with mock.patch.dict(os.environ, env), mock.patch.object(setup, "ROOT", root), mock.patch.object(setup, "_CONTROL_HOME", None):
-            os.environ.pop("STRATA_SETTINGS_FILE", None)
+            os.environ.pop("SPEEDY_SETTINGS_FILE", None)
             setup.settings_path().parent.mkdir(parents=True, exist_ok=True)
             setup.settings_path().write_text(json.dumps({"data_dir": str(old), "installs": []}), encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
@@ -188,9 +188,9 @@ class SaveWaitsForRestartAnswer(unittest.TestCase):
 
     def test_the_save_screen_no_longer_writes_the_preset_itself(self):
         import asyncio
-        from strata_cli.launch import store
+        from speedy_cli.launch import store
         from tests.terminal.test_launch_tui import Base, FakeRunner, press, make_ctx
-        from strata_cli.launch.app import LaunchApp
+        from speedy_cli.launch.app import LaunchApp
 
         class Case(Base):
             def runTest(self):
@@ -206,7 +206,7 @@ class SaveWaitsForRestartAnswer(unittest.TestCase):
                 seen["presets_during_run"] = [p.name for p in store.list_presets()]
                 return super().run(start)
 
-        with mock.patch("strata_cli.launch.app.Runner", Holding):
+        with mock.patch("speedy_cli.launch.app.Runner", Holding):
             async def go():
                 app = LaunchApp(make_ctx())
                 async with app.run_test(size=(110, 34)) as pilot:
@@ -227,7 +227,7 @@ class DraftingOffConfig(unittest.TestCase):
     BASE = {"args": ["--model", "m.gguf", "--mtp", "C:/x/mtp", "--spec-min-p", "0.5", "--batch-mtp", "--max-context", "32768"], "exe": "x"}
 
     def derive(self, base, **kw):
-        from strata_control import tune_knobs
+        from speedy_control import tune_knobs
         s = S.LaunchSettings(family="gyro", model="Gyro-S", context=32768, **kw)
         return R.derive_config(base, s, bool_flags=tune_knobs.BOOL_FLAGS)
 

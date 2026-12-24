@@ -1,4 +1,4 @@
-"""Full chat records for drafter tuning (STRATA_CHAT_LOG_DIR=<dir>; unset: off).  LOCAL FILES ONLY: they hold the whole
+"""Full chat records for drafter tuning (SPEEDY_CHAT_LOG_DIR=<dir>; unset: off).  LOCAL FILES ONLY: they hold the whole
 conversation, thinking included.  The directory must be the server user's own, mode 0700; files are 0600.
 
 A record joins its draft stats line by `id`.  Layout: DIR/seg-<time>-<pid>-<n>/chats.jsonl (one line per reply) and
@@ -22,9 +22,9 @@ import stat
 import sys
 import time
 
-ENV = "STRATA_CHAT_LOG_DIR"
-ENV_MAX_GIB = "STRATA_CHAT_LOG_MAX_GIB"         # all segments together (default 8): the oldest go first
-ENV_FREE_GIB = "STRATA_CHAT_LOG_FREE_GIB"       # nothing is written with less disk free than this (default 30)
+ENV = "SPEEDY_CHAT_LOG_DIR"
+ENV_MAX_GIB = "SPEEDY_CHAT_LOG_MAX_GIB"         # all segments together (default 8): the oldest go first
+ENV_FREE_GIB = "SPEEDY_CHAT_LOG_FREE_GIB"       # nothing is written with less disk free than this (default 30)
 SEG_BYTES = 256 << 20
 GROUP = 32                                      # refs per list chunk
 IDS_CHUNK = 2048
@@ -95,6 +95,11 @@ class Redactor:
                     out[self.text(k)] = self.walk(v, depth + 1)
             return out
         return x
+
+
+def image_text(text) -> bool:
+    """The text of a tool call, or a tool's name, that belongs to image generation: kept out of every log."""
+    return isinstance(text, str) and _IMAGE_TOOL.search(text) is not None
 
 
 def image_job(req: dict, output: str) -> bool:

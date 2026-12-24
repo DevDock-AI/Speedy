@@ -1,4 +1,4 @@
-// Strata. Which way the DeepSeek V4.1 engine reads a prompt: the chunked pass (the "flow": each chunk goes through every layer at
+// Speedy. Which way the DeepSeek V4.1 engine reads a prompt: the chunked pass (the "flow": each chunk goes through every layer at
 // once, the experts the GPUs do not hold streamed to the GPU once a chunk) or windows of 16 tokens (the CPU lane computes the experts
 // it holds, for every window again).  The choice is the prompt's length against one number, the same on every box and in every session,
 // so a prompt always takes the same path and gives the same bits (the two paths round differently).
@@ -13,7 +13,7 @@
 
 #include <cstdlib>
 
-namespace strata::ds4 {
+namespace speedy::ds4 {
 
 constexpr int kPromptFlowMin = 96;   // tokens from which a prompt goes through the chunked pass
 
@@ -26,4 +26,4 @@ inline int prompt_flow_min(const char* env) {
 
 inline bool prompt_uses_flow(int tokens, int flow_min) { return tokens >= flow_min; }
 
-}  // namespace strata::ds4
+}  // namespace speedy::ds4

@@ -1,9 +1,9 @@
 {
-  "name": "strata",
+  "name": "speedy",
   "private": true,
   "version": "0.2.7",
   "type": "module",
-  "description": "Strata \u2014 local AI, tuned to one model. Web shell + engine host.",
+  "description": "Speedy \u2014 local AI, tuned to one model. Web shell + engine host.",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:web": "vite",

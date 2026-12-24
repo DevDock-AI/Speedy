@@ -1,4 +1,4 @@
-/** Shared shapes for the Strata host API. Mirrors server/types.d.ts. */
+/** Shared shapes for the Speedy host API. Mirrors server/types.d.ts. */
 
 export type CheckState = 'pass' | 'warn' | 'fail';
 export interface SoftwareUpdate {
@@ -11,7 +11,7 @@ export interface SoftwareUpdate {
   /** The technical reason behind `message`, shown only behind the Details disclosure. */
   details?: string;
 }
-export interface UpdateCheckResult { checkedAt: string; strata: SoftwareUpdate; engine: SoftwareUpdate }
+export interface UpdateCheckResult { checkedAt: string; speedy: SoftwareUpdate; engine: SoftwareUpdate }
 
 export interface HardwareCheck {
   id: 'gpu' | 'memory' | 'cpu' | 'storage';

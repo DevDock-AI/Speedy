@@ -43,14 +43,14 @@ def main() -> int:
                 continue
             base = json.loads(preset.read_text(encoding="utf-8"))
             cfg = sq.fill_preset(base, ROOT, models, ROOT / "logs", ["GPU-a", "GPU-b"], True,
-                                 ROOT / "build-qwen4" / "strata.exe", q)
+                                 ROOT / "build-qwen4" / "speedy.exe", q)
             check_paths(sq.use_mtp_ft(cfg, models), f"qwen4 {q} {preset.name}", models)
             n += 1
         for cards in ([("GPU-a", 12.0)], [("GPU-a", 12.0), ("GPU-b", 8.0)]):
             p = sq.plan_any(cards, q, "1m", 64.0)
             cfg = sq.fill_preset(sq.generate_preset(json.loads(sq.base_preset(q, "1m").read_text(encoding="utf-8")), p),
                                  ROOT, models, ROOT / "logs", [u for u, _ in cards], True,
-                                 ROOT / "build-qwen4" / "strata.exe", q)
+                                 ROOT / "build-qwen4" / "speedy.exe", q)
             check_paths(sq.use_mtp_ft(cfg, models), f"qwen4 {q} generated {len(cards)}", models)
             n += 1
     for f in sorted((ROOT / "configs" / "inkling").glob("*.json")):

@@ -1,6 +1,6 @@
-// ink_metal_main.cpp - strata-inkling-metal: High-Speed Apple Silicon Metal Runner for Inkling-2-Mini (.strata v1.1)
+// ink_metal_main.cpp - speedy-inkling-metal: High-Speed Apple Silicon Metal Runner for Inkling-2-Mini (.strata v1.1)
 // Supports:
-//   --version, --info FILE.strata [--vision FILE], --selfcheck, --bench, --spec-check
+//   --version, --info FILE.speedy [--vision FILE], --selfcheck, --bench, --spec-check
 //   --parallel 1|4|8|32|64, --draft auto|dspark|off, --vision FILE, --image FILE, --serve
 // 100% MIT clean-room implementation.
 #include <algorithm>
@@ -116,15 +116,15 @@ static int print_info(const std::string& path, const std::string& vis_path) {
     uint8_t frame[4096];
     if (::pread(fd, frame, 4096, 0) != 4096) { ::close(fd); return 1; }
     std::string mjson, err;
-    strata::artifact::StrataHeader shdr;  // either header layout (4 KiB or 16 KiB aligned): strata_layout.hpp
+    speedy::artifact::SpeedyHeader shdr;  // either header layout (4 KiB or 16 KiB aligned): speedy_layout.hpp
     struct stat sst{};
     if (::fstat(fd, &sst) != 0 ||
-        !strata::artifact::strata_parse_header_frame(frame, 4096, (uint64_t)sst.st_size, shdr, err)) {
+        !speedy::artifact::speedy_parse_header_frame(frame, 4096, (uint64_t)sst.st_size, shdr, err)) {
         fprintf(stderr, "%s\n", err.c_str());
         ::close(fd);
         return 1;
     }
-    const strata::artifact::StrataSectionEntry s0 = shdr.sections[0];
+    const speedy::artifact::SpeedySectionEntry s0 = shdr.sections[0];
     // Read section 0
     std::vector<uint8_t> raw(s0.byte_length);
     if (::pread(fd, raw.data(), raw.size(), (off_t)s0.file_offset) != (ssize_t)raw.size()) { ::close(fd); return 1; }
@@ -464,7 +464,7 @@ int main(int argc, char** argv) {
             if (i + 1 >= argc) { fprintf(stderr, "missing value for %s\n", a.c_str()); exit(2); }
             return argv[++i];
         };
-        if (a == "--version") { printf("strata-inkling %s\n", INK_VERSION); return 0; }
+        if (a == "--version") { printf("speedy-inkling %s\n", INK_VERSION); return 0; }
         else if (a == "--info") {
             std::string f = nxt(), vp;
             for (int j = i + 1; j < argc; ++j) if (std::string(argv[j]) == "--vision" && j + 1 < argc) vp = argv[j + 1];
@@ -497,7 +497,7 @@ int main(int argc, char** argv) {
     }
 
     if (model_path.empty()) {
-        fprintf(stderr, "usage: strata-inkling-metal --model FILE.strata [--vision V.strata] [--selfcheck|--spec-check|--bench|--par-sweep] [--parallel N] [--draft auto|dspark|off]\n");
+        fprintf(stderr, "usage: speedy-inkling-metal --model FILE.speedy [--vision V.speedy] [--selfcheck|--spec-check|--bench|--par-sweep] [--parallel N] [--draft auto|dspark|off]\n");
         return 2;
     }
 

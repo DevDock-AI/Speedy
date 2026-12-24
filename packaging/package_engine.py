@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Make a local, unpublished engine package for the component folder (strata_control/engine_component.py).
+"""Make a local, unpublished engine package for the component folder (speedy_control/engine_component.py).
 
-    python packaging/package_engine.py --src <folder with strata[.exe] and its libraries> --backend cuda \
+    python packaging/package_engine.py --src <folder with speedy[.exe] and its libraries> --backend cuda \
         --version 0.1.45 --out <components>/engine --arch sm_86 --arch compute_89 \
         --min-driver nvidia=580.65 [--build-id <id>] [--platform linux-x86_64] [--tree] [--include GLOB ...]
 
@@ -14,10 +14,10 @@ checks and starts; it is not signed, not published, and nothing here uploads it.
 (`engine_component.register_signature_verifier`); `--sign-with` is deliberately absent until then.
 
 Files taken from --src, by default: the entrypoint, every `*.dll` / `*.so` / `*.so.*` / `*.dylib` / `*.metallib`
-beside it, `BUILD.json`, `LICENSE*`, the picture reader `strata-vision[.exe]` when the build has one (without it the
+beside it, `BUILD.json`, `LICENSE*`, the picture reader `speedy-vision[.exe]` when the build has one (without it the
 engine answers text only: setup.py Control mode keeps the person's picture choice only when it is there) and the DeepSeek-V4.1
-engine `strata-dsv41[.exe]` (setup.py dsv41_exe() looks for it beside the engine; `--require-dsv41` refuses a package without it). `--include GLOB` (repeatable, relative to --src, `**` allowed) adds more, for
-example `strata-vision.exe`, `strata-device.exe` or `rocm/**`. `--tree` takes every regular file under --src (the HIP
+engine `speedy-dsv41[.exe]` (setup.py dsv41_exe() looks for it beside the engine; `--require-dsv41` refuses a package without it). `--include GLOB` (repeatable, relative to --src, `**` allowed) adds more, for
+example `speedy-vision.exe`, `speedy-device.exe` or `rocm/**`. `--tree` takes every regular file under --src (the HIP
 package ships a `rocm/` tree of kernels). Symlinks are never followed or copied.
 """
 
@@ -40,11 +40,11 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import binary_deps  # noqa: E402
-from strata_control import engine_component as ec  # noqa: E402
-from strata_control.components import BACKEND_MATRIX, host_platform  # noqa: E402
+from speedy_control import engine_component as ec  # noqa: E402
+from speedy_control.components import BACKEND_MATRIX, host_platform  # noqa: E402
 
 
-DSV41_EXE = "strata-dsv41"
+DSV41_EXE = "speedy-dsv41"
 
 
 def sha256(path: Path) -> str:
@@ -58,11 +58,11 @@ def sha256(path: Path) -> str:
 def wanted(path: Path) -> bool:
     name = path.name.lower()
     return (name.endswith((".dll", ".so", ".dylib", ".metallib")) or ".so." in name or name == "build.json"
-            or name.startswith("license") or name in ("strata-vision", "strata-vision.exe", "strata-vision-hip", "strata-vision-hip.exe",
+            or name.startswith("license") or name in ("speedy-vision", "speedy-vision.exe", "speedy-vision-hip", "speedy-vision-hip.exe",
                                                        DSV41_EXE, DSV41_EXE + ".exe"))   # the picture readers (CPU, AMD GPU) and the DeepSeek-V4.1 engine beside the engine
 
 
-READER_NAMES = ("strata-vision", "strata-vision.exe")
+READER_NAMES = ("speedy-vision", "speedy-vision.exe")
 
 
 def _arch_numbers(value) -> set[int]:
@@ -82,7 +82,7 @@ def check_picture_reader(src: Path, backend: str, target: str, archs: tuple[str,
     """The picture reader of a package must run on every card and Mac the package does (tools tests: I1, I2, #3669, #3697).
 
     * CUDA package with a reader: BUILD.json (beside the engine) must list `vision_archs`, and every `sm_NN` the package carries
-      code for must be there. A reader reused from an older build (the Windows zips' strata-vision.exe, unchanged since 0.1.44, had no
+      code for must be there. A reader reused from an older build (the Windows zips' speedy-vision.exe, unchanged since 0.1.44, had no
       sm_60) stops with "device kernel image is invalid" on a Pascal card while the engine runs. Refused, unless allow_stale.
     * macOS package without a reader: refused (a Mac with this package cannot read a picture), unless allow_none.
     * CUDA package without a reader: allowed (text-only), reported in the returned notes so the build log says it.
@@ -92,7 +92,7 @@ def check_picture_reader(src: Path, backend: str, target: str, archs: tuple[str,
     if target.startswith("macos"):
         if reader is None and not allow_none:
             raise SystemExit("refusing to package the macOS engine without its picture reader: a Mac with this package could not read "
-                             "a picture (#3697). Build it with packaging/build_vision_mac.sh and copy strata-vision beside strata "
+                             "a picture (#3697). Build it with packaging/build_vision_mac.sh and copy speedy-vision beside speedy "
                              "(or give --no-picture-reader to ship a text-only package on purpose).")
         if reader is None:
             notes.append("no picture reader in this macOS package: pictures are off for it")
@@ -124,7 +124,7 @@ def check_picture_reader(src: Path, backend: str, target: str, archs: tuple[str,
 
 def stamp_vision_archs(stage: Path, archs: str) -> None:
     """Record the architectures the picture reader in `stage` was built for as BUILD.json `vision_archs` (the build recipes for Windows
-    call this after building strata-vision.exe; check_picture_reader compares it with the package's archs)."""
+    call this after building speedy-vision.exe; check_picture_reader compares it with the package's archs)."""
     path = stage / "BUILD.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
@@ -159,7 +159,7 @@ def select(src: Path, entrypoint: str, *, tree: bool, include: list[str]) -> lis
         if tree or (top_level and wanted(path)) or any(fnmatch.fnmatch(rel, pattern) for pattern in include):
             chosen.add(rel)
     for path in sorted((src / "tuning").glob("*.txt")) if (src / "tuning").is_dir() else []:
-        if path.is_file() and not path.is_symlink():      # the hipBLASLt tuning tables of an AMD package (strata_control/hipblaslt_tuning.py)
+        if path.is_file() and not path.is_symlink():      # the hipBLASLt tuning tables of an AMD package (speedy_control/hipblaslt_tuning.py)
             chosen.add(path.relative_to(src).as_posix())
     chosen.discard(entrypoint)
     return [entrypoint] + sorted(chosen)
@@ -179,13 +179,13 @@ def build(src: Path, backend: str, version: str, target: str, out: Path, *, entr
         # #3503: the cuda12 package is what the feed and docs/DOCKER.md offer to GTX 10 / P100 / V100; one built for
         # sm_75 and up starts a restart loop on those cards ("this PC's GPU is sm_60")
         raise SystemExit("refusing to package the cuda12 engine without sm_60, sm_61 or sm_70: it is the Pascal and Volta build "
-                         "(CUDA 12.9, -DSTRATA_EXPERIMENTAL_SM60=ON, --arch sm_60 --arch sm_61 --arch sm_70 ...; see packaging/build_cuda_linux.sh)")
+                         "(CUDA 12.9, -DSPEEDY_EXPERIMENTAL_SM60=ON, --arch sm_60 --arch sm_61 --arch sm_70 ...; see packaging/build_cuda_linux.sh)")
     if backend == "hip":
-        from strata_control import hipblaslt_tuning
+        from speedy_control import hipblaslt_tuning
         problems = hipblaslt_tuning.check_stage(src, archs)
         if problems:
             raise SystemExit("refusing to package the AMD engine:\n  " + "\n  ".join(problems))
-    entrypoint = entry or ("strata.exe" if target.startswith("windows") else "strata")
+    entrypoint = entry or ("speedy.exe" if target.startswith("windows") else "speedy")
     if not (src / entrypoint).is_file():
         raise SystemExit(f"{src / entrypoint} does not exist")
     if check_reader:                       # the release recipes and the CLI ask for it; the library call keeps its old behaviour
@@ -193,8 +193,8 @@ def build(src: Path, backend: str, version: str, target: str, out: Path, *, entr
                                          allow_none=allow_no_reader):
             print("note: " + note)
     if require_dsv41 and not any((src / n).is_file() for n in (DSV41_EXE, DSV41_EXE + ".exe")):
-        raise SystemExit(f"refusing to package: {src} has no {DSV41_EXE}[.exe] (--require-dsv41); build it with -DSTRATA_BUILD_DSV41=ON "
-                         "(--target strata-dsv41) and copy it beside the engine")
+        raise SystemExit(f"refusing to package: {src} has no {DSV41_EXE}[.exe] (--require-dsv41); build it with -DSPEEDY_BUILD_DSV41=ON "
+                         "(--target speedy-dsv41) and copy it beside the engine")
     folder = out / (f"{version}-{target}-{backend}" + (f"-{variant}" if variant else ""))
     if folder.exists():
         raise SystemExit(f"{folder} already exists; remove it first (packages are immutable)")
@@ -222,7 +222,7 @@ def build(src: Path, backend: str, version: str, target: str, out: Path, *, entr
             manifest["notes"] = notes
         (staging / ec.MANIFEST).write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
         if os.name != "nt":
-            for exe_name in (entrypoint, DSV41_EXE, "strata-vision", "strata-vision-hip"):      # the programs setup starts: executable in the tar
+            for exe_name in (entrypoint, DSV41_EXE, "speedy-vision", "speedy-vision-hip"):      # the programs setup starts: executable in the tar
                 if (staging / exe_name).is_file():
                     (staging / exe_name).chmod(0o755)
         ec.verify(ec.read_manifest(staging), full=True)
@@ -307,13 +307,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--allow-lib", action="append", default=[], metavar="NAME",
                     help="an imported library that really is provided by the target system (rare; named so the check passes)")
     ap.add_argument("--require-dsv41", action="store_true",
-                    help="refuse the package when --src has no strata-dsv41[.exe] (the DeepSeek-V4.1 engine that setup.py looks for beside the engine)")
+                    help="refuse the package when --src has no speedy-dsv41[.exe] (the DeepSeek-V4.1 engine that setup.py looks for beside the engine)")
     ap.add_argument("--include", action="append", default=[], metavar="GLOB", help="more files, relative to --src")
     ap.add_argument("--stamp-vision", type=Path, metavar="STAGE", help="write --vision-archs into STAGE/BUILD.json and exit")
     ap.add_argument("--vision-archs", default="", help="with --stamp-vision: the architectures the reader was built for, e.g. '60;61;70;75;80;86;89'")
     ap.add_argument("--allow-stale-vision", action="store_true",
                     help="package a CUDA picture reader whose BUILD.json vision_archs do not cover the package's archs (it will fail on those cards)")
-    ap.add_argument("--no-picture-reader", action="store_true", help="ship a macOS package without strata-vision on purpose (pictures stay off)")
+    ap.add_argument("--no-picture-reader", action="store_true", help="ship a macOS package without speedy-vision on purpose (pictures stay off)")
     a = ap.parse_args(argv)
     if a.verify:
         try:

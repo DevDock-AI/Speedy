@@ -1,8 +1,8 @@
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/core/q4_opt.hpp"
+#include "speedy/kernels/bf16_gemv.hpp"
+#include "speedy/core/q4_opt.hpp"
 #include "s26_tsum.cuh"
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/pdl.hpp"
+#include "speedy/kernels/bf16_bits.hpp"
+#include "speedy/kernels/pdl.hpp"
 
 #include <cuda_runtime.h>
 #include <cstdlib>
@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 
 // The FP32-activation MMVF implementation below is adapted from llama.cpp
@@ -55,7 +55,7 @@ __global__ void bf16_f32_mmvf_kernel(const float* __restrict__ x, const uint16_t
     if (t < 32) partials[t] = 0.0f;
     __syncthreads();
     float acc = 0.0f;
-#ifdef STRATA_Q4_OPT   // qwen4-opt: the Qwen4-35B width (2048 inputs, 256 threads: four passes of one weight pair), the same FMAs in the same order as the loop below
+#ifdef SPEEDY_Q4_OPT   // qwen4-opt: the Qwen4-35B width (2048 inputs, 256 threads: four passes of one weight pair), the same FMAs in the same order as the loop below
     if (BLOCK_SIZE == 256 && fast != 0 && n_in == 2048) {
         uint32_t wv[4];
         float2 xv[4];
@@ -95,7 +95,7 @@ __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const u
                                           float* y_, int64_t ldy, int n_in, int n_tok,
                                           const uint16_t* __restrict__ w_aux, float* y_aux, int64_t ldy_aux, int n_main,
                                           int fast) {
-    // blocks from n_main on: the aux matrix's rows (STRATA_COMBINE_CPU's shared gate row in the router launch), each
+    // blocks from n_main on: the aux matrix's rows (SPEEDY_COMBINE_CPU's shared gate row in the router launch), each
     // the same arithmetic as its own launch
 #if defined(__HIPCC__)
     const bool aux = (int) blockIdx.x >= n_main;
@@ -103,8 +103,8 @@ __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const u
     constexpr bool aux = false;   // CUDA: the aux launch is HIP-only (the rows above are never reached)
 #endif
     const int orow = aux ? (int) blockIdx.x - n_main : (int) blockIdx.x;
-    const float* STRATA_PDL_RESTRICT x = x_;   // __restrict__ below sm_70 only (pdl.hpp, #1469)
-    float* STRATA_PDL_RESTRICT y = aux ? y_aux : y_;
+    const float* SPEEDY_PDL_RESTRICT x = x_;   // __restrict__ below sm_70 only (pdl.hpp, #1469)
+    float* SPEEDY_PDL_RESTRICT y = aux ? y_aux : y_;
     if (aux) ldy = ldy_aux;
     const int t = threadIdx.x;
     const uint16_t* row = (aux ? w_aux : w) + (size_t) orow * n_in;
@@ -127,7 +127,7 @@ __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const u
         wpre[q] = pair < n_in / 2 ? __ldg(weights2 + pair) : 0u;
     }
     pdl_wait();
-#ifdef STRATA_Q4_OPT   // qwen4-opt: the Qwen4-35B width, as in bf16_f32_mmvf_kernel
+#ifdef SPEEDY_Q4_OPT   // qwen4-opt: the Qwen4-35B width, as in bf16_f32_mmvf_kernel
     if (BLOCK_SIZE == 256 && fast != 0 && n_in == 2048) {
         float2 xin[NT][4];
 #pragma unroll
@@ -188,11 +188,11 @@ __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const u
             if (EXACT_T || k < n_tok) y[(size_t) k * ldy + orow] = acc[k];
 }
 
-// S25 (STRATA_MMVF_ROWS=1): RPB output rows per block. Each block read its row's weights once but all T activation
+// S25 (SPEEDY_MMVF_ROWS=1): RPB output rows per block. Each block read its row's weights once but all T activation
 // rows again (n_out blocks x T x n_in floats through L2 - the part that grew with T); here a block reads the
 // activations once for RPB rows. Per output, thread t still walks pairs t, t + BLOCK_SIZE, ... with the same two
 // ordered FMAs and the same warp and block reductions: bit-identical to bf16_f32_mmvf_multi_kernel.
-// S26 STRATA_LFUSE=1 (AUX): one more block computes row 0 of w_aux into y_aux[k * ldy_aux] - the same per-output
+// S26 SPEEDY_LFUSE=1 (AUX): one more block computes row 0 of w_aux into y_aux[k * ldy_aux] - the same per-output
 // code, so each aux output is bitwise what its own bf16_f32_mmvf_multi_kernel launch gave (the shared expert's gate)
 template <int BLOCK_SIZE, int NT, int RPB, bool TS = false, bool AUX = false>
 __global__ void bf16_f32_mmvf_rows_kernel(const float* __restrict__ x, int64_t ldx, const uint16_t* __restrict__ w,
@@ -237,7 +237,7 @@ __global__ void bf16_f32_mmvf_rows_kernel(const float* __restrict__ x, int64_t l
             }
         }
     }
-    if constexpr (TS) {   // S26 STRATA_TSUM=1: the RPB x NT warp sums (both stages) as transposed butterflies, bitwise the same
+    if constexpr (TS) {   // S26 SPEEDY_TSUM=1: the RPB x NT warp sums (both stages) as transposed butterflies, bitwise the same
         constexpr int V = RPB * NT, P = s26ts::pow2_ceil(V);
         const int lane = t & 31, j = s26ts::tsum_token<P>(lane);
         const bool own = lane == s26ts::tsum_lane<P>(j) && j < V;
@@ -288,8 +288,8 @@ void launch_rows(const float* x, int64_t ldx, const uint16_t* w, float* y, int64
                  cudaStream_t st, const uint16_t* w_aux = nullptr, float* y_aux = nullptr, int64_t ldy_aux = 0) {
     constexpr int RPB = 4;
     const unsigned nb = (unsigned) ((n_out + RPB - 1) / RPB);
-    static const bool ts = [] { const char* v = std::getenv("STRATA_TSUM"); return v && v[0] == '1'; }();
-    if (w_aux != nullptr) {   // S26 STRATA_LFUSE: + one aux row block
+    static const bool ts = [] { const char* v = std::getenv("SPEEDY_TSUM"); return v && v[0] == '1'; }();
+    if (w_aux != nullptr) {   // S26 SPEEDY_LFUSE: + one aux row block
 #define S26_AUX(TSV) \
         if (n_tok <= 4) bf16_f32_mmvf_rows_kernel<B, 4, RPB, TSV, true><<<nb + 1, B, 0, st>>>(x, ldx, w, y, ldy, n_in, n_out, n_tok, w_aux, y_aux, ldy_aux); \
         else bf16_f32_mmvf_rows_kernel<B, 8, RPB, TSV, true><<<nb + 1, B, 0, st>>>(x, ldx, w, y, ldy, n_in, n_out, n_tok, w_aux, y_aux, ldy_aux);
@@ -319,19 +319,19 @@ int mmvf_block_size(int64_t n_in) {
     return best;
 }
 
-// STRATA_SMALL_UNR bit 0 (Strata 0.2.28): the constant-trip bf16 read.  In Speedy it switches the Qwen4-35B 2048-wide read of the
-// STRATA_Q4_OPT build (the BW-DENSE 2560-wide read of Flash-Next is not ported); unset = off (nv_defaults sets 3 on sm_86 with
-// STRATA_Q4_OPT on).  Bitwise the plain loop either way.  Read per launch like upstream (the defaults are applied at start-up).
+// SPEEDY_SMALL_UNR bit 0 (Strata 0.2.28): the constant-trip bf16 read.  In Speedy it switches the Qwen4-35B 2048-wide read of the
+// SPEEDY_Q4_OPT build (the BW-DENSE 2560-wide read of Flash-Next is not ported); unset = off (nv_defaults sets 3 on sm_86 with
+// SPEEDY_Q4_OPT on).  Bitwise the plain loop either way.  Read per launch like upstream (the defaults are applied at start-up).
 int mmvf_fast() {
-    const char* e = std::getenv("STRATA_SMALL_UNR");
+    const char* e = std::getenv("SPEEDY_SMALL_UNR");
     return e != nullptr ? (std::atoi(e) & 1) : 0;
 }
 
 }  // namespace
 
-#ifdef STRATA_Q4_OPT
-// ---- qwen4-opt (alesha-pro/Strata 0d42d69f1a): the shared expert's gate row (w_aux -> y_aux) rides in the router GEMV launch of a 1..4 row window, one extra CTA
-// (STRATA_LFUSE; before, only the rows kernels took it, opt-in STRATA_MMVF_ROWS).  Each CTA is the plain / multi kernel's: bitwise the separate launches.
+#ifdef SPEEDY_Q4_OPT
+// ---- qwen4-opt (alesha-pro/Speedy 0d42d69f1a): the shared expert's gate row (w_aux -> y_aux) rides in the router GEMV launch of a 1..4 row window, one extra CTA
+// (SPEEDY_LFUSE; before, only the rows kernels took it, opt-in SPEEDY_MMVF_ROWS).  Each CTA is the plain / multi kernel's: bitwise the separate launches.
 template <int BLOCK_SIZE>
 __global__ void bf16_f32_mmvf_aux1_kernel(const float* __restrict__ x, const uint16_t* __restrict__ w,
                                           float* __restrict__ y, const uint16_t* __restrict__ w_aux,
@@ -442,15 +442,15 @@ __global__ void bf16_f32_mmvf_multi_aux_cta_kernel(const float* __restrict__ x, 
         }
     }
 }
-#endif   // STRATA_Q4_OPT
+#endif   // SPEEDY_Q4_OPT
 
 #if defined(__HIPCC__)
-// STRATA_COMBINE_CPU (or STRATA_MMVF_AUX=1): the aux row rides in the multi kernel's launch too, not only in the rows one
+// SPEEDY_COMBINE_CPU (or SPEEDY_MMVF_AUX=1): the aux row rides in the multi kernel's launch too, not only in the rows one
 static bool mmvf_aux_multi_enabled() {
     static const bool on = [] {
-        const char* a = std::getenv("STRATA_MMVF_AUX");
+        const char* a = std::getenv("SPEEDY_MMVF_AUX");
         if (a) return a[0] == '1';
-        const char* c = std::getenv("STRATA_COMBINE_CPU");
+        const char* c = std::getenv("SPEEDY_COMBINE_CPU");
         return c != nullptr && c[0] == '1';
     }();
     return on;
@@ -459,8 +459,8 @@ static bool mmvf_aux_multi_enabled() {
 bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy,
                                    int64_t n_in, int64_t n_out, int n_tok, const uint16_t* w_aux, float* y_aux,
                                    int64_t ldy_aux, void* stream) {
-#ifdef STRATA_Q4_OPT
-    if (strata::core::q4_opt_enabled() && n_tok == 1 && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 && x != nullptr && w != nullptr &&
+#ifdef SPEEDY_Q4_OPT
+    if (speedy::core::q4_opt_enabled() && n_tok == 1 && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 && x != nullptr && w != nullptr &&
         y != nullptr && w_aux != nullptr && y_aux != nullptr && (reinterpret_cast<uintptr_t>(x) & 7u) == 0) {
         const cudaStream_t st = (cudaStream_t) stream;
         const int ni = (int) n_in, no = (int) n_out, f = mmvf_fast();
@@ -480,9 +480,9 @@ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* 
         return true;
     }
 #endif
-    static const bool rows = [] { const char* v = std::getenv("STRATA_MMVF_ROWS"); return v && v[0] == '1'; }();
-#ifdef STRATA_Q4_OPT
-    if (strata::core::q4_opt_enabled() && !rows && n_tok >= 2 && n_tok <= 4 && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 && (ldx & 1) == 0 &&
+    static const bool rows = [] { const char* v = std::getenv("SPEEDY_MMVF_ROWS"); return v && v[0] == '1'; }();
+#ifdef SPEEDY_Q4_OPT
+    if (speedy::core::q4_opt_enabled() && !rows && n_tok >= 2 && n_tok <= 4 && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 && (ldx & 1) == 0 &&
         x != nullptr && w != nullptr && y != nullptr && w_aux != nullptr && y_aux != nullptr &&
         (reinterpret_cast<uintptr_t>(x) & 7u) == 0 && mmvf_block_size(n_in) == 256) {
         // the multi kernel's layout with n_out + 1 CTAs: block n_out computes w_aux -> y_aux
@@ -502,7 +502,7 @@ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* 
         (reinterpret_cast<uintptr_t>(x) & 7u) == 0 && mmvf_aux_multi_enabled()) {   // the multi kernel, one aux row block
         const cudaStream_t st = (cudaStream_t) stream;
         const int64_t n_aux = 1;
-#define STRATA_MMVF_M(N) case N: \
+#define SPEEDY_MMVF_M(N) case N: \
     switch (n_tok) { \
         case 2: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 2, true>, dim3((unsigned) (n_out + n_aux)), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, w_aux, y_aux, ldy_aux, (int) n_out, mmvf_fast()); break; \
         case 3: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 3, true>, dim3((unsigned) (n_out + n_aux)), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, w_aux, y_aux, ldy_aux, (int) n_out, mmvf_fast()); break; \
@@ -512,10 +512,10 @@ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* 
         default: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 8, false>, dim3((unsigned) (n_out + n_aux)), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, w_aux, y_aux, ldy_aux, (int) n_out, mmvf_fast()); break; \
     } break
         switch (mmvf_block_size(n_in)) {
-            STRATA_MMVF_M(32); STRATA_MMVF_M(64); STRATA_MMVF_M(96); STRATA_MMVF_M(128);
-            STRATA_MMVF_M(160); STRATA_MMVF_M(192); STRATA_MMVF_M(224); STRATA_MMVF_M(256);
+            SPEEDY_MMVF_M(32); SPEEDY_MMVF_M(64); SPEEDY_MMVF_M(96); SPEEDY_MMVF_M(128);
+            SPEEDY_MMVF_M(160); SPEEDY_MMVF_M(192); SPEEDY_MMVF_M(224); SPEEDY_MMVF_M(256);
         }
-#undef STRATA_MMVF_M
+#undef SPEEDY_MMVF_M
         const cudaError_t result = cudaGetLastError();
         if (result != cudaSuccess)
             throw std::runtime_error(std::string("bf16_gemv_fp32_mmvf_multi_aux launch: ") + cudaGetErrorString(result));
@@ -551,7 +551,7 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
         w == nullptr || y == nullptr || (reinterpret_cast<uintptr_t>(x) & 7u) != 0)
         throw std::invalid_argument("bf16_gemv_fp32_mmvf_multi: 1..8 rows, even n_in/ldx, aligned pointers");
     const cudaStream_t st = (cudaStream_t) stream;
-    static const bool rows = [] { const char* v = std::getenv("STRATA_MMVF_ROWS"); return v && v[0] == '1'; }();
+    static const bool rows = [] { const char* v = std::getenv("SPEEDY_MMVF_ROWS"); return v && v[0] == '1'; }();
     if (rows && n_out >= 64) {
         const int ni = (int) n_in, no = (int) n_out;
         switch (mmvf_block_size(n_in)) {
@@ -569,7 +569,7 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
             throw std::runtime_error(std::string("bf16_gemv_fp32_mmvf_multi launch: ") + cudaGetErrorString(result));
         return;
     }
-#define STRATA_MMVF_M(N) case N: \
+#define SPEEDY_MMVF_M(N) case N: \
     switch (n_tok) { \
         case 1: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 1, true>, dim3((unsigned) (n_out + n_aux)), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, w_aux, y_aux, ldy_aux, (int) n_out, mmvf_fast()); break; \
         case 2: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 2, true>, dim3((unsigned) (n_out + n_aux)), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, w_aux, y_aux, ldy_aux, (int) n_out, mmvf_fast()); break; \
@@ -581,10 +581,10 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
     } break
     const uint16_t* w_aux = nullptr; float* y_aux = nullptr; const int64_t ldy_aux = 0; const int64_t n_aux = 0;
     switch (mmvf_block_size(n_in)) {
-        STRATA_MMVF_M(32); STRATA_MMVF_M(64); STRATA_MMVF_M(96); STRATA_MMVF_M(128);
-        STRATA_MMVF_M(160); STRATA_MMVF_M(192); STRATA_MMVF_M(224); STRATA_MMVF_M(256);
+        SPEEDY_MMVF_M(32); SPEEDY_MMVF_M(64); SPEEDY_MMVF_M(96); SPEEDY_MMVF_M(128);
+        SPEEDY_MMVF_M(160); SPEEDY_MMVF_M(192); SPEEDY_MMVF_M(224); SPEEDY_MMVF_M(256);
     }
-#undef STRATA_MMVF_M
+#undef SPEEDY_MMVF_M
     const cudaError_t result = cudaGetLastError();
     if (result != cudaSuccess)
         throw std::runtime_error(std::string("bf16_gemv_fp32_mmvf_multi launch: ") + cudaGetErrorString(result));
@@ -601,19 +601,19 @@ void bf16_gemv_fp32_mmvf(const float* x, const uint16_t* w, float* y,
         (reinterpret_cast<uintptr_t>(y) & 3u) != 0)
         throw std::invalid_argument("bf16_gemv_fp32_mmvf: null or misaligned pointer");
     const cudaStream_t st = (cudaStream_t) stream;
-#define STRATA_MMVF_CASE(N) case N: \
+#define SPEEDY_MMVF_CASE(N) case N: \
     bf16_f32_mmvf_kernel<N><<<(unsigned) n_out, N, 0, st>>>(x, w, y, (int) n_in, mmvf_fast()); break
     switch (mmvf_block_size(n_in)) {
-        STRATA_MMVF_CASE(32);
-        STRATA_MMVF_CASE(64);
-        STRATA_MMVF_CASE(96);
-        STRATA_MMVF_CASE(128);
-        STRATA_MMVF_CASE(160);
-        STRATA_MMVF_CASE(192);
-        STRATA_MMVF_CASE(224);
-        STRATA_MMVF_CASE(256);
+        SPEEDY_MMVF_CASE(32);
+        SPEEDY_MMVF_CASE(64);
+        SPEEDY_MMVF_CASE(96);
+        SPEEDY_MMVF_CASE(128);
+        SPEEDY_MMVF_CASE(160);
+        SPEEDY_MMVF_CASE(192);
+        SPEEDY_MMVF_CASE(224);
+        SPEEDY_MMVF_CASE(256);
     }
-#undef STRATA_MMVF_CASE
+#undef SPEEDY_MMVF_CASE
     const cudaError_t result = cudaGetLastError();
     if (result != cudaSuccess)
         throw std::runtime_error(std::string("bf16_gemv_fp32_mmvf launch: ") + cudaGetErrorString(result));
@@ -633,4 +633,4 @@ void bf16_gemv_fp32_mmvf_cols(const float* x, const uint16_t* w, float* y, int64
     }
 }
 
-}  // namespace strata::kernels
+}  // namespace speedy::kernels

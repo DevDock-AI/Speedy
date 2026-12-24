@@ -20,7 +20,7 @@ preset, a good start that can be tuned. This page says which settings matter and
 | `--layer-split K1,K2,..` | several cards: the first layer of each later card | move a few layers toward the card with the most free VRAM (the engine log prints each card's expert cache) |
 | `--vram-reserve-mib`, `--vram-reserve-later-mib` | VRAM kept free on the first / later cards | lower if the log shows plenty free; raise if it says LOW |
 | `--mtp`, `--spec 2` | the MTP drafter: faster decode | keep on if it fits; compare with `--spec 0` |
-| `--prefill auto:N`, `STRATA_PREFILL_MAX` | prompt chunk size: bigger reads prompts faster but takes VRAM | 1024-4096 |
+| `--prefill auto:N`, `SPEEDY_PREFILL_MAX` | prompt chunk size: bigger reads prompts faster but takes VRAM | 1024-4096 |
 | `--conversation-cache-mib` | RAM for parked conversations | lower on a small-RAM PC |
 
 The engine log (the config's `"log"`) says what it chose at start: `expert cache auto: ... -> N slots`, `KV
@@ -28,10 +28,10 @@ streaming`, `MiB of VRAM free with everything loaded` (a LOW there means request
 
 ## Measure
 
-Start the server with the config (`serve/server.py --engine strata --config configs/mine/tuned.json --port 8080`), then:
+Start the server with the config (`serve/server.py --engine speedy --config configs/mine/tuned.json --port 8080`), then:
 
 ```bash
-python tools/strata_bench.py --url http://127.0.0.1:8080          # decode / prompt tok/s, time to first token
+python tools/speedy_bench.py --url http://127.0.0.1:8080          # decode / prompt tok/s, time to first token
 python tools/needle_bench.py --lengths 32k,128k --depths 10,50,90  # recall: every line must say found
 ```
 

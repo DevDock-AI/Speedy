@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build_inkling_sycl.sh - Build strata-inkling-sycl for Intel Arc Alchemist (dg2) & Battlemage (bmg_g21, bmg_g31 B70)
+# build_inkling_sycl.sh - Build speedy-inkling-sycl for Intel Arc Alchemist (dg2) & Battlemage (bmg_g21, bmg_g31 B70)
 # CRITICAL: Zero reqd_sub_group_size(8) anywhere -> clean IGC AOT/JIT compilation on Battlemage B70!
 # 100% MIT License.
 set -euo pipefail
@@ -16,7 +16,7 @@ CC="${CC:-icx}"
 
 echo "[build_inkling_sycl] ICPX=${ICPX} TARGET_MODE=${TARGET_MODE} OUT_DIR=${OUT_DIR}"
 
-# 1. Compile vendored zstd-dec + strata_reader.cpp
+# 1. Compile vendored zstd-dec + speedy_reader.cpp
 ZSTD_DIR="${ENG_ROOT}/third_party/zstd-dec"
 ZSTD_SRCS=(
   "${ZSTD_DIR}/common/debug.c"
@@ -40,10 +40,10 @@ for f in "${ZSTD_SRCS[@]}"; do
 done
 
 "${ICPX}" -std=c++20 -O2 -I"${ENG_ROOT}/include" -I"${ZSTD_DIR}" \
-  -c "${ENG_ROOT}/src/artifact/strata_reader.cpp" -o "${OUT_DIR}/strata_reader.o"
-OBJS+=("${OUT_DIR}/strata_reader.o")
+  -c "${ENG_ROOT}/src/artifact/speedy_reader.cpp" -o "${OUT_DIR}/speedy_reader.o"
+OBJS+=("${OUT_DIR}/speedy_reader.o")
 
-# Compile native AVX-512/AVX2 S_K/SF4/MX8 CPU expert kernels for Strata Predictive CPU/RAM Hybrid pool
+# Compile native AVX-512/AVX2 S_K/SF4/MX8 CPU expert kernels for Speedy Predictive CPU/RAM Hybrid pool
 CPU_ISA_FLAGS=()
 if [ "$(uname -m)" = "x86_64" ]; then
   CPU_ISA_FLAGS=(-mavx2 -mfma -mf16c)
@@ -87,7 +87,7 @@ esac
 
 MKL_FLAGS=()
 MKL_LIBS=()
-if [ "${STRATA_SYCL_USE_ONEMKL:-0}" = "1" ] && [ -n "${MKLROOT:-}" ] && [ -f "${MKLROOT}/include/oneapi/mkl/blas.hpp" ]; then
+if [ "${SPEEDY_SYCL_USE_ONEMKL:-0}" = "1" ] && [ -n "${MKLROOT:-}" ] && [ -f "${MKLROOT}/include/oneapi/mkl/blas.hpp" ]; then
   echo "[build_inkling_sycl] Enabling optional legacy Intel oneMKL XMX GEMM (${MKLROOT})"
   MKL_FLAGS=(-DINK_SYCL_USE_ONEMKL=1 "-I${MKLROOT}/include")
   MKL_LIBS=("-L${MKLROOT}/lib" "-Wl,-rpath,${MKLROOT}/lib" -lmkl_sycl_blas -lmkl_intel_lp64 -lmkl_sequential -lmkl_core)
@@ -106,7 +106,7 @@ fi
   "${OBJS[@]}" \
   "${MKL_LIBS[@]}" \
   -lpthread \
-  -o "${OUT_DIR}/strata-inkling-sycl"
+  -o "${OUT_DIR}/speedy-inkling-sycl"
 
-ls -lh "${OUT_DIR}/strata-inkling-sycl"
-"${OUT_DIR}/strata-inkling-sycl" --version
+ls -lh "${OUT_DIR}/speedy-inkling-sycl"
+"${OUT_DIR}/speedy-inkling-sycl" --version

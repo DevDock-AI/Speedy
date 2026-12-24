@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "packaging"))
 
-from strata_control import engine_component as ec  # noqa: E402
-from strata_control import feed as feedmod  # noqa: E402
-from strata_control import targets  # noqa: E402
+from speedy_control import engine_component as ec  # noqa: E402
+from speedy_control import feed as feedmod  # noqa: E402
+from speedy_control import targets  # noqa: E402
 import feed_tool  # noqa: E402
 import lock_wheels  # noqa: E402
 import package_terminal  # noqa: E402
@@ -106,12 +106,12 @@ class ReleaseTools(unittest.TestCase):
         raw = (ROOT / "spark" / "build_engine.sh").read_bytes()
         self.assertNotIn(b"\r", raw)
         self.assertIn(b'linux-aarch64', raw)
-        self.assertIn(b"-DSTRATA_PORTABLE=ON", raw)
+        self.assertIn(b"-DSPEEDY_PORTABLE=ON", raw)
 
 
 class GB10DeepSeekPlan(unittest.TestCase):
     def test_the_plan_for_a_gb10_speaks_of_one_pool_and_the_system_not_windows_and_a_bios(self):
-        from strata_control import dsv41_fit
+        from speedy_control import dsv41_fit
         card = {"index": 0, "name": "NVIDIA GB10", "vram_gb": 115.6, "shared_gb": 115.6, "dedicated_gb": 0.0, "uma": True}
         plan = dsv41_fit.plan([card], 121.6, 400, 8192, model="IST-DAS-2.00bpw")
         text = " ".join(plan["lines"])
@@ -122,7 +122,7 @@ class GB10DeepSeekPlan(unittest.TestCase):
         self.assertGreater(plan["experts_in_vram"], 11000)          # the engine placed 12,163 of 15,744 on the Spark itself
 
     def test_the_windows_strix_halo_plan_is_unchanged(self):
-        from strata_control import dsv41_fit
+        from speedy_control import dsv41_fit
         card = {"index": 0, "name": "AMD Radeon(TM) 8060S Graphics", "vram_gb": 96.0, "shared_gb": 32.0, "dedicated_gb": 64.0, "uma": True}
         plan = dsv41_fit.plan([card], 64.0, 400, 8192, model="IST-DAS-2.00bpw")
         text = " ".join(plan["lines"])
@@ -136,7 +136,7 @@ class GB10Probes(unittest.TestCase):
     LINE = "0, NVIDIA GB10, GPU-0a1b2c3d-0000-1111-2222-333344445555, [N/A], 580.173.02\n"
 
     def cards(self, machine):
-        from strata_control import doctor
+        from speedy_control import doctor
         done = mock.Mock(returncode=0, stdout=self.LINE)
         with mock.patch.object(doctor.shutil, "which", return_value="/usr/bin/nvidia-smi"), \
                 mock.patch.object(doctor.subprocess, "run", return_value=done), \
@@ -156,20 +156,20 @@ class GB10Probes(unittest.TestCase):
 
     def test_the_launch_probe_counts_a_gb10_as_unified_memory(self):
         sys.path.insert(0, str(ROOT / "tools"))
-        import strata_mcp
+        import speedy_mcp
         smi = "0, NVIDIA GB10, [N/A], 12.1, 580.173.02\n"
-        with mock.patch.object(strata_mcp, "run_quiet", return_value=smi), \
-                mock.patch.object(strata_mcp, "own_ram_gb", return_value=121.6), \
-                mock.patch.object(strata_mcp.platform, "machine", return_value="aarch64"):
-            found = strata_mcp.own_nvidia_gpus()
+        with mock.patch.object(speedy_mcp, "run_quiet", return_value=smi), \
+                mock.patch.object(speedy_mcp, "own_ram_gb", return_value=121.6), \
+                mock.patch.object(speedy_mcp.platform, "machine", return_value="aarch64"):
+            found = speedy_mcp.own_nvidia_gpus()
         self.assertEqual(len(found), 1)
         self.assertTrue(found[0]["uma"])
         self.assertEqual(found[0]["arch"], "121")
         self.assertAlmostEqual(found[0]["vram_gb"], 115.6, places=1)
         self.assertEqual(found[0]["dedicated_gb"], 0.0)
-        with mock.patch.object(strata_mcp, "run_quiet", return_value=smi), \
-                mock.patch.object(strata_mcp.platform, "machine", return_value="x86_64"):
-            self.assertEqual(strata_mcp.own_nvidia_gpus(), [])
+        with mock.patch.object(speedy_mcp, "run_quiet", return_value=smi), \
+                mock.patch.object(speedy_mcp.platform, "machine", return_value="x86_64"):
+            self.assertEqual(speedy_mcp.own_nvidia_gpus(), [])
 
 
 if __name__ == "__main__":

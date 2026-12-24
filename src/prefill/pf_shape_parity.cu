@@ -1,15 +1,15 @@
 // pf_shape_parity: the prompt path's shape-dependent expert kernels at the build's compiled shape (Flash-Next
 // 2560 x 640 / 512 experts top-10, or Qwen4-35B 2048 x 512 / 256 experts top-8), against host references, on
 // synthetic data (no model):
-//   blob_dequant / blob_dequant_f16   the Strata Q2_0 blob -> BF16 / FP16 matrices        bitwise
-//   gather_strata_q2                  the blob -> GGUF Q2_0 blocks                         bitwise
+//   blob_dequant / blob_dequant_f16   the Speedy Q2_0 blob -> BF16 / FP16 matrices        bitwise
+//   gather_speedy_q2                  the blob -> GGUF Q2_0 blocks                         bitwise
 //   route                             softmax, top-k (ties to the lower id), renormalised  ids exact, weights 1e-6
 //   swiglu_interleaved / swiglu_pair  SwiGLU to FP16                                       within 1 FP16 ulp
 // Exit 0 pass, 1 fail, 77 no CUDA device.
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/cpu/expert.hpp"
-#include "strata/prefill/kernels.hpp"
-#include "strata/prefill/moe_mmq.hpp"
+#include "speedy/core/geometry.hpp"
+#include "speedy/kernels/cpu/expert.hpp"
+#include "speedy/prefill/kernels.hpp"
+#include "speedy/prefill/moe_mmq.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -24,9 +24,9 @@
 #include <vector>
 
 namespace {
-namespace cpu = strata::kernels::cpu;
+namespace cpu = speedy::kernels::cpu;
 constexpr int H = cpu::H, FF = cpu::FF;
-constexpr int NE = (int) strata::core::kCompiledGeometry.n_expert, K = (int) strata::core::kCompiledGeometry.n_expert_used;
+constexpr int NE = (int) speedy::core::kCompiledGeometry.n_expert, K = (int) speedy::core::kCompiledGeometry.n_expert_used;
 int g_fail = 0;
 void check(bool ok, const char* what) {
     std::printf("  %-64s %s\n", what, ok ? "ok" : "FAIL");
@@ -57,7 +57,7 @@ int main() {
     int n_dev = 0;
     if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev == 0) { std::puts("pf_shape_parity: no CUDA device (skip)"); return 77; }
     std::printf("pf_shape_parity: %s, experts %d x %d, %d experts top-%d\n",
-                strata::core::kCompiledShapeNames[strata::core::kCompiledShapeIndex], H, FF, NE, K);
+                speedy::core::kCompiledShapeNames[speedy::core::kCompiledShapeIndex], H, FF, NE, K);
     std::mt19937 rng(1234);
     // ---- a random blob: codes anything, scales small finite fp16
     std::vector<uint8_t> blob(cpu::BLOB);
@@ -87,8 +87,8 @@ int main() {
     cudaMalloc((void**) &gu16, gu_ref.size() * 2);
     cudaMalloc((void**) &d16, d_ref.size() * 2);
     for (int half = 0; half < 2; ++half) {
-        if (half) strata::prefill::blob_dequant_f16(dblob, gu16, d16, nullptr);
-        else strata::prefill::blob_dequant(dblob, gu16, d16, nullptr);
+        if (half) speedy::prefill::blob_dequant_f16(dblob, gu16, d16, nullptr);
+        else speedy::prefill::blob_dequant(dblob, gu16, d16, nullptr);
         cudaDeviceSynchronize();
         const auto g = back(gu16, gu_ref.size()), d = back(d16, d_ref.size());
         size_t bad = 0;
@@ -96,13 +96,13 @@ int main() {
         for (size_t i = 0; i < d.size(); ++i) bad += d[i] != (half ? f2h(d_ref[i]) : f2bf(d_ref[i]));
         check(bad == 0, half ? "blob_dequant_f16: every value bitwise" : "blob_dequant (bf16): every value bitwise");
     }
-    // ---- gather_strata_q2: GGUF Q2_0 blocks {f16 d; 16 code bytes}, 9 uint16 each
+    // ---- gather_speedy_q2: GGUF Q2_0 blocks {f16 d; 16 code bytes}, 9 uint16 each
     {
         const size_t ngu = (size_t) 2 * FF * (H / 64), nd = (size_t) H * (FF / 64);
         uint16_t *qg = nullptr, *qd = nullptr;
         cudaMalloc((void**) &qg, ngu * 18);
         cudaMalloc((void**) &qd, nd * 18);
-        strata::prefill::mmq::gather_strata_q2(dblob, qg, qd, nullptr);
+        speedy::prefill::mmq::gather_speedy_q2(dblob, qg, qd, nullptr);
         cudaDeviceSynchronize();
         const auto g = back(qg, ngu * 9), d = back(qd, nd * 9);
         size_t bad = 0;
@@ -116,7 +116,7 @@ int main() {
             bad += std::memcmp(&d[i * 9], &blob[cpu::O_D_SCALES + (r * cpu::SC_D + b) * 2], 2) != 0;
             bad += std::memcmp(&d[i * 9 + 1], &blob[cpu::O_D_CODES + r * cpu::ROW_D + b * 16], 16) != 0;
         }
-        check(bad == 0, "gather_strata_q2: every block's scale and codes");
+        check(bad == 0, "gather_speedy_q2: every block's scale and codes");
         cudaFree(qg); cudaFree(qd);
     }
     // ---- route
@@ -130,7 +130,7 @@ int main() {
         int32_t* di = nullptr; float* dw = nullptr;
         cudaMalloc((void**) &di, (size_t) T * K * 4);
         cudaMalloc((void**) &dw, (size_t) T * K * 4);
-        strata::prefill::route(dl, di, dw, T, NE, nullptr);
+        speedy::prefill::route(dl, di, dw, T, NE, nullptr);
         cudaDeviceSynchronize();
         const auto ids = back(di, (size_t) T * K);
         const auto w = back(dw, (size_t) T * K);
@@ -164,7 +164,7 @@ int main() {
         uint16_t* dh = nullptr;
         cudaMalloc((void**) &dh, (size_t) R * FF * 2);
         auto ulp_ok = [](uint16_t a, float ref) { const float x = h2f(a); return std::fabs(x - ref) <= std::fabs(h2f(f2h(ref)) - ref) + std::fabs(ref) * 1e-3f + 1e-6f; };
-        strata::prefill::swiglu_interleaved(dgu, dh, R, nullptr);
+        speedy::prefill::swiglu_interleaved(dgu, dh, R, nullptr);
         cudaDeviceSynchronize();
         auto h = back(dh, (size_t) R * FF);
         size_t bad = 0;
@@ -174,7 +174,7 @@ int main() {
                 bad += !ulp_ok(h[(size_t) r * FF + k], a / (1.0f + std::exp(-a)) * b);
             }
         check(bad == 0, "swiglu_interleaved: every row of n_ff within rounding");
-        strata::prefill::swiglu_pair(dg, du, dh, R, nullptr);
+        speedy::prefill::swiglu_pair(dg, du, dh, R, nullptr);
         cudaDeviceSynchronize();
         h = back(dh, (size_t) R * FF);
         bad = 0;

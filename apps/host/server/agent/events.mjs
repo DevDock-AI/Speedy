@@ -109,9 +109,9 @@ const BROWSER_VERBS = {
   browser_close: ['Closing the browser page', 'Closed the browser page', "Couldn't close the browser page"],
 };
 const BROWSER_GENERIC = ['Using the browser', 'Used the browser', 'The browser step failed'];
-const BROWSER_PREFIX = 'mcp__browser__', INSTRUCTIONS_PREFIX = 'mcp__strata-instructions__', COMMANDS_PREFIX = 'mcp__strata-commands__';
+const BROWSER_PREFIX = 'mcp__browser__', INSTRUCTIONS_PREFIX = 'mcp__speedy-instructions__', COMMANDS_PREFIX = 'mcp__speedy-commands__';
 /** The person's own tool's name as they wrote it (spaces for underscores). */
-const ownToolName = name => name.replace(/^mcp__strata-(?:instructions|commands)__/, '').replace(/_/g, ' ');
+const ownToolName = name => name.replace(/^mcp__speedy-(?:instructions|commands)__/, '').replace(/_/g, ' ');
 /** The three sentences (running, worked, failed) for a tool, and whether this is one the app knows by name. */
 function verbsFor(name) {
   if (VERBS[name]) return { verbs: VERBS[name], known: true };
@@ -160,7 +160,7 @@ export function withPlain(raw) {
 }
 
 /** What a launch that printed nothing proves, and no more. */
-export const LAUNCHED_TEXT = 'The command finished without an error, so the program was started. Strata cannot confirm that a window or page actually opened.';
+export const LAUNCHED_TEXT = 'The command finished without an error, so the program was started. Speedy cannot confirm that a window or page actually opened.';
 
 /** A command whose whole point is to open something: it has no output to show when it worked. */
 const LAUNCH = /(^|[\s;|&(])(start-process|start|invoke-item|ii|explorer(?:\.exe)?|xdg-open|open|notepad(?:\.exe)?|code)(?=[\s;|&)]|$)/i;

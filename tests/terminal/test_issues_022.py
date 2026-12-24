@@ -21,7 +21,7 @@ class Issue3298MtpDepth(unittest.TestCase):
         self.root = Path(self.tmp.name)
 
     def test_doctor_does_not_look_for_a_folder_named_2(self):
-        from strata_control import doctor
+        from speedy_control import doctor
         engine = self.root / "engine"
         engine.write_text("x", encoding="utf-8")
         engine.chmod(0o700)
@@ -41,7 +41,7 @@ class Issue3298MtpDepth(unittest.TestCase):
                           and c.get("required") and c["name"] in ("native", "mtp", "pack")], [])
 
     def test_doctor_still_checks_an_mtp_folder(self):
-        from strata_control import doctor
+        from speedy_control import doctor
         engine = self.root / "engine"
         engine.write_text("x", encoding="utf-8")
         engine.chmod(0o700)
@@ -59,7 +59,7 @@ class Issue3298MtpDepth(unittest.TestCase):
         self.assertEqual(mtp[0]["status"], "missing")
 
     def test_launch_files_present_ignores_a_depth_number(self):
-        from strata_cli.launch.runner import files_present
+        from speedy_cli.launch.runner import files_present
         model = self.root / "m.gguf"
         model.write_bytes(b"x")
         self.assertEqual(files_present({"args": ["--native", str(model), "--mtp", "2"]}), [])
@@ -100,12 +100,12 @@ class Issue3403MacBuildTools(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "win32", "ACLs are Windows only")
 class WindowsRuntimeFolderRefused(unittest.TestCase):
-    """The owner's fresh Windows PC: `strata launch` stopped with "runtime directory must be owner-only" on a folder that was already
+    """The owner's fresh Windows PC: `speedy launch` stopped with "runtime directory must be owner-only" on a folder that was already
     there with another account in its ACL.  Fake SDDL strings for each way an ACL can look."""
 
     def setUp(self):
         from unittest import mock
-        from strata_control import private_files as pf
+        from speedy_control import private_files as pf
         self.pf, self.mock = pf, mock
         self.me = "S-1-5-21-1-2-3-1001"
         patch = mock.patch.object(pf, "current_user_sid", return_value=self.me)
@@ -141,7 +141,7 @@ class WindowsRuntimeFolderRefused(unittest.TestCase):
         self.assertEqual(self.pf.account_name("S-1-5-32-545"), "Users")
 
     def test_runtime_dir_repairs_a_folder_that_names_other_accounts(self):
-        from strata_control import runtime
+        from speedy_control import runtime
         pf = self.pf
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "runtime"
@@ -155,7 +155,7 @@ class WindowsRuntimeFolderRefused(unittest.TestCase):
             def restrict(path, directory=None):
                 state["fixed"] = True
 
-            env = {"STRATA_RUNTIME_DIR": str(base)}
+            env = {"SPEEDY_RUNTIME_DIR": str(base)}
             with self.mock.patch.dict(os.environ, env), self.mock.patch.object(pf, "dacl_sddl", side_effect=sddl), \
                     self.mock.patch.object(pf, "restrict_to_current_user", side_effect=restrict) as r, \
                     self.mock.patch.object(pf, "private_mkdir"), self.mock.patch.object(runtime, "_private_mkdir"):
@@ -163,12 +163,12 @@ class WindowsRuntimeFolderRefused(unittest.TestCase):
                 self.assertEqual(r.call_count, 1)
 
     def test_runtime_dir_still_refuses_and_says_who_when_the_repair_fails(self):
-        from strata_control import profiles, runtime
+        from speedy_control import profiles, runtime
         pf = self.pf
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "runtime"
             base.mkdir()
-            with self.mock.patch.dict(os.environ, {"STRATA_RUNTIME_DIR": str(base)}), \
+            with self.mock.patch.dict(os.environ, {"SPEEDY_RUNTIME_DIR": str(base)}), \
                     self.mock.patch.object(pf, "dacl_sddl", return_value="D:PAI(A;OICI;FA;;;S-1-5-21-1-2-3-1001)(A;OICI;FR;;;BU)"), \
                     self.mock.patch.object(pf, "restrict_to_current_user", side_effect=OSError("denied")), \
                     self.mock.patch.object(runtime, "_private_mkdir"):
@@ -188,7 +188,7 @@ class WindowsRuntimeFolderMoreCases(unittest.TestCase):
 
     def run_dir(self, *, sddl, restrict=None, repair=None, acls=True):
         from unittest import mock
-        from strata_control import private_files as pf, runtime
+        from speedy_control import private_files as pf, runtime
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "runtime"
             base.mkdir()
@@ -201,7 +201,7 @@ class WindowsRuntimeFolderMoreCases(unittest.TestCase):
             def rp(path, tree=True):
                 calls["repair"] += 1
                 return repair(calls) if repair else False
-            with mock.patch.dict(os.environ, {"STRATA_RUNTIME_DIR": str(base)}), \
+            with mock.patch.dict(os.environ, {"SPEEDY_RUNTIME_DIR": str(base)}), \
                     mock.patch.object(pf, "current_user_sid", return_value=self.ME), \
                     mock.patch.object(pf, "dacl_sddl", side_effect=sddl), \
                     mock.patch.object(pf, "restrict_to_current_user", side_effect=r), \
@@ -262,36 +262,36 @@ class WindowsRuntimeFolderMoreCases(unittest.TestCase):
         self.assertEqual(calls["restrict"], 1)
 
     def test_the_real_system_drive_has_permissions(self):
-        from strata_control import private_files as pf
+        from speedy_control import private_files as pf
         self.assertTrue(pf.volume_has_acls(os.environ.get("SystemRoot", "C:\\Windows")))
 
 
 class Issue3410TrashIsNotAnInstall(unittest.TestCase):
     def test_trash_folders_are_recognised(self):
-        from strata_control.discovery import in_trash
-        for p in ("/home/u/.local/share/Trash/files/strata", "/mnt/d/.Trash-1000/files/Strata", "/Users/u/.Trash/Strata",
-                  "C:\\$Recycle.Bin\\S-1-5-21\\$R123\\Strata", "/home/u/.local/share/trash/files/strata/x"):
+        from speedy_control.discovery import in_trash
+        for p in ("/home/u/.local/share/Trash/files/speedy", "/mnt/d/.Trash-1000/files/Speedy", "/Users/u/.Trash/Speedy",
+                  "C:\\$Recycle.Bin\\S-1-5-21\\$R123\\Speedy", "/home/u/.local/share/trash/files/speedy/x"):
             self.assertTrue(in_trash(p), p)
-        for p in ("/home/u/bin/strata", "/home/u/Trash-talk/strata", "/home/u/trash/strata", "/opt/Strata",
-                  "C:\\Users\\u\\Strata"):
+        for p in ("/home/u/bin/speedy", "/home/u/Trash-talk/speedy", "/home/u/trash/speedy", "/opt/Speedy",
+                  "C:\\Users\\u\\Speedy"):
             self.assertFalse(in_trash(p), p)
 
     def test_remembered_installs_in_the_trash_are_not_listed(self):
-        from strata_control import discovery
+        from speedy_control import discovery
         with tempfile.TemporaryDirectory() as tmp:
-            good = Path(tmp) / "bin" / "strata"
-            trash = Path(tmp) / ".local" / "share" / "Trash" / "files" / "strata"
+            good = Path(tmp) / "bin" / "speedy"
+            trash = Path(tmp) / ".local" / "share" / "Trash" / "files" / "speedy"
             got = discovery._installs_in({"installs": [str(trash), str(good)]})
             self.assertEqual(got, [good])
 
     def test_setup_does_not_pass_a_trash_folder_on(self):
         import setup
         with tempfile.TemporaryDirectory() as tmp:
-            trash = Path(tmp) / ".local" / "share" / "Trash" / "files" / "strata"
+            trash = Path(tmp) / ".local" / "share" / "Trash" / "files" / "speedy"
             trash.mkdir(parents=True)
             (trash / "setup.py").write_text("x")
             from unittest import mock
-            nowhere = Path(tmp) / "none" / "none" / "home"            # no Strata* folders beside it on this PC
+            nowhere = Path(tmp) / "none" / "none" / "home"            # no Speedy* folders beside it on this PC
             with mock.patch.object(setup, "home", return_value=nowhere):
                 self.assertEqual(setup.other_installs({"installs": [str(trash)]}), [])
                 self.assertEqual(setup.other_installs({"installs": [str(trash)] + [str(trash.parent.parent)]}), [])
@@ -318,18 +318,18 @@ class Issue2971WebToolRowFitsPhones(unittest.TestCase):
 
 
 class Issue3188BenchStartsItsOwnServer(unittest.TestCase):
-    """tools/strata_bench.py named `port` in the start-a-server branch without ever setting it."""
+    """tools/speedy_bench.py named `port` in the start-a-server branch without ever setting it."""
 
     def test_the_start_branch_runs_with_the_config_port(self):
         from unittest import mock
-        from tools import strata_bench as sb
+        from tools import speedy_bench as sb
         import io
         from contextlib import redirect_stdout
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Path(tmp) / "run.json"
             cfg.write_text(json.dumps({"port": 18999, "args": []}), encoding="utf-8")
             started = []
-            with mock.patch.object(sb, "is_strata", return_value=False), \
+            with mock.patch.object(sb, "is_speedy", return_value=False), \
                     mock.patch.object(sb, "try_json", return_value=None), \
                     mock.patch.object(sb, "start_server", side_effect=lambda c, p, g, log: started.append(p) or object()), \
                     mock.patch.object(sb, "wait_ready", return_value=False), \
@@ -352,7 +352,7 @@ class Issue3302AdministratorAlias(unittest.TestCase):
 
     def setUp(self):
         from unittest import mock
-        from strata_control import private_files as pf
+        from speedy_control import private_files as pf
         self.pf = pf
         self.mock = mock
         # the built-in Administrator's string SID on this machine: resolve the alias the same way the fix does
@@ -394,7 +394,7 @@ class Issue3488IntegrityRetry(unittest.TestCase):
 
     def test_second_read_decides(self):
         from unittest import mock
-        from strata_control import engine_component as ec
+        from speedy_control import engine_component as ec
         path = Path("x")
         with mock.patch.object(ec, "_sha256", side_effect=["bad", "good"]) as sha, mock.patch.object(ec.time, "sleep"):
             self.assertEqual(ec._hash_settled(path, "good"), "good")
@@ -412,11 +412,11 @@ class Issue3501TrashOnPosix(unittest.TestCase):
     def test_windows_path_on_a_posix_path_class(self):
         from pathlib import PurePosixPath
         from unittest import mock
-        from strata_control import discovery
+        from speedy_control import discovery
         with mock.patch.object(discovery, "Path", PurePosixPath):
-            self.assertTrue(discovery.in_trash(r"C:\$Recycle.Bin\S-1-5-21\$R123\Strata"))
-            self.assertTrue(discovery.in_trash("/mnt/d/$RECYCLE.BIN/S-1/Strata"))
-            self.assertFalse(discovery.in_trash(r"C:\Users\a\Strata"))
+            self.assertTrue(discovery.in_trash(r"C:\$Recycle.Bin\S-1-5-21\$R123\Speedy"))
+            self.assertTrue(discovery.in_trash("/mnt/d/$RECYCLE.BIN/S-1/Speedy"))
+            self.assertFalse(discovery.in_trash(r"C:\Users\a\Speedy"))
 
 
 
@@ -427,7 +427,7 @@ class Issue3504MultiValueArgs(unittest.TestCase):
             "--conversation-cache-mib", "8192"]
 
     def test_two_values_are_two_entries(self):
-        from strata_control import tune_knobs
+        from speedy_control import tune_knobs
         for typed in ("4,44", "4 44", "4-44"):
             out = tune_knobs.apply_to_argv(self.ARGS, {"--control-vector-layer-range": typed})
             i = out.index("--control-vector-layer-range")
@@ -435,23 +435,23 @@ class Issue3504MultiValueArgs(unittest.TestCase):
             self.assertEqual(out.count("--control-vector-layer-range"), 1)
 
     def test_off_removes_the_option_and_every_value(self):
-        from strata_cli.launch import settings as S
-        from strata_control import tune_knobs
+        from speedy_cli.launch import settings as S
+        from speedy_control import tune_knobs
         extra = {"--control-vector-layer-range": "off", "--cvec-dir": "off"}
         a, _ = S.as_argv_changes(extra, tune_knobs.BOOL_FLAGS)
         out = tune_knobs.apply_to_argv(self.ARGS, a)
         self.assertEqual(out, ["--max-context", "131072", "--conversation-cache-mib", "8192"])
 
     def test_an_empty_value_is_no_bare_flag(self):
-        from strata_cli.launch import settings as S
-        from strata_control import tune_knobs
+        from speedy_cli.launch import settings as S
+        from speedy_control import tune_knobs
         a, _ = S.as_argv_changes({"--cvec-dir": "", "--kv-grow": ""}, tune_knobs.BOOL_FLAGS)
         self.assertEqual(a, {"--kv-grow": True})
         self.assertEqual(tune_knobs.apply_to_argv(self.ARGS, a)[:-1].count("--cvec-dir"), 1)
 
     def test_set_flag_and_the_table_keep_both_values(self):
-        from strata_cli.launch import params
-        from strata_control import user_args
+        from speedy_cli.launch import params
+        from speedy_control import user_args
         self.assertEqual(user_args.set_flag([], "--control-vector-layer-range", "4,44"),
                          ["--control-vector-layer-range", "4", "44"])
         self.assertEqual(params.argv_to_dict(self.ARGS)["--control-vector-layer-range"], "4 44")

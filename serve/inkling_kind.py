@@ -1,4 +1,4 @@
-"""The Inkling 2 Mini engine as Speedy's serve sees it: its own engine program (`strata-inkling`, config "arch":
+"""The Inkling 2 Mini engine as Speedy's serve sees it: its own engine program (`speedy-inkling`, config "arch":
 "inkling2_loop"), with its DFlash 2 drafter, `--gpus` / `--layer-split ep2` two-card split and `--parallel 1..64`.
 
 Ported from Strata 0.2.23 (serve/inkling_kind.py, MIT) for the text path only: Speedy 0.6.0 serves Inkling without
@@ -13,7 +13,7 @@ from pathlib import Path
 
 ARCH = "inkling2_loop"
 ARCHS = ("inkling2_loop", "inkling2", "inkling2_loop_text")
-EXE_PREFIX = "strata-inkling"
+EXE_PREFIX = "speedy-inkling"
 END_TEXTS = ("<|content_model_end_sampling|>", "<|endoftext|>")
 DEFAULT_DRAFTER = "dflash2"
 DFLASH2_FILE = "dflash2.safetensors"
@@ -22,7 +22,7 @@ REFUSED = {
     "logprobs": "logprobs: not supported by the Inkling 2 Mini engine",
     "images": "this server runs Inkling 2 Mini without pictures (Speedy 0.6.0 serves its text path only)",
 }
-NO_SIDECAR_NOTE = ("Inkling 2 Mini: no dflash2.safetensors beside the model (or STRATA_INK_DFLASH2), so it starts without "
+NO_SIDECAR_NOTE = ("Inkling 2 Mini: no dflash2.safetensors beside the model (or SPEEDY_INK_DFLASH2), so it starts without "
                    "a drafter")
 NO_IMAGES_NOTE = "Inkling 2 Mini: Speedy serves its text path only, so --vision is left out"
 DRAFT_ON_WORDS = ("on", "dflash2", "dspark", "true", "1")
@@ -52,10 +52,10 @@ def model_of(cfg_or_args) -> str | None:
 
 
 def dflash2_sidecar(model, env=None) -> Path | None:
-    """The DFlash 2 weights this run can use, or None: STRATA_INK_DFLASH2 (the engine's own override), else
+    """The DFlash 2 weights this run can use, or None: SPEEDY_INK_DFLASH2 (the engine's own override), else
     dflash2.safetensors beside the model."""
     env = os.environ if env is None else env
-    given = str(env.get("STRATA_INK_DFLASH2") or "").strip()
+    given = str(env.get("SPEEDY_INK_DFLASH2") or "").strip()
     try:
         if given and Path(given).is_file():
             return Path(given)
@@ -69,8 +69,8 @@ def dflash2_sidecar(model, env=None) -> Path | None:
 
 
 def wants_drafter(cfg: dict) -> bool:
-    """The config's "drafting": on / dflash2 (Strata's older word dspark too) turns the drafter on; anything else
-    (off, auto, nothing) leaves it off.  Strata measures "auto" with a probe at the first start; Speedy has no probe."""
+    """The config's "drafting": on / dflash2 (Speedy's older word dspark too) turns the drafter on; anything else
+    (off, auto, nothing) leaves it off.  Speedy measures "auto" with a probe at the first start; Speedy has no probe."""
     raw = cfg.get("drafting")
     if raw is True:
         return True
@@ -90,7 +90,7 @@ def _strip_flag(args: list[str], flag: str) -> list[str]:
 
 
 def _local_gpu_ordinals(n_gpus: int, max_g: int) -> str:
-    """Main-first local ordinals for `strata-inkling --gpus` when the config names its cards but not the flag."""
+    """Main-first local ordinals for `speedy-inkling --gpus` when the config names its cards but not the flag."""
     use = min(max_g, n_gpus)
     main = n_gpus - 1
     helpers = list(range(n_gpus - use, main))
@@ -98,15 +98,15 @@ def _local_gpu_ordinals(n_gpus: int, max_g: int) -> str:
 
 
 def engine_args(cfg: dict, n_gpus: int = 1, *, announce: bool = True) -> list[str]:
-    """The start arguments of `strata-inkling`: the config's own (with "user_args" over them), `--parallel` from the
+    """The start arguments of `speedy-inkling`: the config's own (with "user_args" over them), `--parallel` from the
     config's "parallel", `--gpus` / `--layer-split` for several cards when the args name none, and `--draft` from the
     config's "drafting" when the args name none.  A preset that writes all of these gets exactly its args back."""
-    from strata_control import user_args
+    from speedy_control import user_args
     args = [str(a) for a in cfg["args"]]
     if cfg.get("user_args"):
         args = user_args.merge(args, cfg["user_args"])
     mine_flags = {str(a) for a in (cfg.get("user_args") or ()) if str(a).startswith("--")}
-    if "--pool-workers" in args:                 # Strata #6497: Inkling's CPU thread limit is --threads
+    if "--pool-workers" in args:                 # Speedy #6497: Inkling's CPU thread limit is --threads
         at = args.index("--pool-workers")
         pw = args[at + 1] if at + 1 < len(args) and not str(args[at + 1]).startswith("--") else None
         args = _strip_flag(args, "--pool-workers")
@@ -128,14 +128,14 @@ def engine_args(cfg: dict, n_gpus: int = 1, *, announce: bool = True) -> list[st
     if "--vision" in args:
         args = _strip_flag(args, "--vision")
         if announce:
-            print(f"[strata] {NO_IMAGES_NOTE}", flush=True)
+            print(f"[speedy] {NO_IMAGES_NOTE}", flush=True)
     args = _strip_flag(args, "--vision-reader")
     if "--draft" not in args:
         if wants_drafter(cfg) and dflash2_sidecar(model_of(args)) is not None:
             args += ["--draft", DEFAULT_DRAFTER]
         else:
             if wants_drafter(cfg) and announce:
-                print(f"[strata] {NO_SIDECAR_NOTE}", flush=True)
+                print(f"[speedy] {NO_SIDECAR_NOTE}", flush=True)
             args += ["--draft", "off"]
     return args
 

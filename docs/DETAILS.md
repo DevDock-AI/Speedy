@@ -1,7 +1,7 @@
-# Strata engine and server reference
+# Speedy engine and server reference
 
 This page is the technical reference for the Qwen engine and its server: measured speed, the HTTP API, the settings in
-`strata-<model>.json`, memory modes and the speed switches. It is for people who run Strata from a source checkout, tune
+`strata-<model>.json`, memory modes and the speed switches. It is for people who run Speedy from a source checkout, tune
 an installation or connect their own software. It describes the current release. Dated measurements are in
 [History / older measurements](#history--older-measurements) at the end.
 
@@ -11,13 +11,13 @@ engine and is covered in [MODELS.md](MODELS.md); nothing below applies to it unl
 
 > **On this page:** [Quick start](#quick-start) · [Speed](#speed-measured) · [Which model?](#which-model) ·
 > [Windows](#windows) · [Linux](#linux) · [Memory modes](#memory-modes) · [Sharing the GPU](#sharing-the-gpu-with-other-programs-optional) ·
-> [API](#using-it) · [MCP tools](#tools-from-mcp-servers) · [MCP server](#manage-strata-from-your-ai-assistant-mcp-server) ·
+> [API](#using-it) · [MCP tools](#tools-from-mcp-servers) · [MCP server](#manage-speedy-from-your-ai-assistant-mcp-server) ·
 > [Images](#images-vision) · [Speed settings](#speed-settings) · [CPU workers](#cpu-workers-and-thread-placement) ·
 > [Per-card defaults](#rtx-30-series-sm_86-and-tesla-p100-sm_60-bitwise-decode-switches-on-by-default) ·
 > [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Credits](#credits-and-licenses) ·
 > [History](#history--older-measurements)
 
-**Which flags go where.** `strata launch` has its own flags (`strata launch --help`). The engine and server flags below go
+**Which flags go where.** `speedy launch` has its own flags (`speedy launch --help`). The engine and server flags below go
 in the `"args"` list of `strata-<model>.json` (source setup writes it) or on the `serve/server.py` command line.
 `START-HERE.bat`, `SETUP.bat`, `./setup.sh` and `run-<model>` exist only in a [source checkout](SOURCE_INSTALL.md). An
 installed app has none of them.
@@ -30,10 +30,10 @@ installed app has none of them.
    ```sh
    curl http://127.0.0.1:8080/health
    curl http://127.0.0.1:8080/v1/chat/completions -H "Content-Type: application/json" \
-     -d '{"model": "strata", "messages": [{"role": "user", "content": "Write a haiku about GPUs."}], "max_tokens": 512}'
+     -d '{"model": "speedy", "messages": [{"role": "user", "content": "Write a haiku about GPUs."}], "max_tokens": 512}'
    ```
 
-3. Point your app at `http://127.0.0.1:8080/v1` with any API key, or run `strata connect` to list the apps Strata can configure.
+3. Point your app at `http://127.0.0.1:8080/v1` with any API key, or run `speedy connect` to list the apps Speedy can configure.
 4. Change a setting by editing `strata-<model>.json` and restarting. Setup rewrites the file when you run it again and
    keeps the keys it does not manage.
 
@@ -101,7 +101,7 @@ costs ~13.7 KB of RAM per context token (1.7 GB at 128K). Existing installs: run
 it on. Setup turns it on when the RAM has room for it; `--kv-streaming on|off` overrides that (on past the RAM test with a
 note; never under WSL, which cannot stream).
 
-Under WSL2 the driver caps what `cudaHostAlloc` may pin at about 1 GiB, so the KV host copy is pinned with `cudaHostRegister` of ordinary memory there (detected through `/dev/dxg`); `STRATA_KV_HOST_REGISTER=1` forces that order on any system and `=0` forces `cudaHostAlloc` first (the other method is the fallback in both cases). On Linux without WSL nothing changes by default; with the switch the engine prints `KV streaming: the host copy is pinned with cudaHostRegister` (#1498 by yjamil8; WSL not tested here, the forced path was run on a Tesla P100: `--kv int8 --kv-resident 32768`, answers and decode speed unchanged).
+Under WSL2 the driver caps what `cudaHostAlloc` may pin at about 1 GiB, so the KV host copy is pinned with `cudaHostRegister` of ordinary memory there (detected through `/dev/dxg`); `SPEEDY_KV_HOST_REGISTER=1` forces that order on any system and `=0` forces `cudaHostAlloc` first (the other method is the fallback in both cases). On Linux without WSL nothing changes by default; with the switch the engine prints `KV streaming: the host copy is pinned with cudaHostRegister` (#1498 by yjamil8; WSL not tested here, the forced path was run on a Tesla P100: `--kv int8 --kv-resident 32768`, answers and decode speed unchanged).
 
 **4-bit KV cache (engine 0.1.8, optional):** `START-HERE.bat --setup` asks above 8K context (or pass `--kv q4_0`). It
 halves the KV cache's memory with a Hadamard rotation before 4-bit rounding (PR #21), about 4% faster at 128K, but it
@@ -114,14 +114,14 @@ VRAM. RTX 3090, the Coder at 198K context: 99 instead of 85 tokens/s output, the
 slower. It streams its KV cache like the other formats (`--kv-resident N`): on an RTX 2060 SUPER 8 GB at 128K with
 20,480 resident cells, +780 expert slots over resident K8V4, and it scores better than 4-bit KV on long documents.
 
-**Reproducible greedy output (0.1.30, opt-in, `STRATA_IQ_MT_MIN=1`):** with the IQ models, the CPU computes an
-expert for one token with ggml's dot product and for several tokens with Strata's multi-token kernels, which round
+**Reproducible greedy output (0.1.30, opt-in, `SPEEDY_IQ_MT_MIN=1`):** with the IQ models, the CPU computes an
+expert for one token with ggml's dot product and for several tokens with Speedy's multi-token kernels, which round
 slightly differently. How many tokens share an expert depends on the drafts in a verify window, so the same prompt
 at temperature 0 can end in a different (equally good) answer when the drafting, the cache state or a resumed
-conversation differ (issue #152). `STRATA_IQ_MT_MIN=1` (in the config's `env`) uses the multi-token kernels for
+conversation differ (issue #152). `SPEEDY_IQ_MT_MIN=1` (in the config's `env`) uses the multi-token kernels for
 every group: the answer then no longer depends on the drafting. Measured on a Ryzen 7600 (AVX-512): IQ3_S decode
 -1..-3%, the other models the same; the default stays the fastest rule. On an Intel CPU of Alder Lake or later
-without AVX-512, where the AVX-2 kernel gathers the IQ3_S grid, `STRATA_IQ3S_MT1=1` (opt-in) gives IQ3_S the multi-token
+without AVX-512, where the AVX-2 kernel gathers the IQ3_S grid, `SPEEDY_IQ3S_MT1=1` (opt-in) gives IQ3_S the multi-token
 kernel for one token, which is the faster one there; it changes a lone token's rounding, so it is off by default. Through the server, two more things carry
 over from one request to the next (#410): the adaptive tier moves experts between RAM and VRAM (the GPU and the CPU
 round an expert differently), and the prompt cache resumes a repeated prompt and reads only its tail through the
@@ -131,9 +131,9 @@ answer after a start differ from the next ones. Measured here (IQ3_XXS, a 3.6K-t
 three switches 1 answer of 4, without `--pcie-frac 0` 2 of 4 (the first one differs), with the defaults 2 of 4.
 `--pcie-frac 0` costs decode speed (the missed experts all run on the CPU), so keep it for A/B runs.
 
-**Coupled drafts with Gumbel-max picks (opt-in, `STRATA_SPEC_COUPLED=1` and `STRATA_SPEC_GUMBEL=1`):** for a request
-that samples (temperature above 0), `STRATA_SPEC_COUPLED=1` lets the draft layer sample its guesses with the target's own
-chain and random draw instead of taking its most likely token. `STRATA_SPEC_GUMBEL=1` changes how both of them pick from
+**Coupled drafts with Gumbel-max picks (opt-in, `SPEEDY_SPEC_COUPLED=1` and `SPEEDY_SPEC_GUMBEL=1`):** for a request
+that samples (temperature above 0), `SPEEDY_SPEC_COUPLED=1` lets the draft layer sample its guesses with the target's own
+chain and random draw instead of taking its most likely token. `SPEEDY_SPEC_GUMBEL=1` changes how both of them pick from
 that chain: the token with the largest p / E, where E is exponential noise keyed by the seed, the position and the token
 id (the Gumbel-max trick; it is still an exact sample of the same distribution). With the default pick, one random number
 walked over the candidates sorted by probability, a draft and a target whose candidate lists differ in one token tend to
@@ -143,7 +143,7 @@ Max+ 395 (Radeon 8060S, Linux, ROCm 7.14.1, the iGPU alone), UD-Q4_K_XL, `--spec
 layer), temperature 1.0 / top_p 0.95 / top_k 20, a 1.3K-token prompt and 512 output tokens, 12-13 requests per arm:
 drafts accepted 52.8% -> 59.9%, tokens per verify window 2.65 -> 2.88, output 41.1 -> 44.9 tokens/s (+9%); a window
 costs the same (draft 8.8 -> 9.1 ms of 64). `sampler_parity` checks the pick against a host reference on every sampled
-path, and that its frequencies match the softmax. On an RTX 3060 (IQ3_XXS, `--spec 4 --mtp`, temperature 1.0 / top_p 0.95 / top_k 20, 12 interleaved pairs of 200-token story and code requests) `STRATA_SPEC_COUPLED=1` raised the accepted drafts from 62.1% to 66.9% and adding `STRATA_SPEC_GUMBEL=1` to 68.0%, but decode speed did not move beyond the run-to-run spread (median 43.3 tok/s with coupled alone, 42.8 with Gumbel as well): try it on your own card before relying on it.
+path, and that its frequencies match the softmax. On an RTX 3060 (IQ3_XXS, `--spec 4 --mtp`, temperature 1.0 / top_p 0.95 / top_k 20, 12 interleaved pairs of 200-token story and code requests) `SPEEDY_SPEC_COUPLED=1` raised the accepted drafts from 62.1% to 66.9% and adding `SPEEDY_SPEC_GUMBEL=1` to 68.0%, but decode speed did not move beyond the run-to-run spread (median 43.3 tok/s with coupled alone, 42.8 with Gumbel as well): try it on your own card before relying on it.
 
 **The draft layer's tokens (0.1.27, `--draft-vocab`):** the MTP draft layer can only propose tokens from a subset
 of the vocabulary (`mtp/rt/draft_vocab.bin`). Since 0.1.27 the subset includes every Chinese, Japanese and Korean
@@ -187,14 +187,14 @@ other ~18 GB), a 32 GB PC with a 12-16 GB GPU the Coder; IQ3_XXS on a 32 GB PC s
   as far as the RAM allows, their experts are kept in RAM too (so a prompt reads nothing from the SSD either).
 - The cache still follows the conversation (`--adapt-every`): a swap copies the evicted expert back from VRAM into the
   RAM place of the one that replaces it, so the RAM copy keeps holding exactly what the GPU does not.
-- `STRATA_RAM_ADAPT=<n>` (opt-in, `--serve`, one GPU): the RAM copy follows the conversation too. Without it the
+- `SPEEDY_RAM_ADAPT=<n>` (opt-in, `--serve`, one GPU): the RAM copy follows the conversation too. Without it the
   copy is chosen once, at start, so when the RAM cannot hold every expert the GPU does not, an expert outside the copy
   is read from the SSD every time the conversation routes to it. With it, before a decode window and while no adaptive
   round is in flight, up to `n` experts the windows keep routing to (the adaptive tier's decayed count, 2 or more) take
   the RAM places of experts of their own layer that are not routed to (count below 0.5): one pair per layer, the
   largest difference first, one blob read each. The RAM stays the same size; the routing, the weights and the VRAM
   tier's rule are untouched, and an expert that left the copy is read from the file again when it is needed. It needs
-  the adaptive tier (`--adapt-every`), and does nothing with `STRATA_EXCHANGE_ROTATE=1`, a layer split, a peer or
+  the adaptive tier (`--adapt-every`), and does nothing with `SPEEDY_EXCHANGE_ROTATE=1`, a layer split, a peer or
   helper GPU, or `--batch`. Prompt routing is not used to choose replacements, and no selection runs during prefill.
   Later prompts can read from a RAM copy changed by earlier decode requests. The log reports how many experts moved.
   Measured on an RTX 3060 12 GB with 32 GB of RAM (Linux, IQ2_XS, 20.5 GiB of experts in RAM and about 6,000 experts on
@@ -212,43 +212,43 @@ other ~18 GB), a 32 GB PC with a 12-16 GB GPU the Coder; IQ3_XXS on a 32 GB PC s
   advances between their windows too (docs/BATCHING.md); not with `--batch-groups` or `--peer-device` (the blocking
   tier runs there). With `--pipeline-windows 2` (two windows in flight, see
   [MULTI_GPU.md](MULTI_GPU.md)) the copies into the evicted slots and the moves into RAM also wait until the windows
-  that were in flight when they were decided have completed (`STRATA_PIPELINE_ADAPT_ASYNC=0`: the blocking tier
+  that were in flight when they were decided have completed (`SPEEDY_PIPELINE_ADAPT_ASYNC=0`: the blocking tier
   there). It is not bit-exact from run to run: which window first computes a swapped-in expert on the GPU (which
   rounds differently from the CPU) depends on when its copy lands.
   It stays on the blocking tier (said in the log) when the exchange buffers are not page-locked; the stats line
   reports ms per round.
 - **The arena too** (one GPU, no layer split): with every expert in RAM `--adapt-async 1` runs the same tier copy-in only:
   nothing to copy back or move into RAM. The evicted slot is marked non-resident before the round's copies are posted, and an
-  expert becomes resident only once its copy has landed; `STRATA_ADAPT_ASYNC_WAIT=1` (the default there) waits for the round at
+  expert becomes resident only once its copy has landed; `SPEEDY_ADAPT_ASYNC_WAIT=1` (the default there) waits for the round at
   the next tick, so the window an expert turns GPU-resident does not depend on timing. The pick runs on the host thread
-  (`STRATA_ADAPT_PICK_INLINE=1`, one round per window); `STRATA_ADAPT_ASYNC_BATCH=N` posts at most N copies per tick (default 0
+  (`SPEEDY_ADAPT_PICK_INLINE=1`, one round per window); `SPEEDY_ADAPT_ASYNC_BATCH=N` posts at most N copies per tick (default 0
   = all; 16 measured slower). Every K/V grow and the `VRAM` command land the round in flight first. RTX 3090 + Ryzen 5 5600X,
   cold prompts: x1.07-1.11 decode, 12 of 12 prompts faster
   ([report](../bench/results/2026-10-11-community-rtx3090-5600x-arena-async/README.md)).
-- **Pin by need** (`STRATA_PIN_BY_NEED=1`, opt-in, the arena on one GPU): Windows page-locks about half the RAM at most (the
+- **Pin by need** (`SPEEDY_PIN_BY_NEED=1`, opt-in, the arena on one GPU): Windows page-locks about half the RAM at most (the
   WDDM shared budget), so the arena registers its first ~30 GiB and the layers past it get no PCIe share. With the variable
   every blob gets a page-aligned stride (+0.15 % RAM) and the expert profile's non-GPU-resident experts are registered by rank
-  instead, up to `STRATA_ARENA_PIN_GIB` (29 by default on Windows). `STRATA_PCIE_MIN1=1` sends one miss over PCIe as soon as a
+  instead, up to `SPEEDY_ARENA_PIN_GIB` (29 by default on Windows). `SPEEDY_PCIE_MIN1=1` sends one miss over PCIe as soon as a
   layer has two (the share otherwise rounds to 0 at 1-2 misses). RTX 3090 + Ryzen 5 5600X: prompt read +5-7 % at 56K-117K
   tokens; decode level alone, +2-3 % with `--adapt-async 1` and `--pcie-frac 0.6`
   ([report](../bench/results/2026-10-11-community-rtx3090-5600x-arena-pin-by-need/README.md)).
-- **Pinned-memory headroom** (Windows CUDA, on by default; `STRATA_PIN_RESERVE_MIB=N`, `0` = off, sets it on any OS): the arena registers
+- **Pinned-memory headroom** (Windows CUDA, on by default; `SPEEDY_PIN_RESERVE_MIB=N`, `0` = off, sets it on any OS): the arena registers
   slice by slice until the driver refuses one, and on a 64 GB PC that left no page-locked memory at all for the few small buffers the
   engine allocates after it (the verify window's staging: `verify: mapped staging allocation failed`, exit 1, on Swift 1.5 IQ2_XS). The
   engine now holds 640 MiB (given back as soon as the arena is placed) and 160 MiB (kept until a required buffer is refused, or READY) while
   the arena pins, so the arena stops about one layer earlier; a refused required buffer gives both back and tries once more. If that still
-  fails the error ends with `[pinned-memory-exhausted]` and names the `STRATA_ARENA_PIN_GIB` to start with. Linux has no such ceiling
-  (the NVIDIA driver pins past `ulimit -l`), so the reserve is off there. Test knobs: `STRATA_TEST_PIN_BUDGET_MIB=N` makes the engine's own
-  pinned allocations fail beyond N MiB, `STRATA_TEST_PIN_LEFT_KIB=N` lowers that ceiling after the arena to what is charged plus N KiB.
-- `STRATA_EXCHANGE_ROTATE=1` (opt-in): an adaptive swap hands buffer ownership over instead of copying the evicted
+  fails the error ends with `[pinned-memory-exhausted]` and names the `SPEEDY_ARENA_PIN_GIB` to start with. Linux has no such ceiling
+  (the NVIDIA driver pins past `ulimit -l`), so the reserve is off there. Test knobs: `SPEEDY_TEST_PIN_BUDGET_MIB=N` makes the engine's own
+  pinned allocations fail beyond N MiB, `SPEEDY_TEST_PIN_LEFT_KIB=N` lowers that ceiling after the arena to what is charged plus N KiB.
+- `SPEEDY_EXCHANGE_ROTATE=1` (opt-in): an adaptive swap hands buffer ownership over instead of copying the evicted
   blob into the RAM copy (fully page-locked copy; layers of different blob sizes keep spare buffers per size). Same
   tokens, fewer host copies; it works with `--adapt-async 1` too. Swift 1.5 IQ3_S on an RTX 5090 with 64 GB RAM
   (Windows, about 30 swaps per verify window): 164 -> 188 tok/s on one forced 1,500-token text, 155 -> 178 over 23
   coding-agent turns. Details and the measurements: [EXCHANGE_ROTATION.md](EXCHANGE_ROTATION.md). Measured by us on an RTX 3060 12 GB (IQ3_XXS, resident RAM, default flags, 5 interleaved pairs): decode 58.96 -> 62.03 tok/s (+5.2%, 5/5 pairs), prompt speed unchanged; tokens identical with real adaptive swaps (Tesla P100, resident, blocking adaptation). It adds about 1.4 GiB of page-locked RAM, so leave it off when the RAM is already tight.
 - The answers are the plain mapped mode's for the same expert placement: the bytes are the file's. With a page-locked
   copy the GPU also takes its usual share of the misses over PCIe (`--pcie-frac`), as with enough RAM; `--pcie-frac 0`
-  (or `STRATA_RESIDENT_PIN=0`) gives the mapped mode's exact tokens.
-- The engine leaves 4 GB of the RAM it finds free (`STRATA_RESIDENT_HEADROOM_GIB`); when even the experts the GPU does
+  (or `SPEEDY_RESIDENT_PIN=0`) gives the mapped mode's exact tokens.
+- The engine leaves 4 GB of the RAM it finds free (`SPEEDY_RESIDENT_HEADROOM_GIB`); when even the experts the GPU does
   not hold do not fit, it says so and runs the plain mapped mode. The server log shows, per request, how many expert
   reads went to the file (`resident RAM: ... blob reads from the file`: 0 in steady use).
 - `--low-ram resident|mmap` forces one variant (also on a PC with enough RAM, e.g. to try it).
@@ -261,14 +261,14 @@ other ~18 GB), a 32 GB PC with a 12-16 GB GPU the Coder; IQ3_XXS on a 32 GB PC s
   engine that runs the resident variant on a split, so it keeps both cards, resident, as for any config:
   [MULTI_GPU.md](MULTI_GPU.md#using-it).
 
-**A mapped arena for small RAM (Linux, opt-in, 0.1.39, PR #640):** `STRATA_ARENA_MMAP=1` maps a native pack's expert
+**A mapped arena for small RAM (Linux, opt-in, 0.1.39, PR #640):** `SPEEDY_ARENA_MMAP=1` maps a native pack's expert
 arena read-only from the pack's `experts.bin` instead of reading it into locked RAM, for a PC whose GPUs hold most
 experts but whose RAM is small (2x 16 GB GPUs with 32 GB of RAM: ~1 GB -> 25 GB available while serving). The first
 start writes `experts.bin` (when the drive has room for it), later starts map it; the pages of the experts a GPU holds
 are handed back to the OS. Run it with `--pcie-frac 0` (the GPUs get no mapped alias). Without the variable nothing
 changes.
 
-**Releasing mapped expert pages on Windows (opt-in):** `STRATA_FILE_RELEASE=1` lets `FileExpertSource` trim the
+**Releasing mapped expert pages on Windows (opt-in):** `SPEEDY_FILE_RELEASE=1` lets `FileExpertSource` trim the
 full file-backed pages of experts after their GPU uploads complete, including the slots lent to prefill and then
 refilled. It works with `experts.bin` and the direct GGUF views; shared boundary pages and private/pinned buffers
 are left alone. Unset or `0` keeps the previous behavior. On one 32 GB Windows 11 laptop with an RTX 4080 Laptop
@@ -284,21 +284,21 @@ maps the model's GGUF files themselves and reads each expert's gate, up and down
 says they are (the files are checked against it first: every tensor's name, type, shape, offset and bounds). That
 saves the 23-50 GB copy on the disk. The answers are the same: on the Coder, 64 greedy tokens from `experts.bin` and
 from the GGUF gave identical tokens and logits. An expert read from the GGUF is three reads instead of one, so the
-engine fetches a layer's missing experts on 8 threads (`STRATA_FETCH_THREADS`) with one batched page request
+engine fetches a layer's missing experts on 8 threads (`SPEEDY_FETCH_THREADS`) with one batched page request
 (Windows `PrefetchVirtualMemory`). With an `experts.bin` in the pack, nothing changes. Setup does not use this yet.
 
 **Linux file tier, 0.2.0 defaults (zero-copy page-cached experts, io prefetch, the decode gate):** when experts are read
 from a GGUF read in place (the native packs, also with `--mmap-experts`), Linux now runs three things by default
 (0.2.1: an `experts.bin` pack gets io prefetch and the decode gate when the page cache has room for at least 55% of the experts, see below; zero-copy
 does not apply to it, its blob is one range the kernels already read from the mapping).
-(1) **Zero-copy** (`STRATA_COLD_OVERLAP=4`): an expert of a GGUF read in place whose three tensors' pages are all in the page
+(1) **Zero-copy** (`SPEEDY_COLD_OVERLAP=4`): an expert of a GGUF read in place whose three tensors' pages are all in the page
 cache (mincore) is computed straight from the mapping; before, every such expert was first assembled into a staging buffer
 (a copy of ~1.5 MB per Q2_0 expert, on the decode's critical path). Same bytes, same rows, same output (identity gates
-IDENTICAL). (2) **io prefetch** (`STRATA_IO_PREFETCH=1`, the path described below): whole-blob `pread`s and the router-
-predicted experts of the next layers read ahead. (3) **the decode gate** (`STRATA_IO_PF_GATE=1`): every 16 decode windows the
+IDENTICAL). (2) **io prefetch** (`SPEEDY_IO_PREFETCH=1`, the path described below): whole-blob `pread`s and the router-
+predicted experts of the next layers read ahead. (3) **the decode gate** (`SPEEDY_IO_PF_GATE=1`): every 16 decode windows the
 decode's read-ahead is judged - it runs only while the page cache has room for the experts (the memory available, the
-tightest cgroup limit included, over the experts' bytes: off below 0.55, on above 0.65, `STRATA_IO_PF_GATE_LO` / `_HI`) and
-while it pays (at least 128 MB read ahead in 16 windows and 10% of it used, `STRATA_IO_PF_GATE_USEFUL`; a probe every 256
+tightest cgroup limit included, over the experts' bytes: off below 0.55, on above 0.65, `SPEEDY_IO_PF_GATE_LO` / `_HI`) and
+while it pays (at least 128 MB read ahead in 16 windows and 10% of it used, `SPEEDY_IO_PF_GATE_USEFUL`; a probe every 256
 windows when it closed for that). Closed, the decode reads as it did without io prefetch (the look-ahead predicts one layer
 and warms with an madvise hint); the prompt path keeps its preads either way. Measured on an RTX PRO 5000 emulating a 12 GB
 card (`--expert-cache 4448`, Q2_0 GGUF in place, page cache dropped before each engine, RAM limited by a cgroup), the 0.2.0
@@ -309,23 +309,23 @@ decode, 1.63 / 1.68x prompts (the gate stays closed there); `--resident-budget-g
 real RTX 3060 12 GB (32 GB cgroup, 3 pairs) zero-copy alone gave 1.14 / 1.44 / 1.47x decode, 1.06 / 1.02x prompts. With them,
 the container RAM check counts a cgroup's clean page cache (active and inactive) as available, as MemAvailable does on a bare
 host: before, the 18 GiB RAM tier in a 32 GiB cgroup re-checked "1.2 GiB available" once io prefetch's startup reads had left
-their cache in the group, and its file tier switched to unbuffered reads (which also left zero-copy off). Off switches: `STRATA_COLD_OVERLAP=0`, `STRATA_IO_PREFETCH=0`,
-`STRATA_IO_PF_GATE=0`; the startup log names what is on. Windows and macOS are unchanged.
+their cache in the group, and its file tier switched to unbuffered reads (which also left zero-copy off). Off switches: `SPEEDY_COLD_OVERLAP=0`, `SPEEDY_IO_PREFETCH=0`,
+`SPEEDY_IO_PF_GATE=0`; the startup log names what is on. Windows and macOS are unchanged.
 
 **Linux, `experts.bin` packs (0.2.1):** io prefetch and the decode gate are on by default when the page cache has room for at least 55% of the experts
-(the tightest cgroup limit or MemAvailable over the pack's expert bytes, asked once at start; `STRATA_IO_PF_GATE_LO`). Below that the pack reads as before and the log says so; `STRATA_IO_PREFETCH=1` forces it, `0` turns it off. Measured on an RTX 3060 12 GB, IQ3_XXS pack (43 GB `experts.bin`), `--mmap-experts`, cgroup RAM limit, page cache dropped before each engine, 5 interleaved pairs: 32 GB decode 1.38x / 1.21x / 1.33x (story / code / doc8k, 5/5 pairs faster each), prompts 4K 1.04x, 20K 1.06x. At 16 GB io prefetch gave decode +3..8% but the cold 4K prompt 4-6% slower, so it stays off there (room 38%). Identity gates (fixed flags, no RAM limit and a 32 GB cgroup): 10/10 texts, exact_pp 4K / 20K residual dumps IDENTICAL.
+(the tightest cgroup limit or MemAvailable over the pack's expert bytes, asked once at start; `SPEEDY_IO_PF_GATE_LO`). Below that the pack reads as before and the log says so; `SPEEDY_IO_PREFETCH=1` forces it, `0` turns it off. Measured on an RTX 3060 12 GB, IQ3_XXS pack (43 GB `experts.bin`), `--mmap-experts`, cgroup RAM limit, page cache dropped before each engine, 5 interleaved pairs: 32 GB decode 1.38x / 1.21x / 1.33x (story / code / doc8k, 5/5 pairs faster each), prompts 4K 1.04x, 20K 1.06x. At 16 GB io prefetch gave decode +3..8% but the cold 4K prompt 4-6% slower, so it stays off there (room 38%). Identity gates (fixed flags, no RAM limit and a 32 GB cgroup): 10/10 texts, exact_pp 4K / 20K residual dumps IDENTICAL.
 
-**Linux file-tier I/O path (`STRATA_IO_PREFETCH=1`; 0.1.40.2, on by default on Linux since 0.2.0 - see above):** the mapped file tier reads experts through
-page faults. With this on, the layer's uncached experts and the router-predicted ones of the next layer (`STRATA_LOOKAHEAD_K`,
-`STRATA_IO_PREFETCH_DEPTH`, default 2 when on) are read by I/O threads (`STRATA_IO_PF_THREADS`, default 8) with whole-blob
+**Linux file-tier I/O path (`SPEEDY_IO_PREFETCH=1`; 0.1.40.2, on by default on Linux since 0.2.0 - see above):** the mapped file tier reads experts through
+page faults. With this on, the layer's uncached experts and the router-predicted ones of the next layer (`SPEEDY_LOOKAHEAD_K`,
+`SPEEDY_IO_PREFETCH_DEPTH`, default 2 when on) are read by I/O threads (`SPEEDY_IO_PF_THREADS`, default 8) with whole-blob
 `pread`s into the page cache, and the CPU kernels read the mapping as before. The bytes are the same, so the output is the
-same (greedy IQ3_XXS and Q2_0 hashes identical, prefetch off vs on). `STRATA_IO_PF_STAGE=1` instead stages every uncached
-expert in a buffer and makes the layer wait for them; `STRATA_IO_PF_AHEAD=0` keeps only the demand reads. The per-request
+same (greedy IQ3_XXS and Q2_0 hashes identical, prefetch off vs on). `SPEEDY_IO_PF_STAGE=1` instead stages every uncached
+expert in a buffer and makes the layer wait for them; `SPEEDY_IO_PF_AHEAD=0` keeps only the demand reads. The per-request
 log line "file tier I/O" shows what the OS read from the drive (/proc/self/io, major faults) against the engine's expert
-reads; `STRATA_IO_STATS=1` (or prefetch on) adds the page-cache hit / miss split (mincore) and the read-ahead used / unused counts.
+reads; `SPEEDY_IO_STATS=1` (or prefetch on) adds the page-cache hit / miss split (mincore) and the read-ahead used / unused counts.
 Measured (interleaved A/B, 10 pairs, 200-token greedy medians, page cache dropped before each run, memory limit by cgroup):
 
-| box, lane | default (fill) | `STRATA_IO_PF_STAGE=1` |
+| box, lane | default (fill) | `SPEEDY_IO_PF_STAGE=1` |
 |---|---|---|
 | RTX 3060, 32 GB, IQ3_XXS | -3.4% | **+25.7%** |
 | RTX 3060, 16 GB, IQ3_XXS | -1.8% | -32.6% |
@@ -352,7 +352,7 @@ per fresh 8K-16K prompt went to zero; fresh prompts read 3-8% faster, the prompt
 0.8-2.1 s to 0.06-0.5 s per request). With
 the GGUF read in place it also warms the next layer's likely experts: while the CPU works on a layer, a thread applies
 the next layer's router to this layer's input and asks the OS for the pages of the predicted experts that neither the
-GPU nor the RAM budget holds (only pages - the experts computed are the same; `STRATA_LOOKAHEAD=0` turns it off). This
+GPU nor the RAM budget holds (only pages - the experts computed are the same; `SPEEDY_LOOKAHEAD=0` turns it off). This
 is what runs [Unsloth's UD-Q4_K_XL](UNSLOTH_Q4.md) (72 GiB of experts) on a 64 GB PC: 7-8.5 tokens/s at N = 40 on an
 RTX 5070, against ~3 tokens/s before these changes.
 
@@ -367,13 +367,13 @@ Windows 11, Swift 1.5 IQ3_XXS at 128K):**
   It does not look again during a session, so where the E-cores' speed changes while the engine runs,
   `--pool-affinity p-cores` is the steady choice. Not measured: other CPUs, Linux, AMD cards.
 
-**Exact one-token expert rows (0.1.45, opt-in, `STRATA_CPU_IQ_ALL_EXACT1=1`, #1415 #1544):** below the #152 rule
+**Exact one-token expert rows (0.1.45, opt-in, `SPEEDY_CPU_IQ_ALL_EXACT1=1`, #1415 #1544):** below the #152 rule
 (a lone token in an expert's group) an AVX-2 CPU without AVX-512 runs ggml-cpu's `vec_dot` for the i-quant gate/up rows.
-With the switch, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS and IQ3_S take Strata's AVX-2 decode instead, with ggml's float order
+With the switch, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS and IQ3_S take Speedy's AVX-2 decode instead, with ggml's float order
 (the same per-lane integer sums, one fmadd per block, the format constant after `hsum_float_8`), so the output does not
 change, only the time (`iq_avx2_parity`: 0 of 5,120 outputs per format differ from ggml's; the identity gate with the
 switch on is 10/10 plus exact_pp 4K/20K identical on RTX 3060, 2x A4000 and R9700 boxes).  It is used only where
-ggml-cpu itself is the AVX2 build (not an ISA-floor build, not AVX-512) and not with `STRATA_IQ_MT_MIN=1`.  Per expert,
+ggml-cpu itself is the AVX2 build (not an ISA-floor build, not AVX-512) and not with `SPEEDY_IQ_MT_MIN=1`.  Per expert,
 gate/up, one thread: IQ3_S -32% on a Threadripper PRO 3975WX (Zen 2) and -11% on a Ryzen 5 5600X (Zen 3), IQ2_XXS -5..-6%,
 IQ3_XXS -5% (Zen 2) / +1% (Zen 3), IQ2_S 0% (Zen 2) / +7% (Zen 3, slower); on a Core Ultra 7 265 (VNNI, gather) IQ3_S -60%,
 IQ3_XXS -39%, IQ2_XXS -34%, IQ2_XS -24%, IQ2_S -3% on a P-core.  End to end, with the engine's decode timing: the CPU part of a
@@ -382,50 +382,50 @@ window falls 5% on a Xeon E5-2643 v3 + RTX A4000 (22.2 -> 21.1 ms of a 46.9 ms w
 move on a Threadripper PRO 3975WX + R9700 (14.5 ms, +0.4%, 5 pairs); no case reached +3% end to end, so the switch stays off.
 
 **Switches added in 0.1.40 (all off unless noted; none changes the default output):**
-- `--kv-grow` (or `STRATA_KV_GROW=1`; `--no-kv-grow` turns it off): the K/V takes VRAM only for the cells the requests
+- `--kv-grow` (or `SPEEDY_KV_GROW=1`; `--no-kv-grow` turns it off): the K/V takes VRAM only for the cells the requests
   reach, and the expert cache holds the rest, giving slots back as the context grows. It needs one GPU, an expert
   profile, the whole K/V in VRAM (no KV streaming) and every expert in RAM (not the resident low-RAM mode); otherwise,
   and with `--batch`, `--vram-elastic` or `--peer-device`, the engine says so and stays off.
   On HIP (ROCm 6+) it runs through hipMemAddressReserve / hipMemCreate / hipMemMap (2 MiB chunks; the card must report
-  virtual memory management, `STRATA_HIP_VMM=0` turns it off); until then every AMD card printed "--kv-grow is off".
+  virtual memory management, `SPEEDY_HIP_VMM=0` turns it off); until then every AMD card printed "--kv-grow is off".
   Radeon AI PRO R9700 with `--vram-reserve-mib 17084` (a 16 GB card), Q2_0 pack, `--max-context 196608`, 5 interleaved pairs:
   expert-cache slots 6,213 -> 7,968 and decode 96.3 -> 98.5 tok/s (x1.023, 5/5; the noise arm read x0.999); at
   `--max-context 262144` the default engine finds no VRAM left for the cache on that budget and does not start, `--kv-grow`
   starts with 7,877 slots (94.4 tok/s). Prompts of 20K and 60K tokens through the growing K/V read as fast as without it
   (x1.002, x1.001) and gave identical answers. At contexts up to 128K the K/V is small and nothing changes; it pays on cards of
   about 24 GB or less with contexts of 128K and more.
-- `--host-core last` (or `STRATA_HOST_CORE=last`, Windows): the host thread runs on the last physical core and the
+- `--host-core last` (or `SPEEDY_HOST_CORE=last`, Windows): the host thread runs on the last physical core and the
   workers take the first. Windows sends a GPU's interrupts to the first core, where a host spinning on the GPU's flags
   waits for them (`--host-core first` is the default; the startup log names the cores). It leaves a hybrid CPU as it
-  is. `--host-core sibling` (or `STRATA_HOST_CORE=sibling`) keeps the host on the first core but on its other
+  is. `--host-core sibling` (or `SPEEDY_HOST_CORE=sibling`) keeps the host on the first core but on its other
   hardware thread (SMT), so the interrupts keep the first logical processor and the workers keep every core; it works
   on hybrid CPUs too, and is `first` on a core without SMT. On a 4060 Ti + 5080 layer split with an i9-14900KF it
   turned a decode that swung by ±6% from run to run into a steady one, 8% faster on average.
-- `STRATA_ADAPT_LAG=2` (#764): a window takes the adaptive tier's swaps once they are two windows old (default 1,
-  as 0.1.39). `STRATA_PREFILL_EQUAL=1` (#693): a prompt segment is read in chunks of equal size, not full chunks and a
-  short last one (changes the rounding). `STRATA_OWNED_PRICE=exact` (#796): the cache sizing prices the prompt path's
+- `SPEEDY_ADAPT_LAG=2` (#764): a window takes the adaptive tier's swaps once they are two windows old (default 1,
+  as 0.1.39). `SPEEDY_PREFILL_EQUAL=1` (#693): a prompt segment is read in chunks of equal size, not full chunks and a
+  short last one (changes the rounding). `SPEEDY_OWNED_PRICE=exact` (#796): the cache sizing prices the prompt path's
   own buffers by their real allocation instead of 0.1.39's rule.
-- `STRATA_PF_GROUP_SCRATCH=1`: the MMQ prompt path's gate/up output, SwiGLU and q8_1 copy hold one expert group's
-  rows instead of the whole chunk's (a group larger than the cap runs as sub-ranges; `STRATA_PF_GROUP_CAP=<rows>` is a
-  test knob). `STRATA_PF_HC_REGION=1`: the hyper-connection read's scratch shares the attention/MoE region. Both are
+- `SPEEDY_PF_GROUP_SCRATCH=1`: the MMQ prompt path's gate/up output, SwiGLU and q8_1 copy hold one expert group's
+  rows instead of the whole chunk's (a group larger than the cap runs as sub-ranges; `SPEEDY_PF_GROUP_CAP=<rows>` is a
+  test knob). `SPEEDY_PF_HC_REGION=1`: the hyper-connection read's scratch shares the attention/MoE region. Both are
   bitwise and only free prompt buffers, so `--prefill auto` finds a bigger chunk and a streamed expert crosses PCIe
   fewer times: RTX 2060 SUPER, IQ3_XXS, both on, 3840 -> 5888 tokens, prompt 4K +18%, 16K +24%, 32K +21%.
   GROUP_SCRATCH is only taken on a layout whose every layer runs MMQ (no fused experts, no FP16 fallback).
-- `STRATA_Q2_BITPLANE=1`: a bit-plane row kernel for Q2_0 on CPUs with AVX2 and no AVX-512 (changes the last bits).
-  `STRATA_NO_AVXVNNI=1` turns the AVX-VNNI forms of the i-quant, IQ4_NL and Q2_0 rows off on CPUs that have them
+- `SPEEDY_Q2_BITPLANE=1`: a bit-plane row kernel for Q2_0 on CPUs with AVX2 and no AVX-512 (changes the last bits).
+  `SPEEDY_NO_AVXVNNI=1` turns the AVX-VNNI forms of the i-quant, IQ4_NL and Q2_0 rows off on CPUs that have them
   (Alder Lake, Sapphire Rapids and later); they give the same bits as the AVX2 forms, 4-25% faster rows.
 - Draft layer: `--lookup-chain-min M` (the shortest context match `--lookup-chain` extends, default 3),
   `--mtp-hnorm stream` (one norm per stream, as llama.cpp's MTP graph) and `--mtp-draft-vocab FILE` (a token subset
   of your own instead of `<mtp>/draft_vocab.bin`).
-- Elsewhere: HIP `STRATA_DENSE_MMQ=1` and `STRATA_HIP_ADAPT_KERNEL_COPY=1` in [AMD_HIP.md](AMD_HIP.md#model-and-serving-configuration);
-  `STRATA_KEEP_EMPTY_TURNS=1` and `STRATA_TOPK_STREAM=0` in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+- Elsewhere: HIP `SPEEDY_DENSE_MMQ=1` and `SPEEDY_HIP_ADAPT_KERNEL_COPY=1` in [AMD_HIP.md](AMD_HIP.md#model-and-serving-configuration);
+  `SPEEDY_KEEP_EMPTY_TURNS=1` and `SPEEDY_TOPK_STREAM=0` in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 
 **Read-ahead at start (Linux):** the weights, the native dense matrices, the GPU cache's fill from the profile, the
 resident RAM copy and the MTP draft files are asked for ahead of their reads (madvise / posix_fadvise WILLNEED in
 128 KiB steps), so the drive sees a deep queue instead of one page fault at a time. Measured on a Gen3 NVMe (RTX 5090,
 32 GB, Q2_0 resident at 262K): ready in 70 s instead of ~920 s; the fill went from 39 MB/s to 3.2 GB/s.
-`STRATA_READ_AHEAD=0` turns it off; `STRATA_FILL_AHEAD=N` sets how many fill pairs are asked for ahead (default 256).
+`SPEEDY_READ_AHEAD=0` turns it off; `SPEEDY_FILL_AHEAD=N` sets how many fill pairs are asked for ahead (default 256).
 
 **How much came from where:** with `--stats` the engine prints the tiers of the decode (`expert tiers`: blobs from the
 RAM copy, blobs and MB from the files, the time spent reading them; `routing prefetch`: how many of the file reads had
@@ -438,17 +438,17 @@ Its `hit_rate` is the VRAM share of the experts looked up while answering: exper
 (engine 0.1.39 or newer, #588) is their share of all routed experts, and the server log and the Monitor tab show it
 beside the hit rate.
 
-**Where a decode window's time goes (profiling, #610):** start the server with `STRATA_DECODE_TIMING=1` (and
-`STRATA_VERIFY_PROFILE=1` for the GPU's side) in the environment. After each request the engine log then has one
-`strata decode timing:` line - windows, tokens per window, and per window the verify time split into the wait for the
+**Where a decode window's time goes (profiling, #610):** start the server with `SPEEDY_DECODE_TIMING=1` (and
+`SPEEDY_VERIFY_PROFILE=1` for the GPU's side) in the environment. After each request the engine log then has one
+`speedy decode timing:` line - windows, tokens per window, and per window the verify time split into the wait for the
 GPU, the CPU expert pool (plan, activation quantization, jobs) and the stage, plus commit and draft - and one
-`strata decode GPU stages (ms/window):` line with the GPU time of each stage (GDN and QSA layers, the VRAM expert
+`speedy decode GPU stages (ms/window):` line with the GPU time of each stage (GDN and QSA layers, the VRAM expert
 hits, the router, the head, ...). The GPU profile times every stage with events, so it slows the decode a little:
 use it to compare, not to measure speed. This works with every pack; `--gpu-stages` (a one-token replay of
 per-layer graphs) refuses a native (IQ) pack, which has no such graphs.
 
-**How good the next-layer expert prediction is (measurement only):** `STRATA_LOOKAHEAD_STATS=1` runs the router look-ahead on any expert tier and
-scores it against the routing of the next layer: every 100 windows the engine log has a `strata lookahead stats:` line with the experts per layer
+**How good the next-layer expert prediction is (measurement only):** `SPEEDY_LOOKAHEAD_STATS=1` runs the router look-ahead on any expert tier and
+scores it against the routing of the next layer: every 100 windows the engine log has a `speedy lookahead stats:` line with the experts per layer
 outside the GPU cache, the recall and precision of the top-k / k+4 / k+10 guesses and of the vote-ranked top 4 / 8 / 12, how much of the PCIe share they
 would cover, and the predictor thread's time per window. It costs CPU (the predictor is a thread beside the expert pool), so use it to measure, not to
 time. `tools/replay_cache_policy.py` replays a `--dump-routing` trace through the adaptive tier's swap policy offline.
@@ -510,14 +510,14 @@ for IQ3_XXS and keep its context at 128K or less). With 48 GB only Q2_0 and IQ2_
 
 [ISTA-DASLab's expert-pruned release](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF) keeps 256 of
 each layer's 512 experts (10 still active per token), chosen on code, agent and vision data. Shard 1 is 29.6 GB (23 GB of
-experts in RAM), so it runs on 32 GB of RAM. Images work. Install it with `strata launch --family coder`
+experts in RAM), so it runs on 32 GB of RAM. Images work. Install it with `speedy launch --family coder`
 (from a source checkout: `START-HERE.bat --setup --family coder`). Details: [MODELS.md](MODELS.md#coder).
 
 ### Or: Swift 1.5 (a fine-tune that thinks shorter)
 
 [Swift 1.5](https://huggingface.co/ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF) is UkisAI's fine-tune. It has the same
 architecture and speed as the original, its own vision encoder, and thinks for fewer tokens. Its authors recommend IQ2_XS.
-The license is the Swift Open License 1.0. Install it with `strata launch --family swift --model iq2_xs`
+The license is the Swift Open License 1.0. Install it with `speedy launch --family swift --model iq2_xs`
 (from a source checkout: `START-HERE.bat --setup --family swift --model IQ2_XS`). Details: [MODELS.md](MODELS.md#swift-15).
 
 <a id="experimental-unsloths-ud-q4_k_xl"></a>
@@ -533,7 +533,7 @@ A 4-bit quantization of the same model (111 GB, 72 GiB of experts). Install it w
 ## Windows
 
 On Windows the source wrapper is `START-HERE.bat` ([source installation](SOURCE_INSTALL.md#from-source-windows)). For a
-released app, run its installer and open Strata from the Start menu. For the Terminal, use `strata launch`. Watch the
+released app, run its installer and open Speedy from the Start menu. For the Terminal, use `speedy launch`. Watch the
 setup plan and the startup log for what is actually chosen on your machine, and see [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
 if a component is missing.
 
@@ -619,9 +619,9 @@ request: [SOURCE_INSTALL.md](SOURCE_INSTALL.md#build-from-git-on-linux-to-try-a-
 | `--kv q4_0` | Half the KV memory with a Hadamard rotation before 4-bit rounding. About 4% faster at 128K, measurably less precise on long documents (perplexity +8-12%; needle tests still pass). Setup asks above 8K context. |
 | `--kv k8v4` | Keys at 8 bits, values as rotated 4-bit: 23% less KV memory than 8-bit, so more experts fit in VRAM. More precise than `q4_0` on long documents. Prompts are 2-5% slower. |
 | `--kv-streaming on\|off\|auto` | Keeps the context's KV cache in RAM and only the part attention reads in VRAM (`--kv-resident 32768`), so more experts fit on the GPU. Costs about 13.7 KB of RAM per context token (1.7 GB at 128K). Setup turns it on from 64K when the RAM has room; `on` overrides the RAM test with a note. Never under WSL. |
-| `--kv-grow` (or `STRATA_KV_GROW=1`; `--no-kv-grow` turns it off) | The KV takes VRAM only for the cells the requests reach; the expert cache holds the rest and gives slots back as the context grows. Needs one GPU, an expert profile, the whole KV in VRAM and every expert in RAM. Otherwise the engine says so and stays off. On HIP it uses virtual memory management (`STRATA_HIP_VMM=0` turns that off). It pays on cards of about 24 GB or less with contexts of 128K and more. |
+| `--kv-grow` (or `SPEEDY_KV_GROW=1`; `--no-kv-grow` turns it off) | The KV takes VRAM only for the cells the requests reach; the expert cache holds the rest and gives slots back as the context grows. Needs one GPU, an expert profile, the whole KV in VRAM and every expert in RAM. Otherwise the engine says so and stays off. On HIP it uses virtual memory management (`SPEEDY_HIP_VMM=0` turns that off). It pays on cards of about 24 GB or less with contexts of 128K and more. |
 
-`STRATA_KV_HOST_REGISTER=1` forces the KV host copy to be pinned with `cudaHostRegister` (the order WSL2 uses
+`SPEEDY_KV_HOST_REGISTER=1` forces the KV host copy to be pinned with `cudaHostRegister` (the order WSL2 uses
 automatically); `0` forces `cudaHostAlloc` first.
 
 ### Low-RAM modes (chosen by setup)
@@ -636,13 +636,13 @@ When the RAM cannot hold them beside the system (the experts plus about 10 GB), 
 | RAM budget | `--resident-budget-gib N` | The N GiB of experts the GPU does not hold that the profile ranks hottest are copied into RAM; the rest are read from the files. Implies `--mmap-experts` and leaves 4 GiB of headroom. On Windows the available commit limit also caps N, and a clamped budget is reported. This is what runs [Unsloth's UD-Q4_K_XL](UNSLOTH_Q4.md) on a 64 GB PC. |
 
 - In a source checkout, `START-HERE.bat --setup --low-ram on|off` overrides the choice, and `--low-ram resident|mmap` forces one variant.
-- The resident variant keeps 4 GB of the RAM it finds free (`STRATA_RESIDENT_HEADROOM_GIB`). When even the missing experts do
+- The resident variant keeps 4 GB of the RAM it finds free (`SPEEDY_RESIDENT_HEADROOM_GIB`). When even the missing experts do
   not fit, it says so and runs the mapped mode. The server log shows per request how many expert reads went to the file
   (`resident RAM: ... blob reads from the file`, 0 in steady use).
 - The adaptive tier (`--adapt-every`) keeps following the conversation in the resident mode. `--adapt-async 1` (opt-in,
   `--serve`) moves the swaps between decode windows on a helper thread. With `--batch` slots it works between their
   windows too, but not with `--batch-groups` or `--peer-device`. It is not bit-exact from run to run.
-- `STRATA_RAM_ADAPT=<n>` (opt-in, `--serve`, one GPU, needs `--adapt-every`): the RAM copy also follows the conversation.
+- `SPEEDY_RAM_ADAPT=<n>` (opt-in, `--serve`, one GPU, needs `--adapt-every`): the RAM copy also follows the conversation.
   A layer swaps up to 4 pairs per window: the experts the windows keep routing to (decayed count 2 or more) take the
   RAM places of unused experts of the same layer (count below 0.5), largest difference first. The incoming expert was
   usually read for the window before; when its blob still sits in that read's stage buffer it is copied from there and
@@ -651,18 +651,18 @@ When the RAM cannot hold them beside the system (the experts plus about 10 GB), 
 - Several GPUs: setup recommends one GPU in the low-RAM mode and asks. `--gpus 0,1` shares the model across both cards
   ([MULTI_GPU.md](MULTI_GPU.md#using-it)). `--yes` keeps one GPU.
 - With a page-locked copy the GPU also takes its share of the misses over PCIe (`--pcie-frac`). `--pcie-frac 0` (or
-  `STRATA_RESIDENT_PIN=0`) gives the mapped mode's exact tokens.
-- Linux, opt-in: `STRATA_ARENA_MMAP=1` maps a native pack's expert arena read-only from `experts.bin` instead of reading
+  `SPEEDY_RESIDENT_PIN=0`) gives the mapped mode's exact tokens.
+- Linux, opt-in: `SPEEDY_ARENA_MMAP=1` maps a native pack's expert arena read-only from `experts.bin` instead of reading
   it into locked RAM (for example 2x 16 GB GPUs with 32 GB of RAM). Run it with `--pcie-frac 0`.
-- Windows, opt-in: `STRATA_FILE_RELEASE=1` trims the file-backed pages of experts after their GPU uploads. It is a
+- Windows, opt-in: `SPEEDY_FILE_RELEASE=1` trims the file-backed pages of experts after their GPU uploads. It is a
   working-set hint, not an unmap, and it does not reduce committed memory or SSD reads
   ([measurements and limits](../bench/results/2026-10-04-windows-mapped-release/README.md)).
-- Windows, opt-in: `STRATA_PIN_BY_NEED=1` (arena on one GPU) registers the profile's non-GPU-resident experts by rank up to
-  `STRATA_ARENA_PIN_GIB` (29 by default on Windows) instead of the first ~30 GiB.
-- Windows CUDA keeps 640 MiB then 160 MiB of page-lockable memory free while the arena pins (`STRATA_PIN_RESERVE_MIB=N`, `0`
+- Windows, opt-in: `SPEEDY_PIN_BY_NEED=1` (arena on one GPU) registers the profile's non-GPU-resident experts by rank up to
+  `SPEEDY_ARENA_PIN_GIB` (29 by default on Windows) instead of the first ~30 GiB.
+- Windows CUDA keeps 640 MiB then 160 MiB of page-lockable memory free while the arena pins (`SPEEDY_PIN_RESERVE_MIB=N`, `0`
   turns it off, and it sets the reserve on any OS). If a required buffer is still refused, the error ends with
-  `[pinned-memory-exhausted]` and names the `STRATA_ARENA_PIN_GIB` to start with.
-- `STRATA_EXCHANGE_ROTATE=1` (opt-in): an adaptive swap hands buffer ownership over instead of copying the evicted blob into
+  `[pinned-memory-exhausted]` and names the `SPEEDY_ARENA_PIN_GIB` to start with.
+- `SPEEDY_EXCHANGE_ROTATE=1` (opt-in): an adaptive swap hands buffer ownership over instead of copying the evicted blob into
   the RAM copy. Same tokens, fewer host copies, about 1.4 GiB more page-locked RAM. See
   [EXCHANGE_ROTATION.md](EXCHANGE_ROTATION.md).
 
@@ -672,26 +672,26 @@ When experts are read from GGUF files in place, Linux runs three things by defau
 
 | Part | Variable | What it does |
 | --- | --- | --- |
-| Zero-copy | `STRATA_COLD_OVERLAP=4` (`0` = off) | An expert whose three tensors' pages are all in the page cache is computed straight from the mapping, with no staging copy. |
-| io prefetch | `STRATA_IO_PREFETCH=1` (`0` = off) | I/O threads read the layer's uncached experts and the router-predicted ones of the next layers with whole-blob `pread`s into the page cache. Tunables: `STRATA_LOOKAHEAD_K`, `STRATA_IO_PREFETCH_DEPTH` (2), `STRATA_IO_PF_THREADS` (8), `STRATA_IO_PF_STAGE=1`, `STRATA_IO_PF_AHEAD=0`. |
-| Decode gate | `STRATA_IO_PF_GATE=1` (`0` = off) | Every 16 decode windows the read-ahead is judged. It runs only while the page cache has room for the experts (off below 0.55, on above 0.65: `STRATA_IO_PF_GATE_LO` and `_HI`) and while it pays (`STRATA_IO_PF_GATE_USEFUL`). |
+| Zero-copy | `SPEEDY_COLD_OVERLAP=4` (`0` = off) | An expert whose three tensors' pages are all in the page cache is computed straight from the mapping, with no staging copy. |
+| io prefetch | `SPEEDY_IO_PREFETCH=1` (`0` = off) | I/O threads read the layer's uncached experts and the router-predicted ones of the next layers with whole-blob `pread`s into the page cache. Tunables: `SPEEDY_LOOKAHEAD_K`, `SPEEDY_IO_PREFETCH_DEPTH` (2), `SPEEDY_IO_PF_THREADS` (8), `SPEEDY_IO_PF_STAGE=1`, `SPEEDY_IO_PF_AHEAD=0`. |
+| Decode gate | `SPEEDY_IO_PF_GATE=1` (`0` = off) | Every 16 decode windows the read-ahead is judged. It runs only while the page cache has room for the experts (off below 0.55, on above 0.65: `SPEEDY_IO_PF_GATE_LO` and `_HI`) and while it pays (`SPEEDY_IO_PF_GATE_USEFUL`). |
 
 For an `experts.bin` pack, io prefetch and the gate switch on when the page cache has room for at least 55% of the experts
 (the tightest cgroup limit or `MemAvailable`, asked once at start). Below that the pack reads as before and the log says so;
-`STRATA_IO_PREFETCH=1` forces it. The container RAM check counts a cgroup's clean page cache as available. The startup log
+`SPEEDY_IO_PREFETCH=1` forces it. The container RAM check counts a cgroup's clean page cache as available. The startup log
 names what is on. Windows and macOS are unchanged. On a Radeon 780M iGPU, prefetch together with the adaptive tier under
 memory pressure reset the GPU in most runs; with `--adapt-every 100000` there were none, and the cause is not found.
 
 The weights and the MTP draft files are asked for ahead of their reads at start (madvise and `posix_fadvise` WILLNEED, 128 KiB
-steps), which matters on a slow drive: `STRATA_READ_AHEAD=0` turns it off, `STRATA_FILL_AHEAD=N` sets how many fill pairs
+steps), which matters on a slow drive: `SPEEDY_READ_AHEAD=0` turns it off, `SPEEDY_FILL_AHEAD=N` sets how many fill pairs
 are requested ahead (default 256).
 
 The prompt chunk follows the host's memory (Linux, file tier, on by default). When the page cache is smaller than the file
 set, a planner picks the chunk and ring with the fewest predicted bytes read per prompt from the RAM copy, the page cache that
 is left, the drive class and the PCIe link. It prints `chunk 8192 -> 3840, ring 96 -> 96: ...` when it changes the pick and
 `chunk 8192 kept: ...` when it does not. It does nothing when the GPU holds every expert, when the file set fits the cache,
-and on Windows. `STRATA_PREFILL_HOST_PLAN=0` turns it off; `STRATA_SSD_GBPS` overrides the drive speed;
-`--prefill N` and `STRATA_PREFILL_RING` always win.
+and on Windows. `SPEEDY_PREFILL_HOST_PLAN=0` turns it off; `SPEEDY_SSD_GBPS` overrides the drive speed;
+`--prefill N` and `SPEEDY_PREFILL_RING` always win.
 
 ### Reading the tiers
 
@@ -704,9 +704,9 @@ share of all routed experts. The Monitor tab shows both. The request list in the
 again, so it is the fresh tokens (`prompt_tokens` minus `reused`) over the prompt time (`prompt_ms`), and a request that read no
 new token shows no number.
 
-Profiling: start the server with `STRATA_DECODE_TIMING=1` (and `STRATA_VERIFY_PROFILE=1` for the GPU side). After each request
-the engine log has a `strata decode timing:` line and a `strata decode GPU stages (ms/window):` line. The GPU profile slows
-decoding a little: use it to compare, not to measure speed. `STRATA_LOOKAHEAD_STATS=1` scores the next-layer expert
+Profiling: start the server with `SPEEDY_DECODE_TIMING=1` (and `SPEEDY_VERIFY_PROFILE=1` for the GPU side). After each request
+the engine log has a `speedy decode timing:` line and a `speedy decode GPU stages (ms/window):` line. The GPU profile slows
+decoding a little: use it to compare, not to measure speed. `SPEEDY_LOOKAHEAD_STATS=1` scores the next-layer expert
 prediction every 100 windows and costs CPU. `tools/replay_cache_policy.py` replays a `--dump-routing` trace through the
 adaptive tier's swap policy offline.
 
@@ -730,7 +730,7 @@ and which smaller subset fits. Setup suggests `--draft-vocab en` on cards under 
 
 **Reproducible output.** With the IQ models the CPU rounds one-token expert groups and multi-token groups differently, so the
 same prompt at temperature 0 can end in a different, equally good answer when drafting, cache state or a resumed conversation
-differ. `STRATA_IQ_MT_MIN=1` uses the multi-token kernels for every group, so the answer no longer depends on drafting (IQ3_S
+differ. `SPEEDY_IQ_MT_MIN=1` uses the multi-token kernels for every group, so the answer no longer depends on drafting (IQ3_S
 decode -1 to -3% on a Ryzen 7600). For byte-identical repeats also add `--prompt-cache 0 --adapt-swaps 0 --pcie-frac 0` to
 the engine args. `--pcie-frac 0` costs decode speed, so keep it for A/B runs.
 
@@ -738,7 +738,7 @@ the engine args. `--pcie-frac 0` costs decode speed, so keep it for A/B runs.
 
 ## Sharing the GPU with other programs (optional)
 
-By default the model stays loaded until you close Strata. Three server options, all off by default and also keys in
+By default the model stays loaded until you close Speedy. Three server options, all off by default and also keys in
 `strata-<model>.json`, give the VRAM back:
 
 | Option | Config key | What it does |
@@ -759,7 +759,7 @@ curl -X POST -H "Content-Type: application/json" localhost:8080/unload
 Monitor shows the state. Unloading ends the engine process and the image encoder, so their VRAM and RAM return at once. The
 model files stay in the OS file cache, so loading again takes seconds while that RAM is not needed elsewhere.
 
-**Lazy start.** `serve/server.py --engine strata --config strata-<model>.json --lazy` (or `"lazy_load": true`) starts the HTTP
+**Lazy start.** `serve/server.py --engine speedy --config strata-<model>.json --lazy` (or `"lazy_load": true`) starts the HTTP
 API without the engine or the vision encoder. The first generation request or `POST /load` loads them, including
 `before_load` and `min_free_vram_mib`. `POST /v1/load` and `/v1/unload` are JSON control aliases (they need the API key,
 `application/json` and no foreign browser Origin, and return **409** while a request is active or queued). `/api/health`
@@ -775,7 +775,7 @@ split, the helper caches, `--peer-device` or the resident low-RAM mode.
 **Keep what the expert cache learned across restarts** (opt-in). `"expert_profile_save": "expert-profile-learned.bin"` saves
 the experts in VRAM, then the counted routing, then the shipped order, on a clean exit and every 10 minutes between
 requests (`"expert_profile_save_every": 5` for another interval, `0` for exit only). The next start begins from it when it
-is a profile of the same model. A relative path is in the Strata folder. The file is a fingerprint of what you used the model
+is a profile of the same model. A relative path is in the Speedy folder. The file is a fingerprint of what you used the model
 for and stays on your PC. A profile learned from one kind of text speeds that kind up and can slow others, so keep one file
 per kind of work. Setup rewrites the config when run again, so add the key again then.
 
@@ -825,17 +825,17 @@ The server listens on `http://127.0.0.1:8080` (`--port` in setup, or edit the ru
 ```python
 from openai import OpenAI
 client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="none")
-r = client.chat.completions.create(model="strata", messages=[{"role": "user", "content": "Hello!"}])
+r = client.chat.completions.create(model="speedy", messages=[{"role": "user", "content": "Hello!"}])
 print(r.choices[0].message.content)
 ```
 
 - **Prometheus.** With `Accept: text/plain` the metrics use vLLM's names (`vllm:num_requests_running`, `vllm:kv_cache_usage_perc`,
   token and request counters, `vllm:prefix_cache_queries_total` and `_hits_total`, `vllm:spec_decode_num_draft_tokens_total`
   and `_accepted_tokens_total`, and the time-to-first-token, inter-token and end-to-end histograms), so dashboards written
-  for vLLM read this server. Strata's own facts come under `strata:` and are named after their JSON key (for example
-  `strata:live_tok_s`, `strata:last_hit_rate`, `strata:gpu_util`, `strata:ram_used_bytes`). A value the server does not have
+  for vLLM read this server. Speedy's own facts come under `speedy:` and are named after their JSON key (for example
+  `speedy:live_tok_s`, `speedy:last_hit_rate`, `speedy:gpu_util`, `speedy:ram_used_bytes`). A value the server does not have
   has no sample. With an API key, the scraper sends it as a bearer token. Ready-made files are in `docs/monitoring/`:
-  `prometheus.yml`, `servicemonitor.yaml` and `grafana-strata.json`.
+  `prometheus.yml`, `servicemonitor.yaml` and `grafana-speedy.json`.
 - **Metadata.** `/models` and `/v1/models` list only the loaded model, with its context limit and input modalities. `/props` exposes
   the chat template, context limit, configured generation defaults, model path and engine version. `n_predict: -1` means no
   fixed output cap. `/slots` uses llama.cpp's names (`n_ctx`, `n_prompt_tokens`). `total_slots` is the number of `--batch` slots
@@ -872,23 +872,23 @@ applies at the next start. Network, key, MCP and program keys are not editable t
 | `reasoning_budget_tokens` | `0` (no budget) | Caps the thinking at N tokens: the server ends it with a short wrap-up line and `</think>` and the model answers from there. The wrap-up counts as output tokens. A request's own `reasoning_budget_tokens` (or llama.cpp's `thinking_budget_tokens`) wins. |
 | `answer_room` | on | A request with thinking on, no budget and `max_tokens` of 1,024 or more gets one: thinking is wrapped up when a quarter of the cap (at least 512 tokens) is left. Requests without `max_tokens` get three quarters of the context. `false` turns it off. Clients should not cap the reply far below what the context allows. |
 | `reasoning_close_retry` | off | Closes the thinking once and continues when a reply ended inside its thinking with no answer and no tool call (#1053). |
-| `env.STRATA_TOOLCALL_REPAIR` | off (`1` in the shipped presets) | `1` or `2`: an answer whose `<tool_call>` block does not read as a call of a declared tool is written again (that many tries) from the tokens before it, with the opening's shared tokens forced (`<function=`; only `<function` when a declared name is spelled with a merged `=x` token, 0.5.3), reusing the cached prefix; the broken text is held, never streamed. When every try fails the first reply goes out as before. Logs `[strata] tool call repaired: NAME`. Serve layer only (also read from the process environment). |
-| `env.STRATA_TOOLCALL_CONSTRAIN` | on (0.5.3; off in 0.5.2 and before) | The tool call's opening after `<tool_call>` always names a declared tool, and a valid name the model writes is never replaced. `1` (default): the model writes the opening itself; the server only reads along (the few tokens up to `<function=NAME>` are held, not streamed) and steps in at the first token after which no declared name (or a spelling the parser reads as one: another letter case, an MCP alias) can follow. What was written until then stays, and the rest is finished under a mask: tokens every remaining name shares are written directly, and where the names part the model picks with one one-token request on the cached prefix, in which every token that continues a declared name gets the same +100 bias, so the model's own ranking among them decides and nothing else can come out (the request's own `-100` bans stay; the pick runs without the repetition penalty). A valid opening costs no request. `eager`: stop at every `<tool_call>` and write the opening under the mask (the 0.4.6 flow). `0` turns it off. Before 0.5.3 the server wrote `\n<function=` itself at every call; Qwen's vocabulary spells `<function=bash>` as `<function` `=b` `ash` `>` (also `=g`+`lob`/`rep`, `=read`, `=t`+`od`...), so the forced bare `=` token left the model with the names written `=`+NAME (`write`, `edit`, `skill`, `task`, `webfetch`): it said bash and called write. Needs an engine with per-request `logit_bias` and no `--batch`; skipped when the request defers tools, sets stop strings or forces a call, and while `tool_name_constraint` masks the name in the engine. Serve layer only. |
-| `env.STRATA_TOOLCALL_INTENT` | on (0.5.3) | "Says X, does Y": when the last sentence before a reply's first call states the tool it is about to call ("invoke the `bash` tool", "call bash instead", for the one shell tool also "let me run `cmd`" / "run ... with bash") and the opening names another one, the opening is written again with the stated tool, once per reply, logged as `[strata] tool intent: ...`. Narrow on purpose: only declared names, only the last sentence (the answer's text when there is any, else the thinking's), no questions, quotes, negations ("not", "instead of", "keeps") or later steps ("then", "after"); no change when the call made is the shell or a tool that only looks (read, grep, glob, list), or when both are file-editing tools. Needs the same conditions as `STRATA_TOOLCALL_CONSTRAIN` (the opening is read before it is streamed). Where the server could not rewrite it, a turn of the history whose text said one tool and whose single call was another gets a note after its result ("You wrote that you would call X, but the call you made was Y ..."), a function of the history like the other notes. `0` turns both off. |
-| `env.STRATA_DROP_THINKING_ABOVE` | off | `N` tokens (e.g. `300000`): above it, older assistant turns lose their thinking in the prompt (the last turn keeps it). Trade-off: the dropped turns are chosen in blocks of `STRATA_DROP_THINKING_STEP` (default 16) assistant turns, so the rendered prefix changes once per block and the conversation cache is re-read from the first newly cleared turn then, instead of on every request; between block moves the prefix is stable and the cache is reused as before. The decision is made on the conversation as sent, which only grows, so it does not flap. Smaller step = more tokens saved, more re-reads. |
-| `env.STRATA_REPEAT_WARN` | off | `1`: a tool call identical (name and arguments) to one of the previous `STRATA_REPEAT_WARN_WINDOW` (3) calls gets the note "You already made this exact call; its result is above. Do something different." after its result; it is a function of the history, so the same turns carry the note on every request (stable prefix). The latest repeat is logged to `STRATA_TOOLCALL_FAIL_LOG` with outcome `repeat`. |
-| `STRATA_UPDATE_CHECK` (process environment) | on | `0` turns off the new-release check (one anonymous GET of GitHub's latest release, User-Agent `Speedy/<version>`). Off by itself with `--offline` / `STRATA_OFFLINE=1`; no network means it stays quiet and retries at the next interval. It never installs anything and never changes model output: a log line, `GET /speedy/version`, `/health`'s `"speedy"` and the `X-Speedy-Update` header. Update with `./speedy-update` (README, Updates). |
-| `STRATA_UPDATE_CHECK_HOURS` (process environment) | `3` | Hours between checks, and how long the cached answer (`<user cache>/speedy/update-check.json`) is reused across restarts. At least 0.25. |
-| `STRATA_NO_FAULTHANDLER` (process environment) | off | The server arms Python's faulthandler: a native crash prints every thread's Python stack to stderr before the process ends, and on Linux/macOS `kill -USR1 <pid>` prints them without stopping it. `1` turns it off. |
-| `STRATA_UPDATE_CACHE` (process environment) | user cache dir | Path of that cache file. |
-| `env.STRATA_TOOLCALL_FAIL_LOG` | unset (no log) | Every malformed tool call (repaired, failed, or repair off; undeclared names too) appends one JSON line: ts, model, preset, session, prompt/output tokens, outcome, tries, declared tools, a ~300-character snippet around `<tool_call>`, the repaired name. A failed write never fails the request. |
+| `env.SPEEDY_TOOLCALL_REPAIR` | off (`1` in the shipped presets) | `1` or `2`: an answer whose `<tool_call>` block does not read as a call of a declared tool is written again (that many tries) from the tokens before it, with the opening's shared tokens forced (`<function=`; only `<function` when a declared name is spelled with a merged `=x` token, 0.5.3), reusing the cached prefix; the broken text is held, never streamed. When every try fails the first reply goes out as before. Logs `[speedy] tool call repaired: NAME`. Serve layer only (also read from the process environment). |
+| `env.SPEEDY_TOOLCALL_CONSTRAIN` | on (0.5.3; off in 0.5.2 and before) | The tool call's opening after `<tool_call>` always names a declared tool, and a valid name the model writes is never replaced. `1` (default): the model writes the opening itself; the server only reads along (the few tokens up to `<function=NAME>` are held, not streamed) and steps in at the first token after which no declared name (or a spelling the parser reads as one: another letter case, an MCP alias) can follow. What was written until then stays, and the rest is finished under a mask: tokens every remaining name shares are written directly, and where the names part the model picks with one one-token request on the cached prefix, in which every token that continues a declared name gets the same +100 bias, so the model's own ranking among them decides and nothing else can come out (the request's own `-100` bans stay; the pick runs without the repetition penalty). A valid opening costs no request. `eager`: stop at every `<tool_call>` and write the opening under the mask (the 0.4.6 flow). `0` turns it off. Before 0.5.3 the server wrote `\n<function=` itself at every call; Qwen's vocabulary spells `<function=bash>` as `<function` `=b` `ash` `>` (also `=g`+`lob`/`rep`, `=read`, `=t`+`od`...), so the forced bare `=` token left the model with the names written `=`+NAME (`write`, `edit`, `skill`, `task`, `webfetch`): it said bash and called write. Needs an engine with per-request `logit_bias` (with `--batch`: one per slot, `slot_rules=1`); skipped when the request defers tools, sets stop strings or forces a call, and while `tool_name_constraint` masks the name in the engine. Serve layer only. |
+| `env.SPEEDY_TOOLCALL_INTENT` | on (0.5.3) | "Says X, does Y": when the last sentence before a reply's first call states the tool it is about to call ("invoke the `bash` tool", "call bash instead", for the one shell tool also "let me run `cmd`" / "run ... with bash") and the opening names another one, the opening is written again with the stated tool, once per reply, logged as `[speedy] tool intent: ...`. Narrow on purpose: only declared names, only the last sentence (the answer's text when there is any, else the thinking's), no questions, quotes, negations ("not", "instead of", "keeps") or later steps ("then", "after"); no change when the call made is the shell or a tool that only looks (read, grep, glob, list), or when both are file-editing tools. Needs the same conditions as `SPEEDY_TOOLCALL_CONSTRAIN` (the opening is read before it is streamed). Where the server could not rewrite it, a turn of the history whose text said one tool and whose single call was another gets a note after its result ("You wrote that you would call X, but the call you made was Y ..."), a function of the history like the other notes. `0` turns both off. |
+| `env.SPEEDY_DROP_THINKING_ABOVE` | off | `N` tokens (e.g. `300000`): above it, older assistant turns lose their thinking in the prompt (the last turn keeps it). Trade-off: the dropped turns are chosen in blocks of `SPEEDY_DROP_THINKING_STEP` (default 16) assistant turns, so the rendered prefix changes once per block and the conversation cache is re-read from the first newly cleared turn then, instead of on every request; between block moves the prefix is stable and the cache is reused as before. The decision is made on the conversation as sent, which only grows, so it does not flap. Smaller step = more tokens saved, more re-reads. |
+| `env.SPEEDY_REPEAT_WARN` | off | `1`: a tool call identical (name and arguments) to one of the previous `SPEEDY_REPEAT_WARN_WINDOW` (3) calls gets the note "You already made this exact call; its result is above. Do something different." after its result; it is a function of the history, so the same turns carry the note on every request (stable prefix). The latest repeat is logged to `SPEEDY_TOOLCALL_FAIL_LOG` with outcome `repeat`. |
+| `SPEEDY_UPDATE_CHECK` (process environment) | on | `0` turns off the new-release check (one anonymous GET of GitHub's latest release, User-Agent `Speedy/<version>`). Off by itself with `--offline` / `SPEEDY_OFFLINE=1`; no network means it stays quiet and retries at the next interval. It never installs anything and never changes model output: a log line, `GET /speedy/version`, `/health`'s `"speedy"` and the `X-Speedy-Update` header. Update with `./speedy-update` (README, Updates). |
+| `SPEEDY_UPDATE_CHECK_HOURS` (process environment) | `3` | Hours between checks, and how long the cached answer (`<user cache>/speedy/update-check.json`) is reused across restarts. At least 0.25. |
+| `SPEEDY_NO_FAULTHANDLER` (process environment) | off | The server arms Python's faulthandler: a native crash prints every thread's Python stack to stderr before the process ends, and on Linux/macOS `kill -USR1 <pid>` prints them without stopping it. `1` turns it off. |
+| `SPEEDY_UPDATE_CACHE` (process environment) | user cache dir | Path of that cache file. |
+| `env.SPEEDY_TOOLCALL_FAIL_LOG` | unset (no log) | Every malformed tool call (repaired, failed, or repair off; undeclared names too) appends one JSON line: ts, model, preset, session, prompt/output tokens, outcome, tries, declared tools, a ~300-character snippet around `<tool_call>`, the repaired name. A failed write never fails the request. |
 | `reasoning_loop_recovery` | off | `"stop"` ends, `"recover"` (or `true`) restarts once, a reply whose reasoning repeats whole passages. Checked every 512 output tokens. It can mistake repeated useful code for a loop, so keep the answer quality alongside the completion rate when testing it (#728). |
 | `repeat_stop_tokens` | `256` | A reply that repeats one token this many times in a row ends as `"length"`. `0` turns it off. |
 | `effort_position` | `"start"` | `"end"` puts a `low` or `medium` effort in a short system turn right before the answer, so a request that only changes the effort reuses the conversation cache. How well the model follows a level in that place is not measured. |
 | `anthropic_thinking` | as the template | `"on_request"` renders a `/v1/messages` request that asks for no thinking without thinking, as Anthropic does. Claude Code's short helper calls need it. |
 | `tool_call_recovery` | on (since 0.2.8; off in 0.2.7 and before) | Also reads a declared tool's call written as `<parameter=NAME>`, as JSON inside `<tool_call>`, as a `<function=NAME>` block without `<tool_call>`, or as a second call inside one `<tool_call>`. On 1,462 agent turns 98.3% read as intended with it and 92.9% without; the 49 specimens of the test corpus read the same with it on or off. Only a declared tool's call is ever recovered; anything else stays text. `"tool_call_recovery": false` turns it off. |
-| `tool_name_constraint` | off | (Strata #5969) Inside a `<tool_call>` and past the thinking, the tokens after `<function=` or `<invoke name="` are limited to the names the request declared (or its history called), so the model cannot write a tool name nobody declared (#6022). `<function=function_calls>` stays allowed. The same `<function=` in the answer's prose or the thinking is not touched. Applied in the engine's sampler, draft rows included (a drafted undeclared name is rejected like any draft the verifier does not pick); only on an engine that reports it (not under `--batch`); a request under `--pipeline-windows` decodes serially while it is on. Off when the request defers tools; unlike upstream it also applies with `undeclared_tool_calls` `"call"`. While it applies, `STRATA_TOOLCALL_CONSTRAIN` does not watch the opening (the engine already masks the name). `true`, or `STRATA_TOOL_NAME_CONSTRAINT=1` in the environment, turns it on; the config wins. |
-| `undeclared_tool_calls` | `"text"` | A well-formed call of a tool the request did not declare stays the text the model wrote, with `strata_rejected_tool_calls` beside it (the default, as since 0.2.2). `"call"` returns it as a tool call instead, for a client with its own policy for unknown names: it can answer the model with the tool names it has and ask again, which a call kept as text never lets it do. The environment variable `STRATA_UNDECLARED_TOOL_CALLS` sets the same; the config wins. Only a call the parser reads as a whole call is returned; prose and quoted examples stay text (#4622). |
+| `tool_name_constraint` | off | (Speedy #5969) Inside a `<tool_call>` and past the thinking, the tokens after `<function=` or `<invoke name="` are limited to the names the request declared (or its history called), so the model cannot write a tool name nobody declared (#6022). `<function=function_calls>` stays allowed. The same `<function=` in the answer's prose or the thinking is not touched. Applied in the engine's sampler, draft rows included (a drafted undeclared name is rejected like any draft the verifier does not pick); only on an engine that reports it (not under `--batch`); a request under `--pipeline-windows` decodes serially while it is on. Off when the request defers tools; unlike upstream it also applies with `undeclared_tool_calls` `"call"`. While it applies, `SPEEDY_TOOLCALL_CONSTRAIN` does not watch the opening (the engine already masks the name). `true`, or `SPEEDY_TOOL_NAME_CONSTRAINT=1` in the environment, turns it on; the config wins. |
+| `undeclared_tool_calls` | `"text"` | A well-formed call of a tool the request did not declare stays the text the model wrote, with `speedy_rejected_tool_calls` beside it (the default, as since 0.2.2). `"call"` returns it as a tool call instead, for a client with its own policy for unknown names: it can answer the model with the tool names it has and ask again, which a call kept as text never lets it do. The environment variable `SPEEDY_UNDECLARED_TOOL_CALLS` sets the same; the config wins. Only a call the parser reads as a whole call is returned; prose and quoted examples stay text (#4622). |
 | `env_to_user` | off | Moves opencode's `<env>` block (working directory, date) to the first user message so the system turn is the same for every session and the disk prefix cache restores it. |
 | `return_progress` | off | Per request `"return_progress": true` adds llama.cpp's `prompt_progress` (`total`, `cache`, `processed`, `time_ms`) to the stream, one update per `--prefill` chunk. A prompt shorter than one chunk sends nothing. |
 | `prevent_sleep` | off | Windows only: keeps the PC awake while a request runs or waits (`SetThreadExecutionState`). On Linux and macOS one startup line says it does nothing. |
@@ -901,7 +901,7 @@ applies at the next start. Network, key, MCP and program keys are not editable t
 | `lazy_load` | off | Start without loading the model. |
 | `slot_save_path` | none | Enables session files. |
 | `host`, `api_key`, `cors_origins`, `trusted_origins`, `allowed_hosts` | local only | See [Network access](#network-access). |
-| `canonical_tools` | off | `true` renders the request's tools sorted by function name (stable) with every key sorted, so the same set of tools gives a byte-identical prompt start whatever order or key order the client sends, and the cached prompt is reused instead of read again. Only the rendered order changes; tool-call parsing uses the tools as sent. The environment variable `STRATA_CANONICAL_TOOLS=1` sets the same; the config wins. |
+| `canonical_tools` | off | `true` renders the request's tools sorted by function name (stable) with every key sorted, so the same set of tools gives a byte-identical prompt start whatever order or key order the client sends, and the cached prompt is reused instead of read again. Only the rendered order changes; tool-call parsing uses the tools as sent. The environment variable `SPEEDY_CANONICAL_TOOLS=1` sets the same; the config wins. |
 | `codex_thread_titles`, `codex_compaction_cache` | off | See [Codex CLI](#the-responses-api-and-codex-cli). |
 | `mcp_servers`, `mcp` | none | See [Tools from MCP servers](#tools-from-mcp-servers). |
 
@@ -923,18 +923,18 @@ applies at the next start. Network, key, MCP and program keys are not editable t
   answer and inside the thinking. An argument the tool declares as an array or an object, or declares nothing for, is read as
   written when it has a slip in it: a trailing or doubled comma, single quotes or `True`/`False`/`None`, a bare string between two
   members of an object (`"status": "pending", "in_progress", "pending": false`), brackets left open at the end. The server window
-  says `N tool call argument(s) repaired` and `/metrics/prometheus` counts them in `strata:tool_args_repaired_total`. Text that
+  says `N tool call argument(s) repaired` and `/metrics/prometheus` counts them in `speedy:tool_args_repaired_total`. Text that
   is not an array or an object, a string cut short and a string-typed parameter are never touched. After the thinking has ended at
   a closing think tag, a second one at the start of a line in the answer is dropped (the model quoted the tag while thinking, #4077):
   the call that follows is kept. The reasoning between the two went out as the answer already, because a stream cannot take text
   back.
 - **A call that came back as text because its name was not declared (#3796).** The text stays exactly as the model wrote it and
   `finish_reason` stays `stop` (or `end_turn` on `/v1/messages`). Next to it the reply carries a list, only when there is something in it:
-  `"strata_rejected_tool_calls": [{"name": "bash", "reason": "undeclared"}]` (at the top level of a Chat Completions reply, in
+  `"speedy_rejected_tool_calls": [{"name": "bash", "reason": "undeclared"}]` (at the top level of a Chat Completions reply, in
   its last streamed chunk, and in the `message_delta` event and the message of `/v1/messages`; up to five names). A client that
-  wants to recover can answer the model with the tool names it does have and ask again; Strata never runs or forwards a call for a
+  wants to recover can answer the model with the tool names it does have and ask again; Speedy never runs or forwards a call for a
   tool the request did not declare. The server window prints the same names (`N <tool_call> block(s) ... went back as text`), and
-  `/metrics/prometheus` counts the blocks in `strata:tool_calls_unread_total`. A block that is malformed (not an undeclared name) is counted
+  `/metrics/prometheus` counts the blocks in `speedy:tool_calls_unread_total`. A block that is malformed (not an undeclared name) is counted
   there and in the window, but has no name to list.
 - **Anthropic's tool search on `/v1/messages` (#4663).** A tool with `"defer_loading": true` is declared but not listed in the
   prompt; a `tool_reference` block in a `tool_result` (a tool search's result) puts that tool's definition into the prompt where it
@@ -953,23 +953,23 @@ applies at the next start. Network, key, MCP and program keys are not editable t
   only after the strict parse failed, the server doubles the backslashes that are not valid escapes and checks the answer again.
   Valid output is never touched. `\b`, `\f`, `\n`, `\r`, `\t` and `\uXXXX` are valid JSON, so they stay: a `\beta` beside a `\alpha`
   comes back with a backspace. Off by default.
-- `logit_bias` and token/bias pair lists work on CUDA and HIP engines without continuous batching ([LOGIT_BIAS.md](LOGIT_BIAS.md)).
+- `logit_bias` and token/bias pair lists work on CUDA and HIP engines without continuous batching, and per slot with `--batch` on the fast core ([LOGIT_BIAS.md](LOGIT_BIAS.md)).
 - Stop strings (`stop`, `stop_sequences`), `temperature`, `top_p`, `top_k`, `min_p` and `seed` are honored per request.
   `top_k` keeps at most 64 candidates. Penalties (`presence_penalty`, `frequency_penalty`, `repetition_penalty`,
   `penalty_last_n`; llama.cpp's `repeat_penalty` and `repeat_last_n` work too) apply to every token the speculative check
   verifies, as if decoded one at a time, and make a request 1-11% slower because more drafts are rejected.
   `penalty_last_n` (64 when a penalty is set and the request gives none) is a window over the tokens of the current answer: the
   prompt, including earlier assistant turns in it, is not counted, so the numbers or a quoted earlier answer in a new task are not
-  penalised. `STRATA_PENALTY_PROMPT=1` counts the last `penalty_last_n` tokens of prompt and answer together, the old window.
+  penalised. `SPEEDY_PENALTY_PROMPT=1` counts the last `penalty_last_n` tokens of prompt and answer together, the old window.
   This is the Qwen3.8 engine path; the Qwen3.6-35B-A3B path still counts the prompt.
 - Sampling defaults, in order of precedence: the request, the web page's shared Chat settings, the config's `sampling` block,
   then the model card. Without a block, thinking requests get temperature 1.0, top_p 0.95, top_k 20, and non-thinking
   requests get 0.7, 0.8, 20 with presence_penalty 1.5 (Qwen3.6-35B-A3B uses presence_penalty 1.5 in both). Greedy is only for
   whoever asks: `temperature: 0` in the request or `"sampling": {"temperature": 0}` in the config. With the default adaptive
   tier a sampled result is not reproducible from run to run. For seed-reproducible output add `--adapt-every 100000`.
-- Sampled drafting is opt-in and not faster in a way that holds up. `STRATA_SPEC_COUPLED=1` (or `--coupled-draft`) and
-  `STRATA_SPEC_GUMBEL=1` raise the accepted-draft rate on some machines; `STRATA_SPEC_PROB=1` is speculative rejection
-  sampling. `STRATA_SPEC_DEPTH=1` prints acceptance by draft depth and `STRATA_SPEC_MIN_TEMP=0.9` limits sampled drafting
+- Sampled drafting is opt-in and not faster in a way that holds up. `SPEEDY_SPEC_COUPLED=1` (or `--coupled-draft`) and
+  `SPEEDY_SPEC_GUMBEL=1` raise the accepted-draft rate on some machines; `SPEEDY_SPEC_PROB=1` is speculative rejection
+  sampling. `SPEEDY_SPEC_DEPTH=1` prints acceptance by draft depth and `SPEEDY_SPEC_MIN_TEMP=0.9` limits sampled drafting
   to hotter requests. Try them on your own card before relying on them.
 - **logprobs: how likely each token was (CUDA/HIP).** `"logprobs": true` with `"top_logprobs": 0..20` on
   `/v1/chat/completions`, streamed or not, adds `choices[0].logprobs.content[]` to the reply (`token`, `logprob`,
@@ -986,28 +986,28 @@ applies at the next start. Network, key, MCP and program keys are not editable t
   `--parallel`, only a `max_tokens` 1 request gets them: it is the one a batch slot decodes through the single-token
   path, which writes an LP line. A longer reply there is a 400, since the slot's `BT` lines carry none -- entries for
   a prefix only, which a client cannot tell from the model's own answer.
-- `STRATA_SPEC_PROB=1` with the default `--spec-min-p` gate: the gate tests the token the draft head drew from its distribution
+- `SPEEDY_SPEC_PROB=1` with the default `--spec-min-p` gate: the gate tests the token the draft head drew from its distribution
   q. A draft that fails the gate still counts as a proposal. The verifier keeps q's mass on the tokens that pass the gate
   (not renormalised; call it mu), accepts an offered token D with probability min(1, p(D)/mu(D)), and draws the replacement
   for a rejection or a failed gate from the positive part of p - mu. The older rule checked against the unfiltered q and
   treated a failed gate as a plain sample, which shifts the output: with p = (0.5, 0.5), q = (0.875, 0.125) and a threshold
-  of 0.5 it gave (0.5625, 0.4375). `STRATA_SPEC_PROB_GATE=top` gates on q's largest probability before the draw instead and
+  of 0.5 it gave (0.5625, 0.4375). `SPEEDY_SPEC_PROB_GATE=top` gates on q's largest probability before the draw instead and
   keeps the normalised-q rule. The gated rule needs serial decode on one device with `--lookup-chain 0 --adapt-swaps 0
-  --pcie-frac 0` and without `STRATA_SPEC_COST`; otherwise the engine says so once and keeps the older rule. This is a
+  --pcie-frac 0` and without `SPEEDY_SPEC_COST`; otherwise the engine says so once and keeps the older rule. This is a
   correctness change, not a speed change. `spec_admission_test` enumerates the rule exactly for a two-token vocabulary,
   `gated_proposal_test` checks the proposal packet and `spec_proposal_parity` checks the GPU verifier against a CPU
   reference. A model-level distribution run is not published yet.
-- With `STRATA_SPEC_PROB=1` the CPU experts of a native (IQ) pack compute a token's rows the same way whatever the window
+- With `SPEEDY_SPEC_PROB=1` the CPU experts of a native (IQ) pack compute a token's rows the same way whatever the window
   width: the grouped kernels that round differently from the one-token result are replaced by the one-token arithmetic,
   and the grouped kernels that already match it stay. Prefill and every other decode keep their arithmetic.
   `native_arithmetic_parity` checks every group width from 1 to 8 for the supported formats, bit for bit. Comparing other
-  decode modes against each other still needs one target evaluator; `STRATA_IQ_MT_MIN=1` selects the grouped IQ arithmetic
+  decode modes against each other still needs one target evaluator; `SPEEDY_IQ_MT_MIN=1` selects the grouped IQ arithmetic
   at every width and also changes prefill, so keep it the same in both arms.
 - **Non-finite logits end the request and drop the cached state (on by default).** If a verify window's logits are NaN, the
   window emits no tokens, the request ends, and the next request drops the live session, checkpoints and parked
   conversations and reads its prompt from token 0. The server retries a request that had sent nothing once, transparently.
-  A started reply ends as `"length"`, and a second hit on the retry returns an error. `STRATA_NAN_GUARD=0` turns the check off;
-  `STRATA_NAN_INJECT=<n>[,<n>...]` flags the n-th checked window to test the path. The one-shot command line and the
+  A started reply ends as `"length"`, and a second hit on the retry returns an error. `SPEEDY_NAN_GUARD=0` turns the check off;
+  `SPEEDY_NAN_INJECT=<n>[,<n>...]` flags the n-th checked window to test the path. The one-shot command line and the
   Intel (SYCL) port do not check.
 
 ### Context and limits
@@ -1043,12 +1043,12 @@ tables per token). The scaling is fixed for the whole run, because the KV cache 
   For IPv6 use `--host ::` (or `"host": "::"`, all IPv6 interfaces) and put the address in brackets in URLs, for example
   `http://[2001:db8::7]:8080/v1`.
   On Windows allow the port in the firewall for private networks:
-  `New-NetFirewallRule -DisplayName "Strata 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private`
+  `New-NetFirewallRule -DisplayName "Speedy 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private`
   (admin PowerShell).
 - **From the internet:** put a tunnel in front, for example `cloudflared tunnel --url http://127.0.0.1:8080`. Set a key first.
   Several keys (one per client, so one can be withdrawn): `--api-key key1,key2`, `"api_key": "key1,key2"` or
-  `"api_key": ["key1", "key2"]`. `STRATA_API_KEY` sets one too. Streamed answers carry `X-Accel-Buffering: no`. When you
-  open the web page through a proxy or tunnel whose address differs, add it: `"trusted_origins": ["https://strata.example.com"]`.
+  `"api_key": ["key1", "key2"]`. `SPEEDY_API_KEY` sets one too. Streamed answers carry `X-Accel-Buffering: no`. When you
+  open the web page through a proxy or tunnel whose address differs, add it: `"trusted_origins": ["https://speedy.example.com"]`.
 - **Browser pages (CORS):** off by default. `"cors_origins": ["https://chat.example.com"]` lets those origins call `/v1/*`;
   `["*"]` lets any page and is only sensible with an API key. It never opens `/settings`, `/unload` or the MCP tools. It
   belongs to the engine's own server; the desktop app answers browser pages on its own API address and already allows
@@ -1058,14 +1058,14 @@ tables per token). The scaling is fixed for the whole run, because the KV cache 
   headers, so a page of another site cannot read your model through it - only devices on your network can.
 - **Host names (DNS rebinding):** without an API key the server answers only requests whose `Host` is `localhost`, an IP
   address, the address it listens on, or (when it listens beyond this PC) this PC's name and `host.docker.internal`. Others
-  get **403** naming the setting. Add a name with `"allowed_hosts": ["strata.example.com"]` or
-  `STRATA_ALLOWED_HOSTS=strata.example.com` (comma-separated). `".example.com"` allows every name below it and `["*"]`
+  get **403** naming the setting. Add a name with `"allowed_hosts": ["speedy.example.com"]` or
+  `SPEEDY_ALLOWED_HOSTS=speedy.example.com` (comma-separated). `".example.com"` allows every name below it and `["*"]`
   turns the check off, as does setting `api_key`.
-- **Web pages without a key:** a `POST` to `/v1/*` carrying an `Origin` header is answered only for Strata's own page, pages on
+- **Web pages without a key:** a `POST` to `/v1/*` carrying an `Origin` header is answered only for Speedy's own page, pages on
   `localhost` or an allowed host, origins in `trusted_origins` or `cors_origins`, and browser extensions and desktop apps, and only with
   a JSON body. Other pages and `Origin: null` get **403**. Clients without an `Origin` (curl, the SDKs) are not affected. With
   an API key, the key decides. `POST /unload`, `/load` and `/slots/0?action=...` also take only JSON from no `Origin`,
-  Strata's own page or a trusted origin.
+  Speedy's own page or a trusted origin.
 
 ### Connecting apps
 
@@ -1073,7 +1073,7 @@ tables per token). The scaling is fixed for the whole run, because the KV cache 
   and offers tools from `chat_template_caps`. Zed's generic OpenAI-compatible provider does not; add
   `"capabilities": {"tools": true, "chat_completions": true}` on that model in Zed's settings.
 - **Claude Code:** set `ANTHROPIC_BASE_URL=http://127.0.0.1:8080` and `ANTHROPIC_MODEL` to a Claude model name it knows
-  (Strata ignores the name), plus any `ANTHROPIC_AUTH_TOKEN` (or your `api_key`).
+  (Speedy ignores the name), plus any `ANTHROPIC_AUTH_TOKEN` (or your `api_key`).
 - **OpenCode:** a starting point for `opencode.jsonc`. The field names are OpenCode's, so check its config docs if your version
   differs.
 
@@ -1081,13 +1081,13 @@ tables per token). The scaling is fixed for the whole run, because the KV cache 
   {
     "$schema": "https://opencode.ai/config.json",
     "provider": {
-      "strata": {
+      "speedy": {
         "npm": "@ai-sdk/openai-compatible",
-        "name": "Strata (local)",
+        "name": "Speedy (local)",
         "options": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "none" },  // or your api_key
         "models": {
-          "strata": {
-            "name": "Qwen3.8-Flash-Next (Strata)",
+          "speedy": {
+            "name": "Qwen3.8-Flash-Next (Speedy)",
             // context: what you chose in setup; output: what one reply may use (prompt + output must fit)
             "limit": { "context": 262144, "output": 32768 },
             "options": { "reasoningEffort": "high" },
@@ -1100,11 +1100,11 @@ tables per token). The scaling is fixed for the whole run, because the KV cache 
         }
       }
     },
-    "model": "strata/strata"
+    "model": "speedy/speedy"
   }
   ```
 
-  Set `limit.context` to the context you chose in setup and keep `limit.output` well under it. `strata connect` writes
+  Set `limit.context` to the context you chose in setup and keep `limit.output` well under it. `speedy connect` writes
   configurations for these apps for you.
 - **Codex CLI:** [below](#the-responses-api-and-codex-cli).
 
@@ -1125,23 +1125,23 @@ system prompt with a billing header that changes on every request; the server pi
 | `--prompt-cache N` | Number of checkpoints (`0` = off, which also disables parking). |
 | `--prompt-cache-every N`, `--prompt-cache-root N`, `--turn-token ID` | Checkpoint interval, the system-prompt checkpoint (`0` = none) and the turn token. The interval is not a piece-size setting: [what it does](PROMPT_CACHE_TAIL.md#prompt-cache-every-does-not-set-the-size-of-the-pieces-a-prompt-is-read-in). |
 | `--prompt-cache-spread` (opt-in) | The checkpoint that leaves is the one whose removal leaves the smallest gap, so the kept points thin out geometrically back from the end. An agent that rewrites its history a few thousand tokens back then resumes near the edit instead of at the system prompt. Same RAM. |
-| `"strata_checkpoint": false` (per request) | A one-shot request that no later request continues saves no checkpoints and keeps no session. |
-| `"strata_prefix": {"messages": 1}` (per request, opt-in) | One long document, many questions. Marks where the document ends: `{"messages": 1}`, `{"message": 0, "chars": 210000}` or `{"tokens": 12345}`. The checkpoint at the boundary is pinned, so 20 questions cost one read of the document. One pinned prefix at a time per engine; needs `--prompt-cache 3` or more; a malformed field is a 400. See [RESEARCH_RUNS.md](RESEARCH_RUNS.md). |
+| `"speedy_checkpoint": false` (per request) | A one-shot request that no later request continues saves no checkpoints and keeps no session. |
+| `"speedy_prefix": {"messages": 1}` (per request, opt-in) | One long document, many questions. Marks where the document ends: `{"messages": 1}`, `{"message": 0, "chars": 210000}` or `{"tokens": 12345}`. The checkpoint at the boundary is pinned, so 20 questions cost one read of the document. One pinned prefix at a time per engine; needs `--prompt-cache 3` or more; a malformed field is a 400. See [RESEARCH_RUNS.md](RESEARCH_RUNS.md). |
 | `--conversation-cache-mib N`, `--conversation-cache-slots N` | Park conversations in a bounded host-RAM cache so alternating requests (controller and worker histories, sub-agents) reuse their prompts. Without `--conversation-cache-mib` the budget is 40% of the RAM left above `--conversation-cache-min-free-mib` once the model is loaded, at most 8192 MiB in steps of 256, off when under 1024; the engine log says which. `0` turns it off. It preserves histories; it does not run requests at once. |
 | `--conversation-cache-min-tokens N` | Park only conversations of at least N tokens, so short side requests do not evict a long conversation. Default `0` (park all). |
 | `--conversation-cache-park-gain N` (opt-in) | Park a conversation again only after it advanced N tokens past the copy it would replace. |
 | `--conversation-cache-rewind-keep N` (opt-in) | When a request resumes this conversation and at most N of its live tokens are past that point (the answer a client that strips reasoning did not send back), skip parking it. The follow-up then reads its ~221 new tokens instead of copying the 6-8 GB K/V first: measured at a 460K context on an RTX 3090, the follow-up's first token came 6.38 s → 1.47 s. The suffix (at most N tokens) is re-read only if that branch is revisited. Default `0` parks as before. |
 | `--conversation-cache-min-free-mib N` | RAM floor, default 2560. Parking and session files are skipped when less than the snapshot plus the floor is available. |
-| `--memory-limit-mib N` (or `STRATA_MEMORY_LIMIT_MIB`) | Total RAM this engine's container may use, for when a container cannot see its own limit. Config `args`: `"--memory-limit-mib", "102400"`. `0` = none. |
+| `--memory-limit-mib N` (or `SPEEDY_MEMORY_LIMIT_MIB`) | Total RAM this engine's container may use, for when a container cannot see its own limit. Config `args`: `"--memory-limit-mib", "102400"`. `0` = none. |
 
 The RAM figure the floor is checked against is the smallest of `MemAvailable`, the room under each cgroup limit visible to
 the engine (v2 `memory.max` and `memory.high`, v1 `memory.limit_in_bytes`, less clean inactive file cache) and the
-`--memory-limit-mib` cap. The startup line `strata generate: memory guard: limit X GiB (source: flag|cgroup|meminfo) ...` names
+`--memory-limit-mib` cap. The startup line `speedy generate: memory guard: limit X GiB (source: flag|cgroup|meminfo) ...` names
 the source. It covers parking and session files only, not the startup sizing of the arena, the resident budget or the Windows commit check.
 
 **When the arena does not fit in the RAM that is free (#4051).** The engine checks the RAM before it reads the experts into the
 arena. A memory limit below the arena (a container) stops the start with the numbers. Less free RAM than the arena (an engine
-that was still exiting, another program) is waited for up to 20 s, and the log says so (`STRATA_ARENA_RAM_WAIT_S` changes the
+that was still exiting, another program) is waited for up to 20 s, and the log says so (`SPEEDY_ARENA_RAM_WAIT_S` changes the
 seconds, `0` loads at once); if it is still short the load goes on with a warning that says how much, never a refusal. Below half
 of the arena the warning adds that the whole PC can stall in memory reclaim, and that a systemd `MemoryHigh=` below the RAM keeps
 one program from taking all of it. The server, before it starts an engine, ends one that an earlier run left behind and now waits up
@@ -1152,7 +1152,7 @@ Snapshots hold running state, checkpoints, used K/V pages and draft-layer K/V. T
 are evicted first. A new conversation that starts at a checkpoint inside a parked one (sub-agents that share a system prompt)
 restores that prefix and leaves the parked conversation in place (the log says "borrowed"). Oversized snapshots or host
 allocation failures fall back to ordinary prompt processing. With `--layer-split` a parked conversation holds one image per
-stage. Parked snapshots are not kept across restarts; session files are. `STRATA_SNAPSHOT_FULL_CAPTURE=1` disables K/V
+stage. Parked snapshots are not kept across restarts; session files are. `SPEEDY_SNAPSHOT_FULL_CAPTURE=1` disables K/V
 retention for diagnostics. The Monitor tab's **Conversation cache** card shows parked, restored and evicted counts and the
 prompt tokens the cache gave back; `/metrics` has the same under `"conversation_cache"`.
 
@@ -1160,7 +1160,7 @@ prompt tokens the cache gave back; `/metrics` has the same under `"conversation_
 
 The conversation the engine holds can be saved to a file and restored later, also after a restart of the same engine version,
 so a long prompt is not read again. Start the server with `--slot-save-path DIR` (or `"slot_save_path"` in the config). The
-file format is Strata's own, not llama.cpp's, and there is no erase action.
+file format is Speedy's own, not llama.cpp's, and there is no erase action.
 
 ```bash
 curl -X POST "http://127.0.0.1:8080/slots/0?action=save"    -H "Content-Type: application/json" -d '{"filename": "chat1.bin"}'
@@ -1169,7 +1169,7 @@ curl -X POST "http://127.0.0.1:8080/slots/0?action=restore" -H "Content-Type: ap
 
 - `DIR` becomes an absolute path at start and is created with mode 0700. Files are created with mode 0600 on Linux (on Windows
   they inherit the folder's permissions), nothing deletes them, and they are large (about 1.2 GB per 63K-token conversation).
-  Keep `DIR` private to the user that runs Strata.
+  Keep `DIR` private to the user that runs Speedy.
 - `NAME` must be a plain file name inside `DIR`: no path, drive, stream (`:`), Windows device name, control character, leading
   dot or trailing dot or space. A save checks that the disk has room for the whole file plus `--session-min-free-mib` (engine
   argument, default 4096, `0` = no check).
@@ -1179,15 +1179,18 @@ curl -X POST "http://127.0.0.1:8080/slots/0?action=restore" -H "Content-Type: ap
 - Clients still send their messages and images; the file holds engine state and token identity, not a chat export. A follow-up
   that continues the restored conversation reuses its state; a short tail may be read again. Only the deepest checkpoint is saved.
 - A file is bound to the model files (sampled by size and first and last MiB, not by path) and to the settings that change what
-  the cells mean (engine version, CUDA or HIP, `--kv`, `STRATA_KV_ROT`, `--kv-resident`, `--max-context`, `--mtp-window`, the
+  the cells mean (engine version, CUDA or HIP, `--kv`, `SPEEDY_KV_ROT`, `--kv-resident`, `--max-context`, `--mtp-window`, the
   rope configuration, a loaded control vector and the arithmetic switches). Sampling, seeds, draft tuning and the expert
   tier are not in it. Do not change model files while their sessions are kept. The hash detects accidental corruption and does
   not authenticate a file: restore only files this engine wrote.
 - Errors: `501` without `--slot-save-path` or with parallel requests; `400` for a slot other than 0, an unknown action, a refused
   file name or an invalid file; `404` for a missing file; `503` when the model is not loaded or RAM is short; `507` when the disk has
   no room; `500` for other I/O failures or an engine that ended. `error.published: true` means a save failed after its new
-  file had replaced the old one. Requests must be `application/json` (else `415`) and come from no browser page, Strata's own
+  file had replaced the old one. Requests must be `application/json` (else `415`) and come from no browser page, Speedy's own
   page or a trusted origin.
+- Muse Glimmer 1.5 has session files also with its several seats (`--batch`): the file gets the chat that was used last, while no reply runs (`503` else). They are bound to
+  the model and drafter files (size and time), the layout and the split over the cards. A checksum over the whole file is checked at a restore: a damaged or cut file is
+  refused, and the prompt is read again.
 - Not supported with `--layer-split`, `--peer-device`, `--batch` or `--prompt-cache 0`. The engine has been run on Linux and CUDA
   only for this feature. Exact token replay across restarts is not guaranteed: expert residency and CPU/GPU rounding can
   change later output.
@@ -1250,7 +1253,7 @@ controls, active and queued requests, request bodies, output, separate reasoning
 first-token and decode timings. `GET /api/requests` returns summaries and `GET /api/requests?id=<id>` one request. The
 monitor keeps the newest 100 requests in memory until restart, 262,144 characters per field, with visible truncation flags.
 Headers are not recorded. A completed request carries its `timings` in llama.cpp's names, the same top-level object the three
-dialects' answers carry (their `usage` too), whenever the engine reports them. Treat the history as sensitive when Strata is
+dialects' answers carry (their `usage` too), whenever the engine reports them. Treat the history as sensitive when Speedy is
 reachable from a network, and set an API key.
 
 ---
@@ -1262,7 +1265,7 @@ budgets, the conversation cache and the API key, Host and Origin checks apply. I
 conversation in `input` every time. `previous_response_id`, `conversation`, `background` and the retrieve, delete and cancel
 endpoints are refused with an error that says so.
 
-| Request | What Strata does |
+| Request | What Speedy does |
 | --- | --- |
 | `input` as a string or items | `message` items (`user`, `assistant`, `system`, `developer`; text and images), `reasoning`, `function_call`, `function_call_output`, `custom_tool_call(_output)` |
 | `instructions` | The system message (with leading `developer` messages) |
@@ -1285,27 +1288,27 @@ events are the official ones, in order, ending in `response.completed`, `respons
 **Codex CLI.** In `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`):
 
 ```toml
-model = "strata"                        # any name; Strata answers with its model
-model_provider = "strata"
+model = "speedy"                        # any name; Speedy answers with its model
+model_provider = "speedy"
 model_context_window = 32768            # the context you chose in setup: Codex compacts before it gets there
 show_raw_agent_reasoning = true         # show the model's thinking (it writes no summaries)
 # model_reasoning_effort = "medium"     # none, low, medium or high; default: the model's (high)
 
-[model_providers.strata]
-name = "Strata (local)"
+[model_providers.speedy]
+name = "Speedy (local)"
 base_url = "http://127.0.0.1:8080/v1"
 wire_api = "responses"
 stream_idle_timeout_ms = 600000         # a first, long prompt can take minutes to read
-# env_key = "STRATA_API_KEY"            # only if the server has an api_key: the variable holding it
+# env_key = "SPEEDY_API_KEY"            # only if the server has an api_key: the variable holding it
 ```
 
 Run `codex` (or `codex exec "..."`). Codex warns `Model metadata for ... not found` for a local model name; that is expected.
 On Windows, Codex's own sandbox rejected shell commands until it was started with `-c 'windows.sandbox="unelevated"'` (a
-Codex setting, not Strata's).
+Codex setting, not Speedy's).
 
 **Codex's compaction** (opt-in: `"codex_compaction_cache": true`). When the context fills up (or on `/compact`), Codex sends the
 conversation once more with a summarize request and `tools: []`. The template writes tools at the top of the prompt, so that
-prompt would be read again from the start. With the option on, Strata remembers which Codex conversation sent the last
+prompt would be read again from the start. With the option on, Speedy remembers which Codex conversation sent the last
 non-compaction prompt (`session_id` and `thread_id`) and the tools it was rendered with, and renders a compaction request from
 that same conversation with them. It is one entry, replaced by each such prompt. A compaction of another conversation, a
 request without that metadata or a restart renders the request as sent. The prompt of a compaction then differs from the one
@@ -1329,32 +1332,32 @@ List the servers in `strata-<model>.json` under `"mcp_servers"`, the same shape 
 }
 ```
 
-Or keep them in their own file and start the server with `--mcp-config path\to\claude_desktop_config.json`. Restart Strata
+Or keep them in their own file and start the server with `--mcp-config path\to\claude_desktop_config.json`. Restart Speedy
 after a change.
 
-- A **program** (`command`, `args`, optional `env` and `cwd`) is started by Strata and spoken to over stdin and stdout. Node.js is
+- A **program** (`command`, `args`, optional `env` and `cwd`) is started by Speedy and spoken to over stdin and stdout. Node.js is
   needed for `npx` servers. An **address** (`url`, optional `headers`) uses MCP's Streamable HTTP transport (the older SSE-only
   transport is not supported). `"disabled": true` leaves an entry out.
-- Servers start with Strata. The server window says what each offers or why it did not start. The Monitor tab lists them, and
+- Servers start with Speedy. The server window says what each offers or why it did not start. The Monitor tab lists them, and
   Chat settings has **Use tools from MCP servers** (on by default). A server that stops later is started again at its next call.
 - In the chat each call shows as a small block. The model reads the result and goes on, up to `max_rounds` rounds of calls (one round can hold several calls). At the limit
   the model gets one final reply with no tools, using the results already found, so the answer is not cut off. A tool
   that fails or takes longer than `timeout_s` gives the model an `error: ...` result. Results longer than `max_result_chars` are
   cut with a note. Stop stops a running tool too.
 - Only the chat page uses them. API clients see the API exactly as before and keep their own tools. A request to
-  `/v1/chat/completions` opts in with `"strata_mcp": true`.
+  `/v1/chat/completions` opts in with `"speedy_mcp": true`.
 
 **Security.** MCP tools run on your PC with your user's rights, and the model decides when to call them, also because of what
 it reads (a web page or file can contain instructions). Give a filesystem server only the folders it needs, prefer read-only
-tools and add only servers you trust. If Strata is reachable from other devices, set an API key.
+tools and add only servers you trust. If Speedy is reachable from other devices, set an API key.
 
-## Manage Strata from your AI assistant (MCP server)
+## Manage Speedy from your AI assistant (MCP server)
 
-`tools/strata_mcp.py` is an MCP server for Claude Code, Claude Desktop, Cursor, VS Code, Codex and other assistants. Once it is
-added you can ask your assistant to install Strata, start it or check whether it is running. In Claude Code:
+`tools/speedy_mcp.py` is an MCP server for Claude Code, Claude Desktop, Cursor, VS Code, Codex and other assistants. Once it is
+added you can ask your assistant to install Speedy, start it or check whether it is running. In Claude Code:
 
 ```bash
-claude mcp add strata -- python C:\Users\you\Strata\tools\strata_mcp.py
+claude mcp add speedy -- python C:\Users\you\Speedy\tools\speedy_mcp.py
 ```
 
 It has tools for status, the model list, install, start, stop, logs, a speed test and connection settings. Install runs
@@ -1368,7 +1371,7 @@ uses only Python's standard library. Config snippets for every client, the tool 
 
 Qwen3.8-Flash-Next has a vision encoder (`mmproj-Qwen3.8-Flash-Next-BF16.gguf`, 0.9 GB). Qwen3.6-35B-A3B reads pictures the
 same way with its own `mmproj-F16.gguf` ([QWEN36.md](QWEN36.md)). Pictures are **on by default** wherever a model can read
-them. The app, `strata launch` and setup use one rule for the reader:
+them. The app, `speedy launch` and setup use one rule for the reader:
 
 | Graphics memory | Default reader | Cost |
 | --- | --- | --- |
@@ -1376,10 +1379,10 @@ them. The app, `strata launch` and setup use one rule for the reader:
 | 24 GB or more | The card's reader | 0.1-0.5 s per picture (up to 1,024 image tokens). About 1.4 GB of VRAM is kept free, so the expert cache is smaller and text output is a few percent slower. |
 | Mac | The GPU (Metal) | Whatever its memory. |
 
-Switch pictures off with `--vision no` (or "No" in the app and `strata launch`), or pick the reader with `--vision gpu` or
-`--vision cpu`. Setup downloads the encoder and puts a small helper (`strata-vision`, from llama.cpp's `mtmd` library) beside
+Switch pictures off with `--vision no` (or "No" in the app and `speedy launch`), or pick the reader with `--vision gpu` or
+`--vision cpu`. Setup downloads the encoder and puts a small helper (`speedy-vision`, from llama.cpp's `mtmd` library) beside
 the engine. Where no reader exists, pictures stay off and the screen says so (the Intel Arc engine has none yet). On AMD the
-card's reader is `strata-vision-hip`; if it cannot start, the server starts the CPU reader and prints one line ([AMD_HIP.md](AMD_HIP.md)).
+card's reader is `speedy-vision-hip`; if it cannot start, the server starts the CPU reader and prints one line ([AMD_HIP.md](AMD_HIP.md)).
 
 A picture becomes up to 1,024 tokens of the context (a 640x480 photo: 300). The same picture sent again, as chat apps do on
 every turn, is encoded once.
@@ -1393,7 +1396,7 @@ every turn, is encoded once.
 | `"mmproj"` | Points to another mmproj file of this model, for example a Q8_0 one (`llama-quantize mmproj-Qwen3.8-Flash-Next-BF16.gguf mmproj-Qwen3.8-Flash-Next-Q8_0.gguf Q8_0`): 590 MiB against 865 MiB, about 280 MiB less encoder RAM, and it can encode faster on the CPU. **Recommended for `--vision cpu`.** Embedding cosine against BF16 is 0.997-0.999. Setup downloads the BF16 file and keeps a file of your own that still exists. |
 | `"cuda_device": N` | Runs the encoder on a spare card (numbered like `nvidia-smi`). Lower `--vram-reserve-mib` in `"args"` to 700 as well. The card needs code in the ready-made encoder (RTX 20/30/40/50). |
 | `"elastic": true` (with `"vram_elastic": true`) | Starts the GPU encoder only when a picture arrives, keeping `"elastic_mib"` (default 2048) free, and stops it after `"elastic_idle_s"` (default 120) without one ([VRAM_ELASTIC.md](VRAM_ELASTIC.md#the-image-encoder-on-demand)). It turns `--kv-grow` off. |
-| `--flash-attn on\|off\|auto` (`strata-vision`) | Flash attention is turned off on the CPU when ggml has AVX-512 (a build from source), because ggml's fallback kernel is several times slower and accumulates in FP16. Release builds use AVX2 and leave it on. |
+| `--flash-attn on\|off\|auto` (`speedy-vision`) | Flash attention is turned off on the CPU when ggml has AVX-512 (a build from source), because ggml's fallback kernel is several times slower and accumulates in FP16. Release builds use AVX2 and leave it on. |
 
 On an NVIDIA card under 24 GB the CPU encoder is the default, because the GPU encoder takes ~850 expert slots of a 16 GB card's ~4,500
 (about 5% of decode). `--vision gpu` is kept with a note.
@@ -1412,7 +1415,7 @@ import base64
 from openai import OpenAI
 client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="none")
 img = base64.b64encode(open("photo.jpg", "rb").read()).decode()
-r = client.chat.completions.create(model="strata", messages=[{"role": "user", "content": [
+r = client.chat.completions.create(model="speedy", messages=[{"role": "user", "content": [
     {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img}"}},
     {"type": "text", "text": "What is in this picture?"}]}])
 print(r.choices[0].message.content)
@@ -1421,7 +1424,7 @@ print(r.choices[0].message.content)
 Anthropic API: an `image` block with a `base64` (or `url`) source. JPEG, PNG, BMP, GIF, WebP, TIFF and AVIF work (the last
 ones are converted to PNG first). Chat apps with image upload work the same way.
 
-**How it works inside.** The encoder turns the picture into rows of the width of the model's word embeddings. Strata puts them
+**How it works inside.** The encoder turns the picture into rows of the width of the model's word embeddings. Speedy puts them
 where the prompt has `<|image_pad|>` tokens and gives each its 2-D position (row and column; interleaved M-RoPE). Answers
 match llama.cpp's multimodal implementation token for token on our test images.
 
@@ -1436,19 +1439,19 @@ bits of the answer: a switch that changes rounding can change a greedy answer at
 
 | Setting | Applies to | Off switch | What it does |
 | --- | --- | --- | --- |
-| `STRATA_PREFILL_CPU_SHARE` (`auto`, cap `STRATA_PREFILL_CPU_SHARE_MAX=1024`) | CUDA, one GPU, no `--batch`, prompt chunks under 1,024 tokens | `STRATA_PREFILL_CPU_SHARE=0` | The CPU pool computes the experts few of the chunk's tokens route to, while the GPU works on the rest. `auto` measures per layer how long each side takes and checks that sharing pays. Skipped with one log line when RAM or commit is short. Output changes in the last bits. Layer split, batch slots and HIP keep it off unless you set it. |
-| `STRATA_ROUTE_TAIL_SKIP` (7) | CUDA, and HIP gfx1200/gfx1201; one GPU or a layer split | `STRATA_ROUTE_TAIL_SKIP=0` | A missed expert that every token of a verify window routes at rank 7 or lower is neither copied nor computed. Not applied when every expert is in VRAM, with `--batch` slots, with a peer tier or helper GPU, on other HIP and SYCL, or when 90% or more of the experts are cached (`STRATA_TAIL_SKIP_MAX_CACHED=<percent>` moves that line; it is 60% on an AMD layer split). Answers differ slightly from a run without it. |
-| PCIe share from the CPU's speed | CUDA, one GPU, no `--pcie-frac` | `--pcie-frac N` always wins; `STRATA_PCIE_FRAC_DEFAULT=old` keeps the probe-only rule | The share starts at the probe's value and is refined in the first decode windows from the CPU pool's time per missed expert: `L / (L + 1.85 R)`, rounded to 0.05 and kept between 0.10 and 0.60, changed at most three times. Each change prints a `PCIe share:` line. On HIP it is the default for gfx1200/gfx1201; `STRATA_PCIE_FRAC_DEFAULT=auto` turns it on for other HIP parts. `STRATA_PCIE_AUTO_SPLIT=1` (HIP, opt-in) refines a two-stage layer split. |
-| Chunk follows the host's memory | Linux file tier | `STRATA_PREFILL_HOST_PLAN=0` | See [Linux file tier](#linux-file-tier). |
-| Fused int8 prompt experts | gfx12 (R9700): IQ3_S and IQ3_XXS packs. 12.0 NVIDIA cards with 80 or more SMs: IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS gate/up | `STRATA_PF_FUSED=0` | Replaces the MMQ prompt kernels. `STRATA_PF_FUSED=1` opts in every covered format on other cards (on HIP gfx11 and gfx1200/gfx1201 too; see [AMD_HIP.md](AMD_HIP.md)). |
-| Bare `--prefill auto` takes 16384-token chunks | gfx12, Linux | `STRATA_GFX12_CHUNK=0` or `STRATA_GFX12_DEFAULTS=0` | An explicit `--prefill N`, `auto:N` or `STRATA_PREFILL_AUTO_MAX` is untouched. |
+| `SPEEDY_PREFILL_CPU_SHARE` (`auto`, cap `SPEEDY_PREFILL_CPU_SHARE_MAX=1024`) | CUDA, one GPU, no `--batch`, prompt chunks under 1,024 tokens | `SPEEDY_PREFILL_CPU_SHARE=0` | The CPU pool computes the experts few of the chunk's tokens route to, while the GPU works on the rest. `auto` measures per layer how long each side takes and checks that sharing pays. Skipped with one log line when RAM or commit is short. Output changes in the last bits. Layer split, batch slots and HIP keep it off unless you set it. |
+| `SPEEDY_ROUTE_TAIL_SKIP` (7) | CUDA, and HIP gfx1200/gfx1201; one GPU or a layer split | `SPEEDY_ROUTE_TAIL_SKIP=0` | A missed expert that every token of a verify window routes at rank 7 or lower is neither copied nor computed. Not applied when every expert is in VRAM, with `--batch` slots, with a peer tier or helper GPU, on other HIP and SYCL, or when 90% or more of the experts are cached (`SPEEDY_TAIL_SKIP_MAX_CACHED=<percent>` moves that line; it is 60% on an AMD layer split). Answers differ slightly from a run without it. |
+| PCIe share from the CPU's speed | CUDA, one GPU, no `--pcie-frac` | `--pcie-frac N` always wins; `SPEEDY_PCIE_FRAC_DEFAULT=old` keeps the probe-only rule | The share starts at the probe's value and is refined in the first decode windows from the CPU pool's time per missed expert: `L / (L + 1.85 R)`, rounded to 0.05 and kept between 0.10 and 0.60, changed at most three times. Each change prints a `PCIe share:` line. On HIP it is the default for gfx1200/gfx1201; `SPEEDY_PCIE_FRAC_DEFAULT=auto` turns it on for other HIP parts. `SPEEDY_PCIE_AUTO_SPLIT=1` (HIP, opt-in) refines a two-stage layer split. |
+| Chunk follows the host's memory | Linux file tier | `SPEEDY_PREFILL_HOST_PLAN=0` | See [Linux file tier](#linux-file-tier). |
+| Fused int8 prompt experts | gfx12 (R9700): IQ3_S and IQ3_XXS packs. 12.0 NVIDIA cards with 80 or more SMs: IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS gate/up | `SPEEDY_PF_FUSED=0` | Replaces the MMQ prompt kernels. `SPEEDY_PF_FUSED=1` opts in every covered format on other cards (on HIP gfx11 and gfx1200/gfx1201 too; see [AMD_HIP.md](AMD_HIP.md)). |
+| Bare `--prefill auto` takes 16384-token chunks | gfx12, Linux | `SPEEDY_GFX12_CHUNK=0` or `SPEEDY_GFX12_DEFAULTS=0` | An explicit `--prefill N`, `auto:N` or `SPEEDY_PREFILL_AUTO_MAX` is untouched. |
 | Per-architecture bitwise sets | sm_86, sm_60, sm_120 | See [below](#rtx-30-series-sm_86-and-tesla-p100-sm_60-bitwise-decode-switches-on-by-default) | |
-| `STRATA_ADAPT_CALLBACK_WARMUP` | Linux | `=0` | Starts the GPU host-callback thread before the CPU pool pins the host thread. |
-| `STRATA_ADAPT_SIGNAL` | CUDA | `host` / `copy` | The overlap's per-layer "landed" signal is a stream-ordered copy into pinned memory on Linux and a host function on Windows. |
-| `--ple-io direct` | all | `--ple-io ram` or `mmap` | The n-gram table is read unbuffered from the SSD. A startup probe warns when direct reads are slow (under 15K rows/s) but never switches by itself. `STRATA_PLE_AUTO_MMAP=1` brings back the automatic switch to `mmap`. On a rotational disk setup adds `--ple-io ram` when the RAM holds the table. |
-| `STRATA_STAGER_SSD` | Linux | `STRATA_STAGER_SSD=1`/`0` forces a profile | A GGUF read in place copies experts with 4 threads when its pages are in the page cache (checked with `mincore` at the first prompt) and with 32 threads and a 128-deep ring when they are on an SSD. `STRATA_STAGER_THREADS` wins. |
+| `SPEEDY_ADAPT_CALLBACK_WARMUP` | Linux | `=0` | Starts the GPU host-callback thread before the CPU pool pins the host thread. |
+| `SPEEDY_ADAPT_SIGNAL` | CUDA | `host` / `copy` | The overlap's per-layer "landed" signal is a stream-ordered copy into pinned memory on Linux and a host function on Windows. |
+| `--ple-io direct` | all | `--ple-io ram` or `mmap` | The n-gram table is read unbuffered from the SSD. A startup probe warns when direct reads are slow (under 15K rows/s) but never switches by itself. `SPEEDY_PLE_AUTO_MMAP=1` brings back the automatic switch to `mmap`. On a rotational disk setup adds `--ple-io ram` when the RAM holds the table. |
+| `SPEEDY_STAGER_SSD` | Linux | `SPEEDY_STAGER_SSD=1`/`0` forces a profile | A GGUF read in place copies experts with 4 threads when its pages are in the page cache (checked with `mincore` at the first prompt) and with 32 threads and a 128-deep ring when they are on an SSD. `SPEEDY_STAGER_THREADS` wins. |
 
-`STRATA_STAGER_SLEEP=1` makes the prompt-staging threads sleep while they wait on Windows too (they sleep on Linux and spin on
+`SPEEDY_STAGER_SLEEP=1` makes the prompt-staging threads sleep while they wait on Windows too (they sleep on Linux and spin on
 Windows by default, which is a little faster). Use it when sharing the machine matters more than speed. `=0` forces spinning on Linux.
 
 ### Opt-in switches
@@ -1459,28 +1462,28 @@ them on your own card.
 
 | Switch | Applies to | What it does | Verdict |
 | --- | --- | --- | --- |
-| `STRATA_ADAPT_OVERLAP=1` | One GPU, the whole arena in RAM, no `--adapt-async`, `--pipeline-windows`, `STRATA_ADAPT_LAG`, `STRATA_ADAPT_NOWAIT`, `STRATA_DMA_BATCH`; never on a layer split | The adaptive tier's copies land while the next window runs, with the same tokens. The startup log names the state and why it cannot run. | Gains on RTX A4000 and Tesla P100 (+4 to +8%), loses on an RTX 5070 under Windows and an RTX 5090 Laptop. Opt-in on every backend. With the per-card defaults set `STRATA_ADAPT_LAG=1 STRATA_ADAPT_NOWAIT=0` beside it. |
-| `STRATA_ADAPT_LAG=2` | CUDA | The window takes the adaptive tier's swaps once they are two windows old. | Gains on a Tesla P100; on by default on sm_86 and sm_60. |
-| `STRATA_STAGE_PIN=1` | GGUF read in place | Page-locks the stage buffers the cache fill copies from. Unset, it stays off: with it on, IQ3_S decode was corrupted after a 4096-token prompt in an earlier release gate. | Keep off until that is fixed. |
-| `STRATA_PCIE_BALANCE=1` | CUDA, one GPU, no `--batch`, no `--pcie-frac` | Each verify layer reads over PCIe the number of its missed experts that balances the two sides. | Helps an RTX A4000 arena (+5.6%), hurts others slightly. |
-| `STRATA_GDN_CHUNKED=1` | CUDA, 128 or more SMs by itself (`=2` forces it); HIP gfx1100-gfx1102, gfx1150, gfx1151 | The DeltaNet recurrence of the prompt in chunks of 32 tokens (CUDA) or 16-token WMMA chunks (HIP). Changes rounding. | 1.8x on the recurrence on an RTX 5090; slower on smaller cards. See [AMD_HIP.md](AMD_HIP.md#opt-in-chunked-prompt-gdn-on-gfx11). |
-| `STRATA_FS_SLOTS=N` | CUDA | Foresight swap space: N VRAM slots per layer refilled with missed and predicted experts. | The smaller cache cost more than the slots returned in every box measured. Left off. |
-| `STRATA_MMQ_DIRECT=1` | CUDA, native packs; needs a build with `-DSTRATA_MMQ_TAB=ON` (off by default because it costs 36-38 MiB of VRAM per GPU) | The prompt's MMQ reads resident experts in their cache slots instead of copying them. Same bits. | Faster "read in" time with every expert resident. |
+| `SPEEDY_ADAPT_OVERLAP=1` | One GPU, the whole arena in RAM, no `--adapt-async`, `--pipeline-windows`, `SPEEDY_ADAPT_LAG`, `SPEEDY_ADAPT_NOWAIT`, `SPEEDY_DMA_BATCH`; never on a layer split | The adaptive tier's copies land while the next window runs, with the same tokens. The startup log names the state and why it cannot run. | Gains on RTX A4000 and Tesla P100 (+4 to +8%), loses on an RTX 5070 under Windows and an RTX 5090 Laptop. Opt-in on every backend. With the per-card defaults set `SPEEDY_ADAPT_LAG=1 SPEEDY_ADAPT_NOWAIT=0` beside it. |
+| `SPEEDY_ADAPT_LAG=2` | CUDA | The window takes the adaptive tier's swaps once they are two windows old. | Gains on a Tesla P100; on by default on sm_86 and sm_60. |
+| `SPEEDY_STAGE_PIN=1` | GGUF read in place | Page-locks the stage buffers the cache fill copies from. Unset, it stays off: with it on, IQ3_S decode was corrupted after a 4096-token prompt in an earlier release gate. | Keep off until that is fixed. |
+| `SPEEDY_PCIE_BALANCE=1` | CUDA, one GPU, no `--batch`, no `--pcie-frac` | Each verify layer reads over PCIe the number of its missed experts that balances the two sides. | Helps an RTX A4000 arena (+5.6%), hurts others slightly. |
+| `SPEEDY_GDN_CHUNKED=1` | CUDA, 128 or more SMs by itself (`=2` forces it); HIP gfx1100-gfx1102, gfx1150, gfx1151 | The DeltaNet recurrence of the prompt in chunks of 32 tokens (CUDA) or 16-token WMMA chunks (HIP). Changes rounding. | 1.8x on the recurrence on an RTX 5090; slower on smaller cards. See [AMD_HIP.md](AMD_HIP.md#opt-in-chunked-prompt-gdn-on-gfx11). |
+| `SPEEDY_FS_SLOTS=N` | CUDA | Foresight swap space: N VRAM slots per layer refilled with missed and predicted experts. | The smaller cache cost more than the slots returned in every box measured. Left off. |
+| `SPEEDY_MMQ_DIRECT=1` | CUDA, native packs; needs a build with `-DSPEEDY_MMQ_TAB=ON` (off by default because it costs 36-38 MiB of VRAM per GPU) | The prompt's MMQ reads resident experts in their cache slots instead of copying them. Same bits. | Faster "read in" time with every expert resident. |
 | `--prefill-head-alias` | `--serve`, one GPU | The output head's VRAM holds the prompt buffers while a prompt is read ([PREFILL_HEAD_ALIAS.md](PREFILL_HEAD_ALIAS.md)). | For 8 GB cards. |
-| `STRATA_EMB_REUSE_ACCOUNT=1` | CUDA | The planner counts the VRAM saved because the half-output buffer `bo` reuses the embedding buffer `emb`, so the auto chunk can grow. Changes prompt rounding. | Prompt about +3.9% on an RTX 3060, no KL measurement yet. |
-| `STRATA_VERIFY_ASYNC_LAUNCH=1` | CUDA, single-request verifier | Runs the CUDA graph launch of a verify window on a separate host thread so the caller keeps serving CPU expert doorbells. A diagnostic for Compute Sanitizer runs. | |
-| `STRATA_CPU_IQ_ALL_EXACT1=1` | AVX2 CPUs without AVX-512 | Strata's AVX-2 decode for one-token i-quant gate/up rows, with ggml's float order, so the output does not change. On by default on sm_86. | End to end +0.4 to +2.5%, so left off elsewhere. |
-| `STRATA_Q2_BITPLANE=1` | AVX2 CPUs without AVX-512 | A bit-plane row kernel for Q2_0. Changes the last bits. | |
-| `STRATA_NO_AVXVNNI=1` | CPUs with AVX-VNNI | Turns the AVX-VNNI row forms off (they give the same bits, 4-25% faster rows). | A diagnostic. |
-| `STRATA_PREFILL_EQUAL=1` | CUDA | A prompt segment is read in chunks of equal size, not full chunks and a short last one. Changes rounding. | |
-| `STRATA_OWNED_PRICE=exact` | CUDA | The cache sizing prices the prompt path's own buffers by their real allocation. | |
-| `STRATA_IQ_MT_MIN=1`, `STRATA_IQ3S_MT1=1` | CPU | See [Draft layer](#draft-layer) (reproducible output; the second gives IQ3_S the multi-token kernel for one token on Alder Lake and later without AVX-512). | |
-| `STRATA_ROUTE_PRIOR`, `STRATA_ROUTE_RESIDENT`, `STRATA_ROUTE_RESIDENT_MTP` | CUDA | Routing changes that add speed and also add KL. | Not recommended, except that 0.2.7 turns `STRATA_ROUTE_PRIOR=1.5` on by itself on a discrete NVIDIA card of 13 GiB or less (the owner approved the quality trade for 12 GB cards; the first 0.2.7 candidates used 2.0, see the 12 GB default in the release notes for why it is 1.5); `STRATA_ROUTE_PRIOR=0` turns it off and an explicit value wins. It is never a default on a Radeon, an integrated GPU or a bigger card. The 1.5 default was checked on an RTX 3060 12 GB (IQ3_XXS) with 80 tasks: no copy or code errors seen; agent loops may finish slightly less often, within the run-to-run spread (out of 10 agent tasks 4.5 passed on average over 4 runs at 1.5, against 5.6 over 7 runs with the prior off, where the off runs alone ranged from 4 to 6). Speed against off: story +15%, code +37%. Off: the Expert-settings row "Faster answers on 12 GB NVIDIA cards" or `STRATA_ROUTE_PRIOR=0`. |
-| `STRATA_HOST_CORE=last\|sibling` (or `--host-core`) | Windows | `last` puts the host thread on the last physical core, away from the core that gets the GPU's interrupts. `sibling` keeps it on the first core's other hardware thread, so the workers keep every core. The default `first` leaves a hybrid CPU as it is. | One layer-split box went from a ±6% swing to steady and 8% faster. |
+| `SPEEDY_EMB_REUSE_ACCOUNT=1` | CUDA | The planner counts the VRAM saved because the half-output buffer `bo` reuses the embedding buffer `emb`, so the auto chunk can grow. Changes prompt rounding. | Prompt about +3.9% on an RTX 3060, no KL measurement yet. |
+| `SPEEDY_VERIFY_ASYNC_LAUNCH=1` | CUDA, single-request verifier | Runs the CUDA graph launch of a verify window on a separate host thread so the caller keeps serving CPU expert doorbells. A diagnostic for Compute Sanitizer runs. | |
+| `SPEEDY_CPU_IQ_ALL_EXACT1=1` | AVX2 CPUs without AVX-512 | Speedy's AVX-2 decode for one-token i-quant gate/up rows, with ggml's float order, so the output does not change. On by default on sm_86. | End to end +0.4 to +2.5%, so left off elsewhere. |
+| `SPEEDY_Q2_BITPLANE=1` | AVX2 CPUs without AVX-512 | A bit-plane row kernel for Q2_0. Changes the last bits. | |
+| `SPEEDY_NO_AVXVNNI=1` | CPUs with AVX-VNNI | Turns the AVX-VNNI row forms off (they give the same bits, 4-25% faster rows). | A diagnostic. |
+| `SPEEDY_PREFILL_EQUAL=1` | CUDA | A prompt segment is read in chunks of equal size, not full chunks and a short last one. Changes rounding. | |
+| `SPEEDY_OWNED_PRICE=exact` | CUDA | The cache sizing prices the prompt path's own buffers by their real allocation. | |
+| `SPEEDY_IQ_MT_MIN=1`, `SPEEDY_IQ3S_MT1=1` | CPU | See [Draft layer](#draft-layer) (reproducible output; the second gives IQ3_S the multi-token kernel for one token on Alder Lake and later without AVX-512). | |
+| `SPEEDY_ROUTE_PRIOR`, `SPEEDY_ROUTE_RESIDENT`, `SPEEDY_ROUTE_RESIDENT_MTP` | CUDA | Routing changes that add speed and also add KL. | Not recommended, except that 0.2.7 turns `SPEEDY_ROUTE_PRIOR=1.5` on by itself on a discrete NVIDIA card of 13 GiB or less (the owner approved the quality trade for 12 GB cards; the first 0.2.7 candidates used 2.0, see the 12 GB default in the release notes for why it is 1.5); `SPEEDY_ROUTE_PRIOR=0` turns it off and an explicit value wins. It is never a default on a Radeon, an integrated GPU or a bigger card. The 1.5 default was checked on an RTX 3060 12 GB (IQ3_XXS) with 80 tasks: no copy or code errors seen; agent loops may finish slightly less often, within the run-to-run spread (out of 10 agent tasks 4.5 passed on average over 4 runs at 1.5, against 5.6 over 7 runs with the prior off, where the off runs alone ranged from 4 to 6). Speed against off: story +15%, code +37%. Off: the Expert-settings row "Faster answers on 12 GB NVIDIA cards" or `SPEEDY_ROUTE_PRIOR=0`. |
+| `SPEEDY_HOST_CORE=last\|sibling` (or `--host-core`) | Windows | `last` puts the host thread on the last physical core, away from the core that gets the GPU's interrupts. `sibling` keeps it on the first core's other hardware thread, so the workers keep every core. The default `first` leaves a hybrid CPU as it is. | One layer-split box went from a ±6% swing to steady and 8% faster. |
 | `--pool-affinity measure` | Hybrid CPUs, native packs | Times the `all` and `p-cores` layouts at start (about a second) and takes the faster. The measurement is taken once; where the E-cores' speed changes while the engine runs, `--pool-affinity p-cores` is the steady choice. | |
-| `STRATA_KEEP_EMPTY_TURNS=1`, `STRATA_TOPK_STREAM=0` | | See [TROUBLESHOOTING.md](TROUBLESHOOTING.md). | |
-| `STRATA_TOOL_STEP_SPLIT=0` | `/v1/chat/completions` | Turns off tool-step un-merging, which is on by default. Tool call ids name the response that issued them (`call_<16 hex>_<n>`); when a client sends the calls of several responses in one assistant message followed by all their results, the server puts back one assistant message per response, each followed by its own results (matched by id), so the prompt matches what the model wrote and the cached prefix is reused instead of the turn being read again. Ids of another form, a response's calls not adjacent, repeated ids or a result for an unknown call leave the messages as sent. | A diagnostic. |
-| HIP `STRATA_DENSE_MMQ=1`, `STRATA_HIP_ADAPT_KERNEL_COPY=1` | HIP | See [AMD_HIP.md](AMD_HIP.md#model-and-serving-configuration). | |
+| `SPEEDY_KEEP_EMPTY_TURNS=1`, `SPEEDY_TOPK_STREAM=0` | | See [TROUBLESHOOTING.md](TROUBLESHOOTING.md). | |
+| `SPEEDY_TOOL_STEP_SPLIT=0` | `/v1/chat/completions` | Turns off tool-step un-merging, which is on by default. Tool call ids name the response that issued them (`call_<16 hex>_<n>`); when a client sends the calls of several responses in one assistant message followed by all their results, the server puts back one assistant message per response, each followed by its own results (matched by id), so the prompt matches what the model wrote and the cached prefix is reused instead of the turn being read again. Ids of another form, a response's calls not adjacent, repeated ids or a result for an unknown call leave the messages as sent. | A diagnostic. |
+| HIP `SPEEDY_DENSE_MMQ=1`, `SPEEDY_HIP_ADAPT_KERNEL_COPY=1` | HIP | See [AMD_HIP.md](AMD_HIP.md#model-and-serving-configuration). | |
 
 ### CUDA opt-in kernels (sm_80 and newer)
 
@@ -1489,58 +1492,58 @@ measured. "Exact" means the 10-prompt and 4K/20K identity gate with the switch o
 
 | Switch | What | Answers |
 | --- | --- | --- |
-| `STRATA_ATTN_DAILY=1` | Decode attention, two cells per step | Exact; on by default on sm_86 and 12.0 |
-| `STRATA_QSA_ROWS=1` ([QSAROWS.md](QSAROWS.md)) | Block scores of a verify window with queries in registers | Exact; on by default on sm_86 |
-| `STRATA_EXPDEC=1` ([EXPERTDEC.md](EXPERTDEC.md)) | Gate/up of the window's resident experts with the q8_1 rows in shared memory | Exact |
-| `STRATA_SIDE_MIXER=1/2` | The mixer's input-only work on graph branches | Exact; on by default on sm_86, sm_60 and 12.0 |
-| `STRATA_B6_MMVQ_ROWS=1` | Exact multi-column MMVQ reusing the activation fragment across rows | Exact; on by default on sm_86 and sm_60 |
-| `STRATA_QSA_SPLIT_ATTN=1` | Decode attention split across blocks on the int8 mma path (sm_80+, int8 KV) | Rounding level |
-| `STRATA_HC_UPMIX=1` | Hyper-connection up projection and `gr_mix_r` in one kernel (sm_80+) | Exact |
-| `STRATA_PROMPT_ATTN_IMMA` | Int8-KV prompt attention on INT8 tensor cores | Rounding level. On by default since 0.2.7 on NVIDIA Ampere and newer (+1.1% to +1.8% prompt at 8K/16K on an RTX PRO 5000 and 2x RTX A4000); `=0` brings the 0.2.6 kernel back. |
-| `STRATA_GR_V3` | The hyper-connection read split over two kernels | Rounding level. On by default since 0.2.7 on a discrete compute capability 12.0 card (RTX 50, RTX PRO Blackwell) with more than 13 GiB (RTX PRO 5000: +1.2% decode with identical tokens); slower on sm_86, so off there. `=0` / `=1` forces it off / on. |
-| `STRATA_HC_REQ8=1` | Hyper-connection projections as int8 plus a scale per 32 (more expert-cache slots) | Rounding level |
-| `STRATA_QUANT_GATHER=1`, `STRATA_PREFILL_GROUP_GATHER=0` | Per-row gather for the MoE input quantization; the short-prompt grouped gather off | No gain measured; keep the defaults |
+| `SPEEDY_ATTN_DAILY=1` | Decode attention, two cells per step | Exact; on by default on sm_86 and 12.0 |
+| `SPEEDY_QSA_ROWS=1` ([QSAROWS.md](QSAROWS.md)) | Block scores of a verify window with queries in registers | Exact; on by default on sm_86 |
+| `SPEEDY_EXPDEC=1` ([EXPERTDEC.md](EXPERTDEC.md)) | Gate/up of the window's resident experts with the q8_1 rows in shared memory | Exact |
+| `SPEEDY_SIDE_MIXER=1/2` | The mixer's input-only work on graph branches | Exact; on by default on sm_86, sm_60 and 12.0 |
+| `SPEEDY_B6_MMVQ_ROWS=1` | Exact multi-column MMVQ reusing the activation fragment across rows | Exact; on by default on sm_86 and sm_60 |
+| `SPEEDY_QSA_SPLIT_ATTN=1` | Decode attention split across blocks on the int8 mma path (sm_80+, int8 KV) | Rounding level |
+| `SPEEDY_HC_UPMIX=1` | Hyper-connection up projection and `gr_mix_r` in one kernel (sm_80+) | Exact |
+| `SPEEDY_PROMPT_ATTN_IMMA` | Int8-KV prompt attention on INT8 tensor cores | Rounding level. On by default since 0.2.7 on NVIDIA Ampere and newer (+1.1% to +1.8% prompt at 8K/16K on an RTX PRO 5000 and 2x RTX A4000); `=0` brings the 0.2.6 kernel back. |
+| `SPEEDY_GR_V3` | The hyper-connection read split over two kernels | Rounding level. On by default since 0.2.7 on a discrete compute capability 12.0 card (RTX 50, RTX PRO Blackwell) with more than 13 GiB (RTX PRO 5000: +1.2% decode with identical tokens); slower on sm_86, so off there. `=0` / `=1` forces it off / on. |
+| `SPEEDY_HC_REQ8=1` | Hyper-connection projections as int8 plus a scale per 32 (more expert-cache slots) | Rounding level |
+| `SPEEDY_QUANT_GATHER=1`, `SPEEDY_PREFILL_GROUP_GATHER=0` | Per-row gather for the MoE input quantization; the short-prompt grouped gather off | No gain measured; keep the defaults |
 
-`STRATA_DEQUANT_WIDE` (wide dequantization of Q4_K, Q5_K, Q6_K and IQ4_XS for the prompt's dense weights) is on by default on
-sm_86 and sm_61, bit-exact. `STRATA_DEQUANT_WIDE=0` turns it off.
+`SPEEDY_DEQUANT_WIDE` (wide dequantization of Q4_K, Q5_K, Q6_K and IQ4_XS for the prompt's dense weights) is on by default on
+sm_86 and sm_61, bit-exact. `SPEEDY_DEQUANT_WIDE=0` turns it off.
 
-`STRATA_PREFILL_ROUTED_STREAM=1` (opt-in; the streamed prompt walk of a chunk of 1,024 tokens or more, one GPU, the issuer
-thread): the issuer keeps at most `STRATA_PREFILL_ROUTED_STREAM_DEPTH` copies (default 16) queued ahead of the PCIe link,
+`SPEEDY_PREFILL_ROUTED_STREAM=1` (opt-in; the streamed prompt walk of a chunk of 1,024 tokens or more, one GPU, the issuer
+thread): the issuer keeps at most `SPEEDY_PREFILL_ROUTED_STREAM_DEPTH` copies (default 16) queued ahead of the PCIe link,
 each layer's routing is handed to it as soon as the layer's router has run, and an expert not yet copied that no token of
 the chunk routes to is not copied at all. The routed experts go into the same ring slots as without the switch, so the
-prompt's results are the same bits, and the slots the prompt borrowed are refilled from RAM as before. With `STRATA_TRACE=1`
+prompt's results are the same bits, and the slots the prompt borrowed are refilled from RAM as before. With `SPEEDY_TRACE=1`
 each chunk prints how many ring entries it copied and how many it dropped. On an RTX 3090 (PCIe 3.0 x16, 250 W) with the
 Swift IQ3_XXS pack at the release defaults, 23% fewer experts were streamed for a 2K prompt and 4% fewer at 32K (8,192-token
 chunks); a 1,790-token follow-up read on an 18.8K-token conversation took 18% less time and fresh 2K, 4K and 32K reads ran
 20%, 8% and 5% faster (4 pairs), with byte-identical replies in a deterministic lane at 1K to 32K.
 
-`STRATA_SELECT_TWO_PASS=1` (opt-in; sm_80+, the prompt path's tensor-core block scorer): every block is scored once in
+`SPEEDY_SELECT_TWO_PASS=1` (opt-in; sm_80+, the prompt path's tensor-core block scorer): every block is scored once in
 single-pass TF32 with a per-block error bound, and again in the usual 3xTF32 only where the bound reaches the query's top-k
 cut-off (a query the bound cannot settle has its 16-query tile scored again in full), so the selected cells, their order and
-the ties are exactly the 3xTF32 scorer's (the bound and the rule: `include/strata/kernels/qsa_two_pass.hpp`). On an RTX 3090
+the ties are exactly the 3xTF32 scorer's (the bound and the rule: `include/speedy/kernels/qsa_two_pass.hpp`). On an RTX 3090
 (sm_86, PCIe 3.0, 250 W; the release defaults, 2 pairs of 2 runs) a 256K prompt read 5.2% faster (1,887 to 1,984 tokens/s), a
 128K prompt 2.2% faster and a 32K prompt the same within 1%; decode and the answers did not change. Calls whose last query has
-`STRATA_SELECT_TWO_PASS_MIN` blocks or more take it (default 4096, 16K cells). `STRATA_SELECT_TWO_PASS_CHECK=1` (a slow
+`SPEEDY_SELECT_TWO_PASS_MIN` blocks or more take it (default 4096, 16K cells). `SPEEDY_SELECT_TWO_PASS_CHECK=1` (a slow
 diagnostic) runs the 3xTF32 scorer beside it and prints, after each prompt, the queries whose ids differ (must be 0).
 
 ### RTX 20 (Turing, sm_75) kernels (opt-in)
 
 Kernels by rafatxf (#2069-#2072, #2093, #2220-#2222), imanu86 (#2081) and xrip (#1821) for compute capability 7.5 are bitwise
 equal to the ones they replace. Nobody on the team has an sm_75 card to confirm them, so they are off until asked for.
-`STRATA_SM75_PERF=1` turns on every bitwise Turing kernel on a 7.5 card (no other card is affected). Each has its own variable
-that wins in both directions: `STRATA_SM75_IL`, `STRATA_SM75_EXP`, `STRATA_GR_UP75` / `STRATA_GR_DOWN_TG`, `STRATA_SCORES_HALVE`,
-`STRATA_TOPK_SPLIT`, `STRATA_TOPK_SAMPLE`, `STRATA_ATTN_V3`, `STRATA_Q2_WARP`, `STRATA_FUSE_WAIT=2`, `STRATA_QIL`,
-`STRATA_TC_SM75`, `STRATA_PA_V1_PREFETCH`, `STRATA_SCORES_THREAD` (a thread-per-head block scorer; `=1` works on any CUDA card).
-Options that change answers stay separate: `STRATA_SELECT_SIMT=1|2`, `STRATA_PA_V2T=1`, `STRATA_PF_FUSED=1 STRATA_PF_FUSED_SM75=1`
-(Q2_0 pack, 7.5 card only), `STRATA_PF_FUSED_Q2N=1` (the native Q2_0 pack's prompt experts on sm_80+, below) and
-`STRATA_BF16_TC=1` with `STRATA_XN_F16`.
+`SPEEDY_SM75_PERF=1` turns on every bitwise Turing kernel on a 7.5 card (no other card is affected). Each has its own variable
+that wins in both directions: `SPEEDY_SM75_IL`, `SPEEDY_SM75_EXP`, `SPEEDY_GR_UP75` / `SPEEDY_GR_DOWN_TG`, `SPEEDY_SCORES_HALVE`,
+`SPEEDY_TOPK_SPLIT`, `SPEEDY_TOPK_SAMPLE`, `SPEEDY_ATTN_V3`, `SPEEDY_Q2_WARP`, `SPEEDY_FUSE_WAIT=2`, `SPEEDY_QIL`,
+`SPEEDY_TC_SM75`, `SPEEDY_PA_V1_PREFETCH`, `SPEEDY_SCORES_THREAD` (a thread-per-head block scorer; `=1` works on any CUDA card).
+Options that change answers stay separate: `SPEEDY_SELECT_SIMT=1|2`, `SPEEDY_PA_V2T=1`, `SPEEDY_PF_FUSED=1 SPEEDY_PF_FUSED_SM75=1`
+(Q2_0 pack, 7.5 card only), `SPEEDY_PF_FUSED_Q2N=1` (the native Q2_0 pack's prompt experts on sm_80+, below) and
+`SPEEDY_BF16_TC=1` with `SPEEDY_XN_F16`.
 
-### The native Q2_0 pack's prompt experts on the fused int8 kernels (`STRATA_PF_FUSED_Q2N=1`, opt-in, sm_80+)
+### The native Q2_0 pack's prompt experts on the fused int8 kernels (`SPEEDY_PF_FUSED_Q2N=1`, opt-in, sm_80+)
 
 A PC whose CPU lacks the AVX-512 set that setup looks for gets the native Q2_0 pack. On a CUDA card of sm_80 or newer its
 Q2_0 / Q2_0 layers read prompts through MMQ's Q2_0 kernel; the fused int8 kernel for that format (#2145) is set up only on a
-7.5 card. `STRATA_PF_FUSED_Q2N=1` sets it up on any sm_80+ card and takes it for those layers. It has its own variable, so
-`STRATA_PF_FUSED=1` keeps its bits, and `STRATA_PF_FUSED=0` or `STRATA_PF_FUSED_NATIVE=0` still turn it off. Unset, the engine
+7.5 card. `SPEEDY_PF_FUSED_Q2N=1` sets it up on any sm_80+ card and takes it for those layers. It has its own variable, so
+`SPEEDY_PF_FUSED=1` keeps its bits, and `SPEEDY_PF_FUSED=0` or `SPEEDY_PF_FUSED_NATIVE=0` still turn it off. Unset, the engine
 is unchanged (first-token logits byte-identical to v0.2.2 on 40 prompts of 1-5K tokens, the author's check). With the switch
 the prompt arithmetic changes and the generated text can change.
 
@@ -1568,7 +1571,7 @@ allows, and on a hybrid CPU with more efficiency than performance cores the perf
 efficiency cores. The start line says what bounded the number (`CPU pool: 31 workers by default (32 physical cores, ...)`).
 Workers wait by spinning, so a worker without a core of its own takes time from the others. A count in the config is always
 used as given; when it is above what the CPU uses well, the engine prints a warning with the recommended number
-(`strata cpu pool: warning: ...`). Setup writes no worker count except the hybrid CPU's, and gives the CPU vision encoder at most 16
+(`speedy cpu pool: warning: ...`). Setup writes no worker count except the hybrid CPU's, and gives the CPU vision encoder at most 16
 threads (`--threads` in the `vision` entry changes that).
 
 `--pool-tasks N` sets the target total number of row tasks in each batched CPU expert gate/up and down phase (the default `0` keeps
@@ -1584,9 +1587,9 @@ default worker count under the split is the physical cores of both sockets minus
 on, at most 32). An explicit `--pool-workers N` is spread alternately across the sockets.
 
 - It runs when Linux has exactly 2 nodes holding the pool's threads, balanced slices, pinned threads and no
-  `STRATA_EXCHANGE_ROTATE=1`; otherwise the log says `NUMA pool off: <reason>` and the pool runs as before. One node is exactly
+  `SPEEDY_EXCHANGE_ROTATE=1`; otherwise the log says `NUMA pool off: <reason>` and the pool runs as before. One node is exactly
   the pool as before and logs nothing. Windows reads the node count but does not split yet.
-- `STRATA_NUMA_POOL=0` turns it off (also `off`, `false`, `no`) and wins over `STRATA_NUMA_SPLIT=1`. `STRATA_NUMA_SPLIT=1` asks for
+- `SPEEDY_NUMA_POOL=0` turns it off (also `off`, `false`, `no`) and wins over `SPEEDY_NUMA_SPLIT=1`. `SPEEDY_NUMA_SPLIT=1` asks for
   the split on any machine; `=0` is off; `=test` builds the slices on any machine for scheduling tests, not for speed.
 - Only native expert layers are split. If a node lacks free memory for its half, the log warns `NUMA placement at risk` and
   after the load prints FAILED when a node holds under 95% of its slice.
@@ -1602,23 +1605,23 @@ The engine starts one worker per physical core and keeps the first core for the 
 The start-up log says where everything sits:
 
 ```
-strata generate: CPU workers on logical processors 2,4,...,30 (15 workers, one per physical core; host on 0)
+speedy generate: CPU workers on logical processors 2,4,...,30 (15 workers, one per physical core; host on 0)
 ```
 
 Windows numbers the two threads of a core next to each other, so the workers sit on the even numbers; Linux usually numbers the first
 thread of every core first. The engine reads the pairing from the system (Windows `GetLogicalProcessorInformationEx`, Linux
 `/sys/devices/system/cpu/cpu*/topology`) and says so when the OS does not tell it. Only workers and the main thread are pinned
-(thread names: `strata-pool-N`, `strata-host`, and `strata-stage`, `strata-adapt`, `strata-io` for helpers), so a task manager
+(thread names: `speedy-pool-N`, `speedy-host`, and `speedy-stage`, `speedy-adapt`, `speedy-io` for helpers), so a task manager
 showing only the first logical processors busy does not mean the pool is misplaced. The CPU picture encoder is a separate process
 that the OS places.
 
-`--pool-cores LIST` (or `STRATA_POOL_CORES=LIST`, `"pool_cores": "2,4,6,8"` in the config, or `strata launch --pool-cores 2,4,6,8`)
+`--pool-cores LIST` (or `SPEEDY_POOL_CORES=LIST`, `"pool_cores": "2,4,6,8"` in the config, or `speedy launch --pool-cores 2,4,6,8`)
 pins the workers to exactly these logical processors, in this order. Use it to leave cores for other programs, use one chiplet
 or test a layout. The list is numbers, ranges and `first-last:step` (`0,2,4,6`, `2-14:2`), as Task Manager and `lscpu` show them.
 The worker count is the length of the list; `--pool-workers N` takes the first N entries. Nothing is refused. The engine warns
 when two entries are the hardware threads of one core, when an entry is the host thread's processor, and when one is not a
 processor the process may use (it is left out). The option moves threads only and never changes a result. The Qwen3.6 engine
-(`strata-q36`) keeps its own `--pool-workers` and default placement.
+(`speedy-q36`) keeps its own `--pool-workers` and default placement.
 
 ### Other threads (`--aux-cpus`, Linux, off by default)
 
@@ -1626,14 +1629,14 @@ A thread the engine starts after the host thread is pinned inherits the host's o
 helpers, the router look-ahead. `--aux-cpus` puts every thread that is neither a pool worker nor the host on spare CPUs. It
 moves threads only and never changes a result.
 
-- `--aux-cpus auto` (or `STRATA_AUX_CPUS=auto`): the SMT siblings of the host's core first, then the CPUs of physical cores
+- `--aux-cpus auto` (or `SPEEDY_AUX_CPUS=auto`): the SMT siblings of the host's core first, then the CPUs of physical cores
   that have no pool worker. A list (`--aux-cpus 24,26` or `24-27`) is used as given, minus the host's and the workers' CPUs.
   `--aux-cpus off` is the default. When no CPU is spare the feature does nothing and the start-up line says so.
 - Threads the engine starts pin themselves first; threads started by someone else (the CUDA driver's) are moved by a sweep over
-  `/proc/self/task` once the pool exists and again at the start of each request. An explicit `STRATA_ADAPT_JOB_CPU` wins for the
-  adaptive tier's job thread. `STRATA_AUX_STAGER=0` leaves the prefill copy threads where they started.
-- Per request: `"strata_tune": {"aux_cpus": 1}` moves the threads to the set; `0` puts them back.
-- It prints `strata aux cpus: threads that are neither pool workers nor the host go to CPUs 24 (on; N threads placed so far)`.
+  `/proc/self/task` once the pool exists and again at the start of each request. An explicit `SPEEDY_ADAPT_JOB_CPU` wins for the
+  adaptive tier's job thread. `SPEEDY_AUX_STAGER=0` leaves the prefill copy threads where they started.
+- Per request: `"speedy_tune": {"aux_cpus": 1}` moves the threads to the set; `0` puts them back.
+- It prints `speedy aux cpus: threads that are neither pool workers nor the host go to CPUs 24 (on; N threads placed so far)`.
 - Not covered: other processes and the engine's host thread. The measurement is one machine: see [History](#history--older-measurements).
 
 ---
@@ -1641,7 +1644,7 @@ moves threads only and never changes a result.
 <a id="experimental-speed-projection"></a>
 ## Experimental speed projection (experimental, off by default)
 
-This is an experiment. It ships with Strata and stays off unless you turn it on. It is a 480 KB control vector for the original
+This is an experiment. It ships with Speedy and stays off unless you turn it on. It is a 480 KB control vector for the original
 Qwen3.8-Flash-Next (`data/experimental-speed-projection/`, not Swift 1.5). After each of layers 4-44 the engine removes one
 direction from every hyper-connection stream: `h -= (h . v) v`.
 
@@ -1654,7 +1657,7 @@ your own prompts. The Monitor marks every request ESP or stock.
 `--experimental-speed-projection on` (`off`, or a path to another vector GGUF). It writes these engine flags into `strata-<model>.json`:
 
 ```
---control-vector-scaled <Strata>\data\experimental-speed-projection\Qwen3.8-Flash-Next-experimental-speed-projection.gguf:1.0
+--control-vector-scaled <Speedy>\data\experimental-speed-projection\Qwen3.8-Flash-Next-experimental-speed-projection.gguf:1.0
 --control-vector-layer-range 4 44 --cvec-mode project --cvec-dir per-layer
 ```
 
@@ -1676,40 +1679,44 @@ See [LORA.md](LORA.md) for flags, config examples, limits, and measurements.
 
 ## RTX 30 series (sm_86) and Tesla P100 (sm_60): bitwise decode switches on by default
 
-Switches that are bit-exact on every card are on by default per architecture (`include/strata/core/nv_defaults.hpp`, set before
+Switches that are bit-exact on every card are on by default per architecture (`include/speedy/core/nv_defaults.hpp`, set before
 the engine reads its switches; a switch you set yourself, to anything, is kept). The table is used when every visible card has
 that one compute capability. The identity gate (10 prompts plus exact_pp 4K/20K, fixed flags) is identical with the sets on.
 
 | Architecture | On by default | Off switch |
 | --- | --- | --- |
-| sm_86 (RTX 3050-3090, RTX A2000-A6000) | `STRATA_ADAPT_NOWAIT=1`, `STRATA_ADAPT_LAG=2`, `STRATA_CPU_IQ_ALL_EXACT1=1`, `STRATA_SIDE_MIXER=2`, `STRATA_ATTN_DAILY=1`, `STRATA_GR_UP75=1`, `STRATA_GU_SWIGLU=1`, `STRATA_QSA_ROWS=1`, `STRATA_B6_MMVQ_ROWS=1` | `STRATA_SM86_PERF=0` |
-| sm_60 (Tesla P100) | `STRATA_ADAPT_NOWAIT=1`, `STRATA_ADAPT_LAG=2`, `STRATA_SIDE_MIXER=2`, `STRATA_FUSE_WAIT=2`, `STRATA_B6_MMVQ_ROWS=1`, `STRATA_FUSE_DECODE=1`, `STRATA_GR_UP75=1` | `STRATA_SM60_PERF=0` |
-| sm_120 (RTX 50 and RTX PRO Blackwell) | `STRATA_SIDE_MIXER=2`, `STRATA_ATTN_DAILY=1`, `STRATA_GR_UP75=1`, `STRATA_GR_DOWN_TG=1`, `STRATA_GU_SWIGLU=1` | `STRATA_SM120_PERF=0` |
+| sm_86 (RTX 3050-3090, RTX A2000-A6000) | `SPEEDY_ADAPT_NOWAIT=1`, `SPEEDY_ADAPT_LAG=2`, `SPEEDY_CPU_IQ_ALL_EXACT1=1`, `SPEEDY_SIDE_MIXER=2`, `SPEEDY_ATTN_DAILY=1`, `SPEEDY_GR_UP75=1`, `SPEEDY_GU_SWIGLU=1`, `SPEEDY_QSA_ROWS=1`, `SPEEDY_B6_MMVQ_ROWS=1` | `SPEEDY_SM86_PERF=0` |
+| sm_60 (Tesla P100) | `SPEEDY_ADAPT_NOWAIT=1`, `SPEEDY_ADAPT_LAG=2`, `SPEEDY_SIDE_MIXER=2`, `SPEEDY_FUSE_WAIT=2`, `SPEEDY_B6_MMVQ_ROWS=1`, `SPEEDY_FUSE_DECODE=1`, `SPEEDY_GR_UP75=1` | `SPEEDY_SM60_PERF=0` |
+| sm_120 (RTX 50 and RTX PRO Blackwell) | `SPEEDY_SIDE_MIXER=2`, `SPEEDY_ATTN_DAILY=1`, `SPEEDY_GR_UP75=1`, `SPEEDY_GR_DOWN_TG=1`, `SPEEDY_GU_SWIGLU=1` | `SPEEDY_SM120_PERF=0` |
 
-`STRATA_ADAPT_OVERLAP=1` does not run beside `STRATA_ADAPT_LAG` / `STRATA_ADAPT_NOWAIT`: set `STRATA_ADAPT_LAG=1
-STRATA_ADAPT_NOWAIT=0` with it. Switches that did not pay or were mixed are left out of every set: `STRATA_EXPDEC`,
-`STRATA_GR_NORM_FAST`, `STRATA_RAM_ADAPT`, `STRATA_KV_HOST_REGISTER`, `STRATA_HOST_CORE`, `STRATA_GR_DOWN_TG` (sm_86),
-`STRATA_DEQUANT_WIDE` beyond its own default. `STRATA_EXCHANGE_ROTATE` never reached READY on the RTX 3060 and
-`STRATA_PCIE_BALANCE` is slower on a single card.
+`SPEEDY_ADAPT_OVERLAP=1` does not run beside `SPEEDY_ADAPT_LAG` / `SPEEDY_ADAPT_NOWAIT`: set `SPEEDY_ADAPT_LAG=1
+SPEEDY_ADAPT_NOWAIT=0` with it. Switches that did not pay or were mixed are left out of every set: `SPEEDY_EXPDEC`,
+`SPEEDY_GR_NORM_FAST`, `SPEEDY_RAM_ADAPT`, `SPEEDY_KV_HOST_REGISTER`, `SPEEDY_HOST_CORE`, `SPEEDY_GR_DOWN_TG` (sm_86),
+`SPEEDY_DEQUANT_WIDE` beyond its own default. `SPEEDY_EXCHANGE_ROTATE` never reached READY on the RTX 3060 and
+`SPEEDY_PCIE_BALANCE` is slower on a single card.
 
 On 12.0 cards (sm_120) these also apply:
 
 - The interleaved small-batch matvec (`native_mmvq_il`, [MMVQ_IL_TABLE.md](MMVQ_IL_TABLE.md)) runs 5 to 8 tokens, with a 12.0 table
-  and, on cards with 80 or more SMs, its own 2-4 token table. `STRATA_MMVQ_IL_WIDE=0` and `STRATA_MMVQ_IL_120=0` turn them off.
+  and, on cards with 80 or more SMs, its own 2-4 token table. `SPEEDY_MMVQ_IL_WIDE=0` and `SPEEDY_MMVQ_IL_120=0` turn them off.
   RTX 40 cards (compute capability 8.9) have their own 2-4 token tables and a one-token Q3_K row, on by default in 0.2.7 and not yet measured
-  on an RTX 40 card by us (same output bit for bit): `STRATA_MMVQ_IL_89=0` or `STRATA_DEFAULTS=026` turns them off.
-- With 80 or more SMs the native packs' prompt experts run on the fused int8 kernels (`STRATA_PF_FUSED`) for IQ2_S, IQ3_XXS,
+  on an RTX 40 card by us (same output bit for bit): `SPEEDY_MMVQ_IL_89=0` or `SPEEDY_DEFAULTS=026` turns them off.
+- With 80 or more SMs the native packs' prompt experts run on the fused int8 kernels (`SPEEDY_PF_FUSED`) for IQ2_S, IQ3_XXS,
   IQ3_S and IQ4_XS gate/up. IQ2_XXS and IQ2_XS keep MMQ. Smaller 12.0 cards (an RTX 5070 with 48 SMs) keep MMQ because the fused
-  kernels were 4.7% slower on 20K prompts there. `STRATA_PF_FUSED=0` keeps MMQ.
+  kernels were 4.7% slower on 20K prompts there. `SPEEDY_PF_FUSED=0` keeps MMQ.
 - `--spec 4 --spec-min-p 0.5` stays the default depth.
 - Setup (Linux, not WSL): when the RAM covers the model's need plus the n-gram table plus 16 GB (Q2_0 93 GB, IQ3_S 107 GB), the table
   is kept in RAM (`--ple-io ram`), so a new prompt does not wait for its rows from the SSD. With RAM short, ram mode costs
   prompt time and start-up time, which is why smaller PCs keep the SSD reads.
 
 A prompt chunk above 8192 (`--prefill auto:16384` or `auto:32768`) is not bit-exact on CUDA, so the default stays 8192 on
-NVIDIA. It is exact on gfx12, where 16384 is the default. `STRATA_ROUTE_PRIOR` raises KL, so below 0.2.7 it was opt-in; 0.2.7 sets 1.5 by itself only on a discrete NVIDIA card of 13 GiB or less. An 80-task check of 1.5 on an RTX 3060 saw no copy or code errors; agent loops may finish slightly less often, within the run-to-run spread; story +15%, code +37%.
+NVIDIA. It is exact on gfx12, where 16384 is the default. `SPEEDY_ROUTE_PRIOR` raises KL, so below 0.2.7 it was opt-in; 0.2.7 sets 1.5 by itself only on a discrete NVIDIA card of 13 GiB or less. An 80-task check of 1.5 on an RTX 3060 saw no copy or code errors; agent loops may finish slightly less often, within the run-to-run spread; story +15%, code +37%.
 
 ---
+
+## Muse Glimmer 1.5 30B
+
+Setup, speeds, pictures, answers as JSON and chats in a file: [MUSE.md](MUSE.md).
 
 ## Troubleshooting
 
@@ -1719,7 +1726,7 @@ NVIDIA. It is exact on gfx12, where 16384 is the default. `STRATA_ROUTE_PRIOR` r
 | --- | --- |
 | `the NVIDIA driver is too old` | Update the driver, restart, run setup again. |
 | Python or the build tools could not be installed | Install what it names (links are printed), then run it again. Everything already done is kept. |
-| `port 8080 is already in use` | Strata is already running, or another program uses the port: `strata launch --port 8081` (source checkout: `START-HERE.bat --port 8081`). |
+| `port 8080 is already in use` | Speedy is already running, or another program uses the port: `speedy launch --port 8081` (source checkout: `START-HERE.bat --port 8081`). |
 | `cudaHostRegister ... out of memory` in the log | Normal on Windows: the engine pins the experts in per-layer slices instead. A problem only if the load then fails. |
 | `ExpertCache: cudaMalloc(...) failed: out of memory` although VRAM is free | Windows' page file is off or tiny. Every allocation on the card is also charged to Windows' commit (RAM + page file). Set a fixed page file size, the same initial and maximum (for example 65536 MB), and restart. The engine retries with a smaller cache, and setup warns about a page file under 4 GB. |
 | The first start takes minutes, or the PC freezes for a few minutes | The engine is reading 34-55 GB into RAM, pinning part of it and sizing the expert cache. Wait. The second start is faster while the files are in the OS cache. Still frozen after 10 minutes: restart, close other programs, or pick a smaller size. |
@@ -1728,16 +1735,16 @@ NVIDIA. It is exact on gfx12, where 16384 is the default. `STRATA_ROUTE_PRIOR` r
 | `prompt ... exceeds the context` | The request is longer than the context you chose: run setup again with a bigger `--context`. |
 | Slower than the tables | A monitor plugged into the GPU and other GPU programs take VRAM from the expert cache. RAM below its rated speed (enable EXPO or XMP in the BIOS) slows the CPU half. |
 | `this server was started without the vision encoder` | The model was set up for text only: run setup again with `--vision gpu` or `--vision cpu`. |
-| Setup puts the model on an old drive after you moved or reinstalled Strata | Setup remembers the data folder in its settings file (`%APPDATA%\Strata\settings.json` on Windows, `~/.config/strata/settings.json` on Linux; the `data_dir` entry). Choose another place with `--data-dir DIR` (model files, packs, MTP layer) or `--models-dir DIR` (the GGUF files only), or delete the `data_dir` line. `--gguf-dir DIR` uses GGUF files you already have without copying. |
+| Setup puts the model on an old drive after you moved or reinstalled Speedy | Setup remembers the data folder in its settings file (`%APPDATA%\Speedy\settings.json` on Windows, `~/.config/speedy/settings.json` on Linux; the `data_dir` entry). Choose another place with `--data-dir DIR` (model files, packs, MTP layer) or `--models-dir DIR` (the GGUF files only), or delete the `data_dir` line. `--gguf-dir DIR` uses GGUF files you already have without copying. |
 | A picture is refused or `cannot read the image` | The file is not a picture Pillow can open (JPEG, PNG, WebP, GIF, BMP, TIFF, AVIF work). |
 | Pictures are slow (3-30 s) | The encoder runs on the CPU, the default under 24 GB of graphics memory. Run setup again with `--vision gpu` (needs ~1.4 GB of VRAM, taken from the expert cache). |
 | Output much slower than the tables, only with a large `--context`, and the start shows a small `... MiB of VRAM free with everything loaded` | The expert cache does not fit the card at that context. Use `--expert-cache auto`, a smaller number, or a larger `--vram-reserve-mib`. See [The expert cache size is a budget](#the-expert-cache-size-is-a-budget). |
-| A request ends with `no progress for ... s ... (issue #29)`, with a stall report under it | A request that stops moving ends with an error after 2 minutes, and the next request starts the engine again. `STRATA_WATCHDOG_S` sets the time in seconds (`0` turns it off). Open an issue with the line, the stall report and, on Windows, the `strata-stall-<pid>.dmp` file. |
+| A request ends with `no progress for ... s ... (issue #29)`, with a stall report under it | A request that stops moving ends with an error after 2 minutes, and the next request starts the engine again. `SPEEDY_WATCHDOG_S` sets the time in seconds (`0` turns it off). Open an issue with the line, the stall report and, on Windows, the `speedy-stall-<pid>.dmp` file. |
 | `no progress for 60 s ... reading the prompt` on Linux with `threads waiting on the disk (state D)` in the stall report | The engine waits for the drive: the n-gram table is read at random (`--ple-io direct`), which a rotational disk cannot keep up with. `--ple-io ram` (needs RAM for the table) or the model on an SSD fixes it. Setup adds `--ple-io ram` itself on a rotational disk when the RAM holds the table. |
 | `the engine said nothing for ... s during the request` | The engine and the server lost step. The server ends the engine after `engine_silence_s` (300 by default), the request ends with an error and the next request starts the engine again. If it repeats, add the end of the engine log to issue #481. |
-| `the engine said nothing for ... s and used no CPU or disk in that time (frozen ...)` | A quicker version of the check above for an engine that stopped, not slowed: after 90 s the server ends it. `STRATA_ENGINE_STALL_S=180` sets the time, `0` turns it off (needs `psutil`, which setup installs). |
+| `the engine said nothing for ... s and used no CPU or disk in that time (frozen ...)` | A quicker version of the check above for an engine that stopped, not slowed: after 90 s the server ends it. `SPEEDY_ENGINE_STALL_S=180` sets the time, `0` turns it off (needs `psutil`, which setup installs). |
 | The desktop app or the Terminal could not find an engine, or a Mac says an app is "damaged" | [TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-desktop-app-and-the-terminal). |
-| Anything else | The engine log is `strata-<model>.log` in this folder. In the app: Settings, Engine, Diagnostics, View logs, Save logs. In the Terminal: `strata doctor`. |
+| Anything else | The engine log is `speedy-<model>.log` in this folder. In the app: Settings, Engine, Diagnostics, View logs, Save logs. In the Terminal: `speedy doctor`. |
 
 ---
 
@@ -1759,16 +1766,16 @@ NVIDIA. It is exact on gfx12, where 16384 is the default. `STRATA_ROUTE_PRIOR` r
   same.
 - **Prompts** are processed in chunks of up to 8,192 tokens (`--prefill auto`; 32,768 opt-in) with the experts streamed to the GPU
   over PCIe. The streamed ring is sized in bytes for the pack, and `--prefill auto` picks the largest chunk that keeps that ring
-  full. `STRATA_RING_BYTES=0` restores the earlier ring, loan and chunk choice.
-- **`STRATA_PREFILL_MAX="8192,4096,8192,8192"` (opt-in): a ceiling on the prompt chunk of each prompt-path
+  full. `SPEEDY_RING_BYTES=0` restores the earlier ring, loan and chunk choice.
+- **`SPEEDY_PREFILL_MAX="8192,4096,8192,8192"` (opt-in): a ceiling on the prompt chunk of each prompt-path
   participant, in the split's order** - entry 0 is the first card's path (it reads the chunk's embeddings and hands
   its rows on), entry *i* the *i*-th stage; `0` or an absent entry is no ceiling, and values are multiples of 256.
-  Strata's split is one grid: every stage reads chunks of the chain's size, and a card whose cache cannot fund one
+  Speedy's split is one grid: every stage reads chunks of the chain's size, and a card whose cache cannot fund one
   pulls *every* stage down to its number (the `#448` warning). A ceiling is the other choice: a card that cannot
   fund an 8192-token loan lays its path out at 4096 and reads each hand-off in steps of 4096 (`Prefill::run_impl`
   loops over the incoming rows in steps of its own chunk), while the other stages keep 8192. A ceiling on entry 0
   caps the chain, because the chain's chunk is the first path's. It is from the Maya checkout
-  (`project-maya`), local commit `ef3b6e7` (2026-10-15), whose name `STRATA_GLM_PREFILL_MAX` is accepted as the same
+  (`project-maya`), local commit `ef3b6e7` (2026-10-15), whose name `SPEEDY_GLM_PREFILL_MAX` is accepted as the same
   knob; that commit measured per-part chunks as a loss with every part moved - 91,718.9 ms for 13 equal chunks
   against 94,840 ms for the capped 16k/16k/8k/7k shape, on its byte-identical 100,535-token read - which is why a
   ceiling only lowers a stage and never raises one, and why it is opt-in. The start prints one line a participant
@@ -1780,12 +1787,12 @@ The full story, with measurements, bottlenecks and what comes next: **[docs/pape
 
 ## Credits and licenses
 
-Strata itself: MIT ([licenses/Strata-MIT.txt](../licenses/Strata-MIT.txt)); Speedy's own code: Personal & Non-Commercial ([LICENSE](../LICENSE)). The model files are not part of it; their licenses apply to them.
+Speedy itself: MIT ([licenses/Strata-MIT.txt](../licenses/Strata-MIT.txt)); Speedy's own code: Personal & Non-Commercial ([LICENSE](../LICENSE)). The model files are not part of it; their licenses apply to them.
 
 - Model: [Qwen/Qwen3.8-Flash-Next](https://huggingface.co/Qwen/Qwen3.8-Flash-Next) by the Qwen team; quantizations:
   [ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF). The Coder:
   [ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF)
-  (Apache-2.0 per its card); its support in Strata came from @pjgmobile's PR #54. Swift 1.5:
+  (Apache-2.0 per its card); its support in Speedy came from @pjgmobile's PR #54. Swift 1.5:
   [ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF](https://huggingface.co/ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF) by UkisAI.
   Their licenses apply to the weights.
 - [llama.cpp / ggml](https://github.com/ggml-org/llama.cpp) (MIT): the i-quant formats, the GPU dot products and dequantizers
@@ -1818,15 +1825,15 @@ described in the sections above. Raw data is in [`bench/results/`](../bench/resu
 | 0.1.13 | RTX 5070 12 GB, 64 GB RAM, 32K prompt | Prompt chunks of 8,192, quantized MMQ kernels: Q2_0 572 -> 1,290 tok/s, IQ3_S 383 -> 1,208. Through the server (Q2_0, 128K context): 999 tokens 353 -> 438 tok/s, 6,927 tokens 529 -> 1,077, 28,584 tokens 584 -> 1,249. Output speed unchanged. [`bench/results/2026-09-28-prefill-speed`](../bench/results/2026-09-28-prefill-speed/README.md) |
 | 0.1.14 | RTX 5070, 4K prompt, back to back | Output 88.5 tok/s (0.1.12: 85.7). Tables before 0.1.13: [`bench/results/2026-09-24-final`](../bench/results/2026-09-24-final/matrix.md); 0.1.14: [`bench/results/2026-09-28-speed-0114`](../bench/results/2026-09-28-speed-0114/README.md) |
 | 0.1.25 | RTX 3090, Coder, 198K context, `--kv k8v4` | 99 instead of 85 tok/s output, same needle results, prompts 2-5% slower. On an RTX 2060 SUPER 8 GB at 128K: +780 expert slots over resident K8V4 |
-| 0.1.36 (#136) | RTX 5070, Q2_0, fused int8 kernels (RTX 30 and newer) | Prompt 4K 1,294 -> 1,570, 32K 2,170 -> 2,653, 128K 2,123 -> 2,468 tok/s (+16-22%), teacher-forced KL 0.009 at 32K vs 0.012 before. Decode on thread-block clusters (RTX 50, sm_90+): Q2_0 output 4K 89 -> 93.5, 128K 64.5 -> 76.4 tok/s. `STRATA_PF_FUSED=0` keeps the previous prompt kernels; `STRATA_QSA_CLUSTER=0` and `STRATA_ARGMAX_MULTI=0` turn the decode kernels off. IQ2_XS prompts with `STRATA_PF_FUSED=1`: +12% at 4K, +3% at 32K |
+| 0.1.36 (#136) | RTX 5070, Q2_0, fused int8 kernels (RTX 30 and newer) | Prompt 4K 1,294 -> 1,570, 32K 2,170 -> 2,653, 128K 2,123 -> 2,468 tok/s (+16-22%), teacher-forced KL 0.009 at 32K vs 0.012 before. Decode on thread-block clusters (RTX 50, sm_90+): Q2_0 output 4K 89 -> 93.5, 128K 64.5 -> 76.4 tok/s. `SPEEDY_PF_FUSED=0` keeps the previous prompt kernels; `SPEEDY_QSA_CLUSTER=0` and `SPEEDY_ARGMAX_MULTI=0` turn the decode kernels off. IQ2_XS prompts with `SPEEDY_PF_FUSED=1`: +12% at 4K, +3% at 32K |
 | 0.1.38 | AMD RX 7900 XTX (gfx1100), ROCm 10.2 nightly, tuned hipBLASLt-100500 table ([#755](https://github.com/Niko1221/Strata/pull/755)), Ryzen 9 7900X 96 GB, IQ3_S, median of 3 | Prompt 1K 760, 4K 1,275, 32K 1,641, 64K 1,594, 128K 1,494 tok/s (32K-128K 8-28% faster than 0.1.22); output 65.1, 60.4, 64.4, 61.8, 59.2 tok/s |
-| 0.1.30 | Ryzen 7600 (AVX-512) | `STRATA_IQ_MT_MIN=1`: IQ3_S decode -1 to -3%, others the same. IQ3_XXS, 3.6K prompt, 4 repeats: all three reproducibility switches 1 answer of 4, without `--pcie-frac 0` 2 of 4, defaults 2 of 4 |
+| 0.1.30 | Ryzen 7600 (AVX-512) | `SPEEDY_IQ_MT_MIN=1`: IQ3_S decode -1 to -3%, others the same. IQ3_XXS, 3.6K prompt, 4 repeats: all three reproducibility switches 1 answer of 4, without `--pcie-frac 0` 2 of 4, defaults 2 of 4 |
 | 0.1.27, 0.1.39 | RTX 5070 Q2_0 (CJK); RTX 5070 IQ3_XXS (fr); RTX 5090 | `--draft-vocab` CJK answers 15-38% faster; `cyrillic` 83 -> 109 tok/s (NVFP4 fork, RTX 5090); `fr` drafts accepted 0.51 -> 0.60 (English 0.61 -> 0.63, code 0.77 -> 0.78), 141 -> 158 tok/s in French on an RTX 5090 (IQ3_S, the reporter's number) |
 | not stated | Serving without `--mtp`, 8 GB card (A/B) | Expert-cache slots 1,000 -> 1,678 |
 | 0.1.40 | Radeon AI PRO R9700, `--vram-reserve-mib 17084`, Q2_0, `--max-context 196608`, 5 interleaved pairs | `--kv-grow`: slots 6,213 -> 7,968, decode 96.3 -> 98.5 tok/s (x1.023, 5/5). At `--max-context 262144` the default engine did not start; `--kv-grow` started with 7,877 slots (94.4 tok/s) |
 | 0.1.40 | 4060 Ti + 5080 layer split, i9-14900KF | `--host-core last`: a decode that swung ±6% became steady, 8% faster on average |
 | 0.1.41 | Core i7-13700K (8 P + 8 E), RTX 5090, 64 GB, Windows 11, Swift 1.5 IQ3_XXS, 128K | `--pool-affinity measure`: `all` (15 workers) 6.7 ms per verify window in the CPU pool, 148 tok/s; `p-cores` (7 workers) 2.2 ms, 188-191 tok/s. Over four starts of one day `all` read 14.8, 21.9 and 25.3 ms against 6.1 to 6.2 for `p-cores`, and once `all` won |
-| 0.1.45 | Ryzen 5 5600X etc. | `STRATA_CPU_IQ_ALL_EXACT1`: per expert, one thread, IQ3_S -32% on Threadripper PRO 3975WX, -11% on Ryzen 5 5600X; Core Ultra 7 265 IQ3_S -60%. End to end: Xeon E5-2643 v3 + RTX A4000 CPU part -5% (decode +0.5%, +2.5% on story and code), Core Ultra 7 265 + RTX 3060 +0.4%, Threadripper + R9700 +0.4% |
+| 0.1.45 | Ryzen 5 5600X etc. | `SPEEDY_CPU_IQ_ALL_EXACT1`: per expert, one thread, IQ3_S -32% on Threadripper PRO 3975WX, -11% on Ryzen 5 5600X; Core Ultra 7 265 IQ3_S -60%. End to end: Xeon E5-2643 v3 + RTX A4000 CPU part -5% (decode +0.5%, +2.5% on story and code), Core Ultra 7 265 + RTX 3060 +0.4%, Threadripper + R9700 +0.4% |
 
 ### Images
 
@@ -1862,17 +1869,17 @@ which about doubled prompt speed on the measured card.
 | 0.1.31 | RX 6900 XT, UD-Q4_K_XL, budget 71 GiB with 7.5 GiB unused | The prompt path's lent slots keep their experts in RAM: 0.5-2.6 GB of file reads per agent turn and 1.9-2.8 GB from the SSD per fresh 8K-16K prompt went to zero, fresh prompts read 3-8% faster |
 | 0.1.32 | RTX 5070 12 GB, 64 GB RAM | UD-Q4_K_XL with a RAM budget: 7-8.5 tok/s at N = 40 against ~3 before |
 | not stated | Gen3 NVMe, RTX 5090, 32 GB, Q2_0 resident, 262K | Read-ahead at start: ready in 70 s instead of ~920 s; the fill went from 39 MB/s to 3.2 GB/s |
-| 0.1.39 | 2x 16 GB GPUs, 32 GB RAM | `STRATA_ARENA_MMAP=1`: ~1 GB -> 25 GB available while serving |
-| 0.1.40.2 | RTX 3060 and Radeon 780M, interleaved A/B, 10 pairs, 200-token greedy, page cache dropped | io prefetch with staging (`STRATA_IO_PF_STAGE=1`) vs fill: RTX 3060 32 GB IQ3_XXS +25.7%; 16 GB -32.6%; Radeon 780M 16 GB Q2_0 -19% |
+| 0.1.39 | 2x 16 GB GPUs, 32 GB RAM | `SPEEDY_ARENA_MMAP=1`: ~1 GB -> 25 GB available while serving |
+| 0.1.40.2 | RTX 3060 and Radeon 780M, interleaved A/B, 10 pairs, 200-token greedy, page cache dropped | io prefetch with staging (`SPEEDY_IO_PF_STAGE=1`) vs fill: RTX 3060 32 GB IQ3_XXS +25.7%; 16 GB -32.6%; Radeon 780M 16 GB Q2_0 -19% |
 | 0.2.0 | RTX PRO 5000 emulating a 12 GB card (`--expert-cache 4448`, Q2_0 GGUF in place, cgroup RAM limit), 3 interleaved pairs | Zero-copy, io prefetch and the decode gate vs 0.1.4x: 32 GB RAM decode 1.70 / 2.56 / 2.88x (story / code / doc8k; 34.0 / 28.0 / 21.7 -> 57.6 / 71.7 / 62.6 tok/s), prompts 1.54 / 1.91x; 16 GB decode 1.16 / 1.25 / 1.25x (the gate stays closed), prompts 1.63 / 1.68x. On a real RTX 3060 12 GB (32 GB cgroup) zero-copy alone gave 1.14 / 1.44 / 1.47x decode |
 | 0.2.1 | RTX 3060 12 GB, IQ3_XXS `experts.bin` pack (43 GB), `--mmap-experts`, cgroup RAM limit, 5 pairs | io prefetch and the gate: 32 GB decode 1.38x / 1.21x / 1.33x (story / code / doc8k), prompts 4K 1.04x, 20K 1.06x. At 16 GB decode +3..8% but the cold 4K prompt 4-6% slower, so it stays off (room 38%) |
-| 0.1.43 | RTX 3060 12 GB, 32 GB, Linux, IQ2_XS, 20.5 GiB experts in RAM, v0.1.43 as baseline, 47 frozen Korean requests replayed in fresh engines | `STRATA_RAM_ADAPT`: decode 43.26 -> 50.40 tok/s (+16.5%); file-tier demand reads per generated token 14.15 -> 2.67. One machine, one quantization |
-| 0.2.1 (#3060) | RTX 3060 12 GB, 32 GB RAM, Linux NVMe, IQ2_XS and IQ3_XXS read in place, 20.5 GiB of experts in RAM, `--adapt-async 1`, `--spec 3`, fresh engine and dropped page cache per run, 3 interleaved runs | `STRATA_RAM_ADAPT` with the stage-buffer copy and `=1` against `=8` before it, 120 ShareGPT requests: IQ2_XS decode 48.71 -> 51.40 tok/s, prompt 137.4 -> 141.5, storage reads 408 -> 308 GB; IQ3_XXS decode 33.07 -> 38.71, prompt 97.8 -> 104.2, reads 1105 -> 717 GB (off: 37.70 and 23.24 tok/s). `standard-v1`: within noise. One machine; the author's numbers, not yet repeated here |
+| 0.1.43 | RTX 3060 12 GB, 32 GB, Linux, IQ2_XS, 20.5 GiB experts in RAM, v0.1.43 as baseline, 47 frozen Korean requests replayed in fresh engines | `SPEEDY_RAM_ADAPT`: decode 43.26 -> 50.40 tok/s (+16.5%); file-tier demand reads per generated token 14.15 -> 2.67. One machine, one quantization |
+| 0.2.1 (#3060) | RTX 3060 12 GB, 32 GB RAM, Linux NVMe, IQ2_XS and IQ3_XXS read in place, 20.5 GiB of experts in RAM, `--adapt-async 1`, `--spec 3`, fresh engine and dropped page cache per run, 3 interleaved runs | `SPEEDY_RAM_ADAPT` with the stage-buffer copy and `=1` against `=8` before it, 120 ShareGPT requests: IQ2_XS decode 48.71 -> 51.40 tok/s, prompt 137.4 -> 141.5, storage reads 408 -> 308 GB; IQ3_XXS decode 33.07 -> 38.71, prompt 97.8 -> 104.2, reads 1105 -> 717 GB (off: 37.70 and 23.24 tok/s). `standard-v1`: within noise. One machine; the author's numbers, not yet repeated here |
 | 0.1.45.3 | RTX 3060 12 GB, IQ2_XS, 20 GiB of experts in RAM, cgroup 34 GB, SATA emulated at 450 MB/s, 5 pairs | Prompt-chunk planner `8192 -> 3840`: 4,101 tokens 138.1 vs 138.2 tok/s (one chunk either way); 20,400 tokens 334.0 -> 822.3 tok/s (2.46x, drive read 26.1 -> 2.7 GB, decode after 25.4 -> 42.6); 28,887 tokens 418.8 -> 910.4 (2.17x). With a real NVMe and a 32 GB cap it picks 8192 again |
-| 2026-10-11 reports | RTX 3090 + Ryzen 5 5600X | `--adapt-async 1` on the arena: x1.07-1.11 decode, 12 of 12 prompts faster ([report](../bench/results/2026-10-11-community-rtx3090-5600x-arena-async/README.md)). `STRATA_PIN_BY_NEED=1`: prompt read +5-7% at 56K-117K tokens ([report](../bench/results/2026-10-11-community-rtx3090-5600x-arena-pin-by-need/README.md)) |
-| 2026-10-11 report | RTX 5090 / Ryzen 9 9950X, paired 4K three-prompt test | `STRATA_ADAPT_CALLBACK_WARMUP`: 142.82 -> 207.75 tok/s ([report](../bench/results/2026-10-11-rtx-5090-callback-affinity/README.md)) |
-| 2026-10-04 report | 32 GB Windows 11 laptop, RTX 4080 Laptop + Thunderbolt RTX 3090, IQ2_XS, `--mmap-experts --layer-split 12 --trim-stage-weights` | `STRATA_FILE_RELEASE=1`: median available RAM 0.51 -> 12.19 GiB across 1K/4K/16K prompts, prefill 3.7-4.4% lower |
-| not stated | Swift 1.5 IQ3_S, RTX 5090, 64 GB RAM, Windows, ~30 swaps per verify window | `STRATA_EXCHANGE_ROTATE=1`: 164 -> 188 tok/s on one 1,500-token text, 155 -> 178 over 23 coding-agent turns ([EXCHANGE_ROTATION.md](EXCHANGE_ROTATION.md)); RTX 3060 IQ3_XXS decode 58.96 -> 62.03 tok/s (+5.2%, 5/5) |
+| 2026-10-11 reports | RTX 3090 + Ryzen 5 5600X | `--adapt-async 1` on the arena: x1.07-1.11 decode, 12 of 12 prompts faster ([report](../bench/results/2026-10-11-community-rtx3090-5600x-arena-async/README.md)). `SPEEDY_PIN_BY_NEED=1`: prompt read +5-7% at 56K-117K tokens ([report](../bench/results/2026-10-11-community-rtx3090-5600x-arena-pin-by-need/README.md)) |
+| 2026-10-11 report | RTX 5090 / Ryzen 9 9950X, paired 4K three-prompt test | `SPEEDY_ADAPT_CALLBACK_WARMUP`: 142.82 -> 207.75 tok/s ([report](../bench/results/2026-10-11-rtx-5090-callback-affinity/README.md)) |
+| 2026-10-04 report | 32 GB Windows 11 laptop, RTX 4080 Laptop + Thunderbolt RTX 3090, IQ2_XS, `--mmap-experts --layer-split 12 --trim-stage-weights` | `SPEEDY_FILE_RELEASE=1`: median available RAM 0.51 -> 12.19 GiB across 1K/4K/16K prompts, prefill 3.7-4.4% lower |
+| not stated | Swift 1.5 IQ3_S, RTX 5090, 64 GB RAM, Windows, ~30 swaps per verify window | `SPEEDY_EXCHANGE_ROTATE=1`: 164 -> 188 tok/s on one 1,500-token text, 155 -> 178 over 23 coding-agent turns ([EXCHANGE_ROTATION.md](EXCHANGE_ROTATION.md)); RTX 3060 IQ3_XXS decode 58.96 -> 62.03 tok/s (+5.2%, 5/5) |
 
 ### Expert cache over-sizing (Windows)
 
@@ -1898,34 +1905,34 @@ with `--batch 2` at 262,144 context saw 538 MiB at the free line become 395 MiB 
 
 | Engine | Measured on | Change | Result |
 | --- | --- | --- | --- |
-| 0.1.41 | RTX 3060, Tesla P100, RTX 5070, 8 interleaved rounds | `STRATA_PREFILL_CPU_SHARE` on by default for chunks under 1,024 tokens | 512 tokens -28 to -34% and 1,000 tokens -20 to -26% prompt time, 8/8 pairs each; mean KL 0.004 (max 0.025). Prompt time (off / auto, ms, `--expert-cache 1500`, 10 pairs): RTX 5070 Q2_0 1,376 / 1,019 at 512 tokens, 1,788 / 1,392 at 1,000; RTX 3060 IQ3_XXS 1,620 / 1,159 and 2,196 / 1,770; Tesla P100 IQ3_XXS 4,805 / 3,126 and 6,821 / 5,085; 2K, 4K, 16K unchanged |
+| 0.1.41 | RTX 3060, Tesla P100, RTX 5070, 8 interleaved rounds | `SPEEDY_PREFILL_CPU_SHARE` on by default for chunks under 1,024 tokens | 512 tokens -28 to -34% and 1,000 tokens -20 to -26% prompt time, 8/8 pairs each; mean KL 0.004 (max 0.025). Prompt time (off / auto, ms, `--expert-cache 1500`, 10 pairs): RTX 5070 Q2_0 1,376 / 1,019 at 512 tokens, 1,788 / 1,392 at 1,000; RTX 3060 IQ3_XXS 1,620 / 1,159 and 2,196 / 1,770; Tesla P100 IQ3_XXS 4,805 / 3,126 and 6,821 / 5,085; 2K, 4K, 16K unchanged |
 | not stated | Ryzen 9 5900XT, 96 GB DDR4-3200, Windows 11, `--mmap-experts`, q4_0 KV, 5 rounds | Share up to 3,072 tokens with mapped experts | RTX 5070 Ti (PCIe 3.0 x8), Swift 1.5 IQ3_XXS: 512 / 1,000 / 2,000 / 3,000 tokens 3,322 / 1,706, 3,990 / 2,357, 5,413 / 3,354, 5,525 / 4,309 ms (-49, -41, -38, -22%). RTX 3060 + RTX 5070 Ti layer split IQ3_S: -41, -41, -39, -24%. A coding agent's conversation (100K start, 8 turns): 137.4 s off, 130.6 s auto |
-| 0.1.42 | RTX 3060 12 GB IQ3_XXS; RTX A4000 16 GB Q2_0; 28 chat prompts, ~6,000 scored tokens per set | `STRATA_ROUTE_TAIL_SKIP` on by default (CUDA) | KL against 0.1.41 behavior, greedy / sampled: 0.0058 / 0.0056 (3060), 0.0032 / 0.0030 (A4000); top-1 agreement 97.7% / 97.5% and 98.2% / 98.2%; perplexity x1.011 and x1.005; same-engine floor 0.0006-0.0007. HumanEval (82) 76 and 78 vs 78 (3060), 76 and 76 vs 76 (A4000): the runs do not separate the settings |
+| 0.1.42 | RTX 3060 12 GB IQ3_XXS; RTX A4000 16 GB Q2_0; 28 chat prompts, ~6,000 scored tokens per set | `SPEEDY_ROUTE_TAIL_SKIP` on by default (CUDA) | KL against 0.1.41 behavior, greedy / sampled: 0.0058 / 0.0056 (3060), 0.0032 / 0.0030 (A4000); top-1 agreement 97.7% / 97.5% and 98.2% / 98.2%; perplexity x1.011 and x1.005; same-engine floor 0.0006-0.0007. HumanEval (82) 76 and 78 vs 78 (3060), 76 and 76 vs 76 (A4000): the runs do not separate the settings |
 | 0.1.42 | Same cards, 5 interleaved rounds, story / code / 6K document | Decode, default over `=0` | RTX 3060 IQ3_XXS 1.104 / 1.197 / 1.241 (all three 1.156, 5/5); RTX A4000 Q2_0 1.151 / 1.135 / 1.101 (1.129, 5/5); Tesla P100 IQ3_XXS `--pcie-frac 0.29` 1.149 / 1.182 / 1.118 (1.146, 5/5); two RTX A4000 layer split (99.7% hit rate) 0.998 (1/5). Tesla V100 32 GB Coder IQ1_M, 94.8% cached: drafts accepted 70.1% -> 68.2%, decode 1-2% slower, which is why the 90% line exists |
-| 0.1.42 | 3 cards, interleaved pairs, tail skip on | PCIe share from the CPU's speed | RTX 3060 IQ3_XXS pool 32-37 us per expert, share 0.55 -> 0.20, decode x1.300 (5/5); Tesla P100 84-97 us, 0.29 -> 0.20-0.25, x1.011 (4/5); RTX A4000 Q2_0 97-115 us, 0.30 unchanged. KL against the old default 0.0015 on the 3060 (floor 0.0013). Canonical Q2_0 pack on an RTX 5070 under Windows: code +2.5%, short answer -3.3%. HIP `STRATA_PCIE_AUTO_SPLIT=1` on 2x R9700 (16 GB-eq): Q2_0 story +4.5%, code +9.9%, 4K +8.8%; IQ3_S story -2.1%, code +8.0%, 4K +23.3% |
-| 0.1.45 | RTX 3060 12 GB, RTX A4000 16 GB (one card), Tesla P100 16 GB, IQ3_XXS, 8 interleaved pairs, noise arm | sm_86 and sm_60 bitwise sets | The 16-switch set gave +9.6% (3060), +14.6% (A4000), +17.8% (P100) decode, 8/8 pairs each. Engine 0.1.45.3 per-architecture sets: 3060 60.36 -> 66.52 tok/s (+10.2%), A4000 51.16 -> 57.82 (+13.0%), P100 36.56 -> 41.76 (+14.2%); with the off switches 1.002, 0.994 and 0.991 of before. A prompt chunk of 16384 / 32768 changed prompt speed by -3 to +8% at 20K but is not bit-exact on CUDA. `STRATA_ROUTE_PRIOR=0.5` on an RTX 3060: KL 0.0126 against a floor of 0.0012 |
+| 0.1.42 | 3 cards, interleaved pairs, tail skip on | PCIe share from the CPU's speed | RTX 3060 IQ3_XXS pool 32-37 us per expert, share 0.55 -> 0.20, decode x1.300 (5/5); Tesla P100 84-97 us, 0.29 -> 0.20-0.25, x1.011 (4/5); RTX A4000 Q2_0 97-115 us, 0.30 unchanged. KL against the old default 0.0015 on the 3060 (floor 0.0013). Canonical Q2_0 pack on an RTX 5070 under Windows: code +2.5%, short answer -3.3%. HIP `SPEEDY_PCIE_AUTO_SPLIT=1` on 2x R9700 (16 GB-eq): Q2_0 story +4.5%, code +9.9%, 4K +8.8%; IQ3_S story -2.1%, code +8.0%, 4K +23.3% |
+| 0.1.45 | RTX 3060 12 GB, RTX A4000 16 GB (one card), Tesla P100 16 GB, IQ3_XXS, 8 interleaved pairs, noise arm | sm_86 and sm_60 bitwise sets | The 16-switch set gave +9.6% (3060), +14.6% (A4000), +17.8% (P100) decode, 8/8 pairs each. Engine 0.1.45.3 per-architecture sets: 3060 60.36 -> 66.52 tok/s (+10.2%), A4000 51.16 -> 57.82 (+13.0%), P100 36.56 -> 41.76 (+14.2%); with the off switches 1.002, 0.994 and 0.991 of before. A prompt chunk of 16384 / 32768 changed prompt speed by -3 to +8% at 20K but is not bit-exact on CUDA. `SPEEDY_ROUTE_PRIOR=0.5` on an RTX 3060: KL 0.0126 against a floor of 0.0012 |
 | not stated | RTX PRO 5000 Blackwell 72 GB (110 SMs, sm_120), Linux, CUDA 13.2, IQ3_S all experts in VRAM, `--spec 4 --spec-min-p 0.5`, 6 pairs, 300-token greedy | sm_120 set, wider matvec table, fused prompt experts | Decode story 168.8 -> 192.0 tok/s (+13.8%), code 224.6 -> 260.0 (+15.8%), 8K document 186.6 -> 211.9 (+13.6%); prompts 4K / 20K / 98K 3829 / 4613 / 4767 -> 4212 / 4870 / 4929 (+9.9 / +5.4 / +3.4%), 6/6 each. A fixed 4-token verify round 13.70 -> 11.80 ms. KL against MMQ 0.0002; HumanEval 156/164. Deeper speculation (`--spec 3` to `--spec 8`) was 1.03-1.18x of before, `--spec 4` stays. `--ple-io ram` on this card: 4K -18%, 20K -9%, 98K -2% |
 | not stated | R9700, 1 card, IQ3_S / IQ3_XXS packs | Fused int8 prompt experts on gfx12 | Prompt 4K +15.7%, 16K +13..+17%, 32K +19..+20%, 96K +16%; first-token KL equal to MMQ within noise (IQ3_XXS 0.00613 vs 0.00683, IQ3_S 0.00416 vs 0.00372) |
-| 0.1.45 | RTX 3060 / RTX A4000, IQ3_XXS, 5 pairs, decode after a 30K prompt | CUDA opt-in kernels | `STRATA_ATTN_DAILY` +3.2% (5/5) / +0.7%; `STRATA_QSA_ROWS` -0.3% / +0.3%; `STRATA_EXPDEC` +0.5% / +1 to +5% (short context); `STRATA_SIDE_MIXER` +0.5% / -0.6%; `STRATA_B6_MMVQ_ROWS` +0.2..1% / +0.5..2%; `STRATA_QSA_SPLIT_ATTN` +2.8% / +3.5% (KL 0.0016 vs floor 0.0012); `STRATA_HC_UPMIX` prompt +0.6% / +0.4%; `STRATA_PROMPT_ATTN_IMMA` prompt +2.5%; `STRATA_HC_REQ8` -0.2% / +2.2%. `STRATA_DEQUANT_WIDE`: time to first token of a 150 / 300 / 450-token prompt -11 to -15% (3060), -6 to -10% (A4000), 5/5 pairs |
+| 0.1.45 | RTX 3060 / RTX A4000, IQ3_XXS, 5 pairs, decode after a 30K prompt | CUDA opt-in kernels | `SPEEDY_ATTN_DAILY` +3.2% (5/5) / +0.7%; `SPEEDY_QSA_ROWS` -0.3% / +0.3%; `SPEEDY_EXPDEC` +0.5% / +1 to +5% (short context); `SPEEDY_SIDE_MIXER` +0.5% / -0.6%; `SPEEDY_B6_MMVQ_ROWS` +0.2..1% / +0.5..2%; `SPEEDY_QSA_SPLIT_ATTN` +2.8% / +3.5% (KL 0.0016 vs floor 0.0012); `SPEEDY_HC_UPMIX` prompt +0.6% / +0.4%; `SPEEDY_PROMPT_ATTN_IMMA` prompt +2.5%; `SPEEDY_HC_REQ8` -0.2% / +2.2%. `SPEEDY_DEQUANT_WIDE`: time to first token of a 150 / 300 / 450-token prompt -11 to -15% (3060), -6 to -10% (A4000), 5/5 pairs |
 
 ### Opt-in switches measured and left off (0.1.41 and later)
 
 | Switch | Measured on | Result |
 | --- | --- | --- |
-| `STRATA_GDN_CHUNKED=1` | RTX 3060 (28 SMs), RTX 5070 (48 SMs) | Recurrence 0.73x and 0.87x of the default at 2K-32K; prompt time RTX 5070 2K 1.01x, 8K 1.00x; RTX 3060 no pair faster. HIP Radeon 8060S (gfx1151): recurrence 1.6x faster, 4K-128K prompt 1.4-2.1% |
-| `STRATA_FS_SLOTS=N` | 4 slots, 6 pairs | Decode B/A: RTX 3060 0.95 (0/6) misses only, 0.91 (0/6) with look-ahead; Tesla P100 0.97 (2/6) and 1.00 (4/6); 16 slots on the P100 0.96 (0/6); RTX 5070 0.98 (1/6); 2x RTX 3090 the same |
-| `STRATA_STAGE_PIN=1` | 6 pairs | Tesla P100 with RAM capped at 24 GB: 13.9 -> 15.0 tok/s (+8%, 6/6); RTX 5070 `--mmap-experts` +1.2% (5/6); RTX 3060 -0.1% (5/6) |
-| `STRATA_ADAPT_LAG=2` | 6 pairs | Tesla P100 (PCIe 3.0 x16) +3.5% (6/6), RTX 5070 +0.2% (4/6), RTX 3060 -1.3% (0/6). On a Xeon E5-2673 v3 with DDR3 and an RTX 4060 Ti on PCIe 3.0 x8, 160 swaps every window measured +7.9% (#906) |
-| `STRATA_ADAPT_OVERLAP=1` | 6 interleaved pairs each | RTX A4000: Q2_0 16 GB 62.5 -> 66.2 (+5.9%), Q2_0 as a 12 GB card 51.3 -> 54.2 (+5.7%), IQ3_XXS 16 GB 48.6 -> 52.6 (+8.3%), IQ3_XXS as 12 GB 39.3 -> 41.5 (+5.5%), 6/6 each; Tesla P100 +4.4%; RTX 5070 Windows -2.6% on Q2_0; RTX 5090 Laptop (WSL2, Core Ultra 9 275HX, native IQ3_XXS pack, `--expert-cache-per-layer`) 84.6 vs 106.6 tok/s, -21% (#2010) |
-| `STRATA_PCIE_BALANCE=1` | 5 pairs, IQ3_XXS | RTX A4000 arena 48.45 -> 51.15 tok/s (+5.6%, 5/5); RTX 3060 resident 59.12 -> 58.15 (-1.6%); Tesla P100 37.95 -> 37.48 (-1.3%) |
-| `STRATA_MMQ_DIRECT=1` | 4x RTX 3090, UD-IQ4_XS, split `12,24,36`, `--trim-stage-weights`, `--batch 16`, medians of 8 | "Read in" time of a 170-token prompt 331 -> 251 ms (-24%) and 369 -> 290 ms (-21%); a 1,217-token prompt 773 -> 634 ms (-18%) and 838 -> 675 ms (-19%). One RTX 3090 with most experts streamed from RAM: within 1.5%. Greedy tokens identical to a build without it |
+| `SPEEDY_GDN_CHUNKED=1` | RTX 3060 (28 SMs), RTX 5070 (48 SMs) | Recurrence 0.73x and 0.87x of the default at 2K-32K; prompt time RTX 5070 2K 1.01x, 8K 1.00x; RTX 3060 no pair faster. HIP Radeon 8060S (gfx1151): recurrence 1.6x faster, 4K-128K prompt 1.4-2.1% |
+| `SPEEDY_FS_SLOTS=N` | 4 slots, 6 pairs | Decode B/A: RTX 3060 0.95 (0/6) misses only, 0.91 (0/6) with look-ahead; Tesla P100 0.97 (2/6) and 1.00 (4/6); 16 slots on the P100 0.96 (0/6); RTX 5070 0.98 (1/6); 2x RTX 3090 the same |
+| `SPEEDY_STAGE_PIN=1` | 6 pairs | Tesla P100 with RAM capped at 24 GB: 13.9 -> 15.0 tok/s (+8%, 6/6); RTX 5070 `--mmap-experts` +1.2% (5/6); RTX 3060 -0.1% (5/6) |
+| `SPEEDY_ADAPT_LAG=2` | 6 pairs | Tesla P100 (PCIe 3.0 x16) +3.5% (6/6), RTX 5070 +0.2% (4/6), RTX 3060 -1.3% (0/6). On a Xeon E5-2673 v3 with DDR3 and an RTX 4060 Ti on PCIe 3.0 x8, 160 swaps every window measured +7.9% (#906) |
+| `SPEEDY_ADAPT_OVERLAP=1` | 6 interleaved pairs each | RTX A4000: Q2_0 16 GB 62.5 -> 66.2 (+5.9%), Q2_0 as a 12 GB card 51.3 -> 54.2 (+5.7%), IQ3_XXS 16 GB 48.6 -> 52.6 (+8.3%), IQ3_XXS as 12 GB 39.3 -> 41.5 (+5.5%), 6/6 each; Tesla P100 +4.4%; RTX 5070 Windows -2.6% on Q2_0; RTX 5090 Laptop (WSL2, Core Ultra 9 275HX, native IQ3_XXS pack, `--expert-cache-per-layer`) 84.6 vs 106.6 tok/s, -21% (#2010) |
+| `SPEEDY_PCIE_BALANCE=1` | 5 pairs, IQ3_XXS | RTX A4000 arena 48.45 -> 51.15 tok/s (+5.6%, 5/5); RTX 3060 resident 59.12 -> 58.15 (-1.6%); Tesla P100 37.95 -> 37.48 (-1.3%) |
+| `SPEEDY_MMQ_DIRECT=1` | 4x RTX 3090, UD-IQ4_XS, split `12,24,36`, `--trim-stage-weights`, `--batch 16`, medians of 8 | "Read in" time of a 170-token prompt 331 -> 251 ms (-24%) and 369 -> 290 ms (-21%); a 1,217-token prompt 773 -> 634 ms (-18%) and 838 -> 675 ms (-19%). One RTX 3090 with most experts streamed from RAM: within 1.5%. Greedy tokens identical to a build without it |
 | `--prefill-head-alias` | 8 GB RTX PRO 2000 Laptop, Windows, IQ3_XXS, 590 MiB reserve, 29,854-token prompt | Prefill 292.5 -> 667.1 tok/s (2,048-token chunks instead of 512); reads of up to 512 fresh tokens cost 0.6-0.75 s more; 0 MiB free while decoding |
-| `STRATA_EMB_REUSE_ACCOUNT=1` | RTX 3060, IQ3_XXS | Chunk 6400 -> 6656 tokens, 1652 -> 1670 borrowed slots, prompt about +3.9% |
-| `STRATA_SPEC_COUPLED` / `STRATA_SPEC_GUMBEL` | Ryzen AI Max+ 395 (Radeon 8060S, Linux, ROCm 7.14.1), UD-Q4_K_XL, `--spec 4 --mtp`, temperature 1.0, 12-13 requests per arm | Drafts accepted 52.8% -> 59.9%, output 41.1 -> 44.9 tok/s (+9%). RTX 3060 IQ3_XXS, 12 interleaved pairs: 62.1% -> 66.9% -> 68.0% accepted, decode 43.3 vs 42.8 tok/s, inside the run-to-run spread |
-| `STRATA_SPEC_COUPLED` / `STRATA_SPEC_PROB` (0.1.40.2) | RTX 3060 IQ3_XXS, 200-token answers, 10 pairs | Median tok/s at temperature 0.3 / 0.7 / 1.0: default 42.4 / 43.2 / 43.3, coupled 40.6 / 42.4 / 43.3, rejection sampling 41.0 / 42.6 / 42.6 |
-| `STRATA_STAGER_SLEEP=1` | Ryzen 9 7940HS laptop, RTX 4070, IQ3_S, 64K (issue #1101) | Prompts of 5,914 and 22,305 tokens read 5-6% slower; whole-machine CPU use 77-90% -> 21-25%. An RTX 5070 read an 8K Q2_0 prompt 1.2% faster with spinning |
+| `SPEEDY_EMB_REUSE_ACCOUNT=1` | RTX 3060, IQ3_XXS | Chunk 6400 -> 6656 tokens, 1652 -> 1670 borrowed slots, prompt about +3.9% |
+| `SPEEDY_SPEC_COUPLED` / `SPEEDY_SPEC_GUMBEL` | Ryzen AI Max+ 395 (Radeon 8060S, Linux, ROCm 7.14.1), UD-Q4_K_XL, `--spec 4 --mtp`, temperature 1.0, 12-13 requests per arm | Drafts accepted 52.8% -> 59.9%, output 41.1 -> 44.9 tok/s (+9%). RTX 3060 IQ3_XXS, 12 interleaved pairs: 62.1% -> 66.9% -> 68.0% accepted, decode 43.3 vs 42.8 tok/s, inside the run-to-run spread |
+| `SPEEDY_SPEC_COUPLED` / `SPEEDY_SPEC_PROB` (0.1.40.2) | RTX 3060 IQ3_XXS, 200-token answers, 10 pairs | Median tok/s at temperature 0.3 / 0.7 / 1.0: default 42.4 / 43.2 / 43.3, coupled 40.6 / 42.4 / 43.3, rejection sampling 41.0 / 42.6 / 42.6 |
+| `SPEEDY_STAGER_SLEEP=1` | Ryzen 9 7940HS laptop, RTX 4070, IQ3_S, 64K (issue #1101) | Prompts of 5,914 and 22,305 tokens read 5-6% slower; whole-machine CPU use 77-90% -> 21-25%. An RTX 5070 read an 8K Q2_0 prompt 1.2% faster with spinning |
 | Stager threads for a GGUF read in place | Big-RAM box, 124K-token Q8 prompt | 57 -> 350-410 tok/s with the 4-thread RAM profile instead of the 32-thread SSD profile (#1353) |
-| `STRATA_VRAM_FREE=device` (Windows, NVIDIA, #1911) | RTX 5090 (WDDM), Core i7-13700K, 64 GB, 128K context, image encoder loaded, `--expert-cache auto` | The switch reads the free VRAM of the whole card through NVML: with 6 GiB held by another process CUDA still read 30,994 MiB free where NVML read 24,348. Default starts ended with 336 to 602 MiB free (0.1.42, three starts) and 93 MiB to 10 GiB (0.1.40.3 and 0.1.41, six starts); with the switch and `--vram-reserve-mib 1500` 973 to 1,392 MiB free over seven starts and 1,107 to 1,288 over three on 0.1.42. A run that filled the card to 0 MiB free decoded 80-115 tok/s where the same text ran at 205-230 with 900 MiB or more free. The cache can only get smaller. Not measured: AMD cards and Linux (the switch is compiled for Windows CUDA builds only). |
+| `SPEEDY_VRAM_FREE=device` (Windows, NVIDIA, #1911) | RTX 5090 (WDDM), Core i7-13700K, 64 GB, 128K context, image encoder loaded, `--expert-cache auto` | The switch reads the free VRAM of the whole card through NVML: with 6 GiB held by another process CUDA still read 30,994 MiB free where NVML read 24,348. Default starts ended with 336 to 602 MiB free (0.1.42, three starts) and 93 MiB to 10 GiB (0.1.40.3 and 0.1.41, six starts); with the switch and `--vram-reserve-mib 1500` 973 to 1,392 MiB free over seven starts and 1,107 to 1,288 over three on 0.1.42. A run that filled the card to 0 MiB free decoded 80-115 tok/s where the same text ran at 205-230 with 900 MiB or more free. The cache can only get smaller. Not measured: AMD cards and Linux (the switch is compiled for Windows CUDA builds only). |
 
 ### Threads, sockets and sessions
 
@@ -1942,7 +1949,7 @@ with `--batch 2` at 262,144 context saw 538 MiB at the free line become 395 MiB 
 | not stated | 4-GPU split | A 9,276-token conversation restored in 51 ms and decoded exactly the tokens it does when the conversation never left (`tools/parking_test.py`) |
 | not stated | 2x CMP 50HX layer split, IQ3_XXS, pi coding agent | `--prompt-cache-spread`: a 210,528-token prompt that matched the session for 204,349 tokens resumed at 9,525 and read 201,003 again (100 s); with the flag, an 82,593-token conversation with a turn ~6 steps back rewritten resumed at 73,610 tokens (10.2 s against 40.0 s) |
 | not stated | RTX 5070 Ti Laptop, Swift 1.5 IQ3_XXS, a new opencode session in a second folder | `env_to_user`: first request 14,073 tokens with 13,693 from the cache, 1.1 s, against 14,753 read, 11.9 s |
-| 0.1.40.2 | Tesla P100 | A question after a long document re-reads up to 16K tokens (55 s at 262K) without `strata_prefix` |
+| 0.1.40.2 | Tesla P100 | A question after a long document re-reads up to 16K tokens (55 s at 262K) without `speedy_prefix` |
 | not stated | Codex CLI 0.160.0, Q2_0, RTX 5070 | First prompt 9,443 tokens in 10 s; later tool-loop turns reused about 96% from the cache and read the new part in 1-2 s. Compaction after an 85,000-token conversation reused 84,895 of 84,997 tokens with `codex_compaction_cache` and 41 of 80,683 without |
 | not stated | Signalnine/q27's drift corpus, 1,462 agent turns (Qwen3.8 under Claude Code) | `tool_call_recovery`: 98.3% read as intended, 92.9% without (on by default from 0.2.8) |
 | not stated | RTX 3080, RVN IQ3_S config, 8-turn chat replay on a 16K-token system prompt | NaN guard on and off: byte-identical answers in 3 pairs; cost 4.8 us of GPU time a window (7.8 us at most), 0.009% of decode time |
@@ -1962,7 +1969,7 @@ error: Q8_0 0.53%, FP8 2.64%, Q5_1 3.78%, Q5_0 4.25%, IQ4_NL 7.60%, Q4_1 7.80%, 
 28.8 GB). Mean KL against the BF16 table: 0.0117 (Q5_0), 0.0121 (Q5_1), 0.0125 (Q8_0), 0.0128 (FP8), 0.0140 (Q4_0), 0.0146 (IQ4_NL), perplexity within
 1% of BF16's either way.
 
-RTX 5070, 32K prompts against `STRATA_RING_BYTES=0`, 2-3 interleaved rounds (engine 0.1.39b, #583): IQ3_XXS +18.5% at a 1,500-slot cache and
+RTX 5070, 32K prompts against `SPEEDY_RING_BYTES=0`, 2-3 interleaved rounds (engine 0.1.39b, #583): IQ3_XXS +18.5% at a 1,500-slot cache and
 +9% in another memory state, the Coder +3%, IQ3_S unchanged; 4K prompts unchanged. Teacher-forced over 2,001 tokens of a long document
 against the FP16 prompt path (IQ3_XXS): 8K prompt KL 0.042 (0.1.39: 0.054), top-1 agreement 93.5% (92.2%); 32K prompt KL 0.020 (0.019),
 top-1 95.3% (95.0%).
@@ -1982,23 +1989,23 @@ mean KL from the stock model 0.063 nats (max 4.1), perplexity +15% on code, +2.3
 
 ## Conversation cache copies on a slow host link (CUDA, opt-in)
 
-Where the card sits behind a slow host link, the conversation cache's copies are on the critical path of the next request. A turn checkpoint copies the DeltaNet state (118 MB on Qwen3.8-Flash-Next) from the card to the host. Parking a conversation copies its K/V and its checkpoints before the next prompt can start. These switches move the copies card-to-card in VRAM or onto background threads. All are off unless you set them. On HIP, gfx906 and Metal `STRATA_CKPT_ASYNC`, `STRATA_CKPT_GATHER` and `STRATA_PARK_ASYNC` stay off, and so do the two slot switches that need them. The answers and the parked images are the same bytes.
+Where the card sits behind a slow host link, the conversation cache's copies are on the critical path of the next request. A turn checkpoint copies the DeltaNet state (118 MB on Qwen3.8-Flash-Next) from the card to the host. Parking a conversation copies its K/V and its checkpoints before the next prompt can start. These switches move the copies card-to-card in VRAM or onto background threads. All are off unless you set them. On HIP, gfx906 and Metal `SPEEDY_CKPT_ASYNC`, `SPEEDY_CKPT_GATHER` and `SPEEDY_PARK_ASYNC` stay off, and so do the two slot switches that need them. The answers and the parked images are the same bytes.
 
 The times below were measured by the author of the change (linxuhao, PR #3779) on one CMP 170HX (GA100, sm_80) on a PCIe Gen2 x4 link. We have no sm_80 card and did not measure them. Some of their park figures were taken with other opt-in switches set.
 
 | Switch | What | Reporter's figure (CMP 170HX) |
 |---|---|---|
-| `STRATA_CKPT_ASYNC=1` | A turn checkpoint's state is copied card-to-card into a VRAM stage and moved to the host by a background thread. A reader waits only for the copy it needs. The stage is one buffer the size of the state, allocated at the first save; if the allocation fails the save copies as before. | checkpoint 104-105 -> 34-35 ms (fresh vectors), 71.4 -> 0.9 ms (reused vectors) |
-| `STRATA_CKPT_VRAM_SLOTS=N` (0-16, with `STRATA_CKPT_ASYNC=1`) | The last N saved states also stay in VRAM (N x 118 MB, only while 1.5 GB stay free). A restore from one copies card-to-card. | restore 114-126 -> 28-47 ms |
-| `STRATA_PARK_ASYNC=1` | A park copies the K/V card-to-card into a VRAM stage (only while 1.5 GB stay free) and moves it to the host in the background. The checkpoints the request drops move into the parked image instead of being copied. | park of a 3.3K / 13K-token conversation 212-217 / 329-334 -> 64-75 / 68 ms |
-| `STRATA_CKPT_POOL_READY=N` (1-16, with `STRATA_CKPT_POOL=1`) | The checkpoint pool keeps N ready checkpoints, sized at start and topped up in the background, so a save never faults in a fresh vector. It holds N x 118 MB of host memory from start-up. `STRATA_CKPT_POOL=1` alone is unchanged: it reuses dropped checkpoints and allocates nothing ahead of time. | with `STRATA_PARK_ASYNC=1` and `STRATA_CKPT_GATHER=1`: park 21.5-40.1 / 26.9 ms |
-| `STRATA_CKPT_GATHER=1` | A checkpoint's 37 small card-to-host copies are gathered into one buffer and fetched with one copy. Not tested with a layer split across cards. | (in the row above) |
-| `STRATA_PARK_VRAM_MIB=N` (with `STRATA_PARK_ASYNC=1`) | A park also keeps the K/V in VRAM slots (64 MiB granules, up to N MiB, only while 1.5 GB stay free). Switching back restores it card-to-card. | second and later restores of a run 33-51 -> 7-13 ms; the first is not faster |
-| `STRATA_PARK_TRACE=1` | Diagnostic: the park's joins and timers on stderr. | - |
+| `SPEEDY_CKPT_ASYNC=1` | A turn checkpoint's state is copied card-to-card into a VRAM stage and moved to the host by a background thread. A reader waits only for the copy it needs. The stage is one buffer the size of the state, allocated at the first save; if the allocation fails the save copies as before. | checkpoint 104-105 -> 34-35 ms (fresh vectors), 71.4 -> 0.9 ms (reused vectors) |
+| `SPEEDY_CKPT_VRAM_SLOTS=N` (0-16, with `SPEEDY_CKPT_ASYNC=1`) | The last N saved states also stay in VRAM (N x 118 MB, only while 1.5 GB stay free). A restore from one copies card-to-card. | restore 114-126 -> 28-47 ms |
+| `SPEEDY_PARK_ASYNC=1` | A park copies the K/V card-to-card into a VRAM stage (only while 1.5 GB stay free) and moves it to the host in the background. The checkpoints the request drops move into the parked image instead of being copied. | park of a 3.3K / 13K-token conversation 212-217 / 329-334 -> 64-75 / 68 ms |
+| `SPEEDY_CKPT_POOL_READY=N` (1-16, with `SPEEDY_CKPT_POOL=1`) | The checkpoint pool keeps N ready checkpoints, sized at start and topped up in the background, so a save never faults in a fresh vector. It holds N x 118 MB of host memory from start-up. `SPEEDY_CKPT_POOL=1` alone is unchanged: it reuses dropped checkpoints and allocates nothing ahead of time. | with `SPEEDY_PARK_ASYNC=1` and `SPEEDY_CKPT_GATHER=1`: park 21.5-40.1 / 26.9 ms |
+| `SPEEDY_CKPT_GATHER=1` | A checkpoint's 37 small card-to-host copies are gathered into one buffer and fetched with one copy. Not tested with a layer split across cards. | (in the row above) |
+| `SPEEDY_PARK_VRAM_MIB=N` (with `SPEEDY_PARK_ASYNC=1`) | A park also keeps the K/V in VRAM slots (64 MiB granules, up to N MiB, only while 1.5 GB stay free). Switching back restores it card-to-card. | second and later restores of a run 33-51 -> 7-13 ms; the first is not faster |
+| `SPEEDY_PARK_TRACE=1` | Diagnostic: the park's joins and timers on stderr. | - |
 
-An independent user (bitaccesscomau, one RTX 3090 on PCIe 3.0 x16) tried the `STRATA_CKPT_ASYNC=1` commit on its own on 0.2.6: the checkpoint save went from 73.2 to 62.4 ms, the first token of a short prompt came about 13 ms of 350 ms sooner (median of 4 pairs), and the answers were byte-identical. On a fast link the gain is small.
+An independent user (bitaccesscomau, one RTX 3090 on PCIe 3.0 x16) tried the `SPEEDY_CKPT_ASYNC=1` commit on its own on 0.2.6: the checkpoint save went from 73.2 to 62.4 ms, the first token of a short prompt came about 13 ms of 350 ms sooner (median of 4 pairs), and the answers were byte-identical. On a fast link the gain is small.
 
-The serve loop's `strata trace:` lines (`STRATA_TRACE`) now end with `@<ms>`, a steady-clock timestamp.
+The serve loop's `speedy trace:` lines (`SPEEDY_TRACE`) now end with `@<ms>`, a steady-clock timestamp.
 
 ## CUDA opt-in decode switches measured on a CMP 170HX (sm_80; off unless you set them)
 
@@ -2006,28 +2013,28 @@ The author of the change (linxuhao, PR #3779) measured these on one CMP 170HX (G
 
 | Switch | What | Answers | Reporter's figure (CMP 170HX) |
 |---|---|---|---|
-| `STRATA_GRAPH_PRIO=1` | The verify window graph's kernel nodes run at their capturing stream's priority (`cudaGraphInstantiateFlagUseNodePriority`): the GDN gates and the QSA indexer branch at the highest, the shared expert at the lowest. Nothing changes on a card whose priority range is 0..0. | bit-exact | decode +1.8 % with `STRATA_QIL=1` (both runs above every reference run) |
-| `STRATA_MMVQ_IL_PF=1` | Hoisted-load, exact-integer kernels for the interleaved small-batch matvec where the sm_80 table picks them (Q6_K only so far, [MMVQ_IL_TABLE.md](MMVQ_IL_TABLE.md)). On a card that is not sm_80 the value 1 does nothing. `=2` to `=6` force one variant everywhere (A/B only). | bit-exact | decode +1.4 % (two reference / on / reference / on sets) |
+| `SPEEDY_GRAPH_PRIO=1` | The verify window graph's kernel nodes run at their capturing stream's priority (`cudaGraphInstantiateFlagUseNodePriority`): the GDN gates and the QSA indexer branch at the highest, the shared expert at the lowest. Nothing changes on a card whose priority range is 0..0. | bit-exact | decode +1.8 % with `SPEEDY_QIL=1` (both runs above every reference run) |
+| `SPEEDY_MMVQ_IL_PF=1` | Hoisted-load, exact-integer kernels for the interleaved small-batch matvec where the sm_80 table picks them (Q6_K only so far, [MMVQ_IL_TABLE.md](MMVQ_IL_TABLE.md)). On a card that is not sm_80 the value 1 does nothing. `=2` to `=6` force one variant everywhere (A/B only). | bit-exact | decode +1.4 % (two reference / on / reference / on sets) |
 
-Two sm_80 defaults come with the same change and are on without a switch, only on a compute capability 8.0 card: the wide dense dequant kernels (`STRATA_DEQUANT_WIDE=0` turns them off) and the sm_80 rows tables of the interleaved matvec (`STRATA_MMVQ_IL_SM80=0` turns them off). Both are bitwise. The reporter's figures: prompt GPU time of a 3,259-token prompt 857 -> 792 ms for the dequant, decode +2.7..+3.2 % for the tables.
+Two sm_80 defaults come with the same change and are on without a switch, only on a compute capability 8.0 card: the wide dense dequant kernels (`SPEEDY_DEQUANT_WIDE=0` turns them off) and the sm_80 rows tables of the interleaved matvec (`SPEEDY_MMVQ_IL_SM80=0` turns them off). Both are bitwise. The reporter's figures: prompt GPU time of a 3,259-token prompt 857 -> 792 ms for the dequant, decode +2.7..+3.2 % for the tables.
 
 ## CUDA opt-in prompt switches for sm_80 cards (off unless you set them)
 
-Also from PR #3779, measured by its author on the same CMP 170HX; none of the figures was measured here. `STRATA_PF_FUSED_NT=256` and `STRATA_PF_BATCH=N` keep every output bit. `STRATA_PF_FUSED_F16=1`, `STRATA_PF_FUSED_WS=1` and `STRATA_GDN_TC=1` change the output at rounding level: the author's teacher-forced KL against the bitwise base on 20 prompts is mean 0.0062 (F16 / WS) and 0.0157 (GDN_TC), top-1 agreement 100 %.
+Also from PR #3779, measured by its author on the same CMP 170HX; none of the figures was measured here. `SPEEDY_PF_FUSED_NT=256` and `SPEEDY_PF_BATCH=N` keep every output bit. `SPEEDY_PF_FUSED_F16=1`, `SPEEDY_PF_FUSED_WS=1` and `SPEEDY_GDN_TC=1` change the output at rounding level: the author's teacher-forced KL against the bitwise base on 20 prompts is mean 0.0062 (F16 / WS) and 0.0157 (GDN_TC), top-1 agreement 100 %.
 
 | Switch | What | Reporter's figure (CMP 170HX) |
 |---|---|---|
-| `STRATA_PF_FUSED_NT=256` | The fused prompt-expert kernels with 256 threads and two blocks a multiprocessor (bitwise). Adds device code to every CUDA build. | one MoE layer of 3,256 tokens 8.27 ms |
-| `STRATA_PF_BATCH=N` | Up to N experts per launch (above 128 only with the 256-thread kernels; bitwise). | with NT=256: prompts +7.6 % (4K), +4.9 % (16K), +4.3 % (52K) |
-| `STRATA_PF_FUSED_F16=1` | f16 mma instead of the int8 products in the 256-thread kernels (rounding level). | 7.90 ms for the same layer |
-| `STRATA_PF_FUSED_WS=1` | Warp-specialized kernel with the same F16 products; needs about 101 KB of shared memory, so sm_80 and sm_90 only (it says "not available" elsewhere). | 7.65 ms for the same layer |
-| `STRATA_GDN_TC=1` | The DeltaNet recurrence of a prompt as a chunked scan on the tensor cores; needs 122 KB of shared memory a block (sm_80, sm_90). | recurrence 105 -> 34 ms at 3.3K tokens; prompts +3.9 % (4K), +6.0 % (16K), +6.7 % (52K) |
-| `STRATA_PLE_COMPACT=1`, `STRATA_PLE_COPY_STREAM=1`, `STRATA_EMBED_VRAM=1`, `STRATA_DEQUANT_SIDE=1` | The PLE rows go up raw and are dequantized on the card, on their own stream; the token-embedding table in VRAM; the dense dequant on a side stream (CUDA only). All bitwise. | prompts +2.2 % to +2.6 % for the four together |
+| `SPEEDY_PF_FUSED_NT=256` | The fused prompt-expert kernels with 256 threads and two blocks a multiprocessor (bitwise). Adds device code to every CUDA build. | one MoE layer of 3,256 tokens 8.27 ms |
+| `SPEEDY_PF_BATCH=N` | Up to N experts per launch (above 128 only with the 256-thread kernels; bitwise). | with NT=256: prompts +7.6 % (4K), +4.9 % (16K), +4.3 % (52K) |
+| `SPEEDY_PF_FUSED_F16=1` | f16 mma instead of the int8 products in the 256-thread kernels (rounding level). | 7.90 ms for the same layer |
+| `SPEEDY_PF_FUSED_WS=1` | Warp-specialized kernel with the same F16 products; needs about 101 KB of shared memory, so sm_80 and sm_90 only (it says "not available" elsewhere). | 7.65 ms for the same layer |
+| `SPEEDY_GDN_TC=1` | The DeltaNet recurrence of a prompt as a chunked scan on the tensor cores; needs 122 KB of shared memory a block (sm_80, sm_90). | recurrence 105 -> 34 ms at 3.3K tokens; prompts +3.9 % (4K), +6.0 % (16K), +6.7 % (52K) |
+| `SPEEDY_PLE_COMPACT=1`, `SPEEDY_PLE_COPY_STREAM=1`, `SPEEDY_EMBED_VRAM=1`, `SPEEDY_DEQUANT_SIDE=1` | The PLE rows go up raw and are dequantized on the card, on their own stream; the token-embedding table in VRAM; the dense dequant on a side stream (CUDA only). All bitwise. | prompts +2.2 % to +2.6 % for the four together |
 
-## A layer's CPU experts join at the next layer's FFN half (opt-in, `STRATA_VERIFY_DEFER_CPU=1`, changes the answers)
+## A layer's CPU experts join at the next layer's FFN half (opt-in, `SPEEDY_VERIFY_DEFER_CPU=1`, changes the answers)
 
 In a decode window with CPU experts, every layer waits for the CPU pool's rows before its combine, so the GPU idles
-while the CPU computes. **`STRATA_VERIFY_DEFER_CPU=1`** lets layer l combine without the CPU's rows (shared expert, VRAM
+while the CPU computes. **`SPEEDY_VERIFY_DEFER_CPU=1`** lets layer l combine without the CPU's rows (shared expert, VRAM
 hits and the PCIe share only) and go on: layer l+1 runs its mixer (attention or GDN), then waits for layer l's rows
 and adds them to the residual with layer l's own routing weights and residual-write coefficient, before its FFN half
 reads it. The CPU computes layer l while the GPU runs layer l+1's mixer; that mixer is the only part of the model that
@@ -2036,21 +2043,21 @@ runs without layer l's CPU rows. The stage's last layer is never deferred, nor l
 It changes the answers (teacher-forced KL against the default: see below). Windows that run without it (one start-up
 line says why): batch windows, `--spec-split` token groups, `--remote-expert-opt`, the all-resident graph (no CPU
 rows), a stage with no layer to defer, a control vector on the stage. Start-up lines when on:
-`STRATA_VERIFY_DEFER_CPU=1 (changes the output)`, then the split's (below)
-`STRATA_VERIFY_DEFER_CPU_BELOW=0.1 (the default): a deferred layer waits for its CPU rows of routing weight >= 0.1 ...`
-(without `(the default)` when it is set; `STRATA_VERIFY_DEFER_CPU_BELOW=<w>: every CPU row joins late` for `w` >= 1),
+`SPEEDY_VERIFY_DEFER_CPU=1 (changes the output)`, then the split's (below)
+`SPEEDY_VERIFY_DEFER_CPU_BELOW=0.1 (the default): a deferred layer waits for its CPU rows of routing weight >= 0.1 ...`
+(without `(the default)` when it is set; `SPEEDY_VERIFY_DEFER_CPU_BELOW=<w>: every CPU row joins late` for `w` >= 1),
 and `capturing the N-token window (...), deferred`. With
-`STRATA_VERIFY_PROFILE` the late wait shows as `late rows`. CUDA only so far: HIP compiles the same code but it has
+`SPEEDY_VERIFY_PROFILE` the late wait shows as `late rows`. CUDA only so far: HIP compiles the same code but it has
 not been built or run there; SYCL and Metal do not have it.
 
-**`STRATA_VERIFY_DEFER_CPU=check`** runs the same steps but adds the rows back right after layer l's own combine: no
+**`SPEEDY_VERIFY_DEFER_CPU=check`** runs the same steps but adds the rows back right after layer l's own combine: no
 deferral, the default's sums in another order, so its answers should differ from the default's only as two runs of the
 default do. It checks the late addition's copy and arithmetic, not the order of the wait in the next layer.
 
 <!-- TODO before the PR: decode speed (interleaved pairs, fresh engines, low and high context) and teacher-forced KL
      against the default with the tail-skip section's protocol, each with the machine it was measured on. -->
 
-**`STRATA_VERIFY_DEFER_CPU_BELOW=<w>`** (read with `STRATA_VERIFY_DEFER_CPU=1` or `check`; **0.1 when unset**) defers
+**`SPEEDY_VERIFY_DEFER_CPU_BELOW=<w>`** (read with `SPEEDY_VERIFY_DEFER_CPU=1` or `check`; **0.1 when unset**) defers
 only the CPU rows whose routing weight is below `w` and keeps the heavier ones on time. In a deferred layer the pool
 computes first the experts of the CPU entries whose routing weight is at least `w`, raises a second flag, then computes
 the rest. Layer l's combine waits for that flag and takes those rows; only the lighter rows join late in layer l+1.
@@ -2060,21 +2067,21 @@ part of the time deferring every CPU row hides. `w` of 1 or more defers every CP
 flag, the same graph and pool steps as before this switch), so a row of routing weight exactly 1.0 is deferred too:
 rows of weight >= `w` are kept on time only while `w` < 1. An empty value is the default; a value that is not a number
 above 0 gets one line and the default. `=check` splits at `w` too, the default 0.1 included (the heavy rows in the
-combine, the light ones right after it); `=check` with `STRATA_VERIFY_DEFER_CPU_BELOW=1` checks the late addition of
+combine, the light ones right after it); `=check` with `SPEEDY_VERIFY_DEFER_CPU_BELOW=1` checks the late addition of
 every CPU row. Start-up line:
-`STRATA_VERIFY_DEFER_CPU_BELOW=<w> (the default): a deferred layer waits for its CPU rows of routing weight >= <w> ...`
-(without `(the default)` when set), or `STRATA_VERIFY_DEFER_CPU_BELOW=<w>: every CPU row joins late` for `w` >= 1;
-with `STRATA_VERIFY_PROFILE` the wait for the heavy rows shows as `waitCPU` of the deferred layers, the late ones as
+`SPEEDY_VERIFY_DEFER_CPU_BELOW=<w> (the default): a deferred layer waits for its CPU rows of routing weight >= <w> ...`
+(without `(the default)` when set), or `SPEEDY_VERIFY_DEFER_CPU_BELOW=<w>: every CPU row joins late` for `w` >= 1;
+with `SPEEDY_VERIFY_PROFILE` the wait for the heavy rows shows as `waitCPU` of the deferred layers, the late ones as
 `late rows`.
 
-The split is turned off at start-up, with one line saying so (`STRATA_VERIFY_DEFER_CPU: the heavy rows (weight >=
+The split is turned off at start-up, with one line saying so (`SPEEDY_VERIFY_DEFER_CPU: the heavy rows (weight >=
 0.1, the default) are not kept on time with ...` when `w` was not set), and every CPU row joins late (as with
-`w` >= 1), when the verifier takes the device plan (`STRATA_VERIFY_DEVICE_PLAN=1`) and with `--peer-device` or a helper
+`w` >= 1), when the verifier takes the device plan (`SPEEDY_VERIFY_DEVICE_PLAN=1`) and with `--peer-device` or a helper
 cache (`--expert-cache-device1..3`), whose rows land after the CPU's. The doorbell carries the routing weights in the windows
 that defer (`doorbell_publish`, as `--remote-expert-opt` uses it), so those windows copy the layer's input to the host
-even when all its experts are in VRAM. Without `STRATA_VERIFY_DEFER_CPU`, nothing of it runs: no flag is allocated and
-no kernel or host step changes; a `STRATA_VERIFY_DEFER_CPU_BELOW` set then gets one line,
-`STRATA_VERIFY_DEFER_CPU_BELOW=<w> ignored (it needs STRATA_VERIFY_DEFER_CPU=1 or check)`.
+even when all its experts are in VRAM. Without `SPEEDY_VERIFY_DEFER_CPU`, nothing of it runs: no flag is allocated and
+no kernel or host step changes; a `SPEEDY_VERIFY_DEFER_CPU_BELOW` set then gets one line,
+`SPEEDY_VERIFY_DEFER_CPU_BELOW=<w> ignored (it needs SPEEDY_VERIFY_DEFER_CPU=1 or check)`.
 
 On a layer split each card's stage is a verifier of its own (own flags, own plan, own late rows), and a stage defers
 its own layers but its last one, so nothing is deferred across the hand-off between cards; the pool for a layer is the

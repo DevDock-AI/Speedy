@@ -1,21 +1,21 @@
-# Strata reference for AI tools and automated readers
+# Speedy reference for AI tools and automated readers
 
 Last reviewed: 25 October 2026 against the 0.2.5 release tree (app and Terminal 0.2.5; Control and engines 0.1.50).
 App, Control and engine versions differ; use the release notes and the installed component information. This page
-holds the technical context behind the short [README](../README.md). Use [AI_SETUP.md](AI_SETUP.md) to install Strata for a user,
+holds the technical context behind the short [README](../README.md). Use [AI_SETUP.md](AI_SETUP.md) to install Speedy for a user,
 [AGENTS.md](../AGENTS.md) for repository work, and [MEDIA_KIT.md](MEDIA_KIT.md) for articles or videos.
 
 ## Product facts and sources
 
-- Strata runs supported language models locally, with a desktop app, a terminal app, and an inference engine.
+- Speedy runs supported language models locally, with a desktop app, a terminal app, and an inference engine.
 - The engine uses the GPU, system RAM and, for applicable models and memory modes, SSD storage.
   See [how it works](HOW_IT_WORKS.md) and [engine details](DETAILS.md).
 - There is one app installer per system (`Strata-0.2.7-windows-x64-setup.exe`, `Strata-0.2.7-linux-x86_64.AppImage`,
   `Strata-0.2.7-macos-arm64.dmg`). The Windows and Linux installers carry no engine: the app downloads the engine for the
   graphics card on first start, or installs a file the user already has. The Mac dmg keeps its Metal engine inside.
-  The Terminal's `strata launch` downloads the appropriate engine and model.
+  The Terminal's `speedy launch` downloads the appropriate engine and model.
   See [installation](INSTALL.md) and [Terminal launch](TERMINAL_LAUNCH.md).
-- Speedy's own code is under the Speedy Personal & Non-Commercial License (LICENSE); code from Strata is MIT (licenses/Strata-MIT.txt). Model weights and third-party components have separate licenses.
+- Speedy's own code is under the Speedy Personal & Non-Commercial License (LICENSE); code from Speedy is MIT (licenses/Strata-MIT.txt). Model weights and third-party components have separate licenses.
   See [LICENSE](../LICENSE) and [component/model licensing](HOW_IT_WORKS.md#license).
 - Local inference does not mean every feature is offline. Downloads, updates, remote tools and user-enabled
   network access have separate behavior. Use [SAFETY.md](SAFETY.md) for privacy and network claims.
@@ -57,7 +57,7 @@ on some memory tiers. Read its plan and select the intended family explicitly.
 ## Quantization and variant index
 
 Rows follow the recommendation order. Family selectors are those documented in this checkout; confirm them
-with the installed release's `strata launch --help` and a plan before a download.
+with the installed release's `speedy launch --help` and a plan before a download.
 
 | Parent model | Provider / variant | Family selector | Quantizations or packs |
 | --- | --- | --- | --- |
@@ -100,9 +100,9 @@ Default local server address: `http://127.0.0.1:8080`. The configured port and a
 | Anthropic Messages | `http://127.0.0.1:8080` | `POST /v1/messages` |
 
 Use the actual configured API key when authentication is enabled. See [API details](DETAILS.md#using-it).
-The [connection registry](../strata_cli/launch/harness.py) supplies these adapters:
+The [connection registry](../speedy_cli/launch/harness.py) supplies these adapters:
 
-| Tool | `strata connect` identifier |
+| Tool | `speedy connect` identifier |
 | --- | --- |
 | Claude Code | `claude-code` |
 | Codex CLI | `codex` |
@@ -111,12 +111,12 @@ The [connection registry](../strata_cli/launch/harness.py) supplies these adapte
 | pi.dev | `pi` |
 | Hermes Agent | `hermes` |
 | OpenClaw | `openclaw` |
-| DeepSeek Harness, built into the Strata app | `deepseek-harness` |
+| DeepSeek Harness, built into the Speedy app | `deepseek-harness` |
 
-`strata connect` lists adapters. `strata connect <identifier>` prints settings;
-`strata connect <identifier> --check --output json` sends a prompt and a tool call and reports their outcomes.
+`speedy connect` lists adapters. `speedy connect <identifier>` prints settings;
+`speedy connect <identifier> --check --output json` sends a prompt and a tool call and reports their outcomes.
 Do not mistake printed configuration or an older tested version for a successful check of the current setup.
-See [connection instructions and limits](TERMINAL_LAUNCH.md#connect-your-apps-strata-connect).
+See [connection instructions and limits](TERMINAL_LAUNCH.md#connect-your-apps-speedy-connect).
 
 ## Evidence and publishing
 

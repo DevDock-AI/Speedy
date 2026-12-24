@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -96,6 +97,8 @@ def main() -> int:
                 for kind in pr.KINDS_OF_OS[osname]:
                     out = Path(tmp) / f"{osname}-{fam}-{kind}"
                     out.mkdir()
+                    for f in ("LICENSE", "NOTICE"):        # the texts come from the tested tree: the scripts' own checkout has none
+                        shutil.copy(ROOT / f, out)
                     cmd = [sys.executable, str(HERE / "package_release.py"), "--kind", kind, "--os", osname,
                            "--fam", fam, "--tag", tag, "--llama", sq.QWEN4_LLAMA_CPP_COMMIT, "--stub", "--root", str(out), "--out", str(out)]
                     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -106,7 +109,7 @@ def main() -> int:
                     with zipfile.ZipFile(zpath) as z:
                         names = set(z.namelist())
                         for i in z.infolist():
-                            if i.filename != "BUILD.json":
+                            if i.filename not in ("BUILD.json", "LICENSES.txt"):
                                 check((i.external_attr >> 16) & 0o111 == 0o111 and i.create_system == 3,
                                       f"{zpath.name}: {i.filename} has no Unix exec bit")
                         meta = json.loads(z.read("BUILD.json"))
@@ -118,14 +121,14 @@ def main() -> int:
                         want = setup.prebuilt_asset({"archs": [arch]})
                         q4 = sq.RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam).rsplit("/", 1)[1]
                         check(q4 == want, f"setup_qwen4 downloads {q4} but setup.py downloads {want}")
-                        needed = {"strata", "strata-vision-qwen4"}
+                        needed = {"speedy", "speedy-vision-qwen4"}
                         check(meta.get("one") is True and meta.get("engines") == pr.ONE_ENGINES, f"{zpath.name}: BUILD.json {meta}")
                     elif kind == "qwen4":
                         want = sq.RELEASE_URL.format(version=SPEEDY_VERSION, fam=fam).rsplit("/", 1)[1]
-                        needed = {"strata-qwen4" + exe, "strata-vision-qwen4" + exe}   # what setup_qwen4.prebuilt extracts
+                        needed = {"speedy-qwen4" + exe, "speedy-vision-qwen4" + exe}   # what setup_qwen4.prebuilt extracts
                     else:
                         want = setup.prebuilt_asset({"archs": [arch]})
-                        needed = {"strata" + exe}
+                        needed = {"speedy" + exe}
                     check(zpath.name == want, f"release builds {zpath.name} but the installer downloads {want}")
                     check(needed <= names, f"{zpath.name} lacks {sorted(needed - names)} (the installer extracts them)")
 

@@ -160,7 +160,7 @@ void ref_mx8(const Luts& L, const uint8_t* w, const uint8_t* sc, const float* x,
 }  // namespace
 
 int main() {
-    using namespace strata::ink;
+    using namespace speedy::ink;
     const bool has2 = host_avx2::available();
     const bool has5 = host_avx512::available();
     std::printf("ink_host_simd_test: avx2 %s, avx512 %s\n", has2 ? "yes" : "no (skipped)", has5 ? "yes" : "no (skipped)");

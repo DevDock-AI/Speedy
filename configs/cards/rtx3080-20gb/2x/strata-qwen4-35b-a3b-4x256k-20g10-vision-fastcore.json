@@ -1,0 +1,68 @@
+{
+  "exe": "<SPEEDY_DIR>/build-qwen4/speedy",
+  "args": [
+    "--engine",
+    "fastcore",
+    "--model",
+    "<MODELS_DIR>/qwen4-35b-a3b/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+    "--max-context",
+    "1048576",
+    "--drafter",
+    "<MODELS_DIR>/qwen4-35b-a3b/dflash2/model.safetensors",
+    "--batch",
+    "4",
+    "--chat-context",
+    "262144"
+  ],
+  "cwd": "<SPEEDY_DIR>",
+  "serve_dir": "<SPEEDY_DIR>",
+  "tokenizer": "<MODELS_DIR>/qwen4-35b-a3b/pack-ud-q4kxl/tokenizer",
+  "model_name": "qwen4-35b-a3b",
+  "log": "<LOG_DIR>/speedy-qwen4-35b-a3b-4x256k-20g10-fastcore.log",
+  "lib_dirs": [
+    "/usr/local/cuda/lib64"
+  ],
+  "port": 8080,
+  "host": "127.0.0.1",
+  "gpu": 0,
+  "gpus_asked": true,
+  "sampling": {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0,
+    "presence_penalty": 0.0
+  },
+  "env": {
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+    "CUDA_VISIBLE_DEVICES": "<GPU1_UUID>,<GPU2_UUID>",
+    "SPEEDY_UNDECLARED_TOOL_CALLS": "call",
+    "SPEEDY_TOOLCALL_REPAIR": "1",
+    "SPEEDY_TOOLCALL_CONSTRAIN": "1",
+    "SPEEDY_REPEAT_WARN": "1",
+    "SPEEDY_LOOP_BREAKER": "1",
+    "SPEEDY_LOOP_BREAKER_FLOOR": "0",
+    "SPEEDY_TOOL_STEP_THINK_CAP": "6144",
+    "SPEEDY_THINK_FENCE": "1",
+    "SPEEDY_TOOL_UNION_TYPES": "1",
+    "SPEEDY_QWEN4_SEGMENT_TOK": "1",
+    "SPEEDY_QWEN4_TAG_IDS": "1",
+    "SPEEDY_ENGINE_DIED_RETRY": "1",
+    "SPEEDY_FC_AUX": "<SPEEDY_DIR>/data/qwen4",
+    "SPEEDY_FC_CKPT_TURN": "0",
+    "SPEEDY_FC_IDX_ROWS": "512",
+    "SPEEDY_FC_EXPERT_BITS": "6",
+    "SPEEDY_FC_CKPT_TAIL_SNAP": "1"
+  },
+  "reasoning_budget_tokens": 4096,
+  "fit_max_tokens": true,
+  "reasoning_close_retry": true,
+  "repeat_stop_tokens": 256,
+  "vision": {
+    "exe": "<SPEEDY_DIR>/build-vision-qwen4/bin/speedy-vision",
+    "mmproj": "<MODELS_DIR>/qwen4-35b-a3b/mmproj/mmproj-F16.gguf",
+    "model": "<MODELS_DIR>/qwen4-35b-a3b/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+    "threads": 32
+  },
+  "tool_name_constraint": true
+}

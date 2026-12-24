@@ -5,7 +5,7 @@
 // the experts in.  Maya streams them in slot order - each layer's VRAM slots, then the RAM tier round-robin over the
 // layers - 8 experts a batch whose 24 slices 8 threads read at once, and in a parallel split load every part does so
 // at the same time.  From a single hard disk that is a seek every slice: the test PC's USB disk gave 39 MB/s, 201 GB in
-// 89 min (bench/results/strata/volta3-bringup.md).  MAYA_GLM_WARM_SEQ (on by default for glm-dsa, off for Flash):
+// 89 min (bench/results/speedy/volta3-bringup.md).  MAYA_GLM_WARM_SEQ (on by default for glm-dsa, off for Flash):
 //   * the jobs sorted by where each expert starts in the pack (shard, then offset: a layer's experts in id order);
 //   * each batch's slices read in file order, one after another, on the warming thread (about 3 contiguous runs a
 //     batch: gate, up and down of 8 neighbouring experts);

@@ -1,4 +1,4 @@
-// A stand-in for the Strata server for tests of the served web page (serve/web): it serves the page's own files and
+// A stand-in for the Speedy server for tests of the served web page (serve/web): it serves the page's own files and
 // answers the few calls the page makes with scripted text. No model, no GPU, no Python. Used by browser_test.mjs and shots.mjs.
 //
 //   import { startMock } from "./mock.mjs";
@@ -49,7 +49,7 @@ export async function startMock({ port = 0, root = WEB, loaded = true, csp = tru
       if (p === "") return file(res, path.join(root, "index.html"), undefined, csp && PAGE_CSP ? { "Content-Security-Policy": PAGE_CSP } : {});
       if (p.startsWith("/web/")) return file(res, path.join(root, p.slice(5)), root);
       if (p.startsWith("/fonts/")) return file(res, path.join(root, "fonts", p.slice(7)), root);
-      if (p === "/health") return json(200, { status: "ok", max_context: 32768, model: "Mock-Model", images: true, image_generation: false, loaded: state.loaded, service: "strata" });
+      if (p === "/health") return json(200, { status: "ok", max_context: 32768, model: "Mock-Model", images: true, image_generation: false, loaded: state.loaded, service: "speedy" });
       if (p === "/metrics") return json(200, metrics(state));
       if (p === "/mcp") return json(200, { servers: [], tools: 0 });
       if (p === "/settings") return json(200, { shared: false, defaults: null });
@@ -85,9 +85,9 @@ export async function startMock({ port = 0, root = WEB, loaded = true, csp = tru
     else if (text.includes("#tool")) {
       await say("Let me look that up. ", 5);
       const id = "call-1";
-      send({ strata_mcp: { event: "call", id, name: "fs__read", server: "fs", tool: "read", arguments: { path: "notes.txt" }, round: 0 } });
+      send({ speedy_mcp: { event: "call", id, name: "fs__read", server: "fs", tool: "read", arguments: { path: "notes.txt" }, round: 0 } });
       await sleep(900);
-      send({ strata_mcp: { event: "result", id, text: "The file says hello.", ok: true, chars: 20, ms: 900 } });
+      send({ speedy_mcp: { event: "result", id, text: "The file says hello.", ok: true, chars: 20, ms: 900 } });
       await say("The file says hello.", 5);
     } else await say(`Mock answer ${state.answers}.`, 5);
     if (!closed) {

@@ -1,6 +1,6 @@
 {
  "arch": "inkling2_loop",
- "exe": "<SPEEDY_DIR>/build-inkling/strata-inkling",
+ "exe": "<SPEEDY_DIR>/build-inkling/speedy-inkling",
  "args": [
   "--serve",
   "--native",
@@ -37,14 +37,14 @@
  "env": {
   "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
   "CUDA_VISIBLE_DEVICES": "<GPU1_UUID>,<GPU2_UUID>",
-  "STRATA_INK_EP2_LEAN": "1",
-  "STRATA_INK_EP2_GRAPH": "1",
-  "STRATA_INK_FLASH_PF_SM80": "1",
-  "STRATA_INK_M_INVARIANT": "1",
-  "STRATA_INK_HEAD_CACHE": "1",
-  "STRATA_INK_Q8X_ONCE": "1",
-  "STRATA_INK_ATTN_GLUE": "1",
-  "STRATA_INK_EP2_HEAD_SPLIT": "1"
+  "SPEEDY_INK_EP2_LEAN": "1",
+  "SPEEDY_INK_EP2_GRAPH": "1",
+  "SPEEDY_INK_FLASH_PF_SM80": "1",
+  "SPEEDY_INK_M_INVARIANT": "1",
+  "SPEEDY_INK_HEAD_CACHE": "1",
+  "SPEEDY_INK_Q8X_ONCE": "1",
+  "SPEEDY_INK_ATTN_GLUE": "1",
+  "SPEEDY_INK_EP2_HEAD_SPLIT": "1"
  },
  "lib_dirs": [
   "<SPEEDY_DIR>/build-inkling",

@@ -116,7 +116,7 @@ class FakeEngine:
 
     def __init__(self, elastic=False):
         self.up, self.calls, self.info = True, [], {"vram_elastic": elastic}
-        self.spawn = (["strata"], ["--vram-elastic"] if elastic else [])
+        self.spawn = (["speedy"], ["--vram-elastic"] if elastic else [])
         self.unloaded = False
 
     def alive(self):
@@ -275,9 +275,9 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(pngs, [fake_sd_cli.png(512, 768, 11, "a red fox"), fake_sd_cli.png(512, 768, 12, "a red fox")])
         self.assertEqual([x["seed"] for x in body["data"]], [11, 12])
         self.assertEqual(body["size"], "512x768")
-        self.assertEqual(body["strata"]["steps"], 8)
-        self.assertEqual(body["strata"]["sampling_s"], 0.08)
-        self.assertEqual(body["strata"]["gpu_policy"], "keep")
+        self.assertEqual(body["speedy"]["steps"], 8)
+        self.assertEqual(body["speedy"]["sampling_s"], 0.08)
+        self.assertEqual(body["speedy"]["gpu_policy"], "keep")
         self.assertEqual(self.svc.images.totals["images"], 2)
         self.assertEqual([p.name for p in Path(self.svc.images.dir).iterdir()], [])   # nothing left behind
 

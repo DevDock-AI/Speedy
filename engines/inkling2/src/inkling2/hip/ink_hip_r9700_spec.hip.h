@@ -5,7 +5,7 @@
 //   - On-GPU Multi-Branch Lossless Stochastic Tree Verification (temperature > 0, top_k/top_p/min_p, 64 B D2H!)
 //   - Exact MT=16 Unembed Argmax & Top-128 Batch Extractor
 //   - Host PLD (Prompt Lookup Decoding) Suffix Matcher & Tool-Call Spine Builder
-// Strictly opt-in under STRATA_INK_R9700=1; zero modifications to existing WinPath8/TreeMetaDev.
+// Strictly opt-in under SPEEDY_INK_R9700=1; zero modifications to existing WinPath8/TreeMetaDev.
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
 #pragma once
 
@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace strata::inkling2::hip::r9700 {
+namespace speedy::inkling2::hip::r9700 {
 
 // =================================================================================================
 // 1. WinPath16 (M=16 exact Wave32 WMMA tile -> up to 16 emitted tokens per verify step!)
@@ -624,4 +624,4 @@ struct PldHistory {
     }
 };
 
-}  // namespace strata::inkling2::hip::r9700
+}  // namespace speedy::inkling2::hip::r9700

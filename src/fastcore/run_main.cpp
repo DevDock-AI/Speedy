@@ -1,0 +1,1549 @@
+#include <optional>
+#include <condition_variable>
+#include <mutex>
+#include "speedy/fastcore/weights_gguf.h"
+#include "speedy/fastcore/env.h"
+#include "speedy/fastcore/os.hpp"
+#include "speedy/fastcore/ngram_ahead.h"
+#include "speedy/fastcore/disk_tier.h"  // 
+#include "speedy/fastcore/drv_gate.h"   // fc_drv::Step around forwards
+#include "speedy/fastcore/host_mem.h"
+#include <cuda_profiler_api.h>
+// fastcore: load Qwen3.8-Flash-Next (fastcore INT4 checkpoint) on 2 to 4 GPUs (TP; 4: opt-in), run a prompt and greedy decode.
+//   fastcore [--model DIR] [--dev 0,1,2] [--ctx 262144] [--w 176,160,176] --ids 1,2,3 [--gen 16] [--logits out.bin]
+//   (--w: expert-group weights per GPU, default 176,160,176 on 3 GPUs, equal on 2)
+#include <cstdint>
+
+#include <algorithm>
+#include <cmath>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <atomic>
+#include <functional>
+#include <vector>
+
+#include "speedy/fastcore/gpu_guard.h"
+#include "speedy/fastcore/core.hpp"
+#include "speedy/fastcore/stages.h"
+#include "speedy/fastcore/card_probe.h"
+#include "speedy/fastcore/json.h"
+#include "speedy/fastcore/side_files.h"
+
+using namespace speedy::fastcore;
+
+static std::vector<std::string> split(const std::string& s, char c) {
+    std::vector<std::string> v;
+    std::string cur;
+    for (char ch : s) {
+        if (ch == c) { v.push_back(cur); cur.clear(); }
+        else cur += ch;
+    }
+    if (!cur.empty()) v.push_back(cur);
+    return v;
+}
+
+// 16 n-gram embedding rows (bigram heads 0..7, trigram heads 8..15) of token t of the history h -> out[2560]
+static void ngram_row(const HostTables& ht, const std::vector<int>& h, int t, bf16* out) {
+    // shifted tokens within the EOS-delimited segment (previous EOS excluded from the current position)
+    // shifted token s is used iff no EOS sits in [t - s, t - 1] (the previous EOS ends the segment): only the two
+    // previous positions decide (prefill-r4: the scan back to the last EOS was O(t) per token, O(n^2) per prompt:
+    // 100K prompt 14 -> 60 ms of host time per 4K batch, serial with the GPU)
+    long long sh[3];
+    sh[0] = h[t];
+    sh[1] = (t >= 1 && h[t - 1] != EOS) ? h[t - 1] : EOS;
+    sh[2] = (t >= 2 && h[t - 1] != EOS && h[t - 2] != EOS) ? h[t - 2] : EOS;
+    auto mul = [](long long a, long long b) { return (long long)((unsigned long long)a * (unsigned long long)b); };
+    long long big = mul(sh[0], ht.mult[0]) ^ mul(sh[1], ht.mult[1]);
+    long long tri = big ^ mul(sh[2], ht.mult[2]);
+    for (int k = 0; k < PLE_HEADS; k++) {
+        const long long mixed = k < 8 ? big : tri;
+        long long r = mixed % ht.vsz[k];
+        if (r < 0) r += ht.vsz[k];
+        const long long row = r + ht.voff[k];
+        ht.row(row, out + k * PLE_DIM);
+    }
+}
+
+// rows t0 .. t0 + m - 1 of the n-gram embedding (PLE input) in parallel: host reads of the n-gram table, serial with
+// the GPU between prefill batches (prefill-r4)
+// (persistent workers, ngram_ahead.h)
+static void ngram_rows(const HostTables& ht, const std::vector<int>& h, int t0, int m, bf16* out,
+                       const std::atomic<bool>* cancel = nullptr) {
+    flash_ng::rows_par(h, t0, m, (unsigned short*)out, H, [&ht](const std::vector<int>& hh, int t, unsigned short* o) { ngram_row(ht, hh, t, (bf16*)o); },
+                       cancel);
+}
+
+// ---------------------------------------------------------------- pipeline-parallel modes (SPEEDY_FC_PAR, fc_stages.h)
+struct PpSetup {
+    fc_stages::Par par = fc_stages::Par::TP;
+    std::vector<int> bounds;          // stage layer bounds
+    std::vector<CardCore*> S;           // stage workers (one per card)
+    bool views = false;               // mode A: shared expert views (stages on the TP cards hold no expert set)
+    PpEngine* pp = nullptr;
+    int mb = 0;                       // prefill micro-batch rows
+    bool pptp = false;                // SPEEDY_FC_PAR=pptp: mode B with TP groups as stages (S: every rank, stage by stage)
+    std::vector<std::vector<int>> groups;
+    int nst = 0;                      // stages
+};
+int run_main(int argc, char** argv) {
+    std::string ids_file, cold_file = "default";
+    std::string model = "models/Qwen3.8-Flash-Next-QE-INT4", ids_s, logits_path, devs_s, w_s;
+    int gen = 16, ctx = 262144, kdraft = 0;
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        auto nxt = [&]() { return std::string(argv[++i]); };
+        if (a == "--model") model = nxt();
+        else if (a == "--ids") {
+            ids_s = nxt();
+            if (!ids_s.empty() && ids_s[0] == '@') {  // --ids @file: comma-separated ids from a file (long prompts)
+                FILE* f = fopen(ids_s.c_str() + 1, "r");
+                if (!f) { fprintf(stderr, "cannot open %s\n", ids_s.c_str() + 1); return 1; }
+                std::string all;
+                char buf[65536];
+                size_t n;
+                while ((n = fread(buf, 1, sizeof(buf), f)) > 0) all.append(buf, n);
+                fclose(f);
+                while (!all.empty() && (all.back() == '\n' || all.back() == ' ')) all.pop_back();
+                ids_s = all;
+            }
+        }
+        else if (a == "--gen") gen = std::stoi(nxt());
+        else if (a == "--ctx") ctx = std::stoi(nxt());
+        else if (a == "--dev") devs_s = nxt();
+        else if (a == "--w") w_s = nxt();
+        else if (a == "--logits") logits_path = nxt();
+        else if (a == "--k") kdraft = std::stoi(nxt());
+        else if (a == "--ids-file") ids_file = nxt();
+        else if (a == "--cold") cold_file = nxt();
+    }
+    std::vector<int> devs, prompt;
+    if (devs_s.empty()) {  // default: every visible GPU (CUDA_VISIBLE_DEVICES), at most 3
+        int n = 0;
+        CUDA_CHECK(cudaGetDeviceCount(&n));
+        for (int i = 0; i < std::min(n, 3); i++) devs_s += (i ? "," : "") + std::to_string(i);
+    }
+    for (auto& x : split(devs_s, ',')) devs.push_back(std::stoi(x));
+    {  // one fastcore process per GPU (gpu_guard.h)
+        const std::string busy = fc_gpu_guard::acquire(devs);
+        if (!busy.empty()) { fprintf(stderr, "fastcore: %s\n", busy.c_str()); return 3; }
+    }
+    for (auto& x : split(ids_s, ',')) prompt.push_back(std::stoi(x));
+    // token ids out of the vocabulary read past the embedding table (k_embed: Xid 13 / illegal address:
+    // two id files joined without a separator gave 198248045)
+    for (size_t i = 0; i < prompt.size(); i++)
+        if (prompt[i] < 0 || prompt[i] >= VOCAB) {
+            fprintf(stderr, "fastcore: prompt token %zu is %d, outside the vocabulary [0, %d)\n", i, prompt[i], VOCAB);
+            return 1;
+        }
+    std::vector<double> wts;
+    for (auto& x : split(w_s, ',')) wts.push_back(std::stod(x));
+    if (wts.empty()) wts = default_group_weights((int)devs.size());
+    std::vector<std::vector<int>> prompts_all;  // --ids-file: one prompt per line (plain greedy, for statistics)
+    if (!ids_file.empty()) {
+        FILE* f = fopen(ids_file.c_str(), "r");
+        std::string line;
+        while (fc_os::line_read(f, line)) {
+            std::vector<int> pv;
+            for (auto& x : split(line, ',')) if (!x.empty() && x != "\n") pv.push_back(std::stoi(x));
+            if (!pv.empty()) prompts_all.push_back(pv);
+        }
+        fclose(f);
+        if (!prompts_all.empty()) prompt = prompts_all[0];
+    }
+    if (prompt.empty()) { fprintf(stderr, "--ids required\n"); return 1; }
+    (void)kv4_mode();  // the KV format (SPEEDY_FC_KV_BITS) before any plan sizes the pool
+    // SPEEDY_FC_PAR (pp_plan.h): tp (default) | pp_prefill (mode A: pipelined prefill, TP decode on the first SPEEDY_FC_PP_TP
+    // cards, default min(cards, 3)) | pp (mode B: pipelined prefill and decode over every card)
+    PpSetup pps;
+    {
+        std::string err;
+        if (!fc_stages::parse_par(env_str("SPEEDY_FC_PAR"), &pps.par, &err)) { fprintf(stderr, "fastcore: %s\n", err.c_str()); return 1; }
+        if (pps.par == fc_stages::Par::AUTO) {  // (the boot-time pick is the server's: fastcore measures one mode at a time)
+            fprintf(stderr, "fastcore: SPEEDY_FC_PAR=auto: tp (fastcore runs the mode it is given; the pick is the server's)\n");
+            pps.par = fc_stages::Par::TP;
+        }
+        if (pps.par == fc_stages::Par::PPTP) {  // PP x TP: mode B over TP groups (SPEEDY_FC_PP_MAP / SPEEDY_FC_PP_TP)
+            pps.groups = pptp_groups(devs, &err);
+            if (pps.groups.empty()) { fprintf(stderr, "fastcore: %s\n", err.c_str()); return 1; }
+            pps.pptp = true;
+            pps.par = fc_stages::Par::PP;
+        }
+    }
+    const int ncards = devs.size();
+    pps.nst = pps.pptp ? (int)pps.groups.size() : ncards;
+    const bool box = box_report_wanted(devs, pps.pptp);
+    if (box) fputs(box_report(devs).c_str(), stderr);
+    int ng = ncards;  // tensor-parallel ranks
+    // [q4cp] SPEEDY_FC_CP=1 on 2 cards: two one-card workers (full model each), the prompt's batches alternate between them,
+    // decode on the first card (which runs the prompt's last batch)
+    // SPEEDY_FC_CP=2 (, D3): TP2 ranks as usual + on each card a one-card C worker with views of its TP rank's expert
+    // half (the peer half staged per batch from the peer rank's VRAM); SPEEDY_FC_CP_HOLD_GB kept free for it during the TP load
+    const int cpmode = ncards == 2 && pps.par == fc_stages::Par::TP ? env_int("SPEEDY_FC_CP", 0) : 0;
+    // (pf2c review L4, pf2c2 review M2: the C workers need the one-rank trunk; both builds)
+    if (cpmode) {
+        const char* off = CardCore::pf1r_env_off();
+        CHECK(!off, "fastcore: SPEEDY_FC_CP=%d needs the one-rank prefill trunk, which %s disables", cpmode, off ? off : "");
+    }
+    const bool cpm = cpmode == 1;
+    if (cpm) { ng = 1; wts = default_group_weights(1); }
+    CardCore* Wc = nullptr;
+    CardCore* Ca = nullptr;  // the context-parallel pair (mode 1: W[0] + Wc; mode 2: the C workers on GPU0 / GPU2)
+    CardCore* Cb = nullptr;
+    std::vector<void*> cp_holds;
+    if (pps.par != fc_stages::Par::TP) {
+        if (ncards < 2) { fprintf(stderr, "fastcore: SPEEDY_FC_PAR=%s needs at least 2 cards\n", fc_stages::par_name(pps.par)); return 1; }
+        if (!prompts_all.empty() && prompts_all.size() > 1) { fprintf(stderr, "fastcore: SPEEDY_FC_PAR=pp / pp_prefill: --ids-file is not supported\n"); return 1; }
+        if (env_int("SPEEDY_FC_LOOKUP", 0) && pps.par == fc_stages::Par::PP) { fprintf(stderr, "fastcore: SPEEDY_FC_PAR=pp: SPEEDY_FC_LOOKUP (device lookup drafts) is not supported\n"); return 1; }
+        ng = pps.par == fc_stages::Par::PP ? 0 : std::min(ncards, env_int("SPEEDY_FC_PP_TP", std::min(ncards, 3)));
+        if (pps.par == fc_stages::Par::PP_PREFILL && (ng < 2 || ng > 3)) {
+            fprintf(stderr, "fastcore: SPEEDY_FC_PAR=pp_prefill: the TP decode runs on 2 or 3 cards (SPEEDY_FC_PP_TP=%d)\n", ng);
+            return 1;
+        }
+        // mode A: the stages on the TP cards view the TP ranks' expert groups (SPEEDY_FC_PP_VIEWS, default 1: no second
+        // expert set, CardCore::set_views); SPEEDY_FC_PP_VIEWS=0 loads the stages' own weights (two sets)
+        pps.views = pps.par == fc_stages::Par::PP_PREFILL && env_int("SPEEDY_FC_PP_VIEWS", 1) != 0;
+        if (pps.par == fc_stages::Par::PP_PREFILL && !pps.views) {
+            // without views mode A keeps the prefill stages' own weight set next to the TP ranks. Below ~58 GB per TP card most of that set is host-backed and staged per micro-batch (2 x 24 GB:
+            // ~49 GB per card), so the mode is refused there; SPEEDY_FC_PP_A_FORCE=1 overrides (tests)
+            const double min_gb = env_double("SPEEDY_FC_PP_A_MIN_GB", 58.0);
+            for (int r = 0; r < ng; r++) {
+                cudaDeviceProp pr;
+                CUDA_CHECK(cudaGetDeviceProperties(&pr, devs[r]));
+                const double gb = pr.totalGlobalMem / 1e9;
+                if (gb < min_gb && !env_int("SPEEDY_FC_PP_A_FORCE", 0)) {
+                    fprintf(stderr, "fastcore: SPEEDY_FC_PAR=pp_prefill needs >= %.0f GB per TP card (GPU%d has %.1f GB): the prefill stages hold "
+                            "their own weights next to the TP ranks, and on smaller cards most of them would be read from host RAM every "
+                            "micro-batch. Use SPEEDY_FC_PAR=pp (mode B) or tp; SPEEDY_FC_PP_A_FORCE=1 runs it anyway (correctness tests)\n",
+                            min_gb, devs[r], gb);
+                    return 1;
+                }
+            }
+        }
+        if (ng > 0 && (int)wts.size() != ng) {
+            if (!w_s.empty()) printf("note: --w has %zu weights, the TP decode runs on %d cards: default weights used\n", wts.size(), ng);
+            wts = default_group_weights(ng);
+        }
+    }
+    auto t0 = std::chrono::steady_clock::now();
+    auto secs = [&]() { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+
+    SafeTensors st;
+    if (!open_model(st, model, "fastcore: ")) { fprintf(stderr, "fastcore: cannot open %s\n", model.c_str()); return 1; }
+    if (const std::string bad = ckpt_dims_mismatch(st); !bad.empty()) { fprintf(stderr, "fastcore: %s\n", bad.c_str()); return 1; }
+    ckpt_format_init(st);  // the group size (INT6 checkpoint) before anything is sized
+    fc_stages::ckpt_nf4() = fc_stages::ckpt_nf4_of(st) || (ckpt_int6(st) && st.has("model.language_model.layers.0.mlp.shared_expert.gate_proj.weight"));  // plan bytes (NF4 / kf tag on any layer, INT6)
+    fc_stages::ckpt_grp_bytes() = (double)g_grp_bytes;  // one source (core.hpp GRP_BYTES4 / GRP_BYTES6)
+    {  // the decision of fc_create (fc_stages::small_vram_pick, review L6); fastcore keeps --ctx as given
+        const bool q4 = shape::Built::kSmallCards;
+        g_small_card() = false;
+        g_small_dfl() = false;
+        g_slots_pick() = 0;
+        test_vram_log("", stdout);  // (review L6: every card's size, ignored entries named)
+        // (two cards: the smaller card's size and free memory decide; plain TP2 only. 
+        // (review N3) the Flash-Next build skips the per-card reads: the mode is Qwen4-only)
+        std::vector<double> tots, frs;
+        if (q4)
+            for (size_t i = 0; i < devs.size(); i++) {
+                cudaDeviceProp pr{};
+                size_t fd = 0, td = 0;
+                int cur = 0;
+                const bool okp = cudaGetDeviceProperties(&pr, devs[i]) == cudaSuccess;
+                if (cudaGetDevice(&cur) == cudaSuccess && cudaSetDevice(devs[i]) == cudaSuccess && cudaMemGetInfo(&fd, &td) == cudaSuccess) (void)cudaSetDevice(cur);
+                (void)cudaGetLastError();
+                tots.push_back(vram_total_for_mode(okp ? (double)pr.totalGlobalMem : 0.0, (int)i));
+                frs.push_back((double)fd);
+            }
+        const int ism = tots.empty() ? 0 : fc_stages::smaller_card(tots);
+        const double tot = tots.empty() ? 0.0 : tots[ism];
+        const double f = frs.empty() ? 0.0 : *std::min_element(frs.begin(), frs.end());
+        const bool plain_tp = pps.par == fc_stages::Par::TP && cpmode == 0;
+        const fc_stages::SmallPick sp = fc_stages::small_vram_pick(q4, env_int("SPEEDY_FC_SMALL_VRAM", 1) != 0, (int)devs.size(), kv_ram_mode(), tot,
+                                                                 f, ctx, env_set("SPEEDY_FC_MAX_SEQS") ? env_int("SPEEDY_FC_MAX_SEQS", 16) : 0, plain_tp);
+        if (sp.on) {
+            g_small_card() = true;
+            g_small_dfl() = sp.dflash;
+            g_slots_pick() = sp.slots;
+            std::string who;  // (review L5: every card)
+            for (size_t i = 0; i < devs.size(); i++) {
+                char b[96];
+                snprintf(b, sizeof b, "%sGPU%d %.1f GiB (%.1f GiB free)", i ? ", " : "", devs[i], tots[i] / 1073741824.0, frs[i] / 1073741824.0);
+                who += b;
+            }
+            const int S = std::clamp(max_seqs_env(), 1, kMaxSlots);
+            // ((review N4) the drafter: the pair's default or SPEEDY_FC_DFLASH)
+            const bool dfl = env_int("SPEEDY_FC_DFLASH", dfl_default()) != 0;
+            printf("small-VRAM mode: %s%s, %d sequence slots, %s, expert cache decay %g / %d copies\n", devs.size() == 2 ? "TP2, " : "",
+                   who.c_str(), S, dfl ? (env_set("SPEEDY_FC_DFLASH") ? "DFlash2 (SPEEDY_FC_DFLASH=1)" : "DFlash2 (the pair's default)")
+                                       : (env_set("SPEEDY_FC_DFLASH") ? "MTP drafts (SPEEDY_FC_DFLASH=0)" : "MTP drafts (default)"),
+                   env_double("SPEEDY_FC_EC_DECAY", 0.99), env_int("SPEEDY_FC_EC_COPIES", 64));
+            // (review M2) the mixed pair's expert split, as fc_create (--w sets it; SPEEDY_FC_SMALL_SPLIT=0: even)
+            if (devs.size() == 2 && w_s.empty() && env_int("SPEEDY_FC_SMALL_SPLIT", 1) != 0) {
+                const double fixed = fc_stages::small_need(S, std::min<long long>(ctx, 32768), 0, 2);
+                const std::vector<double> w = fc_stages::small_split(tots, frs, fixed);
+                if (!w.empty()) {
+                    wts = w;
+                    printf("small-VRAM mode, mixed pair: expert groups %.0f %% on GPU%d / %.0f %% on GPU%d (room %.1f / %.1f GB; SPEEDY_FC_SMALL_SPLIT=0: even)\n",
+                           w[0] * 100, devs[0], w[1] * 100, devs[1],
+                           std::max(0.0, frs[0] - fixed) / 1e9, std::max(0.0, frs[1] - fixed) / 1e9);
+                }
+            }
+        } else if (env_set("SPEEDY_FC_SMALL_VRAM") || test_vram_any()) {
+            printf("small-VRAM mode off: %s; SPEEDY_FC_SMALL_VRAM / SPEEDY_FC_TEST_VRAM_GB have no effect\n", sp.why);
+        }
+    }
+    SafeTensors mst;  // MTP: BF16 dense parts + the INT4 experts
+    bool use_mtp = kdraft > 0;
+    if (use_mtp) {
+        open_model_mtp(mst, model);
+        open_mtp_ft(mst, model);
+    }
+    HostTables ht;
+    // INT8 n-gram table when the model directory has it, else a low-bit copy when that is the only one
+    // (SPEEDY_FC_NGRAM=bf16 / int8 / q6 / q5 / q4g32 forces one)
+    const char* ngv = env_str("SPEEDY_FC_NGRAM");
+    const int ngf = ngram_fmt_env(ngv, [&](int f) {
+        return st.has("model.language_model.layers.1.ple.ple_embedding." + ngram_tensor(f, 0));
+    });
+    CHECK(ngf >= 0, "SPEEDY_FC_NGRAM=%s: use bf16, int8, q6, q5 or q4g32", ngv ? ngv : "");
+    CHECK(st.has("model.language_model.layers.1.ple.ple_embedding." + ngram_tensor(ngf, 0)), "%s",
+          ngram_missing_msg(ngv, ngf).c_str());
+    const bool ng8 = ngf != NG_BF16;
+    ht.ngfmt = ngf;
+    ht.ngrb = ngram_row_bytes(ngf);
+    {
+        const TensorInfo& emb = st.get("model.language_model.embed_tokens.weight");
+        ht.embed = (const bf16*)pin_host(emb.data, emb.nbytes);
+        const std::string pe = "model.language_model.layers.1.ple.ple_embedding.";
+        for (int i = 0; i < 128; i++) {
+            const TensorInfo& t = st.get(pe + ngram_tensor(ngf, i));
+            const std::string se = ngram_shape_err(ngf, t.dtype, t.shape, NGRAM_ROWS);  // (as fc_create)
+            CHECK(se.empty(), "%s: %s", (pe + ngram_tensor(ngf, i)).c_str(), se.c_str());
+            if (ng8) ht.ngram8.push_back((const uint8_t*)t.data);
+            else ht.ngram.push_back((const bf16*)t.data);
+        }
+        if (ng8) ht.ngram8_file(st);  // (the mapping's file and offsets, for the disk tier's row reads)
+        memcpy(ht.mult, st.get(pe + "layer_multipliers").data, 24);
+        memcpy(ht.vsz, st.get(pe + "ngram_heads_vocab_sizes").data, 8 * PLE_HEADS);
+        memcpy(ht.voff, st.get(pe + "ngram_heads_offsets").data, 8 * PLE_HEADS);
+    }
+    printf("[%.1fs] tensors mapped, embed pinned\n", secs());
+    {  // the host plan's RAM tier for the cold experts (disk_tier.h, as fc_create; cold experts unbounded): the
+       // engine puts them on disk when they need more (SPEEDY_FC_DISK_TIER: 0 off, 1 on)
+        DiskTierCfg& c = disk_tier_config();
+        c.model_dir = model;
+        fc_disktier::In t;
+        t.total = (double)fc_hostmem::total();
+        t.avail = (double)fc_hostmem::available(true);
+        const fc_hostmem::CgroupMem cg = fc_hostmem::cgroup_mem();
+        t.cg_limit = cg.limit;
+        t.cg_anon = cg.anon;
+        if (env_set("FC_HOST_RESERVE_GB")) t.reserve = std::max(0.0, env_double("FC_HOST_RESERVE_GB", 0.0)) * 1e9;
+        if (env_set("FC_HOST_BASE_GB")) t.base = std::max(0.0, env_double("FC_HOST_BASE_GB", 0.0)) * 1e9;
+        t.fixed = (double)st.get("model.language_model.embed_tokens.weight").nbytes + (env_int("SPEEDY_FC_HEAD4R", 16) > 0 ? (double)VOCAB * H * 2 : 0.0);
+        const std::string pe = "model.language_model.layers.1.ple.ple_embedding.";
+        for (int i = 0; i < 128; i++)
+            t.ngram += (double)st.get(pe + ngram_tensor(ngf, i)).nbytes;
+        t.ngram_pinned = kdraft > 0 && env_int("SPEEDY_FC_NGRAM_PIN", 1) != 0;
+        // (review M2) the disk tier's n-gram row cache (table not pinned), before the RAM tier is sized
+        if (options().ngram_row_cache)
+            t.ngram_rowcache = fc_disktier::ngram_rowcache_bytes((size_t)std::max(0, options().ngram_row_cache_mb) << 20, ht.ngrb);
+        t.unit = (double)NGRP * (double)GRP_BYTES;
+        t.cold = 1e15;  // (unbounded: the tier the host can hold)
+        t.floor = (double)fc_disktier::floor_experts(NE, TOPK, 3LL * std::clamp(max_seqs_env(), 1, kMaxSlots)) * t.unit;
+        if (env_set("SPEEDY_FC_DISK_RAM_GB")) t.ram_cap = std::max(0.0, env_double("SPEEDY_FC_DISK_RAM_GB", 0.0)) * 1e9;
+        const fc_disktier::Out o = fc_disktier::plan(t);
+        c.plan_tier = o.tier;
+        c.plan_floor = t.floor;
+        printf("expert tiers: host RAM tier for the cold experts %.2f GB (%s; room %.2f GB, free now %.2f GB above the margin %.2f GB%s)\n",
+               o.tier / 1e9, o.bound.c_str(), o.room / 1e9, o.room_now / 1e9, o.margin / 1e9, cg.limit > 0 ? ", cgroup limit" : "");
+    }
+    NgramDev ngd{};
+    if (kdraft > 0) {  // n-gram table pinned + mapped for the device-side gather of the speculative step
+        uintptr_t lo = ~(uintptr_t)0, hi = 0;
+        auto tens = [&](int i) -> const TensorInfo& {
+            const std::string pe = "model.language_model.layers.1.ple.ple_embedding.";
+            return st.get(pe + ngram_tensor(ngf, i));
+        };
+        for (int i = 0; i < 128; i++) {
+            const TensorInfo& t = tens(i);
+            lo = std::min(lo, (uintptr_t)t.data);
+            hi = std::max(hi, (uintptr_t)t.data + t.nbytes);
+        }
+        // file-backed mappings cannot be registered: copied into page-locked THP memory (pin_host)
+        const size_t b = lo, e = hi;
+        size_t foff = 0;
+        const std::string fpath = st.file_of((const void*)b, &foff);
+        const bool pinned = env_int("SPEEDY_FC_NGRAM_PIN", 1);  // 0: file mapping (HMM)
+        if (!pinned && (env_int("SPEEDY_FC_NGRAM_RANDOM", 1)))  // random rows: no read-around
+            fc_os::map_ahead((void*)(b & ~(uintptr_t)4095), e - (b & ~(uintptr_t)4095), fc_os::Ahead::Random);
+        char* pin = !pinned ? (char*)b
+                  : fpath.empty() ? pin_host((const void*)b, e - b, 32, true) : pin_host_file(fpath, foff, e - b, (const void*)b);
+        for (int i = 0; i < 128; i++) {
+            const char* h = pin + ((uintptr_t)tens(i).data - b);  // host gathers from the pinned copy
+            void* dp = (void*)h;
+            if (pinned) CUDA_CHECK(cudaHostGetDevicePointer(&dp, (void*)h, 0));
+            if (ng8) { ngd.q8[i] = (const uint8_t*)dp; ht.ngram8[i] = (const uint8_t*)h; }
+            else { ngd.shard[i] = (const bf16*)dp; ht.ngram[i] = (const bf16*)h; }
+        }
+        ngd.is8 = ng8;
+        ngd.fmt = ngf;
+        memcpy(ngd.mult, ht.mult, sizeof(ngd.mult));
+        memcpy(ngd.vsz, ht.vsz, sizeof(ngd.vsz));
+        memcpy(ngd.voff, ht.voff, sizeof(ngd.voff));
+        printf("[%.1fs] n-gram table pinned (%.1f GB)\n", secs(), (e - b) / 1e9);
+    }
+    Comm comm{};
+    std::vector<Plan> plans;
+    if (ng > 0) {  // (SPEEDY_FC_PAR=pp: no tensor-parallel ranks)
+        set_card_ranks(std::vector<int>(devs.begin(), devs.begin() + ng));  // (a card listed twice: SM partitions)
+        comm = comm_create(ng, ARU_MAX * H, H);
+        const bool p2p = comm_enable_p2p(comm, devs.data());
+        printf("peer access: %s\n", p2p ? "yes" : "no");  // (the paths: the [comm] lines below)
+        comm_select_path(comm, devs.data(), "SPEEDY_FC_COMM", true);
+        {  // the host -> card link (expert staging): sizes the prefill batches on slow links (core.hpp probe_host_link)
+            const double g = probe_host_link(devs);
+            set_host_link_gbps(g);
+            fprintf(stderr, "[fastcore] host -> card link: %.1f GB/s (slowest card%s)\n", g, env_int("SPEEDY_FC_TEST_LINK_HOST", 0) ? ", emulated" : "");
+        }
+        plans = make_plan(ng, wts);
+    }
+    // MTP draft vocabulary: the most frequent tokens
+    const std::vector<int> draft_ids = fc_side::token_rank(model_aux(model, "token_rank.bin"), env_int("SPEEDY_FC_DRAFT_V", 65536), VOCAB);
+    fc_side::Lists cold;
+    if (cold_file == "default") cold_file = model_aux(model, "cold_experts.json");
+    if (cold_file != "none") cold = fc_side::cold_experts(cold_file, LAYERS, NE);
+    if (!cold.empty()) printf("cold experts: %zu per layer in host memory (%s)\n", cold[0].size(), cold_file.c_str());
+    std::vector<float> prior;  // expert-cache seed: per-token routing probabilities [48][512] (tools/flash_expert_prior.py)
+    {
+        const std::string pf = env_str("SPEEDY_FC_EC_PRIOR") ? env_str("SPEEDY_FC_EC_PRIOR") : model_aux(model, "expert_prior.bin");
+        if (FILE* f = fopen(pf.c_str(), "rb")) {
+            prior.resize((size_t)LAYERS * NE);
+            // the file must hold exactly LAYERS x NE floats (another model's prior: refused, with a note)
+            if (fread(prior.data(), 4, prior.size(), f) != prior.size() || fgetc(f) != EOF) {
+                fprintf(stderr, "[fastcore] %s: not %d x %d floats (another model's file?): no expert prior\n", pf.c_str(), LAYERS, NE);
+                prior.clear();
+            }
+            fclose(f);
+        }
+    }
+    // a context above the native 262,144: YaRN with factor context / 262,144 (SPEEDY_FC_YARN overrides)
+    if (ctx > MODEL_CTX) set_yarn_factor((double)ctx / MODEL_CTX);  // (Qwen4: native to 1M)
+    if (pps.par != fc_stages::Par::TP) {
+        if (env_int("SPEEDY_FC_CARD_CAL", 1)) printf("cards: %s\n", pp_calibrate(devs).c_str());  // (heterogeneous split)
+        {
+            std::string err;
+            pps.bounds = pps.pptp ? pptp_bounds(pps.groups, (long long)prompt.size(), &err)
+                                  : pp_bounds(ncards, (long long)prompt.size(), pps.par == fc_stages::Par::PP, &err);
+            if (pps.bounds.empty()) { fprintf(stderr, "fastcore: %s\n", err.c_str()); return 1; }
+        }
+        printf("pipeline (%s): %d stages, layers", pps.pptp ? "pptp" : fc_stages::par_name(pps.par), pps.nst);
+        for (int s = 0; s < pps.nst; s++) printf(" %d-%d", pps.bounds[s], pps.bounds[s + 1] - 1);
+        if (pps.pptp) printf(" ; stage map %s", fc_stages::stage_map_str(pps.groups).c_str());
+        printf("%s\n", ng ? (" ; TP decode on " + std::to_string(ng) + " cards").c_str() : "");
+    }
+    std::vector<CardCore*> W(ng);
+    std::vector<int> nw(ng);
+    // mode A: the stage workers share the first ng cards with the TP workers; SPEEDY_FC_PP_STAGE_MB (default: the planner's
+    // stage fixed size + its KV for the context + 2 GB of experts) stays free while the TP workers take their budget
+    std::vector<void*> holds;
+    if (pps.par == fc_stages::Par::PP_PREFILL) {
+        const fc_stages::ModelBytes mb;
+        for (int r = 0; r < ng; r++) {
+            // views with resident copies: no ring, the other ranks' groups of the stage's layers instead
+            const bool res = pps.views && env_int("SPEEDY_FC_PP_VIEW_RES", 1) != 0;
+            const fc_stages::StageMem m = fc_stages::stage_mem(mb, fc_stages::Card{}, pps.bounds[r], pps.bounds[r + 1], r == ncards - 1, use_mtp, 8704, 0, res ? 0.0 : 1.04e9);
+            // views: the dense part, buffers, KV and ring (m.fixed with a 2 GB ring) + the MTP block's own experts on the
+            // last stage; else + 2 GB of the stage's own experts
+            const double xmb = env_double("SPEEDY_FC_PF_STAGE_XMB", 2048) * 1048576.0;  // the stage's staging ring (views: up to this)
+            const double ex = res ? (r == ncards - 1 && use_mtp ? mb.mtp_experts : 0.0) + fc_stages::view_res_bytes(mb, pps.bounds[r], pps.bounds[r + 1], ng) + 0.5e9
+                              : pps.views ? (r == ncards - 1 && use_mtp ? mb.mtp_experts : 0.0) + std::max(0.0, xmb - 1.04e9) + 0.75e9 : 2e9;
+            double want = env_set("SPEEDY_FC_PP_STAGE_MB") ? env_double("SPEEDY_FC_PP_STAGE_MB", 0) * 1048576.0 : m.fixed + (double)ctx * m.kv_tok + ex;
+            // the stage's big buffers (K / V, batch rows, resident copies) live in the TP rank's band: only the
+            // rest is kept free here
+            if (res && env_int("SPEEDY_FC_PP_LEND", 1)) {
+                const bool lst = r == ncards - 1;
+                CardCore::set_pp_lend(devs[r], CardCore::stage_arena_bytes(pps.bounds[r], pps.bounds[r + 1], lst, use_mtp, ctx, ng));
+                const fc_stages::StageMem m0 = fc_stages::stage_mem(mb, fc_stages::Card{}, pps.bounds[r], pps.bounds[r + 1], lst, use_mtp, 0, 0, 0.0);
+                // (the CUDA context is the TP rank's: not counted; + the stage's small buffers, state, workspaces)
+                if (!env_set("SPEEDY_FC_PP_STAGE_MB")) want = m0.fixed - mb.ctx_overhead + (lst && use_mtp ? mb.mtp_experts : 0.0) + 0.6e9;
+            }
+            void* h = nullptr;
+            CUDA_CHECK(cudaSetDevice(devs[r]));
+            if (cudaMalloc(&h, (size_t)want) != cudaSuccess) { (void)cudaGetLastError(); h = nullptr; }
+            printf("  GPU%d: %.2f GB kept for the prefill stage while the TP worker loads%s\n", devs[r], want / 1e9, h ? "" : " (failed: no room)");
+            holds.push_back(h);
+        }
+    }
+    // SPEEDY_FC_CP_LEND=1 (default): the C worker's K / V, batch rows, staging ring (and resident copies with
+    // SPEEDY_FC_PP_LEND_RES=1) live in a band of the TP rank's KV arrays (); only its permanent part is held
+    const bool cp_lend = cpmode == 2 && env_int("SPEEDY_FC_CP_LEND", 1) != 0;
+    const int cpc = (int)cp_ctx_of(ctx);  // review L1: the C workers' context (SPEEDY_FC_CP_MAX_CTX)
+    if (cpmode == 2 && (long long)prompt.size() + gen + 8 > cpc) {
+        fprintf(stderr, "fastcore: SPEEDY_FC_CP=2: prompt + reply %lld > the C workers' context %d (SPEEDY_FC_CP_MAX_CTX)\n",
+                (long long)prompt.size() + gen + 8, cpc);
+        return 1;
+    }
+    if (cpmode == 2) {
+        if (cp_lend)
+            for (int r = 0; r < 2; r++) CardCore::set_pp_lend(devs[r], CardCore::stage_arena_bytes(0, LAYERS, true, use_mtp, cpc, ng, env_int("SPEEDY_FC_CP_BAND_ROWS", 4096)));
+        const double hb = env_double("SPEEDY_FC_CP_HOLD_GB", cp_lend ? 4.5 : 9.0) * 1e9;
+        for (int r = 0; r < 2; r++) {
+            void* h = nullptr;
+            CUDA_CHECK(cudaSetDevice(devs[r]));
+            if (cudaMalloc(&h, (size_t)hb) != cudaSuccess) { (void)cudaGetLastError(); h = nullptr; }
+            printf("  GPU%d: %.2f GB kept for the context-parallel worker while the TP rank loads%s\n", devs[r], hb / 1e9, h ? "" : " (failed)");
+            cp_holds.push_back(h);
+        }
+    }
+    {
+        // one thread per card; ranks sharing a card (TP4 on 3 cards: --dev 0,1,2,2, a test) load one after the other, each
+        // sizing its expert cache to its share of what is free then
+        std::vector<std::thread> th;
+        std::vector<int> udev;
+        for (int r = 0; r < ng; r++) if (std::find(udev.begin(), udev.end(), devs[r]) == udev.end()) udev.push_back(devs[r]);
+        for (int d : udev)
+            th.emplace_back([&, d] {
+                std::vector<int> mine;
+                for (int r = 0; r < ng; r++) if (devs[r] == d) mine.push_back(r);
+                for (size_t j = 0; j < mine.size(); j++) {
+                    const int r = mine[j];
+                    CUDA_CHECK(cudaSetDevice(d));
+                    W[r] = new CardCore(plans[r], devs[r], comm, ctx);
+                    // per-step GPU times for the summaries below, which read W[0] only (the server keeps none)
+                    if (r == 0) W[r]->keep_gpu_ms_ = true;
+                    W[r]->set_cold(cold);
+                    W[r]->set_expert_prior(prior);
+                    W[r]->set_draft_vocab(draft_ids);
+                    if (mine.size() > 1) { W[r]->set_card_share(1.0 / (double)(mine.size() - j)); W[r]->set_card_workers((int)mine.size()); }
+                    W[r]->load(st, ht, use_mtp ? &mst : nullptr);
+                    nw[r] = W[r]->nallocs();
+                    W[r]->alloc_state();
+                }
+            });
+        for (auto& t : th) t.join();
+        CardCore::dfl_agree(W.data(), ng);  // / (as fc_create)
+        CardCore::route_prior_init(W.data(), ng);
+    }
+    for (size_t r = 0; r < holds.size(); r++)
+        if (holds[r]) { CUDA_CHECK(cudaSetDevice(devs[r])); CUDA_CHECK(cudaFree(holds[r])); }
+    if (cpmode == 2) {  // the C workers: views of the TP ranks' groups
+        for (size_t r = 0; r < cp_holds.size(); r++) if (cp_holds[r]) { CUDA_CHECK(cudaSetDevice(devs[r])); CUDA_CHECK(cudaFree(cp_holds[r])); }
+        std::vector<const CardCore*> vw(W.begin(), W.end());
+        Plan pl = make_plan(1, std::vector<double>(1, 1.0))[0];
+        pl.max_seqs = 1;  // (a C worker never holds a conversation: one slot of state)
+        CardCore* C[2] = {nullptr, nullptr};
+        struct CpResGuard { CpResGuard() { CardCore::set_cp_reserve(cp_smres()); } ~CpResGuard() { CardCore::set_cp_reserve(0); } };
+        std::optional<CpResGuard> cp_res_guard;  // (review L5: reset on any exit)
+        cp_res_guard.emplace();
+        for (int r = 0; r < 2; r++) {
+            CUDA_CHECK(cudaSetDevice(devs[r]));
+            Comm c1 = comm_create(1, ARU_MAX * H, H);
+            c1.dev[0] = devs[r];
+            C[r] = new CardCore(pl, devs[r], c1, cpc);
+            C[r]->set_expert_prior(prior);
+            C[r]->set_draft_vocab(draft_ids);
+            C[r]->set_views(vw, r);
+            if (cp_lend) C[r]->set_arena(W[r]);
+            C[r]->load(st, ht, use_mtp ? &mst : nullptr);
+            C[r]->alloc_state();
+            printf("  C worker GPU%d: allocated %.2f GB, free %.2f GiB\n", devs[r], C[r]->weight_gb(), C[r]->free_bytes() / 1073741824.0);
+        }
+        cp_res_guard.reset();
+        C[0]->cp_link(C[1]);
+        C[1]->cp_link(C[0]);
+        for (int r = 0; r < 2; r++) C[r]->cp_band_init(W[r]);
+        CardCore::dfl_cp_setup(W.data(), C);  // (SPEEDY_FC_DFLASH_D3TAP=0: no capture)
+        for (int r = 0; r < 2; r++) { W[r]->card_peer_add(C[r]); C[r]->card_peer_add(W[r]); }  // (as fc_create)
+        Ca = C[0];
+        Cb = C[1];
+        printf("context-parallel prefill on the TP2 residency (SPEEDY_FC_CP=2): C workers GPU%d + GPU%d (decode: TP2 after the hand-over)\n", devs[0], devs[1]);
+    }
+    for (int r = 0; r < ng; r++) W[r]->dfl_d3_unused();  // (as fc_create)
+    if (cpm) {  // [q4cp] the second one-card worker
+        CUDA_CHECK(cudaSetDevice(devs[1]));
+        Comm c1 = comm_create(1, ARU_MAX * H, H);
+        c1.dev[0] = devs[1];
+        Wc = new CardCore(plans[0], devs[1], c1, ctx);
+        Wc->set_cold(cold);
+        Wc->set_expert_prior(prior);
+        Wc->set_draft_vocab(draft_ids);
+        Wc->dfl_no_load();  // (it only prefills; W[0] decodes with the drafter)
+        Wc->load(st, ht, use_mtp ? &mst : nullptr);
+        Wc->alloc_state();
+        W[0]->cp_link(Wc);
+        Wc->cp_link(W[0]);
+        Ca = W[0];
+        Cb = Wc;
+        printf("context-parallel prefill: GPU%d + GPU%d, one-card workers, batches alternate (decode on GPU%d)\n", devs[0], devs[1], devs[0]);
+    }
+    if (pps.par != fc_stages::Par::TP) {
+        // stage slots: each holds full-head DeltaNet state of the stage's layers (~3x a TP card's per slot); sized to the
+        // run (mode B: SPEEDY_FC_PP_SEQS sequences, mode A: one) unless SPEEDY_FC_MAX_SEQS is set
+        const int stage_seqs = env_set("SPEEDY_FC_MAX_SEQS") ? 0 : pps.par == fc_stages::Par::PP ? std::max(1, env_int("SPEEDY_FC_PP_SEQS", 1)) : 1;
+        std::vector<const CardCore*> vw;
+        if (pps.views) vw.assign(W.begin(), W.end());
+        pps.S = pps.pptp ? pp_make_groups(pps.groups, pps.bounds, ctx, st, ht, use_mtp ? &mst : nullptr, cold, prior, draft_ids, ngd, stage_seqs)
+                         : pp_make_stages(devs, pps.bounds, ctx, st, ht, use_mtp ? &mst : nullptr, cold, prior, draft_ids, ngd, vw, stage_seqs);
+        pps.mb = pp_microbatch(pps.S, pps.bounds, (long long)prompt.size());
+        int maxb = 0;
+        for (CardCore* w : pps.S) maxb = std::max(maxb, w->pf_batch((long long)prompt.size() + 64));
+        pps.pp = new PpEngine(pps.S, std::max(maxb, MAXP));
+        for (CardCore* w : pps.S) {
+            const int s = w->plan().stage;
+            printf("  stage %d rank %d GPU%d: layers %d-%d, allocated %.2f GB (+%.2f GB host-backed experts), free %.2f GiB\n", s,
+                   w->plan().rank, w->device(), pps.bounds[s], pps.bounds[s + 1] - 1, w->weight_gb(), w->host_gb(), w->free_bytes() / 1073741824.0);
+        }
+        printf("  prefill micro-batch %d rows\n", pps.mb);
+        if (box) fputs(layout_report(pps.S).c_str(), stderr);
+    }
+    for (int r = 0; r < ng; r++) {
+        for (int g = 0; g < ng; g++) {
+            W[r]->set_peer(g, W[g]->xrecv(), W[g]->xflags());
+            W[r]->set_qpeer(g, W[g]->xqrecv(), W[g]->xqflags());
+            W[r]->set_ipeer(g, W[g]->xirecv(), W[g]->xiflags());
+            W[r]->set_agpeer(g, W[g]);
+        }
+        W[r]->set_ngram(ngd);
+        if (Wc) Wc->set_ngram(ngd);
+        if (cpmode == 2 && r == 0) { Ca->set_ngram(ngd); Cb->set_ngram(ngd); }
+        if (kdraft > 0 && !env_int("SPEEDY_FC_NGRAM_PIN", 1) && !(env_int("SPEEDY_FC_NGRAM_HMM", 0)))
+            W[r]->start_ngram_stage(&ht);
+    }
+    if (pps.par == fc_stages::Par::PP) {  // ---- mode B: everything through the pipeline
+        PpEngine& pp = *pps.pp;
+        CardCore* last = pp.stage(pp.nstage() - 1);  // (the head's rank 0; PP x TP: its vocabulary slice, the others below)
+        const int np = prompt.size();
+        auto row_fn = [&](const std::vector<int>& h, int t, bf16* o) { ngram_row(ht, h, t, o); };
+        if (env_str("SPEEDY_FC_TF")) {  // teacher-forced log-probabilities (as the TP path below): prefill + forwards of <= 16 rows
+            FILE* in = fopen(env_str("SPEEDY_FC_TF"), "r");
+            FILE* fo = fopen(env_str("SPEEDY_FC_TF_OUT"), "wb");
+            CHECK(in && fo, "SPEEDY_FC_TF / SPEEDY_FC_TF_OUT");
+            const int defN = env_int("SPEEDY_FC_TF_N", 64);
+            // the head's ranks (PP x TP: the last stage's TP ranks each hold a vocabulary slice)
+            const int LS = pp.nstage() - 1;
+            std::vector<std::vector<int>> maps(pp.ranks(LS));
+            for (int r = 0; r < pp.ranks(LS); r++) {
+                maps[r].resize(pp.rank(LS, r)->vslice());
+                pp.rank(LS, r)->copy_lmap(maps[r].data());
+            }
+            std::vector<float> lg, full(VOCAB);
+            std::string line;
+            int nseq = 0;
+            long long nrows = 0;
+            while (fc_os::line_read(in, line)) {
+                std::string sl = line;
+                int N = defN;
+                const size_t colon = sl.find(':');
+                if (colon != std::string::npos) { N = atoi(sl.substr(0, colon).c_str()); sl = sl.substr(colon + 1); }
+                std::vector<int> ids;
+                for (auto& x : split(sl, ',')) if (!x.empty() && x != "\n") ids.push_back(atoi(x.c_str()));
+                const int n = ids.size();
+                N = std::min(N, env_int("SPEEDY_FC_TF_ROW0", 0) ? n : n - 1);  // SPEEDY_FC_TF_ROW0=1: also row 0 (no prefill), KL harness
+                const int np0 = n - N;
+                pp.all([](int, CardCore* w) { w->reset(); });
+                if (np0 > 0) pp.prefill(ids.data(), np0, pps.mb, [&](int t0, int m, bf16* o) { ngram_rows(ht, ids, t0, m, o); }, false);
+                std::vector<int> h(ids.begin(), ids.begin() + np0);
+                for (int i = np0; i < n; i += 16) {
+                    const int m = std::min(16, n - i);
+                    std::vector<bf16> rows((size_t)m * H);
+                    for (int j = 0; j < m; j++) { h.push_back(ids[i + j]); ngram_row(ht, h, (int)h.size() - 1, rows.data() + (size_t)j * H); }
+                    std::vector<int> o(MAXM);
+                    pp.forward(ids.data() + i, i, m, rows.data(), o.data(), -1);
+                    std::vector<std::vector<float>> lgs(pp.ranks(LS));
+                    for (int r = 0; r < pp.ranks(LS); r++) {
+                        lgs[r].resize((size_t)16 * maps[r].size());
+                        pp.rank(LS, r)->copy_logits(lgs[r].data(), m);
+                    }
+                    for (int j = 0; j < m; j++) {
+                        for (int r = 0; r < pp.ranks(LS); r++) {
+                            const int nv = (int)maps[r].size();
+                            for (int q = 0; q < nv; q++) full[maps[r][q]] = lgs[r][(size_t)j * nv + q];
+                        }
+                        double mx = -1e300, se = 0;
+                        for (int v = 0; v < VOCAB; v++) mx = std::max(mx, (double)full[v]);
+                        for (int v = 0; v < VOCAB; v++) se += exp((double)full[v] - mx);
+                        const double lse = mx + log(se);
+                        for (int v = 0; v < VOCAB; v++) full[v] = (float)((double)full[v] - lse);
+                        fwrite(full.data(), 4, VOCAB, fo);
+                        nrows++;
+                    }
+                }
+                nseq++;
+            }
+            fclose(fo);
+            fclose(in);
+            printf("teacher-forced (pipeline): %d sequences, %lld rows\n", nseq, nrows);
+            fflush(stdout);
+            fc_os::leave(0);
+        }
+        const int c = std::max(1, env_int("SPEEDY_FC_PP_SEQS", 1));  // sequences decoded together (interleaved over the stages)
+        int minper = pps.S[0]->periods(), minperiod = pps.S[0]->period();  // (PP x TP: stages of different ranks differ)
+        for (CardCore* w : pps.S) { minper = std::min(minper, w->periods()); minperiod = std::min(minperiod, w->period()); }
+        const int per = minper / c;
+        if (c > 1 && (c > pps.S[0]->num_slots() || (long long)per * minperiod < (long long)np + gen + 64)) {
+            fprintf(stderr, "fastcore: SPEEDY_FC_PP_SEQS=%d: needs SPEEDY_FC_MAX_SEQS >= %d and a context of >= %d x %d (--ctx)\n", c, c, c, np + gen + 64);
+            return 1;
+        }
+        std::vector<PpEngine::Seq> seqs(c);
+        // every sequence prefills the same prompt into its own slot / KV region, all of them through the pipeline at once
+        // (cross-request pipelining: one prompt's first micro-batches fill the stages while the previous one drains)
+        // SPEEDY_FC_PP_SEQS_AB=1: odd sequences take a different prompt (B: the prompt without its last 7 tokens), so a state
+        // leak between slots shows up (every A sequence must equal the others, every B sequence likewise)
+        const bool ab = c > 1 && env_int("SPEEDY_FC_PP_SEQS_AB", 0) && np > 16;
+        const std::vector<int> promptB(prompt.begin(), prompt.end() - (ab ? 7 : 0));
+        auto pr = [&](int i) -> const std::vector<int>& { return ab && (i & 1) ? promptB : prompt; };
+        std::vector<PpEngine::PfJob> jobs(c);
+        for (int i = 0; i < c; i++) {
+            jobs[i].slot = i;
+            jobs[i].base = i * per;
+            jobs[i].prompt = pr(i).data();
+            jobs[i].np = (int)pr(i).size();
+            jobs[i].mtp = use_mtp;
+            jobs[i].reset = true;
+            const std::vector<int>* pv = &pr(i);
+            jobs[i].ngram = [&ht, pv](int t0, int m, bf16* o) { ngram_rows(ht, *pv, t0, m, o); };
+        }
+        // every region's rows leave the expert cache before any prefill / MTP chain: with only the bound region's end as
+        // the bound, a single-sequence call on a low region (the MTP chain of slot 0) let the cache take back the rows of
+        // the higher regions' prefilled KV (their chains then drafted from lost rows)
+        // (a tight top: the last region's base + its prompt, the generation and a verify step; the whole pool would make
+        // the expert cache give up every slot over the KV pool)
+        auto top_of = [&](CardCore* w) { return (c - 1) * per + (int)((np + gen + MAXP + 64 + w->period() - 1) / w->period()); };
+        if (c > 1) pp.all([&](int, CardCore* w) { w->set_kv_top(top_of(w)); });
+        const double a0 = secs();
+        const std::vector<PpEngine::PfOut> pfo = pp.prefill_many(jobs, pps.mb);
+        const double tpf = secs() - a0;
+        static const bool rev_ = env_int("SPEEDY_FC_PP_TRACE", 0) == 2;  // debug: drafts in reverse slot order
+        for (int ii = 0; ii < c; ii++) {
+            const int i = rev_ ? c - 1 - ii : ii;
+            PpEngine::Seq& q = seqs[i];
+            q.slot = i;
+            q.base = i * per;
+            q.hist = pr(i);
+            q.nxt = pfo[i].next;
+            q.pos = (int)pr(i).size();
+            q.gen = gen;      // tokens to emit, the prefill's one included
+            q.out = {pfo[i].next};
+            if (use_mtp) {  // the MTP chain from the prompt end: the last stage bound to the slot, its saved chain row
+                pp.all([&](int, CardCore* w) {
+                    w->use_slot(i, i * per);
+                    if (w->plan().last()) w->rmin_load(i);
+                });
+                q.drafts = {pfo[i].draft};
+                for (int j = 1; j < kdraft; j++) q.drafts.push_back(pp.mtp(&q.drafts.back(), q.pos + j - 1, 1, true));
+                if (env_int("SPEEDY_FC_PP_TRACE", 0)) {
+                    fprintf(stderr, "[pptrace] sequence %d slot %d base %d: next %d drafts", i, q.slot, q.base, q.nxt);
+                    for (int d : q.drafts) fprintf(stderr, " %d", d);
+                    fprintf(stderr, "\n");
+                }
+            }
+        }
+        printf("prompt %d tokens in %.3f s (pipeline: %d batches of <= %d rows, fill %.1f ms); next %d\n", np, pfo[0].wall_ms / 1e3,
+               pfo[0].batches, pps.mb, pfo[0].fill_ms, pfo[0].next);
+        if (c > 1) printf("prefill of %d prompts pipelined together: %.3f s (%.0f tok/s)\n", c, tpf, (double)c * np / tpf);
+        pp.all([&](int, CardCore* w) { w->set_kv_top(top_of(w)); });
+        // SPEEDY_FC_PP_DECODE=batch (default): sequence groups as batched steps on every stage, accept + MTP chain in the
+        // last stage's graph; host: the host-driven single-sequence steps (kept for comparison)
+        // the batched steps need MTP drafts (k >= 1): without them (--k 0) the last stage's state rows are not valid for
+        // the other stages (stage 0 read garbage verify tokens, Xid 31); c = 1 then takes the host-driven steps
+        const bool want_batched = !(env_str("SPEEDY_FC_PP_DECODE") && !strcmp(env_str("SPEEDY_FC_PP_DECODE"), "host"));
+        const bool batched = want_batched && use_mtp && kdraft >= 1;
+        if (want_batched && !batched && c > 1) {
+            fprintf(stderr, "fastcore: SPEEDY_FC_PAR=pp with SPEEDY_FC_PP_SEQS=%d needs MTP drafts (--k >= 1)\n", c);
+            return 1;
+        }
+        if (want_batched && !batched) fprintf(stderr, "fastcore: SPEEDY_FC_PAR=pp without MTP drafts: host-driven decode steps\n");
+        if (batched) {
+            const int kk = use_mtp ? kdraft : 0;
+            std::vector<int> bases(pps.S[0]->num_slots(), 0);
+            for (auto& q : seqs) bases[q.slot] = q.base;
+            for (auto& q : seqs)  // every stage: the sequence's speculative state on its slot (as after a TP prefill)
+                pp.all([&](int, CardCore* w) {
+                    w->use_slot(q.slot, q.base);
+                    const int hn = (int)q.hist.size();
+                    w->spec_init(q.nxt, q.drafts.data(), kk, q.pos, 0, q.hist[hn - 1], hn >= 2 ? q.hist[hn - 2] : EOS);
+                    w->sv_set_live();
+                });
+            const PpEngine::DecodeStats ds = pp.decode_batched(seqs, kk, bases);
+            bool same = true;  // (A/B prompts: every sequence equal to the first one of its prompt)
+            for (int i = 1; i < c; i++) same = same && seqs[i].out == seqs[ab ? (i & 1) : 0].out;
+            if (ab) printf("A/B prompts: sequence 0 vs 1 outputs %s\n", seqs[0].out == seqs[1].out ? "equal (prompts too close?)" : "differ (expected)");
+            printf("pipeline decode (batched, %d stages, %d sequences in %d groups): %lld tokens in %.3f s = %.1f tok/s aggregate, %lld group steps\n",
+                   pps.nst, c, ds.groups, ds.tokens, ds.wall_s, ds.tokens / ds.wall_s, ds.steps);
+            if (c == 1) printf("pipeline decode (batched c=1): %.1f tok/s\n", ds.tokens / ds.wall_s);
+            if (c > 1) printf("interleave check: every sequence identical to sequence 0: %s\n", same ? "yes" : "NO");
+            if (c > 1 && !same)
+                for (int i = 0; i < c; i++) {  // where each sequence leaves its reference (group, first differing token)
+                    const auto& r = seqs[ab ? (i & 1) : 0].out;
+                    const auto& o = seqs[i].out;
+                    size_t d = 0;
+                    while (d < o.size() && d < r.size() && o[d] == r[d]) d++;
+                    printf("  sequence %d (group %d, slot %d): %zu tokens, first difference at %zu%s\n", i,
+                           fc_stages::decode_groups(c, pps.nst)[i], seqs[i].slot, o.size(), d, d == o.size() && d == r.size() ? " (same)" : "");
+                }
+        } else if (c == 1) {  // host-driven steps: verify rows through every stage, MTP drafts on the last one
+            PpEngine::Seq& q = seqs[0];
+            std::vector<double> dt;
+            const double t0s = secs();
+            int steps = 0;
+            while ((int)q.out.size() < gen) {
+                const double a0 = secs();
+                std::vector<int> v = {q.nxt};
+                v.insert(v.end(), q.drafts.begin(), q.drafts.end());
+                std::vector<bf16> rows(v.size() * H);
+                std::vector<int> hh = q.hist;
+                for (size_t j = 0; j < v.size(); j++) { hh.push_back(v[j]); ngram_row(ht, hh, (int)hh.size() - 1, rows.data() + j * H); }
+                std::vector<int> o(MAXM);
+                pp.forward(v.data(), q.pos, (int)v.size(), rows.data(), o.data(), q.commit);
+                int a = 0;
+                while (a < (int)q.drafts.size() && v[a + 1] == o[a]) a++;
+                for (int j = 0; j <= a; j++) q.hist.push_back(v[j]);
+                for (int j = 0; j <= a && (int)q.out.size() < gen; j++) q.out.push_back(o[j]);
+                if (use_mtp) {
+                    q.drafts = {pp.mtp(o.data(), q.pos, a + 1, false)};
+                    for (int j = 1; j < kdraft; j++) q.drafts.push_back(pp.mtp(&q.drafts.back(), q.pos + a + j, 1, true));
+                }
+                q.nxt = o[a];
+                q.pos += a + 1;
+                q.commit = a + 1;
+                steps++;
+                dt.push_back(secs() - a0);
+            }
+            const double el = secs() - t0s;
+            printf("pipeline decode (host-driven, %d stages): %d steps, %.2f tokens/step, %.1f tok/s\n", pps.nst, steps,
+                   (double)(q.out.size() - 1) / std::max(steps, 1), (q.out.size() - 1) / el);
+            std::sort(dt.begin(), dt.end());
+            if (!dt.empty()) printf("decode step median %.2f ms, p90 %.2f ms\n", dt[dt.size() / 2] * 1e3, dt[dt.size() * 9 / 10] * 1e3);
+        } else {
+            const PpEngine::DecodeStats ds = pp.decode_interleaved(seqs, use_mtp ? kdraft : 0, row_fn);
+            bool same = true;
+            for (int i = 1; i < c; i++) same = same && seqs[i].out == seqs[0].out;
+            printf("pipeline decode (interleaved, %d stages, %d sequences): %lld tokens in %.3f s = %.1f tok/s aggregate, %lld steps (%.2f tokens/step)\n",
+                   pps.nst, c, ds.tokens, ds.wall_s, ds.tokens / ds.wall_s, ds.steps, (double)ds.tokens / std::max<long long>(ds.steps, 1));
+            printf("interleave check: every sequence identical to sequence 0: %s\n", same ? "yes" : "NO");
+        }
+        printf("generated:");
+        for (int t : seqs[0].out) printf(" %d", t);
+        printf("\n");
+        printf("ids:");
+        for (int i = 0; i < np; i++) printf("%s%d", i ? "," : "", prompt[i]);
+        for (int t : seqs[0].out) printf(",%d", t);
+        printf("\n");
+        fflush(stdout);
+        fc_os::leave(0);  // (the stage threads hold workers; nothing to join)
+    }
+    if (box) fputs(layout_report(W).c_str(), stderr);
+    printf("[%.1fs] loaded; context capacity %d tokens (QSA KV split by position)\n", secs(), ctx);
+    for (int r = 0; r < ng; r++)
+        printf("  GPU%d: allocated %.2f GB (+%.2f GB cold experts in host memory), free %.2f GiB\n", devs[r], W[r]->weight_gb(),
+               W[r]->host_gb(), W[r]->free_bytes() / 1073741824.0);
+
+    {
+        const CardCore::EcStats& es = W[0]->ec_stats();
+        printf("expert cache: GPU0 %d cold groups, %d slots in the KV pool tail + big-batch buffers (%d of them borrowed tails; %d live, %d resident), seed H2D %.1f GB/s\n",
+               es.ncold, es.slots, es.bt_slots, es.live_slots, es.resident, es.seed_gbs);
+    }
+    if (env_int("SPEEDY_FC_GSUM", 0))
+        for (int r = 0; r < ng; r++) {
+            unsigned long long e = 0, o = 0;
+            W[r]->gsum(nw[r], &e, &o);
+            printf("GSUM rank %d experts %016llx other %016llx\n", r, e, o);
+        }
+    if (env_str("SPEEDY_FC_CSUM"))
+        for (int r = 0; r < ng; r++) printf("  GPU%d weights checksum %llx (%d allocations)\n", devs[r], W[r]->checksum(0, nw[r]), nw[r]);
+    // persistent worker threads (spin on a step counter: no thread start per step)
+    std::function<void(int)> job;
+    std::atomic<int> go{0}, done{0};
+    std::atomic<bool> quit{false};
+    std::vector<std::thread> pool;
+    for (int r = 1; r < ng; r++)
+        pool.emplace_back([&, r] {
+            int seen = 0;
+            while (true) {
+                int g;
+                while ((g = go.load(std::memory_order_acquire)) == seen && !quit.load()) {}
+                if (quit.load()) return;
+                seen = g;
+                job(r);
+                done.fetch_add(1, std::memory_order_acq_rel);
+            }
+        });
+    auto pool_run = [&]() {
+        // (review H1) one driver-gate Step per forward, as the server's FE::run: the disk tier's slab thread
+        // (registrations, the idle eviction) runs between forwards, never next to their launches or graph captures
+        fc_drv::Step gate;
+        done.store(0);
+        go.fetch_add(1, std::memory_order_acq_rel);
+        job(0);
+        while (done.load(std::memory_order_acquire) != ng - 1) {}
+    };
+    std::vector<int> hist;
+    std::vector<bf16> ple((size_t)MAXM * H);
+    std::vector<int> out(MAXM);
+    const int nv0 = plans[0].voc1 - plans[0].voc0;
+    std::vector<float> logits(nv0);
+    std::vector<int> outs(MAXM);
+    // trunk forward of m rows; n-gram rows from hist + toks (push: append toks to hist), commit: see CardCore::forward
+    auto step2 = [&](const std::vector<int>& toks, int pos, bool want_logits, bool push, int commit) {
+        const int m = toks.size();
+        std::vector<int> hh = hist;
+        for (int i = 0; i < m; i++) {
+            hh.push_back(toks[i]);
+            ngram_row(ht, hh, (int)hh.size() - 1, ple.data() + (size_t)i * H);
+        }
+        if (push) hist = hh;
+        job = [&, m, pos, want_logits, commit](int r) {
+            std::vector<int> o(MAXM);
+            W[r]->forward(toks.data(), pos, m, ple.data(), o.data(), (want_logits && r == 0) ? logits.data() : nullptr, commit);
+            if (r == 0) outs = o;
+        };
+        pool_run();
+        return outs[m - 1];
+    };
+    auto mtp = [&](const std::vector<int>& toks, int pos, bool chain) {
+        const int m = toks.size();
+        job = [&, m, pos, chain](int r) {
+            std::vector<int> o(MAXM);
+            W[r]->forward_mtp(toks.data(), pos, m, chain, o.data());
+            if (r == 0) outs = o;
+        };
+        pool_run();
+        return outs[m - 1];
+    };
+    auto step = [&](const std::vector<int>& toks, int pos, bool want_logits) {
+        const int m = toks.size();
+        for (int i = 0; i < m; i++) {
+            hist.push_back(toks[i]);
+            ngram_row(ht, hist, (int)hist.size() - 1, ple.data() + (size_t)i * H);
+        }
+        job = [&, m, pos, want_logits](int r) {
+            std::vector<int> o(MAXM);
+            W[r]->forward(toks.data(), pos, m, ple.data(), o.data(), (want_logits && r == 0) ? logits.data() : nullptr);
+            if (r == 0) out = o;
+        };
+        pool_run();
+        return out[m - 1];
+    };
+    if (env_str("SPEEDY_FC_TF")) {
+        // teacher-forced next-token log-probabilities: SPEEDY_FC_TF = file with one sequence per line (comma-separated ids,
+        // optionally "N:" in front = rows to evaluate, default SPEEDY_FC_TF_N or 64): the first n - N tokens are prefilled
+        // (rows committed at once), the last N run as decode forwards of <= 16 rows (deferred commit) and every row's
+        // full-vocabulary log-softmax (fp32, vocabulary order) goes to SPEEDY_FC_TF_OUT, sequence after sequence
+        // MTP training data: SPEEDY_FC_TF_HID = file of the trunk residual rows (bf16 [row][RW], the MTP's hidden
+        // input), SPEEDY_FC_TF_TOP = file of the trunk's argmax per row (int32); SPEEDY_FC_TF_OUT is optional with either
+        FILE* in = fopen(env_str("SPEEDY_FC_TF"), "r");
+        FILE* fhid = env_str("SPEEDY_FC_TF_HID") ? fopen(env_str("SPEEDY_FC_TF_HID"), "wb") : nullptr;
+        FILE* ftop = env_str("SPEEDY_FC_TF_TOP") ? fopen(env_str("SPEEDY_FC_TF_TOP"), "wb") : nullptr;
+        FILE* fo = env_str("SPEEDY_FC_TF_OUT") ? fopen(env_str("SPEEDY_FC_TF_OUT"), "wb") : nullptr;
+        CHECK(in && (fo || fhid || ftop), "SPEEDY_FC_TF / SPEEDY_FC_TF_OUT (or SPEEDY_FC_TF_HID / SPEEDY_FC_TF_TOP)");
+        std::vector<float> hrow((size_t)16 * RW);
+        std::vector<bf16> hrow16((size_t)16 * RW);
+        const int defN = env_int("SPEEDY_FC_TF_N", 64);
+        std::vector<std::vector<int>> maps(ng);
+        std::vector<std::vector<float>> lg(ng);
+        for (int r = 0; r < ng; r++) {
+            maps[r].resize(W[r]->vslice());
+            W[r]->copy_lmap(maps[r].data());
+            lg[r].resize((size_t)16 * W[r]->vslice());
+        }
+        std::vector<float> full(VOCAB);
+        std::vector<double> lp(VOCAB);
+        std::string line;
+        int nseq = 0;
+        long long nrows = 0;
+        const double t0 = secs();
+        while (fc_os::line_read(in, line)) {
+            std::string sl = line;
+            int N = defN;
+            const size_t colon = sl.find(':');
+            if (colon != std::string::npos) { N = atoi(sl.substr(0, colon).c_str()); sl = sl.substr(colon + 1); }
+            std::vector<int> ids;
+            for (auto& x : split(sl, ',')) if (!x.empty() && x != "\n") ids.push_back(atoi(x.c_str()));
+            const int n = ids.size();
+            N = std::min(N, env_int("SPEEDY_FC_TF_ROW0", 0) ? n : n - 1);  // SPEEDY_FC_TF_ROW0=1: also row 0 (no prefill), KL harness
+            for (int r = 0; r < ng; r++) W[r]->reset();
+            hist.clear();
+            const int np0 = n - N;
+            static const int tfb = env_int("SPEEDY_FC_TF_BATCH", 0);  // prefill_batch of up to tfb rows
+            bool tfa = pps.par == fc_stages::Par::PP_PREFILL && np0 > 0;  // mode A: pipelined prefill + hand-over
+            for (int s = 0; tfa && s < ng; s++) tfa = pps.S[s]->stage_take(W[s], n + 8);  // the band free
+            if (tfa) {
+                pps.pp->all([](int, CardCore* w) { w->reset(); });
+                pps.pp->prefill(ids.data(), np0, pps.mb, [&](int t0, int m, bf16* o) { ngram_rows(ht, ids, t0, m, o); }, false);
+                pp_handover(pps.S, W, np0, false);
+                for (int j = 0; j < np0; j++) hist.push_back(ids[j]);
+            }
+            int tfb_ok = tfb;  // no more rows than every rank's pf_batch() (the KV tails): no CHECK abort
+            for (CardCore* w : W) tfb_ok = std::min(tfb_ok, w->pf_batch((long long)n + 8) - PFM);
+            tfb_ok = std::max(tfb_ok, PFM);
+            for (int i = 0; !tfa && tfb > 0 && i < np0; i += tfb_ok) {
+                const int m = std::min(tfb_ok, np0 - i);
+                std::vector<int> ch(ids.begin() + i, ids.begin() + i + m);
+                std::vector<bf16> rows((size_t)m * H);
+                for (int j = 0; j < m; j++) {
+                    hist.push_back(ch[j]);
+                    ngram_row(ht, hist, (int)hist.size() - 1, rows.data() + (size_t)j * H);
+                }
+                job = [&](int r) { int oo; W[r]->prefill_batch(ch.data(), i, m, rows.data(), &oo, nullptr, false, nullptr); };
+                pool_run();
+            }
+            for (int i = 0; !tfa && tfb == 0 && i < np0; i += PFM) {  // prefill (rows committed)
+                const int m = std::min(PFM, np0 - i);
+                std::vector<int> ch(ids.begin() + i, ids.begin() + i + m);
+                std::vector<bf16> rows((size_t)m * H);
+                for (int j = 0; j < m; j++) {
+                    hist.push_back(ch[j]);
+                    ngram_row(ht, hist, (int)hist.size() - 1, rows.data() + (size_t)j * H);
+                }
+                job = [&](int r) { int oo; W[r]->prefill(ch.data(), i, m, rows.data(), &oo, nullptr, nullptr); };
+                pool_run();
+            }
+            static const int tfm = std::max(1, std::min(16, env_int("SPEEDY_FC_TF_M", 16)));  // rows per decode forward
+            for (int i = np0; i < n; i += tfm) {
+                const int m = std::min(tfm, n - i);
+                std::vector<int> ch(ids.begin() + i, ids.begin() + i + m);
+                step2(ch, i, false, true, -1);
+                if (ftop) {
+                    fwrite(outs.data(), 4, m, ftop);
+                    if (!fo) nrows += m;
+                }
+                if (fhid) {
+                    W[ng - 1]->copy_rsave(hrow.data(), m);
+                    for (size_t q = 0; q < (size_t)m * RW; q++) hrow16[q] = __float2bfloat16(hrow[q]);
+                    fwrite(hrow16.data(), 2, (size_t)m * RW, fhid);
+                    if (!fo && !ftop) nrows += m;
+                }
+                if (!fo) continue;
+                for (int r = 0; r < ng; r++) W[r]->copy_logits(lg[r].data(), m);
+                for (int j = 0; j < m; j++) {
+                    for (int r = 0; r < ng; r++) {
+                        const int nv = W[r]->vslice();
+                        for (int q = 0; q < nv; q++) full[maps[r][q]] = lg[r][(size_t)j * nv + q];
+                    }
+                    double mx = -1e300, se = 0;
+                    for (int v = 0; v < VOCAB; v++) mx = std::max(mx, (double)full[v]);
+                    for (int v = 0; v < VOCAB; v++) se += exp((double)full[v] - mx);
+                    const double lse = mx + log(se);
+                    for (int v = 0; v < VOCAB; v++) full[v] = (float)((double)full[v] - lse);
+                    fwrite(full.data(), 4, VOCAB, fo);
+                    nrows++;
+                }
+            }
+            nseq++;
+        }
+        if (fo) fclose(fo);
+        if (fhid) fclose(fhid);
+        if (ftop) fclose(ftop);
+        fclose(in);
+        printf("teacher-forced: %d sequences, %lld rows in %.1f s\n", nseq, nrows, secs() - t0);
+        fflush(stdout);
+        fc_os::leave(0);  // the worker pool threads are not joined
+    }
+    if (prompts_all.size() > 1) {
+        double tt = 0;
+        long long ntok = 0;
+        for (size_t pi = 0; pi < prompts_all.size(); pi++) {
+            const auto& pr = prompts_all[pi];
+            for (int r = 0; r < ng; r++) W[r]->reset();
+            hist.clear();
+            int t = 0;
+            for (int i = 0; i < (int)pr.size(); i += MAXP) {
+                std::vector<int> ch(pr.begin() + i, pr.begin() + std::min((int)pr.size(), i + MAXP));
+                t = step(ch, i, false);
+            }
+            const double a0 = secs();
+            for (int g = 1; g < gen && t != EOS && t != EOS + 2; g++) { t = step({t}, (int)hist.size(), false); ntok++; }
+            tt += secs() - a0;
+            printf("prompt %zu/%zu: %zu tokens\n", pi + 1, prompts_all.size(), pr.size());
+        }
+        printf("multi-prompt: %lld decode tokens, %.1f tok/s\n", ntok, ntok / tt);
+        if (env_str("SPEEDY_FC_STATS")) {
+            std::vector<int> stv;
+            W[0]->get_stats(stv);
+            FILE* f = fopen(env_str("SPEEDY_FC_STATS"), "wb");
+            fwrite(stv.data(), 4, stv.size(), f);
+            fclose(f);
+        }
+        for (auto* w : W) w->dt_stop();  // (review M6) the disk tier stops before exit
+        quit.store(true);
+        for (auto& t : pool) t.join();
+        return 0;
+    }
+    const int nrep = env_set("SPEEDY_FC_PFREP") ? std::max(1, env_int("SPEEDY_FC_PFREP", 1)) : 1;  // timing: run the prompt N times
+    const size_t hist0 = hist.size();
+    std::vector<std::unique_ptr<ICard>> card;  // the cards that write
+    for (CardCore* w : W) card.push_back(card_of(*w));
+    double tp = 0;
+    int nxt = 0;
+    std::vector<int> drafts;
+    const int np = prompt.size();
+    int last_commit = -1;
+    for (int rep = 0; rep < nrep; rep++) {
+    hist.resize(hist0);
+    drafts.clear();
+    for (auto& c : card) c->clear_all();
+    if (Wc) Wc->reset();
+    if (cpmode == 2) { Ca->reset(); Cb->reset(); }
+    tp = secs();
+    const bool pfp = env_int("SPEEDY_FC_PF", 1) || pps.par == fc_stages::Par::PP_PREFILL;
+    const bool pfb = pfp && !(env_int("SPEEDY_FC_PFB", 1) == 0);
+    bool pp_take = pps.par == fc_stages::Par::PP_PREFILL;
+    if (pp_take) {  // the stages' bands free (the TP ranks' KV rows of the prompt below them)?
+        for (int s = 0; s < ng && pp_take; s++) pp_take = pps.S[s]->stage_take(W[s], np + gen + 8);
+        if (!pp_take) printf("  pipeline: a TP rank's KV rows reach into the stage band: TP prefill\n");
+    }
+    if (pp_take) {  // mode A: pipelined prefill on the stages, then KV + state to the TP ranks
+        pps.pp->all([](int, CardCore* w) { w->reset(); });
+        for (int j = 0; j < np; j++) hist.push_back(prompt[j]);
+        // SPEEDY_FC_PP_HOV (default 1): each micro-batch's KV goes to the TP ranks right after the stage ran it (overlapped
+        // with the next batches); only the recurrent state moves after the prefill. 0: everything after it
+        static const bool hov = env_int("SPEEDY_FC_PP_HOV", 1) != 0;
+        PpXfer* xf = nullptr;
+        if (hov) {
+            pp_xfer_prepare(pps.S, W, np);
+            xf = new PpXfer(pps.S, W);
+        }
+        std::vector<PpEngine::PfJob> jobs(1);
+        jobs[0].slot = pps.S[0]->cur_slot();
+        jobs[0].base = pps.S[0]->cur_base();
+        jobs[0].prompt = prompt.data();
+        jobs[0].np = np;
+        jobs[0].mtp = use_mtp;
+        jobs[0].ngram = [&](int t0, int m, bf16* o) { ngram_rows(ht, prompt, t0, m, o); };
+        jobs[0].xf = xf;
+        const PpEngine::PfOut pf = pps.pp->prefill_many(jobs, pps.mb)[0];
+        const double th = secs();
+        size_t mv = 0;
+        if (xf) {
+            xf->wait();
+            for (CardCore* w : pps.S) w->sync();
+            for (CardCore* t : W) t->sync();
+            xf->state(use_mtp, 0);
+            xf->wait();
+            mv = xf->moved();
+            delete xf;
+        } else {
+            mv = pp_handover(pps.S, W, np, use_mtp);
+        }
+        printf("  pipelined prefill: %d batches of <= %d rows, fill %.1f ms, wall %.1f ms; hand-over to TP %.1f MB in %.1f ms\n", pf.batches,
+               pps.mb, pf.fill_ms, pf.wall_ms, mv / 1e6, (secs() - th) * 1e3);
+        nxt = pf.next;
+        if (use_mtp) drafts = {pf.draft};
+        last_commit = 0;
+    } else if (pfb && Ca) {  // [q4cp] context-parallel: batches alternate between Ca / Cb (the last on Ca), fc_stages.cpp cp_prefill
+        for (int j = 0; j < np; j++) hist.push_back(prompt[j]);
+        if (cpmode == 2) {  // the band free (the TP ranks' rows in use below it)
+            const bool tk = Ca->cp_take(W[0], np + gen + 8, np + gen + 8) && Cb->cp_take(W[1], np + gen + 8, np + gen + 8);
+            CHECK(tk, "fastcore: SPEEDY_FC_CP=2: the TP ranks' band is in use (prompt too long for the band)");
+        }
+        // test (SPEEDY_FC_CP=2): SPEEDY_FC_CP_SPLIT=i: [0, i) first, handed to TP, gathered back into reset C workers (the server's
+        // reused-prefix path), then [i, np)
+        static const int split = cpmode == 2 ? env_int("SPEEDY_FC_CP_SPLIT", 0) : 0;
+        auto ngf = [&](int t0, int m, bf16* o) { ngram_rows(ht, hist, t0, m, o); };
+        if (split > 0 && split < np) {
+            cp_prefill(Ca, Cb, prompt.data(), np, 0, split, use_mtp, false, ngf, (long long)np + gen + 8);
+            for (int r = 0; r < ng; r++) W[r]->cp_handover(Ca, split);
+            for (int r = 0; r < ng; r++) W[r]->dfl_ext_end(0, split, true);  // the first part's rows too
+            Ca->reset();
+            Cb->reset();
+            const double tg = secs();
+            Ca->cp_gather(W, split, 0);
+            Cb->cp_gather(W, split, 0);
+            if (env_str("SPEEDY_FC_PFT")) printf("  gather of [0, %d) from TP2: %.1f ms\n", split, (secs() - tg) * 1e3);
+        }
+        const int c0 = split > 0 && split < np ? split : 0;
+        const CpOut co = cp_prefill(Ca, Cb, prompt.data(), np, c0, np, use_mtp, true, ngf, (long long)np + gen + 8);
+        if (cpmode == 2) {  // the prompt's state into the TP ranks (Ca ran the last batch)
+            const double th = secs();
+            for (int r = 0; r < ng; r++) W[r]->cp_handover(Ca, np, 0, c0);
+            Ca->cp_release(W[0]);
+            Cb->cp_release(W[1]);
+            for (int r = 0; r < ng; r++) W[r]->dfl_ext_end(c0, np, true);  // the drafter's context
+            if (env_str("SPEEDY_FC_PFT")) printf("  hand-over to TP2: %.1f ms\n", (secs() - th) * 1e3);
+        }
+        CHECK(!use_mtp || co.draft != -2, "fastcore: SPEEDY_FC_CP: the last batch did not run the MTP block (prompt too short)");
+        if (use_mtp) drafts = {co.draft};
+        nxt = co.next;
+        if (env_str("SPEEDY_FC_PFT"))
+            for (int j = 0; j < co.batches; j++)
+                printf("  batch at %d (%d rows) on %s: done at %.1f ms\n", co.cuts[j], co.cuts[j + 1] - co.cuts[j], (co.batches - 1 - j) % 2 ? "card 2" : "card 1", co.done_ms[j]);
+        last_commit = 0;
+    } else if (pfb) {  // batched prefill: n <= pf_batch() rows per call (MoE half over the whole batch), then the MTP fill
+        int B = INT_MAX;  // every rank's limit (rows past pfbn_mid_ only while the KV stays below the alias)
+        for (auto& c : card) B = std::min(B, c->prompt_limit((long long)np + gen + 8));
+        std::vector<int> cuts;  // SPEEDY_FC_RUN_CUTS=p,q,...: a batch also ends at these positions (the server's checkpoints)
+        if (const char* c = env_str("SPEEDY_FC_RUN_CUTS")) for (auto& x : split(c, ',')) if (!x.empty()) cuts.push_back(std::stoi(x));
+        for (int i = 0, m = 0; i < np; i += m) {
+            m = card[0]->prompt_cut(np - i, B);  // nominal batch B - PFM; a tail of <= PFM rows joins the last one
+            for (int c : cuts) if (c > i && c < i + m) { m = c - i; break; }
+            if (env_str("SPEEDY_FC_RUN_CUTS") && env_str("SPEEDY_FC_PFT")) printf("  batch [%d, %d)\n", i, i + m);
+            std::vector<int> ch(prompt.begin() + i, prompt.begin() + i + m);
+            const double ta0 = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            const double tg0 = secs();
+            for (int j = 0; j < m; j++) hist.push_back(ch[j]);
+            bool hit0 = false;
+            // rows built during the previous batch (same token window) or now; the next batch's rows start
+            // on the helper thread while this one runs (SPEEDY_FC_PF_AHEAD=0: built here, staged per rank as before)
+            static flash_ng::RowsAhead ra((size_t)H * 2, [&ht](const std::vector<int>& w, int t, int mm, unsigned short* o,
+                                                               const std::atomic<bool>* cancel) { ngram_rows(ht, w, t, mm, (bf16*)o, cancel); });
+            std::vector<bf16> rows;
+            const bf16* rws = flash_ng::RowsAhead::enabled() ? (const bf16*)ra.take((int)hist.size() - m, m, hist, &hit0) : nullptr;
+            bool pin = false, hit = hit0;
+            if (rws) {
+                pin = ra.host_pinned(rws);
+                if (i + m < np) {
+                    const int i2 = i + m;
+                    int m2 = card[0]->prompt_cut(np - i2, B);
+                    for (int c : cuts) if (c > i2 && c < i2 + m2) { m2 = c - i2; break; }
+                    const int h2 = (int)hist.size(), s0 = std::max(0, h2 - 2);
+                    std::vector<int> win(hist.begin() + s0, hist.end());
+                    win.insert(win.end(), prompt.begin() + i2, prompt.begin() + i2 + m2);
+                    ra.ahead_win(h2, m2, std::move(win));
+                }
+            } else {
+                rows.resize((size_t)m * H);
+                ngram_rows(ht, hist, (int)hist.size() - m, m, rows.data());
+                rws = rows.data();
+            }
+            if (env_str("SPEEDY_FC_PFT_HOST")) fprintf(stderr, "[pft] batch at %d: n-gram rows %.2f ms (ahead %d, pinned %d) | at %.3f\n", i, (secs() - tg0) * 1e3, (int)hit, (int)pin, ta0 * 1e3);
+            int o = 0, d = 0;
+            const bool last = i + m >= np;
+            std::vector<int> mt;
+            if (use_mtp)
+                for (int j = 0; j < m; j++) mt.push_back(i + j + 1 < np ? prompt[i + j + 1] : -1);
+            const PromptRows part{ch.data(), i, m, rws, pin, use_mtp ? mt.data() : nullptr, last};
+            job = [&](int r) {
+                const PromptReply a = card[r]->run_prompt(part);
+                if (r == 0) { o = a.next; d = a.draft; }
+            };
+            pool_run();
+            if (use_mtp) {
+                if (d == PromptReply::kNoDraft) {
+                    if (last) mt[m - 1] = o;
+                    job = [&](int r) { const int dd = card[r]->draft_prompt(part); if (r == 0) d = dd; };
+                    pool_run();
+                }
+                if (last) drafts = {d};
+            }
+            nxt = o;
+            if (env_str("SPEEDY_FC_PFT")) printf("  batch at %d (%d rows): %.1f ms\n", i, m, (secs() - tp) * 1e3), tp = secs();
+            {  // SPEEDY_FC_PROF_BATCHES=a,b,c,...: cudaProfilerStart before / Stop after each listed batch (nsys capture range)
+                static std::vector<int> pb;
+                static bool init = false;
+                if (!init) { init = true; if (const char* e = env_str("SPEEDY_FC_PROF_BATCHES")) for (auto& x : split(e, ',')) pb.push_back(std::stoi(x)); }
+                static int bcount = 0;
+                const int bi = bcount++;
+                if (std::find(pb.begin(), pb.end(), bi) != pb.end()) { for (int r = 0; r < ng; r++) { cudaSetDevice(devs[r]); cudaDeviceSynchronize(); } cudaProfilerStop(); }
+                if (std::find(pb.begin(), pb.end(), bi + 1) != pb.end()) { for (int r = 0; r < ng; r++) { cudaSetDevice(devs[r]); cudaDeviceSynchronize(); } cudaProfilerStart(); }
+            }
+        }
+        last_commit = 0;
+    } else if (pfp) {  // prefill path: chunks of PFM rows, MTP KV filled in the same call
+        for (int i = 0; i < np; i += PFM) {
+            const int m = std::min(PFM, np - i);
+            std::vector<int> ch(prompt.begin() + i, prompt.begin() + i + m);
+            std::vector<bf16> rows((size_t)m * H);
+            for (int j = 0; j < m; j++) {
+                hist.push_back(ch[j]);
+                ngram_row(ht, hist, (int)hist.size() - 1, rows.data() + (size_t)j * H);
+            }
+            std::vector<int> mt;
+            for (int j = 0; j < m; j++) mt.push_back(i + j + 1 < np ? prompt[i + j + 1] : -1);
+            const bool last = i + m >= np;
+            // the last row's MTP token is the first generated one: run the trunk first, then the MTP with it
+            int o = 0, d = 0;
+            if (!last || !use_mtp) {
+                job = [&](int r) { int oo, dd; W[r]->prefill(ch.data(), i, m, rows.data(), &oo, use_mtp ? mt.data() : nullptr, &dd); if (r == 0) { o = oo; d = dd; } };
+                pool_run();
+            } else {
+                job = [&](int r) { int oo; W[r]->prefill(ch.data(), i, m, rows.data(), &oo, nullptr, nullptr); if (r == 0) o = oo; };
+                pool_run();
+                mt[m - 1] = o;
+                // MTP over the chunk rows: the host-path MTP fill (hidden rows = the trunk residual of this chunk)
+                job = [&](int r) { int dd; W[r]->prefill_mtp(mt.data(), i, m, &dd); if (r == 0) d = dd; };
+                pool_run();
+            }
+            nxt = o;
+            if (last && use_mtp) drafts = {d};
+            if (env_str("SPEEDY_FC_PFT")) printf("  chunk %d (%d rows): %.1f ms\n", i / PFM, m, (secs() - tp) * 1e3), tp = secs();
+        }
+        last_commit = 0;
+    }
+    for (int i = pfp ? np : 0; i < np; i += MAXP) {
+        std::vector<int> ch(prompt.begin() + i, prompt.begin() + std::min(np, i + MAXP));
+        nxt = step2(ch, i, i + MAXP >= np, true, -1);
+        if (use_mtp) {  // MTP KV over the prompt: row j = (h_{i+j}, t_{i+j+1})
+            std::vector<int> mt;
+            for (int j = 0; j < (int)ch.size(); j++) mt.push_back(i + j + 1 < np ? prompt[i + j + 1] : nxt);
+            const int d = mtp(mt, i, false);
+            if (i + MAXP >= np) drafts = {d};
+        }
+    }
+    if (use_mtp)
+        for (int j = 1; j < kdraft; j++) drafts.push_back(mtp({drafts.back()}, np + j - 1, true));
+    tp = secs() - tp;
+    if (nrep > 1) printf("prefill run %d: %d tokens in %.1f ms; next %d\n", rep, np, tp * 1e3, nxt);
+    if (nrep > 1 && env_str("SPEEDY_FC_LOGITS_NEXT")) {  // check every repetition (graph replays)
+        // SPEEDY_FC_LOGITS_NEXT_K=k: the same forward k times after this prefill (decode determinism on a fixed state)
+        const int kn = env_set("SPEEDY_FC_LOGITS_NEXT_K") ? std::max(1, env_int("SPEEDY_FC_LOGITS_NEXT_K", 1)) : 1;
+        for (int q = 0; q < kn; q++) {
+            step2({nxt}, np, true, false, 0);
+            FILE* f = fopen((std::string(env_str("SPEEDY_FC_LOGITS_NEXT")) + "." + std::to_string(rep) + (kn > 1 ? "." + std::to_string(q) : "")).c_str(), "wb");
+            fwrite(logits.data(), 4, nv0, f);
+            fclose(f);
+        }
+    }
+    }
+    printf("prompt %zu tokens in %.3f s; next %d\n", prompt.size(), tp, nxt);
+    if (env_str("SPEEDY_FC_LOGITS_NEXT")) {  // check: logits (GPU0 vocab slice) of the forward of the first generated token
+        step2({nxt}, np, true, true, 0);
+        FILE* f = fopen(env_str("SPEEDY_FC_LOGITS_NEXT"), "wb");
+        fwrite(logits.data(), 4, nv0, f);
+        fclose(f);
+        for (auto* w : W) w->dt_stop();  // (review M6) the disk tier stops before exit
+        quit.store(true);
+        for (auto& t : pool) t.join();
+        return 0;
+    }
+    {
+        std::vector<std::pair<float, int>> top;
+        for (int i = 0; i < nv0; i++) top.push_back({logits[i], i + plans[0].voc0});
+        std::partial_sort(top.begin(), top.begin() + 5, top.end(), [](auto& a, auto& b) { return a.first > b.first; });
+        printf("GPU0 vocab slice top5:");
+        for (int i = 0; i < 5; i++) printf(" %d (%.3f)", top[i].second, top[i].first);
+        printf("\n");
+        if (!logits_path.empty()) {
+            FILE* f = fopen(logits_path.c_str(), "wb");
+            fwrite(logits.data(), 4, nv0, f);
+            fclose(f);
+        }
+    }
+    for (int r = 0; r < ng; r++)
+        if (W[r]->nf_check("prefill", np)) {
+            fprintf(stderr, "[fastcore] FATAL: non-finite values in the prefill\n");
+            exit(1);
+        }
+    printf("prefill %s\n", ec_summary(W).c_str());
+    for (int r = 0; r < ng; r++) W[r]->ec_reset_stats();
+    std::vector<int> gen_toks = {nxt};
+    std::vector<double> dt;
+    if (env_set("SPEEDY_FC_TEMP")) {  // (top-p 0.8 and top-k 20 as the serving benchmark)
+        Sampling how;
+        how.temperature = (float)env_double("SPEEDY_FC_TEMP", 0.0);
+        how.top_p = (float)env_double("SPEEDY_FC_TOP_P", 0.8);
+        how.top_k = env_int("SPEEDY_FC_TOP_K", 20);
+        how.seed = env_int("SPEEDY_FC_SEED", 1234);
+        for (auto& c : card) c->set_sampling(how);
+    }
+    int dfl_first_k = -1;  // drafts of the first step when they come from the block
+    // the first step verifies the prefill's MTP drafts (as the server; a conversation starts with MTP
+    // steps, dfl_account); SPEEDY_FC_DFLASH_FIRSTBLOCK=1: the block's drafts instead
+    if (use_mtp && card[0]->has_block_drafter() && !env_int("SPEEDY_FC_DFLASH_FIRSTBLOCK", 0)) for (auto& c : card) c->set_fallback_drafts(kdraft);
+    else if (use_mtp && card[0]->has_block_drafter()) {  // DFlash2 block drafts: b - 1 drafts per step, the first block now
+        const int kb = card[0]->block_size() - 1;
+        for (auto& c : card) c->set_fallback_drafts(kdraft);
+        std::vector<std::vector<int>> dd(ng, std::vector<int>(8));
+        job = [&](int r) { card[r]->draft_block(nxt, np, dd[r].data()); };
+        pool_run();
+        dfl_first_k = kb;
+        drafts.assign(dd[0].begin(), dd[0].begin() + kb);
+        printf("dflash: block %d (%d drafts per step, MTP k=%d when picked), first drafts", kb + 1, kb, kdraft);
+        for (int t : drafts) printf(" %d", t);
+        printf("\n");
+    }
+    if (use_mtp && !env_str("SPEEDY_FC_HOSTSPEC")) {  // device-side speculative steps (one graph per step)
+        const int last_chunk = np - (np - 1) / MAXP * MAXP;
+        const WriteStart start{nxt, drafts.data(), dfl_first_k >= 0 ? dfl_first_k : kdraft, np, last_commit >= 0 ? last_commit : last_chunk,
+                               {prompt[np - 1], np >= 2 ? prompt[np - 2] : EOS}};
+        for (auto& c : card) c->start_writing(start);
+        int steps = 0, lk_steps = 0, lk_rows = 0, lk_tok = 0, Lnext = 0;
+        bool prev_lk = false;
+        if (card[0]->finds_repetitions()) {  // drafts from the text: history = prompt + the pending token
+            std::vector<int> h(prompt.begin(), prompt.begin() + np);
+            h.push_back(nxt);
+            if (const char* cf = env_str("SPEEDY_FC_CORPUS_FILE")) {  // lookup corpus: one answer (comma-separated ids) per line
+                std::vector<std::vector<int>> ans;
+                if (FILE* f = fopen(cf, "r")) {
+                    std::string line;
+                    while (fc_os::line_read(f, line)) {
+                        std::vector<int> a;
+                        for (auto& x : split(line, ',')) if (!x.empty() && x != "\n") a.push_back(std::stoi(x));
+                        if (!a.empty()) ans.push_back(a);
+                    }
+                    fclose(f);
+                }
+                size_t nt = 0;
+                for (auto& a : ans) nt += a.size();
+                job = [&](int r) { for (auto& a : ans) card[r]->add_known_text(a.data(), (int)a.size()); };
+                pool_run();
+                printf("lookup corpus: %zu answers, %zu tokens\n", ans.size(), nt);
+            }
+            job = [&](int r) { card[r]->set_text(h.data(), (int)h.size(), kdraft); };
+            pool_run();
+            Lnext = card[0]->repeated_drafts();
+        }
+        std::vector<int> em(MAXM + 1);
+        const double t0s = secs();
+        bool ahead_pend = false;  // a step launched ahead and not finished yet
+        while ((int)gen_toks.size() < gen || ahead_pend) {
+            if ((int)gen_toks.size() >= gen) {  // the last launched-ahead step: its tokens are not used
+                job = [&](int r) { card[r]->drop_step(); };
+                pool_run();
+                ahead_pend = false;
+                break;
+            }
+            const double a0 = secs();
+            const bool lk = Lnext > 0;
+            // after a lookup step the chain ran on the device when needed; DFlash2: the worker's drafts,
+            // capped at the context end as the server's next_step does (an MTP-picked step's chain: kdraft rows past them)
+            int ks = lk ? Lnext : card[0]->model_drafts(kdraft);
+            if (!lk && card[0]->has_block_drafter()) {
+                const int hn = np + (int)gen_toks.size();
+                while (ks > 1 && hn + ks + std::max({2, ks, kdraft}) > ctx) ks--;
+            }
+            static const bool xrank = env_int("SPEEDY_FC_XRANK", 0);  // debug: per-rank emitted tokens
+            static const int ecv = env_int("SPEEDY_FC_EC_VERIFY", 0);
+            std::vector<std::vector<int>> per(ng);
+            // SPEEDY_FC_AHEAD: the next step is enqueued before this one is synced (same k, no lookup / conf)
+            const bool la = !lk && (int)gen_toks.size() + 2 * (kdraft + 1) < gen && card[0]->can_launch_ahead(ks);
+            job = [&](int r) {
+                std::vector<int> e(MAXM + 1);
+                if (!ahead_pend) card[r]->launch_step(ks, lk ? DraftFrom::text : DraftFrom::model);
+                if (la) card[r]->launch_step(ks, DraftFrom::model);
+                const int n = card[r]->finish_step(e.data());
+                e[MAXM] = n;
+                per[r].assign(e.begin(), e.begin() + n);
+                per[r].push_back(n);
+                if (ecv >= 2) { char w[40]; snprintf(w, sizeof(w), "after spec step %d", steps); W[r]->ec_verify(w); }
+                if (r == 0) em = e;
+            };
+            pool_run();
+            if (xrank)
+                for (int r = 1; r < ng; r++)
+                    if (per[r] != per[0]) {
+                        printf("XRANK MISMATCH at step %d: rank 0 emitted", steps);
+                        for (int t : per[0]) printf(" %d", t);
+                        printf(" | rank %d emitted", r);
+                        for (int t : per[r]) printf(" %d", t);
+                        printf("\n");
+                        fflush(stdout);
+                    }
+            ahead_pend = la;
+            for (int i = 0; i < em[MAXM]; i++) gen_toks.push_back(em[i]);
+            dt.push_back(secs() - a0);
+            steps++;
+            if (lk) { lk_steps++; lk_rows += ks; lk_tok += em[MAXM]; }
+            prev_lk = lk;
+            static const bool lklog = env_int("SPEEDY_FC_LK_LOG", 0);
+            if (lklog)  // per step: lookup?, rows - 1, emitted, GPU ms, then the next step's match length and drafts
+                printf("lkstep %d %d %d %.3f %d %d\n", (int)lk, ks, em[MAXM], W[0]->gpu_ms_last_,
+                       W[0]->lookup_match(), W[0]->lookup_drafts());
+            Lnext = card[0]->repeated_drafts();
+        }
+        if (card[0]->finds_repetitions())
+            printf("lookup: %d of %d steps (%d draft rows, %.2f tokens/lookup step)\n", lk_steps, steps, lk_rows,
+                   lk_steps ? (double)lk_tok / lk_steps : 0.0);
+        const double el = secs() - t0s;
+        unsigned ch = 0;
+        for (int r = 0; r < ng; r++) ch += W[r]->cold_hits();
+        {
+            std::vector<float> g = W[0]->gpu_ms_;
+            std::sort(g.begin(), g.end());
+            double sm = 0;
+            for (float x : g) sm += x;
+            if (!g.empty())
+                printf("GPU step time (rank 0 graph): mean %.2f ms, median %.2f, p90 %.2f -> %.1f tok/s at GPU time\n", sm / g.size(),
+                       g[g.size() / 2], g[g.size() * 9 / 10], (gen_toks.size() - 1) / (sm / 1e3));
+        }
+        if (W[0]->dfl_on()) {
+            const long long s1 = W[0]->dfl_steps(1), s0 = W[0]->dfl_steps(0);
+            printf("dflash steps: %lld DFlash2 block %d, %lld MTP k=%d (tokens/step DFlash2 %.2f, MTP %.2f)\n", s1, W[0]->dfl_b(), s0, kdraft,
+                   s1 ? (double)W[0]->dfl_toks(1) / s1 : 0.0, s0 ? (double)W[0]->dfl_toks(0) / s0 : 0.0);
+            printf("dflash verified drafts per DFlash2 step (0..7):");  // 
+            for (int k = 0; k < 8; k++) printf(" %lld", W[0]->dfl_kvh(k));
+            printf("\n");
+        }
+        printf("MTP k=%d (device loop): %d steps, %.2f tokens/step, %.1f tok/s; cold group hits %.2f/step (all cards, incl. prompt)\n",
+               kdraft, steps, (double)(gen_toks.size() - 1) / steps, (gen_toks.size() - 1) / el, (double)ch / steps);
+        gen = 0;
+    } else if (use_mtp) {
+        int pos = np, steps = 0, acc_tot = 0, commit = -1;
+        const double t0s = secs();
+        while ((int)gen_toks.size() < gen) {
+            std::vector<int> v = {nxt};
+            v.insert(v.end(), drafts.begin(), drafts.end());
+            const double a0 = secs();
+            step2(v, pos, false, false, commit);
+            std::vector<int> o(outs.begin(), outs.begin() + v.size());
+            int a = 0;
+            while (a < kdraft && v[a + 1] == o[a]) a++;
+            for (int j = 0; j <= a; j++) hist.push_back(v[j]);
+            for (int j = 0; j <= a; j++) gen_toks.push_back(o[j]);
+            // drafts for the next step: MTP over the accepted rows, then the chain
+            std::vector<int> mt(o.begin(), o.begin() + a + 1);
+            drafts = {mtp(mt, pos, false)};
+            for (int j = 1; j < kdraft; j++) drafts.push_back(mtp({drafts.back()}, pos + a + j, true));
+            dt.push_back(secs() - a0);
+            nxt = o[a];
+            pos += a + 1;
+            commit = a + 1;
+            steps++;
+            acc_tot += a;
+        }
+        const double el = secs() - t0s;
+        printf("MTP k=%d: %d steps, %.2f tokens/step (accepted drafts %.2f), %.1f tok/s\n", kdraft, steps,
+               (double)(gen_toks.size() - 1) / steps, (double)acc_tot / steps, (gen_toks.size() - 1) / el);
+        gen = 0;
+    }
+    for (int g = 1; g < gen; g++) {
+        const double a = secs();
+        nxt = step({nxt}, (int)hist.size(), false);
+        dt.push_back(secs() - a);
+        gen_toks.push_back(nxt);
+    }
+    printf("generated:");
+    for (int t : gen_toks) printf(" %d", t);
+    printf("\n");
+    if (!dt.empty()) {
+        std::sort(dt.begin(), dt.end());
+        double mean = 0;
+        for (double x : dt) mean += x;
+        mean /= dt.size();
+        printf("decode step (host-timed, CUDA graph per step): median %.2f ms, mean %.2f, p10 %.2f, p90 %.2f, min %.2f ms\n",
+               dt[dt.size() / 2] * 1e3, mean * 1e3, dt[dt.size() / 10] * 1e3, dt[dt.size() * 9 / 10] * 1e3, dt[0] * 1e3);
+    }
+    printf("decode %s\n", ec_summary(W).c_str());
+    for (auto* w : W) { w->kvs_report(); }
+    if (env_int("SPEEDY_FC_EC_VERIFY", 0))
+        for (int r = 0; r < ng; r++) W[r]->ec_verify("after decode");
+    if (env_str("SPEEDY_FC_EC_STEPS")) {  // per decode step: misses (all cards) and host-timed step ms
+        FILE* f = fopen(env_str("SPEEDY_FC_EC_STEPS"), "w");
+        std::vector<int> per;
+        for (int r = 0; r < ng; r++) {
+            const auto& sm = W[r]->ec_stats().step_miss;
+            if (per.size() < sm.size()) per.resize(sm.size(), 0);
+            for (size_t i = 0; i < sm.size(); i++) per[i] += sm[i];
+        }
+        const std::vector<float>& g = W[0]->gpu_ms_;
+        for (size_t i = 0; i < per.size(); i++) fprintf(f, "%d %.3f\n", per[i], i < g.size() ? g[i] : 0.f);
+        fclose(f);
+    }
+    if (env_str("SPEEDY_FC_STATS")) {  // append routing counts ([49][512] int32) to the file
+        std::vector<int> stv;
+        W[0]->get_stats(stv);
+        FILE* f = fopen(env_str("SPEEDY_FC_STATS"), "ab");
+        fwrite(stv.data(), 4, stv.size(), f);
+        fclose(f);
+    }
+    for (auto* w : W) w->dt_stop();  // (review M6) the disk tier stops before exit
+    quit.store(true);
+    for (auto& t : pool) t.join();
+    printf("ids:");
+    for (size_t i = 0; i < prompt.size(); i++) printf("%s%d", i ? "," : "", prompt[i]);
+    for (int t : gen_toks) printf(",%d", t);
+    printf("\n");
+    return 0;
+}

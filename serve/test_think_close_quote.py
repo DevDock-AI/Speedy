@@ -1,7 +1,7 @@
 """serve/test_think_close_quote.py - a `</think>` right after a quote that closes a sentence ends the thinking.
 
 `he said."</think>The answer` is the end of the thinking; a pair of quotes around the tag (`"</think>"`) and the
-escaped `\\n</think>` form are still the model writing about the tag (#537).  STRATA_THINK_CLOSE_QUOTE=0 restores
+escaped `\\n</think>` form are still the model writing about the tag (#537).  SPEEDY_THINK_CLOSE_QUOTE=0 restores
 the old rule (any quote right before the tag, no line break after it: a mention).
 
     python -m unittest serve.test_think_close_quote -v
@@ -70,7 +70,7 @@ class Parser(unittest.TestCase):
             self.assertEqual(joined(evs, "content"), "answer")
 
     def test_switch_off_keeps_the_old_rule(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_THINK_CLOSE_QUOTE": "0"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_THINK_CLOSE_QUOTE": "0"}):
             for width in (1, 100_000):
                 evs = run('he said "it is 4."</think>The answer is 4', width)
                 self.assertEqual(joined(evs, "content"), "")
@@ -78,12 +78,12 @@ class Parser(unittest.TestCase):
 
 
 class Fence(unittest.TestCase):
-    """STRATA_THINK_FENCE=1: a code fence right behind the tag opens the answer (port of the upstream #1370 fix)."""
+    """SPEEDY_THINK_FENCE=1: a code fence right behind the tag opens the answer (port of the upstream #1370 fix)."""
     SHAPES = ["the cron line is `30 2 * * 0 job`</think>```\n30 2 * * 0 job\n```",
               "closed it:\n```\nx\n```</think>```bash\nls\n```"]
 
     def test_fence_opens_the_answer(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_THINK_FENCE": "1"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_THINK_FENCE": "1"}):
             for text in self.SHAPES:
                 head, tail = text.split("</think>")
                 for width in (1, 2, 3, 7, 100_000):
@@ -93,13 +93,13 @@ class Fence(unittest.TestCase):
                         self.assertEqual(joined(evs, "content"), tail)
 
     def test_a_backtick_pair_stays_a_mention(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_THINK_FENCE": "1"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_THINK_FENCE": "1"}):
             for width in (1, 2, 100_000):
                 evs = run("the tag `</think>` ends it\n</think>\n\nanswer", width)
                 self.assertEqual(joined(evs, "content"), "answer")
 
     def test_default_off_keeps_the_old_rule(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_THINK_FENCE": "0"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_THINK_FENCE": "0"}):
             evs = run(self.SHAPES[0], 100_000)
             self.assertEqual(joined(evs, "content"), "")
 
@@ -194,7 +194,7 @@ class Endpoints(unittest.TestCase):
                     self.assertIn("two plus two is 4.", r)
 
     def test_switch_off_keeps_the_old_rule(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_THINK_CLOSE_QUOTE": "0"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_THINK_CLOSE_QUOTE": "0"}):
             for stream in (False, True):
                 with self.subTest(stream=stream):
                     r, c = self.chat(stream)

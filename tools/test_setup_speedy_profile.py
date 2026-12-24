@@ -13,8 +13,8 @@ class Profile(unittest.TestCase):
     def test_one_nvidia_card_ud_file(self):
         env, args, prefill = setup.speedy_profile("tuned", "unsloth", "UD-IQ4_XS", False, False,
                                                   {"arch": "86", "vram_gb": 24.0})
-        self.assertEqual(env["STRATA_ROUTE_PRIOR"], "1.5")
-        self.assertEqual(env["STRATA_TOOLCALL_REPAIR"], "1")
+        self.assertEqual(env["SPEEDY_ROUTE_PRIOR"], "1.5")
+        self.assertEqual(env["SPEEDY_TOOLCALL_REPAIR"], "1")
         self.assertIn("--adapt-async", args)
         self.assertEqual(prefill, "auto:16384")
 
@@ -46,13 +46,13 @@ class MtpDrafter(unittest.TestCase):
             cfg = {"args": ["--mtp", str(stock) + "-tuned"]}
             server.choose_mtp_drafter(cfg, env={})                   # default: the tuned one is kept
             self.assertTrue(cfg["args"][1].endswith("-tuned"))
-            server.choose_mtp_drafter(cfg, env={"STRATA_MTP_DRAFTER": "stock"})
+            server.choose_mtp_drafter(cfg, env={"SPEEDY_MTP_DRAFTER": "stock"})
             self.assertEqual(cfg["args"][1], str(stock))
 
     def test_nudge_default_and_off(self):
         self.assertEqual(server.resolve_reasoning_nudge({}, env={}), [0.6, 0.8])
         self.assertIsNone(server.resolve_reasoning_nudge({"reasoning_nudge": False}, env={}))
-        self.assertIsNone(server.resolve_reasoning_nudge({}, env={"STRATA_REASONING_NUDGE": "off"}))
+        self.assertIsNone(server.resolve_reasoning_nudge({}, env={"SPEEDY_REASONING_NUDGE": "off"}))
         self.assertEqual(server.resolve_reasoning_nudge({"reasoning_nudge": "0.5"}, env={}), [0.5])
 
     def test_effort_default_medium(self):

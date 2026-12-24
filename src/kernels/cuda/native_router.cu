@@ -20,8 +20,8 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/native_router.hpp"
+#include "speedy/core/geometry.hpp"
+#include "speedy/kernels/native_router.hpp"
 #include <cuda_runtime.h>
 #include <atomic>
 #include <cfloat>
@@ -29,7 +29,7 @@
 #include <cstdint>
 #include <stdexcept>
 
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 std::atomic<bool> enabled{false};
 __device__ __forceinline__ float warp_sum(float value) {
@@ -149,7 +149,7 @@ __global__ void route_multi(const float* __restrict__ logits, int32_t* __restric
     const float inverse_selected_sum = 1.0f / selected_sum;
     if (lane < 10) weights[lane] = selected * inverse_selected_sum;
 }
-#if defined(__HIPCC__)   // STRATA_ROUTE_PUBLISH (RDNA3 port): not in the CUDA image
+#if defined(__HIPCC__)   // SPEEDY_ROUTE_PUBLISH (RDNA3 port): not in the CUDA image
 __device__ __forceinline__ void route_row(const float* __restrict__ logits, int32_t* __restrict__ ids,
                                           float* __restrict__ weights, int tk) {
     logits += (size_t) tk * 512; ids += (size_t) tk * 10; weights += (size_t) tk * 10;
@@ -199,7 +199,7 @@ __device__ __forceinline__ void route_row(const float* __restrict__ logits, int3
     const float inverse_selected_sum = 1.0f / selected_sum;
     if (lane < 10) weights[lane] = selected * inverse_selected_sum;
 }
-// STRATA_ROUTE_PUBLISH: route_multi's rows (one warp per token, the same code) and then doorbell_publish_res for the
+// SPEEDY_ROUTE_PUBLISH: route_multi's rows (one warp per token, the same code) and then doorbell_publish_res for the
 // window's rows in the same block - one launch instead of two on the path to the CPU experts
 __launch_bounds__(256, 1)
 __global__ void route_publish_res(const float* __restrict__ logits, int32_t* __restrict__ ids, float* __restrict__ weights,
@@ -232,7 +232,7 @@ __global__ void route_publish_res(const float* __restrict__ logits, int32_t* __r
 #endif
     }
 }
-// STRATA_ROUTE_PUBLISH, the always-publish doorbell (pipelined windows): route_multi's rows, then doorbell_publish's
+// SPEEDY_ROUTE_PUBLISH, the always-publish doorbell (pipelined windows): route_multi's rows, then doorbell_publish's
 // copies (x, ids and weights, whatever the residency) and the ring increment, in one launch
 __launch_bounds__(256, 1)
 __global__ void route_publish_all(const float* __restrict__ logits, int32_t* __restrict__ ids, float* __restrict__ weights,
@@ -317,8 +317,8 @@ __global__ void route_topk(const float* __restrict__ logits, int32_t* __restrict
     const float inverse_selected_sum = 1.0f / selected_sum;
     if (lane < K) weights[lane] = selected * inverse_selected_sum;
 }
-#ifdef STRATA_Q4_OPT
-// qwen4-opt (alesha-pro/Strata 0d42d69f1a): the 256 / 8 router of the Qwen4-35B shape without the full softmax.  Top-K on the logits (exp is monotonic, the 1 / sum
+#ifdef SPEEDY_Q4_OPT
+// qwen4-opt (alesha-pro/Speedy 0d42d69f1a): the 256 / 8 router of the Qwen4-35B shape without the full softmax.  Top-K on the logits (exp is monotonic, the 1 / sum
 // over all experts cancels in the renormalisation), then the softmax of the K selected logits only: 8 expf instead of 256.  The same experts as route_topk, the
 // weights within fp32 rounding of it.  A separate kernel: route_topk (Qwen3.6, the Coder) keeps its bits.
 template <int NE, int K>
@@ -416,7 +416,7 @@ void native_router_topk(const float* logits, int32_t* ids, float* weights, int n
     if (error != cudaSuccess) throw std::runtime_error(cudaGetErrorString(error));
 }
 
-#ifdef STRATA_Q4_OPT
+#ifdef SPEEDY_Q4_OPT
 void native_router_topk_logits(const float* logits, int32_t* ids, float* weights, int n_tok, void* stream) {
     if (!stream || n_tok < 1 || !valid(logits, (size_t) n_tok * 256 * 4) || !valid(ids, (size_t) n_tok * 8 * 4) ||
         !valid(weights, (size_t) n_tok * 8 * 4))
@@ -428,7 +428,7 @@ void native_router_topk_logits(const float* logits, int32_t* ids, float* weights
 }
 #endif
 
-// STRATA_ROUTE_RESIDENT (EXPERIMENTAL, opt-in, changes the output): residency-biased routing for 512 x 10.
+// SPEEDY_ROUTE_RESIDENT (EXPERIMENTAL, opt-in, changes the output): residency-biased routing for 512 x 10.
 // After the top-10: for the ranks lo..hi a non-resident expert is replaced by the best resident expert not already
 // picked when its logit is within `margin` of the replaced one; the weights are then the softmax of the selected
 // logits (the router's renormalisation).  Tokens without a swap keep the router's exact bits.
@@ -441,7 +441,7 @@ void native_router_topk_logits(const float* logits, int32_t* ids, float* weights
 // within the warp.  The bits are unchanged: a strictly greater logit wins, the smallest expert index breaks ties,
 // and the softmax is the same expression.
 // the compiled routing shape (Flash-Next 512 experts top-10, Qwen4-35B 256 top-8): ids / weights rows are RR_K wide
-constexpr int RR_NE = (int) strata::core::kCompiledGeometry.n_expert, RR_K = (int) strata::core::kCompiledGeometry.n_expert_used;
+constexpr int RR_NE = (int) speedy::core::kCompiledGeometry.n_expert, RR_K = (int) speedy::core::kCompiledGeometry.n_expert_used;
 __global__ void route_resident_k(const float* __restrict__ logits, int32_t* __restrict__ ids, float* __restrict__ weights,
                                  const int32_t* __restrict__ res, int n_tok, float margin, int lo, int hi,
                                  unsigned long long* __restrict__ stats) {
@@ -529,11 +529,11 @@ void native_router_top10_publish(const float* logits, int32_t* ids, float* weigh
 #else
 void native_router_top10_publish_res(const float*, int32_t*, float*, int, const float*, const int32_t*, int, int64_t, float*,
                                      int32_t*, uint32_t*, void*) {
-    throw std::invalid_argument("native router + publish: HIP builds only (STRATA_ROUTE_PUBLISH)");
+    throw std::invalid_argument("native router + publish: HIP builds only (SPEEDY_ROUTE_PUBLISH)");
 }
 void native_router_top10_publish(const float*, int32_t*, float*, int, const float*, int64_t, float*, int32_t*, float*,
                                  uint32_t*, void*) {
-    throw std::invalid_argument("native router + publish: HIP builds only (STRATA_ROUTE_PUBLISH)");
+    throw std::invalid_argument("native router + publish: HIP builds only (SPEEDY_ROUTE_PUBLISH)");
 }
 #endif
 }

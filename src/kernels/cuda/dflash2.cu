@@ -1,7 +1,7 @@
-// src/kernels/cuda/dflash2.cu - the small kernels of the DFlash2 drafter.  See include/strata/kernels/dflash2.hpp.
-#include "strata/kernels/dflash2.hpp"
+// src/kernels/cuda/dflash2.cu - the small kernels of the DFlash2 drafter.  See include/speedy/kernels/dflash2.hpp.
+#include "speedy/kernels/dflash2.hpp"
 
-#include "strata/kernels/dp4a.hpp"
+#include "speedy/kernels/dp4a.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 
 constexpr int HD = kDf2Hd;
@@ -315,10 +315,10 @@ __global__ void __launch_bounds__(WARPS * 32) gemm8_kernel(Df2Segs segs, const i
             const int4 x = xv[(size_t) c * (n_in / 16) + st * 32];
 #pragma unroll
             for (int r = 0; r < R; ++r) {
-                int isum = STRATA_DP4A(w[r].x, x.x, 0);
-                isum = STRATA_DP4A(w[r].y, x.y, isum);
-                isum = STRATA_DP4A(w[r].z, x.z, isum);
-                isum = STRATA_DP4A(w[r].w, x.w, isum);
+                int isum = SPEEDY_DP4A(w[r].x, x.x, 0);
+                isum = SPEEDY_DP4A(w[r].y, x.y, isum);
+                isum = SPEEDY_DP4A(w[r].z, x.z, isum);
+                isum = SPEEDY_DP4A(w[r].w, x.w, isum);
                 acc[r][c] = fmaf(dw[r] * xs[c], (float) isum, acc[r][c]);
             }
         }
@@ -791,4 +791,4 @@ void df2_tap_rows(const float* R, float* out, int64_t out_stride, int64_t n_embd
     check("tap_rows");
 }
 
-}  // namespace strata::kernels
+}  // namespace speedy::kernels

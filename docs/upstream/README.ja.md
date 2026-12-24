@@ -2,8 +2,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../apps/host/public/brand/strata-lockup-dark.svg">
-    <img src="../../apps/host/public/brand/strata-lockup-light.svg" alt="Strata" width="340">
+    <source media="(prefers-color-scheme: dark)" srcset="../../apps/host/public/brand/speedy-lockup-dark.svg">
+    <img src="../../apps/host/public/brand/speedy-lockup-light.svg" alt="Speedy" width="340">
   </picture>
 </p>
 
@@ -13,18 +13,18 @@
 <p align="center">
   <a href="#モデル">モデル</a> · <a href="#インストール"><b>インストール</b></a> ·
   <a href="#ハードウェア">ハードウェア</a> · <a href="#ツール">ツール</a> ·
-  <a href="#ヘルプ">ヘルプ</a> · <a href="#strata-を支援する">支援</a>
+  <a href="#ヘルプ">ヘルプ</a> · <a href="#speedy-を支援する">支援</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="Strata をダウンロード"></a>
+  <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="Speedy をダウンロード"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Niko1221/Strata" alt="MIT ライセンス"></a>
-  <a href="https://buymeacoffee.com/strataengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Buy Me a Coffee で Strata を支援する"></a>
+  <a href="https://buymeacoffee.com/strataengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Buy Me a Coffee で Speedy を支援する"></a>
 </p>
 
 <p align="center"><sub><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>日本語</b> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.pl.md">Polski</a></sub></p>
 
-**無料でオープンソース。自分の環境で動かせます。** デスクトップで、またはお好みのコーディングツールと一緒に Strata を使えます。アカウントは不要です。
+**無料でオープンソース。自分の環境で動かせます。** デスクトップで、またはお好みのコーディングツールと一緒に Speedy を使えます。アカウントは不要です。
 
 ## モデル
 
@@ -67,10 +67,10 @@
 NVIDIA RTX 30・40・50 シリーズ（Windows と Linux）と、AMD Radeon AI PRO R9700（Linux）で動きます。セットアップがファイルと DeepSeek エンジンをダウンロードし、モデルを起動します。
 
 ```sh
-strata launch --family deepseek41 --model ist-das-2.00bpw --plan
+speedy launch --family deepseek41 --model ist-das-2.00bpw --plan
 ```
 
-Strata 0.2.5 で 2.00 bpw のセットを使って測定しました。「出力」は回答の速さ、「プロンプト」は Strata が入力を読み込む速さです。
+Strata 0.2.5 で 2.00 bpw のセットを使って測定しました。「出力」は回答の速さ、「プロンプト」は Speedy が入力を読み込む速さです。
 
 | ハードウェア | 出力 | プロンプト |
 | --- | ---: | ---: |
@@ -89,18 +89,18 @@ Strata 0.2.5 で 2.00 bpw のセットを使って測定しました。「出力
 
 ## インストール
 
-<a id="option-a-the-strata-app"></a>
+<a id="option-a-the-speedy-app"></a>
 
 ### デスクトップアプリ
 
-**[Windows、Linux、Mac 用の Strata をダウンロード →](https://github.com/Niko1221/Strata/releases/latest)**
+**[Windows、Linux、Mac 用の Speedy をダウンロード →](https://github.com/Niko1221/Strata/releases/latest)**
 
 アプリをインストールし、モデルを選んで、チャットを始めましょう。インストーラーはシステムごとに1つです。初回起動時に、アプリがお使いのグラフィックスカード用のエンジンをダウンロードします。[インストーラーのヘルプ](../../docs/INSTALL.md#the-app)。
 
 <sub>ファイル: `Strata-0.2.7-windows-x64-setup.exe` · `Strata-0.2.7-linux-x86_64.AppImage` · `Strata-0.2.7-macos-arm64.dmg`</sub>
 
 <p align="center">
-  <img src="../../docs/media/app-chat.png" width="900" alt="チャットとライブのコードプレビューを並べて表示した Strata デスクトップアプリ">
+  <img src="../../docs/media/app-chat.png" width="900" alt="チャットとライブのコードプレビューを並べて表示した Speedy デスクトップアプリ">
   <br><sub>チャット、ファイル、ライブプレビューを1つのウィンドウで。</sub>
 </p>
 
@@ -108,7 +108,7 @@ Strata 0.2.5 で 2.00 bpw のセットを使って測定しました。「出力
 
 ### ターミナルアプリ
 
-ターミナルのほうが好みですか？ Strata をインストールして、**`strata launch`** を実行します。
+ターミナルのほうが好みですか？ Speedy をインストールして、**`speedy launch`** を実行します。
 
 <details open>
 <summary><b>インストールコマンド</b></summary>
@@ -128,7 +128,7 @@ irm https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | ie
 Windows では、インストール後に新しいターミナルを開きます。そのあと:
 
 ```sh
-strata launch
+speedy launch
 ```
 
 画面の案内に従って、モデルをダウンロードして起動します。[ターミナルガイド](../../docs/TERMINAL_LAUNCH.md)。
@@ -136,7 +136,7 @@ strata launch
 </details>
 
 <p align="center">
-  <img src="../../docs/media/terminal-monitor.png" width="900" alt="モデルの動作、速度、メモリ、最近のリクエストを表示する Strata ターミナルアプリ">
+  <img src="../../docs/media/terminal-monitor.png" width="900" alt="モデルの動作、速度、メモリ、最近のリクエストを表示する Speedy ターミナルアプリ">
   <br><sub>動作中のモデルとハードウェアの状態を確認できます。</sub>
 </p>
 
@@ -163,7 +163,7 @@ strata launch
 
 **Claude Code · Codex CLI · OpenCode · oh-my-pi · pi.dev · Hermes Agent · OpenClaw**。OpenAI 互換と Anthropic 互換の API を通じて、ほかのツールも使えます。
 
-**`strata connect`** を実行すると、お使いのツールの設定方法が表示されます。[接続ガイド](../../docs/TERMINAL_LAUNCH.md#connect-your-apps-strata-connect)。
+**`speedy connect`** を実行すると、お使いのツールの設定方法が表示されます。[接続ガイド](../../docs/TERMINAL_LAUNCH.md#connect-your-apps-speedy-connect)。
 
 <a id="guides"></a>
 <a id="how-fast-is-it"></a>
@@ -175,11 +175,11 @@ strata launch
 [すべてのガイド](../../docs) · [トラブルシューティング](../../docs/TROUBLESHOOTING.md) · [不具合を報告](https://github.com/Niko1221/Strata/issues/new/choose) ·
 [ベンチマーク](../../docs/COMMUNITY_BENCHMARKS.md) · [仕組み](../../docs/HOW_IT_WORKS.md) · [貢献する](../../CONTRIBUTING.md)
 
-## Strata を支援する
+## Speedy を支援する
 
 **ローカル AI をみんなに開かれたものに。** コーヒー1杯が、開発と、より多くのハードウェアでのテストの支えになります。
 
-<a href="https://buymeacoffee.com/strataengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: Strata を支援する" height="48"></a>
+<a href="https://buymeacoffee.com/strataengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: Speedy を支援する" height="48"></a>
 
 [MIT ライセンス](../../LICENSE) · [クレジットとモデルのライセンス](../../docs/HOW_IT_WORKS.md#credits) · [プライバシー](../../docs/SAFETY.md)
 

@@ -10,8 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from strata_cli import handover
-from strata_control import feed as feedmod, signing, updater
+from speedy_cli import handover
+from speedy_control import feed as feedmod, signing, updater
 from tests.terminal import update_fixture as fx
 from tests.terminal.test_handover import make_control
 from tests.terminal.test_update_feed import document, signed
@@ -25,7 +25,7 @@ class ControlVersionTest(unittest.TestCase):
 
     def test_a_first_run_that_times_out_is_tried_once_more_with_more_time(self):
         ctx, said = self.ctx()
-        good = SimpleNamespace(returncode=0, stdout="strata 0.2.2\n")
+        good = SimpleNamespace(returncode=0, stdout="speedy 0.2.2\n")
         calls = []
 
         def fake(cmd, **kw):
@@ -34,7 +34,7 @@ class ControlVersionTest(unittest.TestCase):
                 raise subprocess.TimeoutExpired(cmd, kw["timeout"])
             return good
         with mock.patch.object(updater.subprocess, "run", fake):
-            done = updater._control_version("py", Path("strata.py"), Path("."), ctx, "0.2.2")
+            done = updater._control_version("py", Path("speedy.py"), Path("."), ctx, "0.2.2")
         self.assertIs(done, good)
         self.assertEqual(calls, list(updater.CONTROL_VERSION_TIMEOUTS))
         self.assertGreater(calls[0], 120)
@@ -44,7 +44,7 @@ class ControlVersionTest(unittest.TestCase):
         ctx, _ = self.ctx()
         with mock.patch.object(updater.subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 1)):
             with self.assertRaises(updater.TestStartFailed):
-                updater._control_version("py", Path("strata.py"), Path("."), ctx, "0.2.2")
+                updater._control_version("py", Path("speedy.py"), Path("."), ctx, "0.2.2")
 
 
 class BusyCardTest(test_updater.UpdaterCase):
@@ -76,11 +76,11 @@ class BusyCardTest(test_updater.UpdaterCase):
 
 class HandoverPreRelease(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-rc-")
+        self.temp = tempfile.TemporaryDirectory(prefix="speedy-rc-")
         self.addCleanup(self.temp.cleanup)
         self.comp = Path(self.temp.name) / "components"
         self.comp.mkdir()
-        self.env = {"STRATA_COMPONENTS_DIR": str(self.comp)}
+        self.env = {"SPEEDY_COMPONENTS_DIR": str(self.comp)}
 
     def target(self, running):
         return handover.find_target(running, self.env)
@@ -144,7 +144,7 @@ class ClockTest(unittest.TestCase):
 
     def test_a_certificate_error_hints_at_the_clock(self):
         import urllib.error
-        from strata_control import transfer
+        from speedy_control import transfer
         err = urllib.error.URLError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")
         with mock.patch.object(transfer._opener, "open", side_effect=err):
             with self.assertRaisesRegex(transfer.TransferError, "date and time"):

@@ -1,10 +1,10 @@
 #!/bin/bash
-# build_mac.sh - Build strata-inkling-metal on Apple Silicon (CLT clang++ only, no Xcode/cmake required)
+# build_mac.sh - Build speedy-inkling-metal on Apple Silicon (CLT clang++ only, no Xcode/cmake required)
 # Usage: build_mac.sh [out_dir]
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-OUT_DIR="${1:-$HOME/strata-mac/inkling/bin}"
+OUT_DIR="${1:-$HOME/speedy-mac/inkling/bin}"
 mkdir -p "$OUT_DIR/zstd" "$OUT_DIR/gen"
 
 CXXF="-std=c++17 -O3 -fobjc-arc -Wno-deprecated-declarations"
@@ -13,7 +13,7 @@ FW="-framework Metal -framework Foundation"
 
 # 1. Objective-C++ Metal runtime
 if [ ! -f "$OUT_DIR/mtl_rt.o" ] || [ "$ENGINE_DIR/metal/src/mtl_rt.mm" -nt "$OUT_DIR/mtl_rt.o" ]; then
-  clang++ $CXXF -DSTRATA_GGML_COMMON_DEFAULT='""' -DSTRATA_METAL_KERNELS_DEFAULT='""' $INC \
+  clang++ $CXXF -DSPEEDY_GGML_COMMON_DEFAULT='""' -DSPEEDY_METAL_KERNELS_DEFAULT='""' $INC \
     -c "$ENGINE_DIR/metal/src/mtl_rt.mm" -o "$OUT_DIR/mtl_rt.o"
 fi
 
@@ -37,10 +37,10 @@ python3 "$ENGINE_DIR/src/hy4flash/metal/embed_metal.py" "$OUT_DIR/gen/ink_metal_
   "$SCRIPT_DIR/ink_metal_vision.metal" \
   "$SCRIPT_DIR/ink_metal_mpp.metal"
 
-# 4. Build strata-inkling-metal
+# 4. Build speedy-inkling-metal
 clang++ $CXXF $INC -I"$Z" -I"$OUT_DIR/gen" -DINK_EMBED_KERNELS \
   "$SCRIPT_DIR/ink_metal_main.cpp" \
-  "$OUT_DIR/zstd/"*.o "$OUT_DIR/mtl_rt.o" $FW -lpthread -o "$OUT_DIR/strata-inkling-metal"
+  "$OUT_DIR/zstd/"*.o "$OUT_DIR/mtl_rt.o" $FW -lpthread -o "$OUT_DIR/speedy-inkling-metal"
 
-ls -lh "$OUT_DIR/strata-inkling-metal"
-"$OUT_DIR/strata-inkling-metal" --version
+ls -lh "$OUT_DIR/speedy-inkling-metal"
+"$OUT_DIR/speedy-inkling-metal" --version

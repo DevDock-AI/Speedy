@@ -1,7 +1,7 @@
 # glm-dsa wave 8, B14.9: the lockstep 4-row CPU decode GEMV for the CPU expert lane (MAYA_GLM_LANE_ROW4=1).
 #
 # glm_lane_row4.cpp joins maya_kernels_cpu next to Maya's native_expert.cpp (whose nt = 1 split-row functions call
-# its two hooks, STRATA-EDITS.txt) on every native-experts build, so it exists exactly when the ggml-cpu path does.
+# its two hooks, SPEEDY-EDITS.txt) on every native-experts build, so it exists exactly when the ggml-cpu path does.
 # It holds the switch, the CPU check and the hooks and is compiled like native_expert.cpp (no AVX flags: the hooks run
 # on every one-token step, lane on or off, on any CPU).  The kernels are x86-64 only: glm_lane_row4_avx2.cpp, AVX2 +
 # FMA + F16C (no VNNI / VBMI: the Xeon Gold 6138 runs them; -ffp-contract=off keeps their float ops exactly ggml's),

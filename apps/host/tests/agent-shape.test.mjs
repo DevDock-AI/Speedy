@@ -12,8 +12,8 @@ import { startScriptedWorker } from './helpers/scripted-worker.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 
-const HARNESS = process.env.STRATA_HARNESS_DIR;
-const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const HARNESS = process.env.SPEEDY_HARNESS_DIR;
+const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'SPEEDY_HARNESS_DIR is not set to a built Harness' : false;
 
 test('only the Expert settings that differ from their defaults are sent; the thinking budget only while thinking is on', () => {
   assert.equal(samplingFromExpert({}), null);
@@ -46,9 +46,9 @@ test('the profile adds a response-settings copy of each shapeable route (local, 
   });
   const local = profile.routes.find(r => r.kind === 'local');
   assert.deepEqual(Object.keys(local.shaped), ['0', '2048', '8192', '32768']);
-  assert.equal(local.shaped[8192], 'strata-local~s8192');
+  assert.equal(local.shaped[8192], 'speedy-local~s8192');
   assert.deepEqual(Object.keys(profile.shapeTargets).sort(), [...Object.values(local.shaped), ...Object.values(profile.routes.find(r => r.connectionId === 'lan').shaped)].sort());
-  assert.equal(profile.shapeTargets['strata-local~s0'], 'http://127.0.0.1:9001');
+  assert.equal(profile.shapeTargets['speedy-local~s0'], 'http://127.0.0.1:9001');
   assert.equal(profile.routes.find(r => r.connectionId === 'cloud').shaped, undefined);
   const doc = JSON.parse(profile.patch.slice(profile.patch.indexOf('[')));
   const providers = doc.find(e => e.id === 'llm-pi-ai').config.providers;
@@ -58,9 +58,9 @@ test('the profile adds a response-settings copy of each shapeable route (local, 
   const small = buildProfile({ local: [], connections: [{ id: 'own', name: 'Own', baseUrl: 'http://127.0.0.1:18798/v1', protocol: 'openai-chat', apiKey: '', models: [{ id: 'm', contextMax: 32768 }] }] });
   const own = JSON.parse(small.patch.slice(small.patch.indexOf('['))).find(e => e.id === 'llm-pi-ai').config.providers['api-own'];
   assert.equal(own.models[0].maxTokens, 9830, 'a server on this network keeps 30 percent of its window for the reply so long tasks can be compacted (it was 28672 of 32768: no room, no compaction)');
-  assert.match(profile.patch, /"baseURL": "http:\/\/127\.0\.0\.1:8791\/api\/internal\/agent-llm\/strata-local~s8192\/v1"/);
+  assert.match(profile.patch, /"baseURL": "http:\/\/127\.0\.0\.1:8791\/api\/internal\/agent-llm\/speedy-local~s8192\/v1"/);
   assert.match(profile.patch, /"x-strata-budget": "8192"/);
-  assert.match(profile.patch, /"provider": "strata-local~s8192"/, 'compaction keeps its timing on the copy too');
+  assert.match(profile.patch, /"provider": "speedy-local~s8192"/, 'compaction keeps its timing on the copy too');
   const plain = buildProfile({ local: [{ id: 'a', modelId: 'm', baseUrl: 'http://127.0.0.1:9001', context: 65536 }], connections: [] });
   assert.equal(plain.routes[0].shaped, undefined); assert.ok(!/~s/.test(plain.patch), 'without a forwarding address nothing changes');
 });
@@ -94,7 +94,7 @@ test('the forwarding endpoint adds the settings, streams the reply back and pass
 
 test('a turn uses the response-settings route only when a setting is changed: the model receives the sampling and the budget; defaults go straight to the model', { skip }, async (t) => {
   const worker = await startScriptedWorker({});
-  const dir = mkdtempSync(join(tmpdir(), 'strata-shape-'));
+  const dir = mkdtempSync(join(tmpdir(), 'speedy-shape-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   let expert = null; let front; let bridge;
   const proxy = createLlmProxy({ targetOf: key => bridge.llmTarget(key), samplingNow: () => expert });

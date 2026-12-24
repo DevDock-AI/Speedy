@@ -1,9 +1,9 @@
-// TP prefill (docs/STRATA_TP_PREFILL_DESIGN_20261101.txt): the GDN prompt kernels on the two head halves
+// TP prefill (docs/SPEEDY_TP_PREFILL_DESIGN_20261101.txt): the GDN prompt kernels on the two head halves
 // (gdn_conv_tp / gdn_recurrence_tp, ranks 0 and 1, full-layout buffers) against the one-card launches (gdn_conv /
 // gdn_recurrence) on the production variants - bit for bit: h, the conv history, y16 and the state.  Also the
 // recurrence run in two token ranges [0, a) + [a, T) (a on the super-block grid), as the TP read overlaps its output
 // exchange.  Usage: hip_gdn_tp_half [T ...] (default 4096 2112 8192).
-#include "strata/prefill/kernels.hpp"
+#include "speedy/prefill/kernels.hpp"
 #include <cuda_runtime.h>
 #include <cstdint>
 #include <cstdio>
@@ -40,11 +40,11 @@ template <class X> size_t diff(const std::vector<X>& a, const std::vector<X>& b)
 
 int main(int argc, char** argv) {
     // the production prompt variants (read once by the kernels' static switches: set before the first launch)
-    setenv("STRATA_GDN_CONVL2", "1", 1);
-    setenv("STRATA_GDN_HEAD", "1", 1);
-    setenv("STRATA_GDN_CHUNKED", "1", 1);
-    setenv("STRATA_GDN_CHUNK_GDV", "0", 1);
-    setenv("STRATA_GDN_NOY", "1", 1);
+    setenv("SPEEDY_GDN_CONVL2", "1", 1);
+    setenv("SPEEDY_GDN_HEAD", "1", 1);
+    setenv("SPEEDY_GDN_CHUNKED", "1", 1);
+    setenv("SPEEDY_GDN_CHUNK_GDV", "0", 1);
+    setenv("SPEEDY_GDN_NOY", "1", 1);
     std::vector<int64_t> Ts;
     for (int i = 1; i < argc; ++i) { if (!std::strcmp(argv[i], "--pad")) LD = ROW + 64; else Ts.push_back(std::atoll(argv[i])); }
     if (Ts.empty()) Ts = {4096, 2112, 8192};
@@ -89,19 +89,19 @@ int main(int argc, char** argv) {
         float *histA = upload(hist), *histB = upload(hist), *stA = upload(state), *stB = upload(state), *stC = upload(state);
         cudaStream_t s;
         ck(cudaStreamCreate(&s), "stream");
-        strata::prefill::gdn_conv(histA, d_qkv, d_w, hA, T, 1e-6f, s);
-        bool ok = strata::prefill::gdn_conv_tp(histB, d_qkv, d_w, hB, T, 1e-6f, 0, s) &&
-                  strata::prefill::gdn_conv_tp(histB, d_qkv, d_w, hB, T, 1e-6f, 1, s);
+        speedy::prefill::gdn_conv(histA, d_qkv, d_w, hA, T, 1e-6f, s);
+        bool ok = speedy::prefill::gdn_conv_tp(histB, d_qkv, d_w, hB, T, 1e-6f, 0, s) &&
+                  speedy::prefill::gdn_conv_tp(histB, d_qkv, d_w, hB, T, 1e-6f, 1, s);
         if (!ok) { std::printf("T %lld: gdn_conv_tp refused\n", (long long) T); return 1; }
         if (load) ck(cudaMemcpy(hA, hload.data(), hload.size() * 4, cudaMemcpyHostToDevice), "hload");
-        strata::prefill::gdn_recurrence(stA, hA, d_gate, d_beta, d_z, d_gamma, 1e-6f, yA, y16A, T, s, LD);
-        ok = strata::prefill::gdn_recurrence_tp(stB, hA, d_gate, d_beta, d_z, d_gamma, 1e-6f, yB, y16B, T, s, LD, 0) &&
-             strata::prefill::gdn_recurrence_tp(stB, hA, d_gate, d_beta, d_z, d_gamma, 1e-6f, yB, y16B, T, s, LD, 1);
+        speedy::prefill::gdn_recurrence(stA, hA, d_gate, d_beta, d_z, d_gamma, 1e-6f, yA, y16A, T, s, LD);
+        ok = speedy::prefill::gdn_recurrence_tp(stB, hA, d_gate, d_beta, d_z, d_gamma, 1e-6f, yB, y16B, T, s, LD, 0) &&
+             speedy::prefill::gdn_recurrence_tp(stB, hA, d_gate, d_beta, d_z, d_gamma, 1e-6f, yB, y16B, T, s, LD, 1);
         if (!ok) { std::printf("T %lld: gdn_recurrence_tp refused\n", (long long) T); return 1; }
         const int64_t a = (T / 2) / 32 * 32;   // the engine's split (tp_split)
         for (int r = 0; r < 2; ++r) {
-            ok = strata::prefill::gdn_recurrence_tp(stC, hA, d_gate, d_beta, d_z, d_gamma, 1e-6f, yB, y16C, a, s, LD, r) &&
-                 strata::prefill::gdn_recurrence_tp(stC, hA + a * C, d_gate + a * HV, d_beta + a * HV, d_z + a * ROW,
+            ok = speedy::prefill::gdn_recurrence_tp(stC, hA, d_gate, d_beta, d_z, d_gamma, 1e-6f, yB, y16C, a, s, LD, r) &&
+                 speedy::prefill::gdn_recurrence_tp(stC, hA + a * C, d_gate + a * HV, d_beta + a * HV, d_z + a * ROW,
                                                     d_gamma, 1e-6f, yB + a * ROW, y16C + a * LD, T - a, s, LD, r);
             if (!ok) { std::printf("T %lld: gdn_recurrence_tp (two ranges) refused\n", (long long) T); return 1; }
         }

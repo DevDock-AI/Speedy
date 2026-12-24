@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strata one-click setup and start (Windows and Linux, NVIDIA or AMD GPUs).
+"""Speedy one-click setup and start (Windows and Linux, NVIDIA or AMD GPUs).
 
     START-HERE.bat  (Windows)   /   ./setup.sh  (Linux)      - they install Python if needed and run this file
 
@@ -13,11 +13,11 @@ What the first run does (each step is skipped when it is already done):
   1. checks your PC: NVIDIA or AMD GPU and driver, RAM, CPU, free disk space
   2. asks the questions
   3. installs the Python packages it needs into .venv (numpy, jinja2, ..., and NVIDIA's CUDA libraries)
-  4. gets the Strata engine: a ready-made build for RTX 20/30/40/50 cards (no compiler needed); if none fits your PC,
+  4. gets the Speedy engine: a ready-made build for RTX 20/30/40/50 cards (no compiler needed); if none fits your PC,
      it installs the missing build tools (asks first) and compiles the engine for your GPU.  AMD (--backend hip, chosen by
      itself on a PC with no usable NVIDIA card): the ready-made HIP engine on Windows, compiled here on Linux
   5. downloads the model from Hugging Face (resumable), and the vision encoder if you want images
-  6. prepares the model for Strata and fetches the MTP draft layer (~5 GB, from the original Qwen checkpoint)
+  6. prepares the model for Speedy and fetches the MTP draft layer (~5 GB, from the original Qwen checkpoint)
   7. writes run-<model>.bat / run-<model>.sh and starts the model
 
 Options: --family qwen|swift, --model Q2_0|IQ2_XS|IQ3_XXS|IQ3_S, --context 32768, --rope-scaling none|linear|yarn
@@ -37,6 +37,12 @@ what it risks.  With --yes, an explicit flag (--model, --gpus, ...) is the conse
 stop at; --yes alone is not.
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.append(str(_Path(__file__).resolve().parents[0]))
+from speedy_control import oldnames as speedy_oldnames  # noqa: E402,F401  (first: settings under the earlier name are read as SPEEDY_ ones)
 
 import argparse
 import calendar
@@ -62,25 +68,25 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from strata_control import acquisition
-from strata_control import tls
+from speedy_control import acquisition
+from speedy_control import tls
 
 tls.install()      # #3722: HTTPS checks the server against the operating system's certificates (what Chrome and curl.exe do)
-from strata_control import atomic
-from strata_control import draft_layer
-from strata_control import dsv41_context
-from strata_control import engine_component
-from strata_control.discovery import in_trash
-from strata_control import user_args
+from speedy_control import atomic
+from speedy_control import draft_layer
+from speedy_control import dsv41_context
+from speedy_control import engine_component
+from speedy_control.discovery import in_trash
+from speedy_control import user_args
 
 ROOT = Path(__file__).resolve().parent
-# The desktop app runs this installer under Strata Control (its bundled Python, STRATA_CONTROL_INSTALL=1). The source
+# The desktop app runs this installer under Speedy Control (its bundled Python, SPEEDY_CONTROL_INSTALL=1). The source
 # (tools/, data/, serve/) stays in ROOT, inside the app; everything the install writes (run configs, logs, third_party,
-# the data folder beside it) goes to home(), a per-user folder (STRATA_INSTALL_DIR). In that mode it installs no Python
+# the data folder beside it) goes to home(), a per-user folder (SPEEDY_INSTALL_DIR). In that mode it installs no Python
 # package and no engine and compiles nothing: it downloads the model files, prepares them with the bundled tools and
 # writes a run config whose engine is "component:strata-engine". Outside that mode home() is ROOT and nothing changes.
-CONTROL = os.environ.get("STRATA_CONTROL_INSTALL") == "1"
-_CONTROL_HOME = Path(os.environ["STRATA_INSTALL_DIR"]).resolve() if CONTROL and os.environ.get("STRATA_INSTALL_DIR") else None
+CONTROL = os.environ.get("SPEEDY_CONTROL_INSTALL") == "1"
+_CONTROL_HOME = Path(os.environ["SPEEDY_INSTALL_DIR"]).resolve() if CONTROL and os.environ.get("SPEEDY_INSTALL_DIR") else None
 
 
 def home() -> Path:
@@ -92,7 +98,7 @@ WIN = os.name == "nt"
 # #214: every Hugging Face file comes from a fixed commit of its repository (the `sha` of
 # https://huggingface.co/api/models/<repo> when this was pinned), so a checkout installs the same files on any
 # day.  Every file has a fixed size and SHA-256 too (REPO_PINS); a revision the repository no longer has stops the
-# download (download()), unless a tester sets STRATA_ALLOW_UNPINNED=1.
+# download (download()), unless a tester sets SPEEDY_ALLOW_UNPINNED=1.
 HF_REVISIONS = {
     "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF": "ed59f92082b1e93c0e96d60a8b11aab089b52f09",        # 2026-09-29
     "ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF": "99bb8f7f95c7aa7b24a36a7786a4f657b30f5d3d",   # 2026-10-07 (adds IQ3_S)
@@ -128,12 +134,12 @@ _unpinned_said = []
 
 
 def allow_unpinned() -> bool:
-    """STRATA_ALLOW_UNPINNED=1: a tester's opt-out.  A file whose pinned version is gone from Hugging Face is then taken
+    """SPEEDY_ALLOW_UNPINNED=1: a tester's opt-out.  A file whose pinned version is gone from Hugging Face is then taken
     from the repository's current files, without the SHA-256 check (nothing pins them).  Off by default, announced when set."""
-    on = (os.environ.get("STRATA_ALLOW_UNPINNED") or "").strip() == "1"
+    on = (os.environ.get("SPEEDY_ALLOW_UNPINNED") or "").strip() == "1"
     if on and not _unpinned_said:
         _unpinned_said.append(1)
-        warn("STRATA_ALLOW_UNPINNED=1: a model file whose pinned version is gone from Hugging Face is taken from its "
+        warn("SPEEDY_ALLOW_UNPINNED=1: a model file whose pinned version is gone from Hugging Face is taken from its "
              "current files instead, and is NOT checked against a SHA-256. Unset it to get the checked files only")
     return on
 
@@ -150,12 +156,12 @@ def file_pin(url: str):
 # sizes, and is reachable from mainland China where huggingface.co often is not.  It serves a repository's current
 # files (no pinned revision), so a file from it is checked against the SHA-256 ModelScope publishes for it, and the
 # MTP tensors against the pinned checkpoint's own hashes (tools/mtp_fetch.py).
-# --source / STRATA_SOURCE: huggingface (what auto means), or modelscope: only when asked for (a different host
+# --source / SPEEDY_SOURCE: huggingface (what auto means), or modelscope: only when asked for (a different host
 # serving current files, not our pinned revision: setup never switches to it by itself, it recommends it, #908).
 MS_DEFAULT = "https://www.modelscope.cn"
 SOURCES = ("auto", "modelscope", "huggingface")
 HF_FILE = re.compile(r"^https?://[^/]+/(?P<repo>[^/]+/[^/]+)/resolve/[^/]+/(?P<path>.+)$")
-_sources = {}                                      # model_source()'s answer per (STRATA_SOURCE, HF_ENDPOINT, host)
+_sources = {}                                      # model_source()'s answer per (SPEEDY_SOURCE, HF_ENDPOINT, host)
 _ms_files = {}
 
 
@@ -166,7 +172,7 @@ def ms_endpoint() -> str:
 def reachable(url: str, timeout: float = 5.0) -> bool:
     """Whether `url` answers a HEAD request with success (2xx, after redirects) within `timeout` seconds."""
     try:
-        _urlopen(urllib.request.Request(url, method="HEAD", headers={"User-Agent": "strata-setup"}),
+        _urlopen(urllib.request.Request(url, method="HEAD", headers={"User-Agent": "speedy-setup"}),
                                timeout=timeout).close()
         return True
     except OSError:                                    # HTTPError too: an error page is not the file
@@ -174,10 +180,10 @@ def reachable(url: str, timeout: float = 5.0) -> bool:
 
 
 def model_source() -> str:
-    """"modelscope" or "huggingface".  ModelScope only when --source modelscope / STRATA_SOURCE=modelscope asks for it;
+    """"modelscope" or "huggingface".  ModelScope only when --source modelscope / SPEEDY_SOURCE=modelscope asks for it;
     everything else (auto, a HF_ENDPOINT mirror chosen on purpose, #495) is Hugging Face.  Setup does not switch hosts
     by itself (#908): ModelScope serves a repository's current files, not our pinned revision."""
-    want = (os.environ.get("STRATA_SOURCE") or "auto").strip().lower()
+    want = (os.environ.get("SPEEDY_SOURCE") or "auto").strip().lower()
     key = (want, os.environ.get("HF_ENDPOINT") or "", ms_endpoint())
     if key not in _sources:
         _sources[key] = "modelscope" if want in ("ms", "modelscope") else "huggingface"
@@ -209,7 +215,7 @@ def ms_meta(repo: str, path: str):
     if repo not in _ms_files:
         try:
             api = f"{ms_endpoint()}/api/v1/models/{repo}/repo/files?Recursive=true"
-            with _urlopen(urllib.request.Request(api, headers={"User-Agent": "strata-setup"}),
+            with _urlopen(urllib.request.Request(api, headers={"User-Agent": "speedy-setup"}),
                                         timeout=60) as r:
                 files = json.loads(r.read())["Data"]["Files"]
             _ms_files[repo] = {f["Path"]: (int(f.get("Size") or 0), (f.get("Sha256") or "").lower()) for f in files}
@@ -222,10 +228,10 @@ HF = hf("ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF")
 LLAMA_CPP_COMMIT = "3cf03257f219afbe7334045ff7c6a06ac68c627d"
 LLAMA_CPP_ZIP = f"https://github.com/ggml-org/llama.cpp/archive/{LLAMA_CPP_COMMIT}.zip"
 
-# The ready-made engine: <PREBUILT_URL><asset>, a zip with strata(.exe), strata-vision(.exe) and BUILD.json, built
-# (Linux 0.7.2+: strata is the one-engine binary for every model, BUILD.json "one": true; the asset name is unchanged)
+# The ready-made engine: <PREBUILT_URL><asset>, a zip with speedy(.exe), speedy-vision(.exe) and BUILD.json, built
+# (Linux 0.7.2+: speedy is the one-engine binary for every model, BUILD.json "one": true; the asset name is unchanged)
 # by tools/make_release.py.  Set this to the GitHub release download folder when publishing, e.g.
-# "https://github.com/<you>/Strata/releases/latest/download/" (or pass --prebuilt / set STRATA_PREBUILT_URL).
+# "https://github.com/<you>/Speedy/releases/latest/download/" (or pass --prebuilt / set SPEEDY_PREBUILT_URL).
 # With the default, the release of this checkout's own version (PREBUILT_TAG_URL, CMakeLists.txt's version) is
 # tried first and the latest release is the fallback (#214): an older checkout keeps the engine it shipped with.
 PREBUILT_URL = "https://github.com/DevDock-AI/Speedy/releases/latest/download/"
@@ -234,7 +240,7 @@ PREBUILT_URL = "https://github.com/DevDock-AI/Speedy/releases/latest/download/"
 # from somewhere the download does not.
 REPO = "DevDock-AI/Speedy"
 PREBUILT_TAG_URL = "https://github.com/DevDock-AI/Speedy/releases/download/v{version}/"
-PREBUILT_ASSET = "strata-windows-x64-rtx30.zip" if WIN else "strata-linux-x64-rtx30.zip"   # the RTX 30 engine (the reference card)
+PREBUILT_ASSET = "speedy-windows-x64-rtx30.zip" if WIN else "speedy-linux-x64-rtx30.zip"   # the RTX 30 engine (the reference card)
 # One ready-made engine per card family (compute capability -> release asset suffix). A card whose family has no zip in
 # the release yet compiles the engine here instead (the HEAD request fails and get_prebuilt returns None).
 PREBUILT_FAMILY = {75: "rtx20", 86: "rtx30", 89: "rtx40", 120: "rtx50"}   # sm_75 (RTX 20) and newer (CMakeLists.txt)
@@ -248,22 +254,22 @@ def prebuilt_asset(gpu) -> str | None:
         return None
     if len(fams) != 1 or None in fams:
         return None
-    return f"strata-{'windows' if WIN else 'linux'}-x64-{fams.pop()}.zip"
+    return f"speedy-{'windows' if WIN else 'linux'}-x64-{fams.pop()}.zip"
 # the CUDA libraries the ready-made engine loads (the same CUDA 13.0 it is built with), from NVIDIA's pip packages
 CUDA_WHEELS = ["nvidia-cublas==13.0.2.14", "nvidia-cuda-runtime==13.0.96"]
 MIN_DRIVER = 580                       # CUDA 13.0
 # Older NVIDIA GPUs (experimental): CUDA 13 dropped Pascal (sm_60/61) and Volta (sm_70), so a model whose GPUs include
-# one runs a second engine, built with CUDA 12.9 (-DSTRATA_EXPERIMENTAL_SM60=ON) and kept in its own folder: the
+# one runs a second engine, built with CUDA 12.9 (-DSPEEDY_EXPERIMENTAL_SM60=ON) and kept in its own folder: the
 # ready-made one is CUDA12_ASSET (Windows; on Linux it is compiled here with a CUDA 12.x toolkit).  One engine runs per
 # model, so the choice is per model config, by its oldest GPU; --cuda 12|13 overrides it (docs/OLDER_GPUS.md).
 CUDA13_MIN_ARCH = 75                   # the oldest compute capability CUDA 13 compiles for (sm_75, RTX 20)
-CUDA12_ASSET = "strata-windows-x64-cuda12.zip" if WIN else "strata-linux-x64-cuda12.zip"
+CUDA12_ASSET = "speedy-windows-x64-cuda12.zip" if WIN else "speedy-linux-x64-cuda12.zip"
 CUDA12_WHEELS = ["nvidia-cublas-cu12==12.9.1.4", "nvidia-cuda-runtime-cu12==12.9.79"]
 # CUDA 12.x minor-version compatibility (NVIDIA's table: Linux 525.60.13, Windows 527.41); the wheels match the 12.9.1
 # toolkit the CUDA 12 zip is built with (cuBLAS 12.9.1.4, runtime 12.9.79).  Not tested on such an old driver here.
 CUDA12_MIN_DRIVER = 528 if WIN else 525
 ENGINE12_DIR = "engine-cuda12"
-MIN_ENGINE = (0, 1, 46)                # versions compare all numbers; v0.1.46: the 0.2 release engine (UPDATE.bat and setup fetch it from the signed feed, #3469 #3437); v0.1.45: Qwen3.6 parallel requests and pictures, fixes #2346 #2372 #2396; v0.1.44.1: CPUs without AVX2 start again (#2324: an illegal instruction before main in the NVFP4 CPU rows), the CUDA 12.0/12.1 toolkits build (#2322), a crashed engine start is named instead of retried as a GPU runtime start, Mac M2 (#2323); v0.1.44: UD-Q4/Q5/Q6_K_XL and Q8_0 Unsloth files in setup (K-quant experts, MMQ prompt library strata_kq), NVFP4 packs, Qwen3.6-35B-A3B, Intel Arc A-series kernels, the pipelined-decode and latency work; v0.1.43.1: the adaptive overlap no longer collapses decode on pinned-host desktops (#1964 #1975), Windows PLE mmap stall (#1984), pinned prompt uploads (#1996), the I/O watchdog allowance; v0.1.43: adaptive-tier copies overlap on CUDA, P100 (sm_60) kernel tables, RDNA4 (gfx1200/gfx1201) defaults (route tail skip, measured PCIe share, 16K prompt chunks, fused IQ3 prompt experts); v0.1.42.1: the GGUF-in-place file tier on Windows unmaps every shard, dual-socket starts judge each NUMA node and STRATA_DROP_CACHE_ON_EXIT, tools/strata_bench.py; v0.1.42: STRATA_ROUTE_TAIL_SKIP=7 default on CUDA (+13-16% decode), the AMD 2-GPU checkpoint fix (H13), Phase 2 fixes and opt-ins; v0.1.41.1 (folded into 0.1.42): the #1576 card order, #1616 stage size, #1595 CPU share, #1630/#1607 Windows HIP chunk cap and commit-limit warning, #1603 parallel-request bookkeeping; v0.1.41: CPU prefill share on by default (NVIDIA, chunks < 1024), --batch-groups auto, the file tier read in batches on Windows, Pascal decode fix, per-arch tables; v0.1.40.3: the #1357 MTP router guard, the #1376 Windows HIP cache floor, #461 runtime DLLs, Intel A750 first-request fix; v0.1.40.2: F4 verify windows, the Linux file tier (#1194), the stager wait (#1057), #1264/#1201/#1139 fixes, opt-in CPU share (#1282), Intel Arc; v0.1.40: --resident-experts on a layer split with the split+resident variant (#848), --kv k8v4 with KV streaming (#711); v0.1.39: the #577 file-tier regression fixed, the OpenAI Responses API (#451, Codex), a reply stuck on one token ended (#606), the head before the arena (#620), effort_position (#458), --vram-reserve hot resize opt-in (#533), PR batch; v0.1.38: prompts faster (one gather per expert group #372, the first chunk's PLE rows beside layer 0 #374, DeltaNet three heads per thread #413), --kv q4_0 prompts on tensor cores (#452), Q5_0 experts on the GPU (#473), IQ4_XS on AVX-2 (#415), unbuffered expert loading on Windows (#357 #362), --peer-device (#531), a 6 GB card starts (#496), PR batch; v0.1.37: a silent engine is restarted (#481), Windows AMD counts the desktop's VRAM (#380 #377 #497), a steadier PCIe probe (#485), fixes #496 #495 #498 #505 #493; v0.1.36: a cancelled prompt logged as read so far (#471), the draft-head hint (#474), UPDATE.bat (#475), --expert-profile-save (#477); v0.1.35: Windows AMD uses its bundled HIP runtime (#468 #461), the low-RAM resident mode on Windows 32 GB (#467), fixes #460 #459 #446 #447 #457 #448 #444; v0.1.34: AMD on Windows (a ready-made HIP engine), an MCP server for AI assistants (tools/strata_mcp.py), a shorter README; v0.1.33: a portable image encoder again (#411 #412), setup recommends instead of forcing (#406 #403 #364 #384), fixes #352 #365 #369 #371 #375 #393 #408 #414; v0.1.32: split prompts faster (#340), AMD router +12%, Unsloth Q4 in setup, faster Q4 prompts, #326/#327/#342/#344 fixes, PR batch; v0.1.31: Unsloth UD-Q4_K_XL (experimental), GGUF-in-place low-RAM mode, Windows GGUF load 2x, server race + tokenizer fixes, AMD intrinsics; v0.1.30: short prompts faster (streaming from 1024 tokens), resident low-RAM variant, multi-GPU session carve, RDNA4; v0.1.29: sampled answers faster (split top-k), #154 correctness fixes; v0.1.28: the expert cache reserves the draft head, a cancelled request no longer fails the next; v0.1.27: RTX 20 (sm_75) in the ready-made engine, the HIP build without CUDA headers; v0.1.26: the draft layer's prompt pass in batches; v0.1.25: faster prompts (grouping off the copy engine, fused hyper-connection kernels), AMD HIP backend, --kv k8v4; v0.1.24: long prompts faster (QSA select on tensor cores); v0.1.23: image requests honor sampling, 8 GB cards start, batched verify window; v0.1.22: faster prompts (tensor-core attention), multi-GPU across images/steering/KV streaming; v0.1.21: multi-GPU layer split (--gpus); v0.1.20: system-prompt checkpoint, PCIe probe, hit rate; v0.1.19: penalties
+MIN_ENGINE = (0, 1, 46)                # versions compare all numbers; v0.1.46: the 0.2 release engine (UPDATE.bat and setup fetch it from the signed feed, #3469 #3437); v0.1.45: Qwen3.6 parallel requests and pictures, fixes #2346 #2372 #2396; v0.1.44.1: CPUs without AVX2 start again (#2324: an illegal instruction before main in the NVFP4 CPU rows), the CUDA 12.0/12.1 toolkits build (#2322), a crashed engine start is named instead of retried as a GPU runtime start, Mac M2 (#2323); v0.1.44: UD-Q4/Q5/Q6_K_XL and Q8_0 Unsloth files in setup (K-quant experts, MMQ prompt library speedy_kq), NVFP4 packs, Qwen3.6-35B-A3B, Intel Arc A-series kernels, the pipelined-decode and latency work; v0.1.43.1: the adaptive overlap no longer collapses decode on pinned-host desktops (#1964 #1975), Windows PLE mmap stall (#1984), pinned prompt uploads (#1996), the I/O watchdog allowance; v0.1.43: adaptive-tier copies overlap on CUDA, P100 (sm_60) kernel tables, RDNA4 (gfx1200/gfx1201) defaults (route tail skip, measured PCIe share, 16K prompt chunks, fused IQ3 prompt experts); v0.1.42.1: the GGUF-in-place file tier on Windows unmaps every shard, dual-socket starts judge each NUMA node and SPEEDY_DROP_CACHE_ON_EXIT, tools/speedy_bench.py; v0.1.42: SPEEDY_ROUTE_TAIL_SKIP=7 default on CUDA (+13-16% decode), the AMD 2-GPU checkpoint fix (H13), Phase 2 fixes and opt-ins; v0.1.41.1 (folded into 0.1.42): the #1576 card order, #1616 stage size, #1595 CPU share, #1630/#1607 Windows HIP chunk cap and commit-limit warning, #1603 parallel-request bookkeeping; v0.1.41: CPU prefill share on by default (NVIDIA, chunks < 1024), --batch-groups auto, the file tier read in batches on Windows, Pascal decode fix, per-arch tables; v0.1.40.3: the #1357 MTP router guard, the #1376 Windows HIP cache floor, #461 runtime DLLs, Intel A750 first-request fix; v0.1.40.2: F4 verify windows, the Linux file tier (#1194), the stager wait (#1057), #1264/#1201/#1139 fixes, opt-in CPU share (#1282), Intel Arc; v0.1.40: --resident-experts on a layer split with the split+resident variant (#848), --kv k8v4 with KV streaming (#711); v0.1.39: the #577 file-tier regression fixed, the OpenAI Responses API (#451, Codex), a reply stuck on one token ended (#606), the head before the arena (#620), effort_position (#458), --vram-reserve hot resize opt-in (#533), PR batch; v0.1.38: prompts faster (one gather per expert group #372, the first chunk's PLE rows beside layer 0 #374, DeltaNet three heads per thread #413), --kv q4_0 prompts on tensor cores (#452), Q5_0 experts on the GPU (#473), IQ4_XS on AVX-2 (#415), unbuffered expert loading on Windows (#357 #362), --peer-device (#531), a 6 GB card starts (#496), PR batch; v0.1.37: a silent engine is restarted (#481), Windows AMD counts the desktop's VRAM (#380 #377 #497), a steadier PCIe probe (#485), fixes #496 #495 #498 #505 #493; v0.1.36: a cancelled prompt logged as read so far (#471), the draft-head hint (#474), UPDATE.bat (#475), --expert-profile-save (#477); v0.1.35: Windows AMD uses its bundled HIP runtime (#468 #461), the low-RAM resident mode on Windows 32 GB (#467), fixes #460 #459 #446 #447 #457 #448 #444; v0.1.34: AMD on Windows (a ready-made HIP engine), an MCP server for AI assistants (tools/speedy_mcp.py), a shorter README; v0.1.33: a portable image encoder again (#411 #412), setup recommends instead of forcing (#406 #403 #364 #384), fixes #352 #365 #369 #371 #375 #393 #408 #414; v0.1.32: split prompts faster (#340), AMD router +12%, Unsloth Q4 in setup, faster Q4 prompts, #326/#327/#342/#344 fixes, PR batch; v0.1.31: Unsloth UD-Q4_K_XL (experimental), GGUF-in-place low-RAM mode, Windows GGUF load 2x, server race + tokenizer fixes, AMD intrinsics; v0.1.30: short prompts faster (streaming from 1024 tokens), resident low-RAM variant, multi-GPU session carve, RDNA4; v0.1.29: sampled answers faster (split top-k), #154 correctness fixes; v0.1.28: the expert cache reserves the draft head, a cancelled request no longer fails the next; v0.1.27: RTX 20 (sm_75) in the ready-made engine, the HIP build without CUDA headers; v0.1.26: the draft layer's prompt pass in batches; v0.1.25: faster prompts (grouping off the copy engine, fused hyper-connection kernels), AMD HIP backend, --kv k8v4; v0.1.24: long prompts faster (QSA select on tensor cores); v0.1.23: image requests honor sampling, 8 GB cards start, batched verify window; v0.1.22: faster prompts (tensor-core attention), multi-GPU across images/steering/KV streaming; v0.1.21: multi-GPU layer split (--gpus); v0.1.20: system-prompt checkpoint, PCIe probe, hit rate; v0.1.19: penalties
 # KV bytes per context token and attention layer: 8-bit 1056, rotated 4-bit 576, hybrid K8V4 (8-bit K, 4-bit V) 816
 KV_CELL_BYTES = {"q4_0": 576, "k8v4": 816}
 PY_PACKAGES = ["numpy", "jinja2", "regex", "pyyaml", "tqdm", "requests", "pillow", "psutil"]
@@ -271,7 +277,7 @@ REQUIREMENTS = ROOT / "requirements.txt"   # the same packages and their depende
 BUILD_PACKAGES = ["cmake", "ninja"]
 BUILD_REQUIREMENTS = ROOT / "requirements-build.txt"
 
-# NVFP4 experts (MODEL-UPDATE Phase 4; the engine path is ported from sergqwer/strata-nvfp4, MIT).  Ready-made Strata
+# NVFP4 experts (MODEL-UPDATE Phase 4; the engine path is ported from sergqwer/strata-nvfp4, MIT).  Ready-made Speedy
 # packs on Hugging Face by the fork's author: nothing is converted here.  Every file is pinned by its upload's commit,
 # size and SHA-256 (the fork's setup.py NVFP4_REPOS, checked against the Hub's LFS pointers 2026-10-12).  The FP8 n-gram
 # table and the BF16 token embedding are the same files in both repositories (a second install links them).  The
@@ -356,7 +362,7 @@ FP4LOCAL_ENGINE = (0, 1, 45)
 # reads them from 0.1.45.1 on: the experts are native_experts.txt v5 (Hadamard-folded, hadamard.txt), which the engine reads since the
 # APR port (commit f47b0385f, 2026-10-02, first in the 0.2.0 line).  The released 0.1.45 engine reads only up to v4 and refuses a
 # Gyro pack, so 0.1.45 is NOT enough: 0.1.45.1 is the first engine package built after the reader was merged (checked: the
-# "native_experts.txt v5 declares Hadamard-folded experts" message is in every 0.1.45.1+ strata binary and in no 0.1.45 release one).
+# "native_experts.txt v5 declares Hadamard-folded experts" message is in every 0.1.45.1+ speedy binary and in no 0.1.45 release one).
 # (ported from agentionai/Strata rc2, MIT); the sizes and SHA-256 are the Hub's LFS pointers
 # of the revision pinned in HF_REVISIONS.  The model's license is Qwen's.
 GYRO_ENGINE = (0, 1, 45, 1)
@@ -477,7 +483,7 @@ MODELS = {
     # Gyro (agentionai): "ram_gb" is the memory the weights need in total, VRAM and RAM together ("mem_total"): Gyro-S
     # 27.6 GB, Gyro-M 35 GB (the rest of the download is the n-gram table, read from the SSD).  Neither is anyone's
     # default: setup and the MCP server mention them where the other sizes do not fit.  Images: the same mmproj as every
-    # Flash-Next model; strata-vision reads only the vocabulary and header of the Gyro GGUF (tools/vision/gguf_meta.h),
+    # Flash-Next model; speedy-vision reads only the vocabulary and header of the Gyro GGUF (tools/vision/gguf_meta.h),
     # whose TQK6 / TQK7 tensors llama.cpp does not know.
     "Gyro-S": {"about": "the smallest option, for PCs with little memory (27.6 GB of VRAM + RAM together); lower quality "
                         "than the 2-3-bit sizes, and the 2-bit Q2_0 decodes faster",
@@ -487,7 +493,7 @@ MODELS = {
                         "about 16-21% slower than Q2_0 on 12 GB cards",
                "download_gb": 92.0, "ram_gb": 35.0, "arena_gb": 32.1, "families": ("gyro",), "mem_total": True,
                "file": "Qwen3.8-Flash-Next-Gyro-M-TQ2_0.gguf", "shards": 1, "engine": GYRO_ENGINE, "vision": True},
-    "NVFP4": {"about": "best quality of the NVFP4 versions (GPTQ, sergqwer's strata-nvfp4 pack); RTX 50 has FP4 tensor cores, "
+    "NVFP4": {"about": "best quality of the NVFP4 versions (GPTQ, sergqwer's speedy-nvfp4 pack); RTX 50 has FP4 tensor cores, "
                        "other NVIDIA cards run it at 8-bit precision", "download_gb": 128.0, "ram_gb": 80, "arena_gb": 68.0,
               "families": ("nvfp4",), "nvidia_only": True, "vision": True, "repo": NVFP4_GPTQ_REPO,
               "engine": NVFP4_ENGINE,
@@ -500,7 +506,7 @@ MODELS = {
                                 "License) with Qwen3.8-Flash-Next's Qwen Community License 1.0: "
                                 "https://huggingface.co/nvidia/Qwen3.8-Flash-Next-NVFP4"},
     "NVFP4-QAD": {"about": "NVIDIA's FP4, trained for FP4 (NVIDIA's Qwen3.8-Flash-Next-FP4-Local) - slightly faster on short prompts; "
-                           "a 102 GB download that this PC turns into a Strata pack once (about 20-40 minutes, 110 GB more disk); "
+                           "a 102 GB download that this PC turns into a Speedy pack once (about 20-40 minutes, 110 GB more disk); "
                            "RTX 50 cards have FP4 tensor cores, other NVIDIA cards run it at 8-bit precision. It reads pictures (the shared Qwen3.8-Flash-Next encoder)",
                   "download_gb": 102.2, "prepare_gb": 110.0, "ram_gb": 80, "arena_gb": 68.0,
                   "families": ("nvfp4",), "nvidia_only": True, "vision": True, "repo": NVFP4_FP4LOCAL_REPO,
@@ -633,7 +639,7 @@ FAMILIES = {
              "sha256": GYRO_FILES,
              "license": "Qwen Community License 1.0 (Qwen3.8-Flash-Next's; the Gyro files are agentionai's quantization): "
                         "https://huggingface.co/agentionai/Qwen3.8-Flash-Next-Gyro-GGUF"},
-    "nvfp4": {"title": "Qwen3.8-Flash-Next (NVFP4)", "by": "NVFP4 packs by sergqwer (strata-nvfp4)",
+    "nvfp4": {"title": "Qwen3.8-Flash-Next (NVFP4)", "by": "NVFP4 packs by sergqwer (speedy-nvfp4)",
               "about": "4-bit NVFP4 experts, NVIDIA cards; a 128 GB download, ~80 GB of RAM to keep every expert in RAM",
               "tag": "nvfp4-", "name": "qwen3.8-flash-next-nvfp4", "ready": True,
               "mmproj_hf": hf("ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF"), "mmproj": "mmproj-Qwen3.8-Flash-Next-BF16.gguf",
@@ -641,7 +647,7 @@ FAMILIES = {
 }
 MMPROJ = "mmproj-Qwen3.8-Flash-Next-BF16.gguf"
 # Qwen3.6-35B-A3B (GGUF architecture qwen35moe), Unsloth's GGUFs with the MTP block: a family with an engine path of its
-# own (src/qwen35; `strata` switches to it from the file's architecture).  No pack, no expert profile, no separate MTP
+# own (src/qwen35; `speedy` switches to it from the file's architecture).  No pack, no expert profile, no separate MTP
 # draft layer: the engine reads the GGUF as it is, keeps every expert it can in VRAM and computes the rest on the CPU
 # (the hybrid mode), and drafts with the file's own MTP block.  Not in FAMILIES (whose entries are Flash-Next files with
 # packs): OWN_PATH_FAMILIES, offered in the same menu and installed by install_own_path.  NVIDIA (CUDA) and AMD (HIP)
@@ -667,26 +673,39 @@ OWN_PATH_FAMILIES = {
                           "Q8_0": {"about": "8-bit, the closest to the full model", "ram_gb": 52}},
                "sha256": QWEN36_FILES,
                # the engine's KV cache per context token: 10 attention layers + the MTP block, 2 KV heads x 256, K and
-               # V in fp32 (strata-q36)
+               # V in fp32 (speedy-q36)
                "kv_bytes_per_token": 11 * 2 * 256 * 2 * 4,
                "mtp": 2,                     # drafts per step (greedy requests): measured best on the R9700
                # pictures: Unsloth's mmproj (the same projector family as Flash-Next's: qwen3vl_merger) through
-               # strata-vision; a parallel slot's session: its KV cache (kv_bytes_per_token) and the recurrent state of
+               # speedy-vision; a parallel slot's session: its KV cache (kv_bytes_per_token) and the recurrent state of
                # the 30 GDN layers (state_gb)
                "vision": True, "state_gb": 0.07}
 }
 PREVIEW_FAMILIES = OWN_PATH_FAMILIES             # the earlier name (tools and tests that import it)
-# 0.6.5: Qwen4-35B-A3B, an engine compiled for its own shape (-DSTRATA_SHAPE=qwen4_35b); tools/setup_qwen4.py installs
+# 0.6.5: Qwen4-35B-A3B, an engine compiled for its own shape (-DSPEEDY_SHAPE=qwen4_35b); tools/setup_qwen4.py installs
 # it (files, engine, pack, profile, MTP drafter, picture reader, the measured 20 GB + 10 GB config).  First in the menu.
 QWEN4_FAMILY = {
     "qwen4": {"title": "Qwen4-35B-A3B", "by": "Qwen; UD-Q4_K_XL by Unsloth",
               "about": "MTP drafter, pictures, up to 1M context (NVIDIA, any card(s); measured on 20 GB + 10 GB)"},
 }
 
+# Mistral 5 Nano (experimental): tools/setup_mistral5.py installs it; in no menu yet, --family mistral5 asks for it
+MISTRAL5_FAMILY = {
+    "mistral5": {"title": "Mistral 5 Nano", "by": "Mistral AI (its own licence); UD-Q4_K_XL by Unsloth",
+                 "about": "95B with 7B active, always thinks, pictures (NVIDIA; docs/MISTRAL5.md)"},
+}
+
+
+# Muse Glimmer 1.5: tools/setup_muse.py installs it; in no menu
+MUSE_FAMILY = {
+    "muse": {"title": "Muse Glimmer 1.5", "by": "Meta Superintelligence Labs",
+             "about": "30B, up to 8 chats at once or one of 1M tokens (two NVIDIA cards, 20 GB + 10 GB or more)"},
+}
+
 
 def family_title(family) -> str:
     """The model name the setup banner shows for --family (0.7.1 QA: a Qwen4 install said Qwen3.8-Flash-Next)."""
-    for fams in (QWEN4_FAMILY, MULTI_FILE_FAMILIES, OWN_PATH_FAMILIES):
+    for fams in (QWEN4_FAMILY, MISTRAL5_FAMILY, MUSE_FAMILY, MULTI_FILE_FAMILIES, OWN_PATH_FAMILIES):
         if family in fams:
             return fams[family]["title"]
     return "Qwen3.8-Flash-Next"
@@ -711,9 +730,27 @@ def qwen4_check_line(cards: list) -> str:
     return f"Qwen4-35B-A3B: a ~39 GB download (UD-Q4_K_XL), {how}   (--family qwen4)"
 
 
+def qwen4_engine_line(cards: list, ram: float) -> str:
+    """--check: which engine Qwen4 would run on here, and why (tools/engine_pick.py decides, for setup too)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+    import engine_pick
+    caps = [(float(g.get("vram_gb") or 0), int(g["arch"]) / 10 if str(g.get("arch") or "").isdigit() else 0.0) for g in cards]
+    pick = engine_pick.pick_engine("qwen4", "Q4_K_XL", caps, "windows" if WIN else "linux" if sys.platform.startswith("linux") else sys.platform, ram)
+    return f"  its engine here: {'the new core' if pick.engine == 'new' else 'the one of the earlier releases'} - {pick.why} (--core new|old decides it)" + qwen4_running_core()
+
+
+def qwen4_running_core() -> str:
+    """--check: the engine of the Qwen4 config ./setup.sh starts, which --core may have set to the other one; "" without one."""
+    try:
+        args = json.loads(qwen4_installed()[0].read_text(encoding="utf-8-sig"))["args"]
+    except (IndexError, OSError, ValueError, KeyError, TypeError):
+        return ""
+    return f"; installed now: {'the new core' if 'fastcore' in args else 'the engine of the earlier releases'}"
+
+
 def qwen4_installed() -> list:
     """The configs tools/setup_qwen4.py wrote (configs/mine/strata-qwen4-*.json), the newest first."""
-    mine = ROOT / "configs" / "mine"
+    mine = home() / "configs" / "mine"
     found = [p for p in mine.glob("strata-qwen4-*.json") if not p.name.endswith(".shared-settings.json")]
     return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
 
@@ -726,7 +763,7 @@ def start_qwen4(cfg: Path, port=None) -> int:
             port = json.loads(cfg.read_text(encoding="utf-8-sig")).get("port")
         except (OSError, ValueError):
             port = None
-    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg), "--port", str(port or 8080)]
+    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "speedy", "--config", str(cfg), "--port", str(port or 8080)]
     return subprocess.run(cmd).returncode
 
 
@@ -740,8 +777,24 @@ def qwen4_models_dir(roots: list) -> Path | None:
     return None
 
 
+def switch_qwen4_core(core: str) -> Path | None:
+    """`--core old|new` when that engine's Qwen4 config is installed already: it becomes the one ./setup.sh starts (nothing is
+    downloaded or rewritten).  None: it is not installed yet."""
+    for cfg in qwen4_installed():
+        try:
+            args = json.loads(cfg.read_text(encoding="utf-8-sig")).get("args") or []
+        except (OSError, ValueError, AttributeError):
+            continue
+        if (("fastcore" in args) == (core == "new")):
+            newest = max(p.stat().st_mtime_ns for p in qwen4_installed())
+            t = max(time.time_ns(), newest + 1_000_000)
+            os.utime(cfg, ns=(t, t))
+            return cfg
+    return None
+
+
 def install_qwen4(a) -> int:
-    """Hand over to tools/setup_qwen4.py (a source checkout: the packaged Terminal does not carry the Qwen4 installer)."""
+    """Hand over to tools/setup_qwen4.py."""
     if not (ROOT / "tools" / "setup_qwen4.py").exists():
         fail("Qwen4-35B-A3B is installed from a source checkout of Speedy",
              "git clone https://github.com/DevDock-AI/Speedy.git && ./setup.sh --family qwen4 (Windows: SETUP.bat "
@@ -752,10 +805,49 @@ def install_qwen4(a) -> int:
     return subprocess.run(qwen4_cmd(a)).returncode
 
 
+def install_mistral5(a) -> int:
+    """Hand over to tools/setup_mistral5.py, which asks for Mistral's licence itself (--yes is no answer to it)."""
+    if not (ROOT / "tools" / "setup_mistral5.py").exists():
+        fail("Mistral 5 Nano is installed from a source checkout of Speedy",
+             "git clone https://github.com/DevDock-AI/Speedy.git && ./setup.sh --family mistral5")
+    if not a.dry_run:                                  # the .venv ./setup.sh makes is empty: the tokenizer and the server need these
+        pip_install(runtime_packages(), "numpy, jinja2, regex, pyyaml, tqdm, requests, pillow, psutil, textual (the screens)")
+    cmd = [sys.executable, str(ROOT / "tools" / "setup_mistral5.py")]
+    for flag, value in (("--models-dir", a.gguf_dir), ("--context", a.context), ("--gpus", a.gpu or (a.gpus if a.gpus != "all" else None)),
+                        ("--engine", a.engine)):
+        if value:
+            cmd += [flag, str(value)]
+    for d in a.reuse_from or []:
+        cmd += ["--reuse-from", str(d)]
+    if a.accept_license:
+        cmd.append("--accept-license")
+    if a.dry_run:
+        cmd.append("--dry-run")
+    return subprocess.run(cmd).returncode
+
+
+def install_muse(a) -> int:
+    """Hand over to tools/setup_muse.py."""
+    if not (ROOT / "tools" / "setup_muse.py").exists():
+        fail("Muse Glimmer 1.5 is installed from a source checkout of Speedy",
+             "git clone https://github.com/DevDock-AI/Speedy.git && ./setup.sh --family muse")
+    if not a.dry_run:
+        pip_install(runtime_packages(), "numpy, jinja2, regex, pyyaml, tqdm, requests, pillow, psutil, textual (the screens)")
+    cmd = [sys.executable, str(ROOT / "tools" / "setup_muse.py")]
+    for flag, value in (("--models-dir", a.gguf_dir), ("--gpus", a.gpu or (a.gpus if a.gpus != "all" else None)), ("--engine", a.engine)):
+        if value:
+            cmd += [flag, str(value)]
+    for d in a.reuse_from or []:
+        cmd += ["--reuse-from", str(d)]
+    if a.dry_run:
+        cmd.append("--dry-run")
+    return subprocess.run(cmd).returncode
+
+
 def qwen4_engine_used() -> bool:
-    """A config that runs the engine tools/setup_qwen4.py installs (build-qwen4/): a Qwen4 one, or GLM-5.3-Flash's."""
+    """A config that runs the engine tools/setup_qwen4.py installs (build-qwen4/): a Qwen4 one, GLM-5.3-Flash's, Mistral 5 Nano's or Muse's."""
     return (ROOT / "tools" / "setup_qwen4.py").exists() and \
-        bool(qwen4_installed() or (ROOT / "configs" / "mine" / "strata-glm53-flash.json").exists())
+        bool(qwen4_installed() or any((home() / "configs" / "mine" / n).exists() for n in ("strata-glm53-flash.json", "strata-mistral5-nano.json", "strata-muse.json", "strata-muse-1m.json")))
 
 
 def update_qwen4_engine() -> bool:
@@ -791,6 +883,13 @@ def qwen4_cmd(a) -> list:
         cmd += ["--gguf", str(a.gguf)]
         if getattr(a, "ple_gguf", None):
             cmd += ["--ple-gguf", str(a.ple_gguf)]
+    if getattr(a, "core", None):
+        cmd += ["--core", a.core]
+    for opt in ("fast_4bit", "no_start_check"):
+        if getattr(a, opt, False):
+            cmd.append("--" + opt.replace("_", "-"))
+    if getattr(a, "chats", None) == 4:
+        cmd += ["--context", "4x256k"]
     if getattr(a, "quant", None):                      # #38: --quant Q8_0 / Q6_K / orca reached setup.sh, not the installer
         cmd += ["--quant", a.quant]
     for d in dict.fromkeys([*(getattr(a, "reuse_from", None) or []), *([a.gguf_dir] if getattr(a, "gguf_dir", None) else [])]):
@@ -803,11 +902,11 @@ def qwen4_cmd(a) -> list:
     return cmd
 
 # DeepSeek-V4.1-Flash (GGUF architecture deepseek41), Unsloth's UD-Q8_K_XL at the revision the port was checked against: a
-# family with an engine of its own (strata-dsv41, src/dsv41, ported from Project Maya's maya-ds4, MIT) that is not a
+# family with an engine of its own (speedy-dsv41, src/dsv41, ported from Project Maya's maya-ds4, MIT) that is not a
 # Flash-Next pack and not a single GGUF: nine shards (508.4 GB, the routed experts as MXFP4, the dense weights in BF16, and
 # in shard 8 the 202.8 GB n-gram table that stays on the SSD), the engine's pack folder (tools/dsv41/pack_gguf.py: hash
 # tables, tensor map, the tokenizer and the GGUF's own chat template, a few MB) beside them.  MULTI_FILE_FAMILIES, offered
-# in the same menu and installed by install_dsv41.  Where it fits: strata_control/dsv41_fit.py (real numbers).  The DSpark
+# in the same menu and installed by install_dsv41.  Where it fits: speedy_control/dsv41_fit.py (real numbers).  The DSpark
 # drafter (dspark-...-Q8_0.gguf, 8.0 GB) and the picture reader (mmproj-BF16.gguf, 1.0 GB) are pinned here but not fetched: the
 # engine does not use them yet.
 DSV41_REPO = "unsloth/DeepSeek-V4.1-Flash-1017-GGUF"
@@ -899,7 +998,7 @@ MULTI_FILE_FAMILIES = {
                    "models": {"UD-Q8_K_XL": {"about": "Unsloth Dynamic 8-bit: the experts in MXFP4 as DeepSeek made them, the rest "
                                                        "in BF16 (the checkpoint's own precision)",
                               "ram_gb": 306, "shards": [DSV41_SHARD.format(i=i) for i in range(1, 10)]}},
-                   "sha256": DSV41_ALL_FILES, "vision": True}     # the engine's own tower (strata-dsv41 --vision on, the default), 0.2.7
+                   "sha256": DSV41_ALL_FILES, "vision": True}     # the engine's own tower (speedy-dsv41 --vision on, the default), 0.2.7
 }
 # The official sets first (a normal PC), Unsloth's 508 GB set last.  Each model: its shards, the sub-folder they are in at the repository
 # (and in a --gguf-dir folder), the files shared with the other set ("shared"), the pack recipe and the shipped expert profile.
@@ -934,7 +1033,7 @@ MULTI_FILE_FAMILIES["deepseek41"]["models"] = {
         "shared": []},
 }
 
-# Every model file Strata downloads has a fixed size and SHA-256: (repository, file name) -> (bytes, sha256).  download()
+# Every model file Speedy downloads has a fixed size and SHA-256: (repository, file name) -> (bytes, sha256).  download()
 # checks the file against it as soon as it is whole (a wrong file is deleted and setup stops), and stops before the
 # download when the server's size is not the pinned one.  The files are fetched from the commits in HF_REVISIONS.
 REPO_PINS = {
@@ -954,12 +1053,12 @@ ESP_VECTOR = ROOT / "data" / "experimental-speed-projection" / "Qwen3.8-Flash-Ne
 VISION_GPU_SMALL_RESERVE_MIB = 1000    # the tip for images on a <= 12 GB card (the engine's LOW line asked ~1003)
 VISION = {"gpu": {"max_tokens": 1024, "reserve_mib": 700},
           "cpu": {"max_tokens": 300, "reserve_mib": 0}}      # the CPU reader takes no VRAM: no reserve (serve/server.py adds 700 only for a GPU reader)
-EXE = "strata.exe" if WIN else "strata"
-VEXE = "strata-vision.exe" if WIN else "strata-vision"
-HVEXE = "strata-vision-hip.exe" if WIN else "strata-vision-hip"     # AMD: the picture reader on the GPU (tools/vision, STRATA_VISION_HIP)
+EXE = "speedy.exe" if WIN else "speedy"
+VEXE = "speedy-vision.exe" if WIN else "speedy-vision"
+HVEXE = "speedy-vision-hip.exe" if WIN else "speedy-vision-hip"     # AMD: the picture reader on the GPU (tools/vision, SPEEDY_VISION_HIP)
 # MODEL-UPDATE Phase 1: the K-quant prompt kernels (Unsloth's UD-Q4/Q5/Q6_K_XL experts) are a library next to the CUDA
 # engine, opened only for those models; an engine without it runs them on the FP16 prompt path
-KQ_LIB = "strata_kq.dll" if WIN else "libstrata_kq.so"
+KQ_LIB = "speedy_kq.dll" if WIN else "libspeedy_kq.so"
 
 
 # ------------------------------------------------------------------------------------------------ output
@@ -1043,7 +1142,7 @@ def ask(question, choices, default, yes):
 
 def _urlopen(req, timeout=None):
     """Every network request of this file goes through here: starting and serving never reach the network
-    (strata_control/acquisition.py), only an explicit setup, update or install does."""
+    (speedy_control/acquisition.py), only an explicit setup, update or install does."""
     acquisition.require("a download")
     try:
         return urllib.request.urlopen(req, timeout=timeout)
@@ -1064,7 +1163,7 @@ def run(cmd, cwd=None, env=None, check=True, quiet=False):
                                                  + " ".join(argv[:2]))
     say("  > " + " ".join(str(c) for c in cmd))
     env = dict(os.environ if env is None else env)
-    env.setdefault("STRATA_EXIT_WITH_PARENT", "1")     # tools/mtp_fetch.py ends when setup ends (#3257: a cancel left it writing)
+    env.setdefault("SPEEDY_EXIT_WITH_PARENT", "1")     # tools/mtp_fetch.py ends when setup ends (#3257: a cancel left it writing)
     r = subprocess.run([str(c) for c in cmd], cwd=cwd, env=env,
                        stdout=subprocess.PIPE if quiet else None, stderr=subprocess.STDOUT if quiet else None,
                        text=True)
@@ -1079,7 +1178,7 @@ def fetch_mtp(mtp: Path, env: dict, tries: int = 3):
     """The ~5 GB of MTP tensors (tools/mtp_fetch.py).  A timeout or a dropped connection stops one run, not the install (#3214 #3193):
     it is run again, and each run continues where the last one stopped.  The progress lines it prints are what the app shows."""
     cmd = [sys.executable, str(ROOT / "tools" / "mtp_fetch.py"), "fetch", "--out", str(mtp)]
-    env = {**env, "STRATA_SOURCE": model_source()}
+    env = {**env, "SPEEDY_SOURCE": model_source()}
     for n in range(1, tries + 1):
         r = run(cmd, env=env, check=False)
         rc = 0 if r is None else r.returncode              # (a test double answers None)
@@ -1090,7 +1189,7 @@ def fetch_mtp(mtp: Path, env: dict, tries: int = 3):
                  f"({n + 1} of {tries})")
             time.sleep(5)
     fail(f"the draft layer's download keeps stopping (exit {rc}): the connection to Hugging Face is slow or drops",
-         "run setup again - what is downloaded is kept. If it still stops, set STRATA_SOURCE=modelscope (setup --source modelscope) "
+         "run setup again - what is downloaded is kept. If it still stops, set SPEEDY_SOURCE=modelscope (setup --source modelscope) "
          "to read the same files from ModelScope")
 
 
@@ -1433,7 +1532,7 @@ def two_socket_note(sockets) -> list[str]:
             "the config's args (START-HERE --calibrate measures it on this PC)"]
 
 
-# The engine's default count of CPU expert workers (include/strata/kernels/cpu/pool_plan.hpp, which tools/test_pool_plan.py
+# The engine's default count of CPU expert workers (include/speedy/kernels/cpu/pool_plan.hpp, which tools/test_pool_plan.py
 # keeps in step with these numbers).  Setup writes no worker count on an ordinary CPU: the engine picks it, from the
 # physical cores (not the SMT siblings), minus the host thread's core and a reserve on a big CPU, on the host thread's
 # socket, under a cap.  What setup does write (a hybrid CPU's count, the vision encoder's threads) is capped the same way.
@@ -1487,7 +1586,7 @@ def pool_workers_note(args, layout=None) -> list[str]:
            "more than its physical cores" if cores and asked + 1 > sum(cores) else
            "more than the cores of one CPU socket" if len(cores) > 1 and asked + 1 > cores[0] else
            "more than the memory bandwidth can feed")
-    return [f"the config asks for {asked} CPU expert workers, {why}: extra workers can make Strata slower. Recommended: "
+    return [f"the config asks for {asked} CPU expert workers, {why}: extra workers can make Speedy slower. Recommended: "
             f"--pool-workers {rec} (or remove the setting: the engine picks that by itself). It stays as you set it."]
 
 
@@ -1498,7 +1597,7 @@ def vision_threads(logical: int | None = None) -> int:
 
 
 def cpu_info():
-    """(name, avx2, avx512): avx512 means everything Strata's fast AVX-512 kernels use (F, BW, VL, VNNI, VBMI),
+    """(name, avx2, avx512): avx512 means everything Speedy's fast AVX-512 kernels use (F, BW, VL, VNNI, VBMI),
     the same test the engine makes (cpu_avx512_ok), not just AVX-512F."""
     name, avx2, avx512 = platform.processor() or "unknown CPU", False, False
     if WIN:
@@ -1561,9 +1660,9 @@ def is_gb10(g) -> bool:
 
 def cpu_floor(avx2: bool) -> str:
     """The experimental older-CPU build this PC needs (#394 #595 #623): "" with AVX2 (the normal engine), "avx" (Sandy /
-    Ivy Bridge, AMD Bulldozer), "none" (SSE4.2 + POPCNT: Nehalem, Westmere), or "unsupported".  STRATA_ISA_FLOOR=avx|
+    Ivy Bridge, AMD Bulldozer), "none" (SSE4.2 + POPCNT: Nehalem, Westmere), or "unsupported".  SPEEDY_ISA_FLOOR=avx|
     none asks for that build on any PC (testing it on a newer one)."""
-    forced = os.environ.get("STRATA_ISA_FLOOR", "").strip().lower()
+    forced = os.environ.get("SPEEDY_ISA_FLOOR", "").strip().lower()
     if forced in ("avx", "none"):
         return forced
     if is_arm64():
@@ -1688,7 +1787,7 @@ def compute_mode_warning(index: int, mode: str) -> str | None:
     """#1445: the warning for a card that is not in the Default compute mode, or None.  In Exclusive_Process only one
     process may hold a CUDA context, so the engine, the vision encoder and the tuning run cannot share the card
     ("CUDA-capable device(s) is/are busy or unavailable"); Prohibited allows none.  A warning only: it is the
-    administrator's setting, Strata never changes it."""
+    administrator's setting, Speedy never changes it."""
     if not mode or mode.lower() == "default" or mode.lower().startswith("n/a") or mode.lower().startswith("[n/a"):
         return None
     return (f"GPU {index} is in the compute mode {mode}, not Default: a second process cannot use the card while "
@@ -1748,10 +1847,10 @@ OLD_GPUS = None       # why Pascal / Volta cards are admitted in this run (old_g
 
 
 def experimental_sm60() -> bool:
-    """#295: STRATA_EXPERIMENTAL_SM60=1 admits Pascal (6.x) and Volta (7.0) cards, run by the experimental CUDA 12
-    engine (-DSTRATA_EXPERIMENTAL_SM60=ON).  So does naming such a card (--gpu N / --gpus), --cuda 12, or a PC that
+    """#295: SPEEDY_EXPERIMENTAL_SM60=1 admits Pascal (6.x) and Volta (7.0) cards, run by the experimental CUDA 12
+    engine (-DSPEEDY_EXPERIMENTAL_SM60=ON).  So does naming such a card (--gpu N / --gpus), --cuda 12, or a PC that
     has no newer card (old_gpus_opt_in)."""
-    return os.environ.get("STRATA_EXPERIMENTAL_SM60", "").strip() == "1" or OLD_GPUS is not None
+    return os.environ.get("SPEEDY_EXPERIMENTAL_SM60", "").strip() == "1" or OLD_GPUS is not None
 
 
 def sm60_card(arch) -> bool:
@@ -1771,23 +1870,23 @@ def maxwell_note(found) -> str:
     if not cards:
         return ""
     names = ", ".join(f"GPU {g['index']} ({g['name']})" for g in cards)
-    return (f"{names}: Maxwell (compute capability {cc(cards[0])}). No ready-made Strata engine holds code for it, so "
+    return (f"{names}: Maxwell (compute capability {cc(cards[0])}). No ready-made Speedy engine holds code for it, so "
             "setup cannot install one. One reporter built the engine from source for two Quadro M6000 with a CUDA 12.x "
-            "toolkit (cmake -B build -G Ninja -DSTRATA_EXPERIMENTAL_SM60=ON -DCMAKE_CUDA_ARCHITECTURES=52) and saw about "
+            "toolkit (cmake -B build -G Ninja -DSPEEDY_EXPERIMENTAL_SM60=ON -DCMAKE_CUDA_ARCHITECTURES=52) and saw about "
             "22 tokens a second with a 1-bit Qwen3.8-Flash-Next; nobody has checked the answer text yet. Steps and "
             "caveats: docs/OLDER_GPUS.md. A card of the RTX 20 series or newer runs the ready-made engine")
 
 
 def old_gpus_opt_in(found, named=(), cuda=None, other=False):
     """Why this run may use Pascal / Volta cards (the experimental CUDA 12 engine), or None.  The cards are an opt-in:
-    the user named one (`named`: --gpu / --gpus), asked for --cuda 12, set STRATA_EXPERIMENTAL_SM60=1, or the PC has
+    the user named one (`named`: --gpu / --gpus), asked for --cuda 12, set SPEEDY_EXPERIMENTAL_SM60=1, or the PC has
     no card the ready-made engine runs on and no supported AMD card (`other`; it used to stop there).  A PC with a
     newer card keeps recommending it."""
     old = [g for g in found if sm60_card(g["arch"])]
     if not old:
         return None
-    if os.environ.get("STRATA_EXPERIMENTAL_SM60", "").strip() == "1":
-        return "STRATA_EXPERIMENTAL_SM60=1"
+    if os.environ.get("SPEEDY_EXPERIMENTAL_SM60", "").strip() == "1":
+        return "SPEEDY_EXPERIMENTAL_SM60=1"
     if str(cuda) == "12":
         return "--cuda 12"
     picked = [g for g in old if g["index"] in set(named)]
@@ -1840,9 +1939,9 @@ def config_toolkit(cfg: dict) -> int:
 
 
 def gpu_problem(g, together=False):
-    """Why Strata cannot use this card, in plain words (None: it can)."""
+    """Why Speedy cannot use this card, in plain words (None: it can)."""
     if int(g["arch"]) < 75 and not (sm60_card(g["arch"]) and experimental_sm60()):
-        return (f"not supported - older than the RTX 20 series (compute capability {cc(g)}; Strata needs 7.5 or "
+        return (f"not supported - older than the RTX 20 series (compute capability {cc(g)}; Speedy needs 7.5 or "
                 "newer" + ("; experimental: choose it with --gpu " + str(g["index"]) + " (the CUDA 12 engine, "
                           "docs/OLDER_GPUS.md)" if sm60_card(g["arch"]) else
                           "; Maxwell only runs from a source build, docs/OLDER_GPUS.md" if maxwell_card(g["arch"]) else "") + ")")
@@ -1895,7 +1994,7 @@ def parse_gpus(text, found) -> list:
         sel = [g["index"] for g in together_ok(found)]
         if not sel:
             gpu_table(found)
-            fail("--gpus all: this PC does not have two GPUs Strata can use together")
+            fail("--gpus all: this PC does not have two GPUs Speedy can use together")
         return sel
     try:
         sel = [int(x) for x in str(text).split(",") if x.strip()]
@@ -1916,7 +2015,7 @@ def check_gpus(sel, found, what="", yes=False, named=False) -> None:
         p = "not found on this PC" if g is None else gpu_problem(g, together)
         if p is None:
             continue
-        if g is not None and gpu_problem(g) is None:     # it runs Strata; only its VRAM is small: a warning, never a stop
+        if g is not None and gpu_problem(g) is None:     # it runs Speedy; only its VRAM is small: a warning, never a stop
             if named:
                 confirm_risk(f"GPU {i} ({g['name']}) has {g['vram_gb']:.0f} GB of VRAM: a card sharing the model "
                              f"works best with {SPLIT_MIN_VRAM_GB} GB or more (it holds the dense weights of its layers "
@@ -1935,7 +2034,7 @@ def check_gpus(sel, found, what="", yes=False, named=False) -> None:
         ones = " or ".join(f"--gpu {x['index']}" for x in single)
         both = "--gpus " + ",".join(str(x["index"]) for x in can) if can else ""
         hint = ((f"use these together: {both}" + (f" (or one card: {ones})" if not together else "")) if can else
-                f"use one card: {ones}" if single else "Strata needs an NVIDIA RTX 20 series or newer card")
+                f"use one card: {ones}" if single else "Speedy needs an NVIDIA RTX 20 series or newer card")
         fail(f"GPU {i}{'' if g is None else ' (' + g['name'] + ')'} {what}cannot be used: {p}", hint)
 
 
@@ -1992,7 +2091,7 @@ def engine_runs_on(g, toolkit=13) -> bool:
 
 def start_gpus(text):
     """--gpus when starting an installed model: NVIDIA cards as nvidia-smi numbers them, or on a PC whose AMD cards
-    are the ones Strata can use, AMD cards as setup lists them ("all": every supported AMD card)."""
+    are the ones Speedy can use, AMD cards as setup lists them ("all": every supported AMD card)."""
     if not text:
         return None
     found = gpus()
@@ -2020,7 +2119,7 @@ def choose_gpus(a, found) -> list:
     single = sorted([g for g in found if gpu_problem(g) is None], key=lambda x: (-round(x["vram_gb"]), x["index"]))
     if not single:
         gpu_table(found)
-        fail("none of your GPUs can run Strata", "it needs an NVIDIA RTX 20 series or newer (compute capability 7.5+)")
+        fail("none of your GPUs can run Speedy", "it needs an NVIDIA RTX 20 series or newer (compute capability 7.5+)")
     can = together_ok(found)
     if not can:
         return [single[0]["index"]]
@@ -2036,8 +2135,8 @@ def fallback_card(a, gpu, chosen):
 
 
 def card_speeds() -> dict:
-    """{card number: SMs x max clock} of the NVIDIA cards (strata_control/gpu_roles.py); {} when it cannot say."""
-    from strata_control import gpu_roles
+    """{card number: SMs x max clock} of the NVIDIA cards (speedy_control/gpu_roles.py); {} when it cannot say."""
+    from speedy_control import gpu_roles
     return gpu_roles.nvidia_speeds()
 
 
@@ -2051,11 +2150,11 @@ def choose_roles(a, found) -> list:
     """Two or more cards can share the model: the recommended role of each (the best card Main, the others Helper, a card with 8 GB or less
     Off) and ONE question, "Use these roles?".  n takes the person's own: 1=main,0=helper (cards left out are Off).  Returns the card
     numbers in the engine's order (Main last) and keeps the roles in a._roles for the config (docs/MULTI_GPU.md)."""
-    from strata_control import gpu_roles
+    from speedy_control import gpu_roles
     cards = roles_cards(found)
     roles = dict(gpu_roles.recommend(cards)["roles"])
     say()
-    say("  Strata recommends a role for each graphics card. Main does the last steps of every answer; a Helper holds part of the model;")
+    say("  Speedy recommends a role for each graphics card. Main does the last steps of every answer; a Helper holds part of the model;")
     say("  Off leaves the card alone (a card with 8 GB or less starts Off beside a bigger card). Details: docs/MULTI_GPU.md.")
     by = {c["index"]: c for c in cards}
     for i in sorted(roles):
@@ -2079,7 +2178,7 @@ def choose_roles(a, found) -> list:
     roles = gpu_roles.normalize(roles, cards)
     lst = gpu_roles.order(roles, cards)
     if not lst:
-        fail("every graphics card is Off", "setup needs one card for Main (the app and `strata launch` can start with all cards Off)")
+        fail("every graphics card is Off", "setup needs one card for Main (the app and `speedy launch` can start with all cards Off)")
     a._roles = roles
     a._roles_cards = cards
     ok(gpu_roles.describe(roles, cards))
@@ -2216,7 +2315,7 @@ def offer_together(cfg_path: Path, cfg: dict, yes: bool) -> dict:
     # #642: the engines from RESIDENT_SPLIT_ENGINE keep it on both cards, so they are offered as for any config
     resident = "--resident-experts" in cfg.get("args", []) and not resident_split()
     say()
-    say("  This PC has " + " and ".join(gpu_name(g) for g in pair) + ": Strata can share the model across both.")
+    say("  This PC has " + " and ".join(gpu_name(g) for g in pair) + ": Speedy can share the model across both.")
     say("  Together they hold about twice the model's experts and read prompts about 20% faster (docs/MULTI_GPU.md).")
     if resident:
         say("  This model runs in the low-RAM mode with its experts kept in RAM, on one GPU (recommended: steady RAM")
@@ -2253,7 +2352,7 @@ def offer_together(cfg_path: Path, cfg: dict, yes: bool) -> dict:
 
 
 def gpu_info(pick=None):
-    """The GPU Strata runs on: `pick` (nvidia-smi's number) if given, else the one with the most VRAM (ties: the
+    """The GPU Speedy runs on: `pick` (nvidia-smi's number) if given, else the one with the most VRAM (ties: the
     lower number).  None when there is no NVIDIA GPU.  The dict also says how many there are ("count")."""
     found = gpus()
     if not found:
@@ -2270,17 +2369,17 @@ def gpu_info(pick=None):
 
 def find_nvcc(below=None):
     """The newest CUDA toolkit's nvcc and its (major, minor); with `below`, the newest older than that version.
-    #601: STRATA_NVCC=<path to nvcc> is the only one considered (a newer toolkit beside it that cannot build on this
+    #601: SPEEDY_NVCC=<path to nvcc> is the only one considered (a newer toolkit beside it that cannot build on this
     PC - CUDA 12.9 with glibc 2.43 - is not taken instead)."""
-    pick = os.environ.get("STRATA_NVCC")
+    pick = os.environ.get("SPEEDY_NVCC")
     if pick:
         if not Path(pick).exists():
-            warn(f"STRATA_NVCC={pick}: no such file; looking for a CUDA toolkit as usual")
+            warn(f"SPEEDY_NVCC={pick}: no such file; looking for a CUDA toolkit as usual")
         else:
             v = re.search(r"release (\d+)\.(\d+)", out([pick, "--version"]))
             ver = (int(v.group(1)), int(v.group(2))) if v else None
             if ver and below is not None and ver >= below:
-                warn(f"STRATA_NVCC={pick} is CUDA {ver[0]}.{ver[1]}; this build needs one older than "
+                warn(f"SPEEDY_NVCC={pick} is CUDA {ver[0]}.{ver[1]}; this build needs one older than "
                      f"{below[0]}.{below[1]}")
                 return (None, None)
             return (pick, ver) if ver else (None, None)
@@ -2312,9 +2411,9 @@ def find_vcvars(cuda_v=None):
     The version range is CUDA's requirement alone, so a caller with no CUDA (`cuda_v is None`) asks vswhere for no
     range at all: the CPU image encoder is built by MSVC, which is happy with any version (tools/hip/build_windows.bat
     already calls vswhere that way).  With the range applied to every caller, a machine whose only C++ tools are
-    Visual Studio 2026 gets None back and nothing can be built there (#881).  STRATA_VCVARS=<vcvars64.bat> picks one
+    Visual Studio 2026 gets None back and nothing can be built there (#881).  SPEEDY_VCVARS=<vcvars64.bat> picks one
     by hand, for an install vswhere cannot use."""
-    override = os.environ.get("STRATA_VCVARS")
+    override = os.environ.get("SPEEDY_VCVARS")
     if override:
         v = Path(override)
         return v if v.exists() else None
@@ -2389,7 +2488,7 @@ def drop_archive(z: Path) -> None:
 # each connection): download() takes the file in DL_CHUNK pieces over several connections, writes each piece at its own offset,
 # and keeps the finished pieces in <name>.part.chunks so a stopped download continues where it was.  Anything that is not a
 # ranged file of known length (no Range support, no length, a small file) is one stream, as before.
-DL_CONNECTIONS = 16             # STRATA_DL_CONNECTIONS=1 restores one stream (for testers)
+DL_CONNECTIONS = 16             # SPEEDY_DL_CONNECTIONS=1 restores one stream (for testers)
 DL_CHUNK = 32 << 20             # bytes per piece: what the piece list records and what a failed request loses at most
 DL_RUN = 4                      # pieces one request asks for (4 x 32 MiB): a new connection per piece spends its first seconds
                                 # in TCP slow start (measured: 8 connections 66 MB/s with a request per piece, 73 with 128 MiB)
@@ -2401,8 +2500,8 @@ DL_SAVE_EVERY = 5.0             # seconds between writes of the progress file
 
 
 def dl_connections() -> int:
-    """How many connections a big download uses: STRATA_DL_CONNECTIONS, else DL_CONNECTIONS (1 = one stream)."""
-    raw = (os.environ.get("STRATA_DL_CONNECTIONS") or "").strip()
+    """How many connections a big download uses: SPEEDY_DL_CONNECTIONS, else DL_CONNECTIONS (1 = one stream)."""
+    raw = (os.environ.get("SPEEDY_DL_CONNECTIONS") or "").strip()
     try:
         n = int(raw) if raw else DL_CONNECTIONS
     except ValueError:
@@ -2509,7 +2608,7 @@ class _Source:
         with self.lock:
             if stale is not None and self.final is not None and self.final != stale:
                 return self.final                        # another connection already got a fresh address
-            req = urllib.request.Request(self.url, headers={"User-Agent": "strata-setup", "Range": "bytes=0-0"})
+            req = urllib.request.Request(self.url, headers={"User-Agent": "speedy-setup", "Range": "bytes=0-0"})
             with _urlopen(req, timeout=60) as r:
                 cr = (r.headers.get("Content-Range") or "").strip()
                 if r.status != 206 or cr != f"bytes 0-0/{self.total}":
@@ -2583,7 +2682,7 @@ def _prefix_bytes(done: set, total: int) -> int:
 
 def _load_pieces(part: Path, total: int) -> set:
     """The finished pieces of an earlier run.  <name>.part.chunks lists them; a .part without it comes from one stream
-    (an older setup, or STRATA_DL_CONNECTIONS=1): its bytes are a run from the start, so those pieces are finished."""
+    (an older setup, or SPEEDY_DL_CONNECTIONS=1): its bytes are a run from the start, so those pieces are finished."""
     side = part.with_name(part.name + ".chunks")
     n = -(-total // DL_CHUNK)
     try:
@@ -2702,7 +2801,7 @@ def _fetch_run(src: _Source, st: _Pieces, f, run: list):
         attempt_pos = pos
         try:
             url = src.get()
-            req = urllib.request.Request(url, headers={"User-Agent": "strata-setup", "Range": f"bytes={pos}-{end}"})
+            req = urllib.request.Request(url, headers={"User-Agent": "speedy-setup", "Range": f"bytes={pos}-{end}"})
             with _urlopen(req, timeout=60) as r:
                 _check_ranged(r, pos, end, st.total, src.etag)
                 while pos <= end:
@@ -2900,7 +2999,7 @@ def _repair_piece(src: _Source, st: _Pieces, f, i: int, stats: dict):
         before = pos
         try:
             url = src.get()
-            req = urllib.request.Request(url, headers={"User-Agent": "strata-setup", "Range": f"bytes={pos}-{end}"})
+            req = urllib.request.Request(url, headers={"User-Agent": "speedy-setup", "Range": f"bytes={pos}-{end}"})
             with _urlopen(req, timeout=60) as r:
                 _check_ranged(r, pos, end, st.total, src.etag)
                 while pos <= end:
@@ -3011,7 +3110,7 @@ def download_single(url: str, part: Path, total: int, label: str):
         if total and have >= total:                    # stopped after the last byte, before the rename: nothing to
             break                                      # ask for (a range past the end is a 416, retried 30 times)
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "strata-setup", "Range": f"bytes={have}-"})
+            req = urllib.request.Request(url, headers={"User-Agent": "speedy-setup", "Range": f"bytes={have}-"})
             with _urlopen(req, timeout=60) as r:
                 if have:
                     m = _CONTENT_RANGE.match(r.headers.get("Content-Range") or "")
@@ -3053,7 +3152,7 @@ def range_total(url: str) -> int:
     """The file's length from a one-byte ranged GET (Content-Range: bytes 0-0/N), for a server whose HEAD gives none
     (ModelScope's: #1915); 0 when it does not say.  With the length known the file comes over several connections."""
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "strata-setup", "Range": "bytes=0-0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "speedy-setup", "Range": "bytes=0-0"})
         with _urlopen(req, timeout=60) as r:
             m = re.match(r"\s*bytes 0-0/(\d+)\s*$", r.headers.get("Content-Range") or "")
             return int(m.group(1)) if r.status == 206 and m else 0
@@ -3090,14 +3189,14 @@ def download(url, dst: Path, what=None):
     pin = REPO_PINS.get(ms[0], {}).get(ms[1].rsplit("/", 1)[-1]) if ms is not None else file_pin(url)
     for attempt in range(5):
         try:
-            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "strata-setup"})
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "speedy-setup"})
             total = int(_urlopen(req, timeout=60).headers.get("Content-Length", 0))
             break
         except urllib.error.HTTPError as e:
             if e.code == 404 and hf_unpinned(url) != url:  # the pinned revision is gone from the repository
                 if not allow_unpinned():
                     fail(f"the pinned version of {what or dst.name} is no longer on Hugging Face",
-                         "update Strata: a newer version pins the files that are there now")
+                         "update Speedy: a newer version pins the files that are there now")
                 warn(f"{what or dst.name}: not at the pinned revision any more; downloading the repository's "
                      "current file (not checked against a SHA-256)")
                 url = hf_unpinned(url)
@@ -3121,7 +3220,7 @@ def download(url, dst: Path, what=None):
         total = pin[0] if pin else (meta[0] if meta else 0)
     if pin and total and total != pin[0]:              # not the pinned file: stop before the download, not after
         fail(f"{what or dst.name} is {total:,} bytes on {url.split('/')[2]}, not the pinned {pin[0]:,}",
-             "update Strata (the file there has changed since this version pinned it)")
+             "update Speedy (the file there has changed since this version pinned it)")
     label = what or dst.name
     conns = dl_connections()
     fixed = pin if pin else (meta if meta is not None and meta[1] else None)
@@ -3194,13 +3293,13 @@ def gguf_dir_shards(folder: Path, fam: dict, model: str) -> list[Path]:
 # #444: the quantization in a GGUF's name (Unsloth's UD-IQ3_XXS, a K-quant's Q2_K_XL, a GSQ-RCO IQ3_S, ...)
 GGUF_QUANT = re.compile(r"(?<![A-Za-z0-9])((?:UD-)?(?:I?Q\d+(?:_[A-Za-z0-9]+)*|BF16|F16|F32))"
                         r"(?=-\d{5}-of-\d{5}\.gguf$|\.gguf$)", re.I)
-SUPPORTED_GGUFS = ("Strata runs ISTA-DASLab's GSQ-RCO files (Qwen3.8-Flash-Next Q2_0, IQ2_XS, IQ3_XXS, IQ3_S; Swift "
+SUPPORTED_GGUFS = ("Speedy runs ISTA-DASLab's GSQ-RCO files (Qwen3.8-Flash-Next Q2_0, IQ2_XS, IQ3_XXS, IQ3_S; Swift "
                    "1.5's; the Coder's IQ1_M) and Unsloth's UD-IQ4_XS, UD-Q4_K_XL, UD-Q5_K_XL, UD-Q6_K_XL and Q8_0 "
                    "only: other GGUFs (Unsloth's UD-IQ3_XXS or UD-Q2_K_XL, other K-quant files) cannot be used")
 
 
 def gguf_unsupported(name: str) -> str | None:
-    """#444: the quantization a GGUF's name says, when it is one Strata cannot run (not a setup size); else None."""
+    """#444: the quantization a GGUF's name says, when it is one Speedy cannot run (not a setup size); else None."""
     m = GGUF_QUANT.search(name)
     return m.group(1) if m and m.group(1).upper() not in MODELS and not name.lower().startswith("mmproj") else None
 
@@ -3219,12 +3318,12 @@ def gguf_choice(name: str) -> tuple | None:
 
 def gguf_dir_problem(folder: Path, first: Path, fam: dict, model: str) -> tuple | None:
     """#444: (message, hint) when --gguf-dir has no file setup can use for this choice: the chosen shard is a GGUF
-    Strata cannot run (Unsloth's UD-IQ3_XXS taken for IQ3_XXS by its name), or it is missing and the folder holds
+    Speedy cannot run (Unsloth's UD-IQ3_XXS taken for IQ3_XXS by its name), or it is missing and the folder holds
     other GGUFs - then the hint names the --family/--model of the usable ones.  None otherwise (a missing shard in a
     folder without GGUFs stays check_shards' "missing")."""
     bad = gguf_unsupported(first.name) if first.exists() else None
     if bad:
-        return f"{first.name} is {bad}, a GGUF Strata cannot run", SUPPORTED_GGUFS
+        return f"{first.name} is {bad}, a GGUF Speedy cannot run", SUPPORTED_GGUFS
     if first.exists():
         return None
     firsts = sorted(p.name for p in folder.glob("*.gguf")
@@ -3263,7 +3362,7 @@ def _hash_file(s: Path, size: int) -> str:
 def own_gguf_is_whole(path: Path) -> bool:
     """The person's own GGUF reads as a whole file: its header parses and every tensor lies inside the file (a cut-short copy fails this)."""
     try:
-        from strata_control import gguf_preflight
+        from speedy_control import gguf_preflight
         gguf_preflight.inspect_metadata(Path(path))
         return True
     except Exception:                                  # noqa: BLE001 - anything unreadable is "not whole"
@@ -3281,7 +3380,7 @@ def verify_sha256(s: Path, size: int, sha: str, own: bool = False, repair=None) 
     have = s.stat().st_size if s.exists() else -1
     if own and have > 0 and have != size and own_gguf_is_whole(s):
         # a fine-tune or another build with the layout of the published file (#3777: 96 bytes apart): recommend, never refuse
-        warn(f"{s.name} is {have:,} bytes; the published file is {size:,}. It is a complete GGUF file, so Strata uses it as it is; "
+        warn(f"{s.name} is {have:,} bytes; the published file is {size:,}. It is a complete GGUF file, so Speedy uses it as it is; "
              "it may be another version or a fine-tune, so check a few answers before you rely on it")
         return
     if have != size:
@@ -3302,7 +3401,7 @@ def verify_sha256(s: Path, size: int, sha: str, own: bool = False, repair=None) 
     if digest != sha:
         if own and own_gguf_is_whole(s):
             warn(f"{s.name} is not the published file (SHA-256 {digest[:12]}..., expected {sha[:12]}...) but it is a complete GGUF file, so "
-                 "Strata uses it as it is; it may be another version or a fine-tune, so check a few answers before you rely on it")
+                 "Speedy uses it as it is; it may be another version or a fine-tune, so check a few answers before you rely on it")
             return
         if own:
             fail(f"{s.name} does not match the published file (SHA-256 {digest}, expected {sha})",
@@ -3445,7 +3544,7 @@ def unsloth_budget(model, ram, gpu=None, asked=None) -> bool:
 def images_default(model, family, ram, gpu=None) -> bool:
     """Is "images on" setup's default answer (the question's Enter, and --yes) for this choice?  Owner rule 2026-10-18: pictures are on
     wherever the model can read them - the original Flash-Next, Swift and Coder files, Unsloth's, NVFP4 - on every make of card; which
-    reader runs is strata_control/vision_reader.py's rule (the CPU under 24 GB of VRAM, the GPU from 24 GB).  The CPU reader takes no
+    reader runs is speedy_control/vision_reader.py's rule (the CPU under 24 GB of VRAM, the GPU from 24 GB).  The CPU reader takes no
     VRAM (no --vram-reserve-mib), so a small card is no exception."""
     return MODELS.get(model, {}).get("vision", FAMILIES.get(family, {}).get("vision")) is not False
 
@@ -3453,7 +3552,7 @@ def images_default(model, family, ram, gpu=None) -> bool:
 unsloth_images_default = images_default     # the earlier name
 
 
-IMAGES_GPU_ENCODER_MIN_VRAM_GB = 23.5   # = strata_control/vision_reader.py GPU_MIN_VRAM_GB, the one place for the rule; #2406: below this the images answer "yes" gets the CPU encoder (a card of 12-16 GB: the GPU
+IMAGES_GPU_ENCODER_MIN_VRAM_GB = 23.5   # = speedy_control/vision_reader.py GPU_MIN_VRAM_GB, the one place for the rule; #2406: below this the images answer "yes" gets the CPU encoder (a card of 12-16 GB: the GPU
                                         # encoder's ~1.1-1.4 GB is ~850 expert slots lost, 3-5% of decode and prompt on P100 / A4000
                                         # 16 GB (Linux, IQ3_S / IQ3_XXS), and 35-60% on an RTX 4080 SUPER under Windows as reported)
 
@@ -3545,7 +3644,7 @@ def get_llama_cpp():
     try:
         with zipfile.ZipFile(z) as f:
             # llama.cpp's own web UI (tools/ui) is not used, and its deep paths passed Windows' 260-character limit in a
-            # folder like Downloads\Strata-main\Strata-main (#206)
+            # folder like Downloads\Speedy-main\Speedy-main (#206)
             f.extractall(tmp, [m for m in f.namelist() if "/tools/ui/" not in m])
     except zipfile.BadZipFile:
         # #1797: do not let the .done mark make every later run reuse a damaged source archive.
@@ -3593,8 +3692,8 @@ MONITOR_REQUIREMENTS = ROOT / "requirements-monitor.txt"
 
 
 def runtime_packages() -> list[str]:
-    """The packages setup installs for a run: the pinned runtime ones, plus the Terminal's screens (textual, which brings rich: `strata launch`
-    and `strata monitor` need them; the packaged Terminal bundles them, a source install gets them here)."""
+    """The packages setup installs for a run: the pinned runtime ones, plus the Terminal's screens (textual, which brings rich: `speedy launch`
+    and `speedy monitor` need them; the packaged Terminal bundles them, a source install gets them here)."""
     base = requirement_lines() if REQUIREMENTS.exists() else list(PY_PACKAGES)
     if MONITOR_REQUIREMENTS.exists():
         base += [r for r in requirement_lines(MONITOR_REQUIREMENTS) if r not in base]
@@ -3638,10 +3737,10 @@ def pip_install(packages, what, extra=()):
     if CONTROL:                                        # the app ships these (hash-locked); nothing is installed here
         missing = control_missing_packages()
         if missing:
-            fail("this copy of Strata Control lacks " + ", ".join(missing), "reinstall the Strata app")
+            fail("this copy of Speedy Control lacks " + ", ".join(missing), "reinstall the Speedy app")
         ok(f"{what}: bundled with the app")
         return
-    stamp = Path(sys.prefix) / ".strata-pip.json"
+    stamp = Path(sys.prefix) / ".speedy-pip.json"
     have = json.loads(stamp.read_text(encoding="utf-8")) if stamp.exists() and pip_stamp_is_ours(stamp) else []
     bare = {p.lower() for p in have if req_name(p) == p.lower()}
     need = [p for p in packages if p not in have and req_name(p) not in bare
@@ -3683,7 +3782,7 @@ def ensure_nvfp4_local_packages() -> None:
              "install this model from the source download (SETUP.bat on Windows, ./setup.sh on Linux), or pick another version in the app")
     pkgs = nvfp4_local_packages()
     if not pkgs:
-        fail("requirements-nvfp4-local.txt is missing", "update Strata, or run: python -m pip install torch transformers safetensors")
+        fail("requirements-nvfp4-local.txt is missing", "update Speedy, or run: python -m pip install torch transformers safetensors")
     say("  Converting NVIDIA's checkpoint needs PyTorch, transformers and safetensors (a few hundred MB, installed once).")
     pip_install(pkgs, "PyTorch, transformers and safetensors (for the FP4-Local conversion)",
                 extra=[] if WIN else ["--extra-index-url", "https://download.pytorch.org/whl/cpu"])   # Linux: the CPU build, not 3 GB of CUDA libraries
@@ -3720,34 +3819,34 @@ ROCM_INDEXES = {"gfx1100": "https://rocm.nightlies.amd.com/v2/gfx110X-dgpu/",   
                 "gfx1030": "https://rocm.nightlies.amd.com/v2/gfx103X-all/",
                 "gfx1031": "https://rocm.nightlies.amd.com/v2/gfx103X-all/",
                 "gfx1151": "https://rocm.nightlies.amd.com/v2/gfx1151/",       # Strix Halo (docs/STRIX_HALO.md)
-                "gfx1150": "https://rocm.nightlies.amd.com/v2/gfx1150/",       # Strix Point: only with STRATA_EXPERIMENTAL_GFX1150=1
-                "gfx1103": "https://rocm.nightlies.amd.com/v2/gfx110X-all/"}   # Radeon 780M: only with STRATA_EXPERIMENTAL_GFX1103=1
+                "gfx1150": "https://rocm.nightlies.amd.com/v2/gfx1150/",       # Strix Point: only with SPEEDY_EXPERIMENTAL_GFX1150=1
+                "gfx1103": "https://rocm.nightlies.amd.com/v2/gfx110X-all/"}   # Radeon 780M: only with SPEEDY_EXPERIMENTAL_GFX1103=1
 # The TheRock nightly indexes are pruned and move on, and each GPU family's index holds its own range (#1103: gfx103X-all
 # starts at 7.13.0a20260422 and has no 7.10; #1267: the 7.10 wheel segfaults on a Strix Halo with kernel 7.2.8), so one
 # version for every card cannot work.  The wheel is chosen per index (the family): a preferred version, tried first; when
 # the index no longer offers it, the newest one of the same 7.x line, else of the same major, with a warning (rocm_pick).
-# STRATA_ROCM_VERSION still forces one exact version (no lookup).
-ROCM_VERSION_DEFAULT = "7.10.0a20251120"                 # what Strata's HIP build was tested with (gfx120X, gfx110X)
+# SPEEDY_ROCM_VERSION still forces one exact version (no lookup).
+ROCM_VERSION_DEFAULT = "7.10.0a20251120"                 # what Speedy's HIP build was tested with (gfx120X, gfx110X)
 ROCM_FAMILY_PINS = {"gfx103X-all": "7.13.0a20260515",    # #1103: 7.13.0a20260515 runs; the 7.14 nightlies time out
                     "gfx110X-all": "7.10.0a20251121",    # the experimental gfx1103: this index has no ...20251120
                     "gfx1151": "7.14.0a20260608"}        # #1267: 7.14.0a20260529 to 20260608 run on kernel 7.2.8; the 7.10 wheel segfaults
-ROCM_VERSION_OVERRIDE = os.environ.get("STRATA_ROCM_VERSION") or None
+ROCM_VERSION_OVERRIDE = os.environ.get("SPEEDY_ROCM_VERSION") or None
 ROCM_VERSION = ROCM_VERSION_OVERRIDE or ROCM_VERSION_DEFAULT   # kept for callers that read one version
 ROCM_SYSTEM_MIN = (7, 0)       # an older system ROCm is passed over for the wheels (gfx1201 needs ROCm 6.4 or newer)
-# STRATA_EXPERIMENTAL_GFX1103=1 (opt-in, unsupported): the Radeon 780M / 760M / 740M iGPU (Ryzen 7040 / 8040, gfx1103) is taken
+# SPEEDY_EXPERIMENTAL_GFX1103=1 (opt-in, unsupported): the Radeon 780M / 760M / 740M iGPU (Ryzen 7040 / 8040, gfx1103) is taken
 # as a unified-memory AMD card like Strix Halo, with the native dot4 and gfx11 WMMA kernels, the gfx1103 exact speed switches
 # and a hipBLASLt table when one matches (measured on one machine: Ryzen 7 8745HS).  Unset: unchanged.
-GFX1103_OPT_IN = os.environ.get("STRATA_EXPERIMENTAL_GFX1103") == "1"
-# STRATA_EXPERIMENTAL_GFX1150=1 (opt-in, unvalidated): the Radeon 890M / 880M iGPU (Ryzen AI 300, Strix Point, gfx1150)
+GFX1103_OPT_IN = os.environ.get("SPEEDY_EXPERIMENTAL_GFX1103") == "1"
+# SPEEDY_EXPERIMENTAL_GFX1150=1 (opt-in, unvalidated): the Radeon 890M / 880M iGPU (Ryzen AI 300, Strix Point, gfx1150)
 # is taken as a unified-memory AMD card like Strix Halo.  The engine builds and runs for gfx1150 from 0.1.40.2 (#1217;
 # tools/hip/gfx1150-hipblaslt-100401.txt is calibrated on it), but no release ships a ready-made Windows engine for it:
-# build one with `STRATA_HIP_ARCHS=gfx1150 tools\hip\build_windows.bat` and start setup with `--prebuilt dist\`.
+# build one with `SPEEDY_HIP_ARCHS=gfx1150 tools\hip\build_windows.bat` and start setup with `--prebuilt dist\`.
 # Unset: unchanged.
-GFX1150_OPT_IN = os.environ.get("STRATA_EXPERIMENTAL_GFX1150") == "1"
+GFX1150_OPT_IN = os.environ.get("SPEEDY_EXPERIMENTAL_GFX1150") == "1"
 AMD_ARCHS = ("gfx1100", "gfx1101", "gfx1102", "gfx1200", "gfx1201", "gfx1030", "gfx1031", "gfx1151") \
             + (("gfx1103",) if GFX1103_OPT_IN else ()) + (("gfx1150",) if GFX1150_OPT_IN else ())
 # The exact (bit-identical) speed switches the engine turns on by default on gfx1151 (src/core/arch_defaults.cpp), less
-# STRATA_HCD_EXACT: that one copies the gfx1151 hipBLASLt table's solutions 1176 / 1177, and the gfx1103 table
+# SPEEDY_HCD_EXACT: that one copies the gfx1151 hipBLASLt table's solutions 1176 / 1177, and the gfx1103 table
 # (tools/hip/gfx1103-hipblaslt-100401.txt) picks others, so it would only report that it cannot run.  A gfx1103 install
 # takes them from here (setup writes them into the config's "env"), the same way the table is written: one 780M measured
 # the same greedy answers with all 17 on and with all 17 off, +13% to +15% prompt and decode +3.2% (the decode half
@@ -3755,14 +3854,14 @@ AMD_ARCHS = ("gfx1100", "gfx1101", "gfx1102", "gfx1200", "gfx1201", "gfx1030", "
 # empty), so this keeps the default path byte-identical.
 GFX1103_SWITCHES = {
     # prompt
-    "STRATA_GDN_HEAD": "1", "STRATA_GDN_PP": "2", "STRATA_GDN_CONVL2": "1", "STRATA_GDN_NOY": "1",
-    "STRATA_CVEC_FUSE": "1", "STRATA_PF_PAD": "1",
+    "SPEEDY_GDN_HEAD": "1", "SPEEDY_GDN_PP": "2", "SPEEDY_GDN_CONVL2": "1", "SPEEDY_GDN_NOY": "1",
+    "SPEEDY_CVEC_FUSE": "1", "SPEEDY_PF_PAD": "1",
     # decode
-    "STRATA_Q8_PACKED": "1", "STRATA_Q6_PACKED": "1", "STRATA_MMVF_ROWS": "1", "STRATA_ATTN_LANECELL": "1",
-    "STRATA_EXPERT_V2": "1", "STRATA_TSUM": "1", "STRATA_LFUSE": "1", "STRATA_GDN_SPLIT": "1",
-    "STRATA_QFUSE": "1", "STRATA_PLE_BATCH": "1", "STRATA_SH_STREAM": "1",
+    "SPEEDY_Q8_PACKED": "1", "SPEEDY_Q6_PACKED": "1", "SPEEDY_MMVF_ROWS": "1", "SPEEDY_ATTN_LANECELL": "1",
+    "SPEEDY_EXPERT_V2": "1", "SPEEDY_TSUM": "1", "SPEEDY_LFUSE": "1", "SPEEDY_GDN_SPLIT": "1",
+    "SPEEDY_QFUSE": "1", "SPEEDY_PLE_BATCH": "1", "SPEEDY_SH_STREAM": "1",
 }
-# The same set for a gfx1150 install (Radeon 890M / 880M): less STRATA_HCD_EXACT as well, because a gfx1150 table picks other
+# The same set for a gfx1150 install (Radeon 890M / 880M): less SPEEDY_HCD_EXACT as well, because a gfx1150 table picks other
 # solutions than the gfx1151 one.  The Radeon 890M report (docs/AMD_HIP.md; bench/results/2026-10-07-community-gfx1150) measured the
 # same greedy answers with all 17 on and with all 17 off, decode +2% and prompts +3-6%.  The engine's arch defaults are not used
 # for gfx1150 (src/core/arch_defaults_test.cpp asserts gfx1150 stays empty), so this keeps the default path byte-identical.
@@ -3786,7 +3885,7 @@ AMD_CARDS = ("the RX 7900 XT / XTX (gfx1100), RX 7800 XT / 7700 XT (gfx1101), RX
 
 
 def rocm_index(arch):
-    return os.environ.get("STRATA_ROCM_INDEX") or ROCM_INDEXES[arch]
+    return os.environ.get("SPEEDY_ROCM_INDEX") or ROCM_INDEXES[arch]
 
 
 def rocm_family(index):
@@ -3818,9 +3917,9 @@ def rocm_pick(available, preferred):
         if hits:
             got = max(hits, key=rocm_vkey)
             return got, (f"ROCm {preferred} is not on this index any more: using {got}, the newest of the same {what} "
-                         f"(set STRATA_ROCM_VERSION to choose another)")
+                         f"(set SPEEDY_ROCM_VERSION to choose another)")
     return preferred, (f"ROCm {preferred} is not on this index and nothing of its major version is: "
-                       f"{available[0]} to {available[-1]} are (set STRATA_ROCM_VERSION to one of them)")
+                       f"{available[0]} to {available[-1]} are (set SPEEDY_ROCM_VERSION to one of them)")
 
 
 def rocm_wanted(index, listing=None):
@@ -3832,7 +3931,7 @@ def rocm_wanted(index, listing=None):
         preferred = ROCM_FAMILY_PINS.get(rocm_family(index), ROCM_VERSION_DEFAULT)
         if listing is None:
             try:
-                req = urllib.request.Request(index.rstrip("/") + "/rocm/", headers={"User-Agent": "strata-setup"})
+                req = urllib.request.Request(index.rstrip("/") + "/rocm/", headers={"User-Agent": "speedy-setup"})
                 with _urlopen(req, timeout=30) as r:
                     listing = r.read().decode("utf-8", "replace")
             except (OSError, ValueError):
@@ -3862,7 +3961,7 @@ UMA_OS_LEFT_GB = 6             # the share of the unified memory kept for the OS
 
 
 def gfx_arch_is(arch, name) -> bool:
-    """include/strata/kernels/gfx_arch.hpp's gfx_arch_is: `arch` (gcnArchName, "gfx1151" or "gfx1151:sramecc-:xnack-")
+    """include/speedy/kernels/gfx_arch.hpp's gfx_arch_is: `arch` (gcnArchName, "gfx1151" or "gfx1151:sramecc-:xnack-")
     is exactly `name`, never a prefix: gfx1150 and gfx1152 are not gfx1151 (and gfx1151 is not gfx115)."""
     arch = str(arch or "")
     return arch == name or arch.startswith(name + ":")
@@ -3880,10 +3979,10 @@ def is_rdna2(g) -> bool:
     return isinstance(g, dict) and any(gfx_arch_is(g.get("arch"), a) for a in RDNA2_ARCHS)
 
 
-RDNA2_PACKAGE_NOTE = ("RX 6000 series (RDNA2, {arch}): Strata has a ready-made engine package for these cards, built, not tested on a real "
+RDNA2_PACKAGE_NOTE = ("RX 6000 series (RDNA2, {arch}): Speedy has a ready-made engine package for these cards, built, not tested on a real "
                       "RX 6000 card. It runs plain kernels (this chip has no matrix cores, so the RX 7000 / RX 9000 prompt paths stay off) "
                       "and plain hipBLAS (no hipBLASLt tuning table for it). If something goes wrong, open an issue with the end of "
-                      "strata-<model>.log: docs/AMD_HIP.md, \"RDNA2\".")
+                      "speedy-<model>.log: docs/AMD_HIP.md, \"RDNA2\".")
 
 
 def rdna2_notes(gpu) -> list[str]:
@@ -3950,11 +4049,11 @@ def mem_have(model: str, ram: float, vram: float = 0.0) -> float:
 # below the tiers' names (40 / 48 / 64 GB) because the OS reports a little less than the installed memory.  64 GB and
 # up: IQ3_S (the original; Swift 1.5's IQ3_S is an equal choice), 48 GB: IQ3_XXS, 40 GB: Swift 1.5's IQ2_XS, with Gyro-M
 # (35 GB) as the other choice.  Below 40 GB the older rules stand (Gyro-S, or the Coder for code).  The Mac has its own
-# rules (strata_control/mac_fit.py).  tools/strata_mcp.py's recommend() holds the same floors (the app and `strata launch`).
+# rules (speedy_control/mac_fit.py).  tools/speedy_mcp.py's recommend() holds the same floors (the app and `speedy launch`).
 MEMORY_TIERS = ((62.0, "qwen", "IQ3_S"), (46.0, "qwen", "IQ3_XXS"), (38.0, "swift", "IQ2_XS"))
 # #3425 (owner's rule): the tiers count RAM + VRAM less this much, which Windows and the system keep for themselves.  A PC
 # with a 16 GB card and 32 GB of RAM used to land in the 48 GB tier and then read ~11 GB of it from the SSD on every answer.
-# tools/strata_mcp.py has the same constant; the Mac (strata_control/mac_fit.py) keeps its own macOS share and does not use it.
+# tools/speedy_mcp.py has the same constant; the Mac (speedy_control/mac_fit.py) keeps its own macOS share and does not use it.
 TIER_SYSTEM_RESERVE_GB = 5.0
 
 
@@ -4014,19 +4113,19 @@ def installed_size(family: str, names: list, have: list) -> str | None:
 
 def unsloth_default_env(family: str, model: str, hip: bool, in_budget: bool) -> dict:
     """0.1.44 (owner, review-quants.md section 5): the run-config "env" setup writes for Unsloth's files.
-    STRATA_MMQ_KQ=1 (the K-quant MMQ prompt kernels) for UD-Q5_K_XL and UD-Q6_K_XL, where its prompt-path KL is equal
-    or better than the FP16 path's; UD-Q4_K_XL keeps it opt-in.  STRATA_HC_Q8=1 on CUDA for the UD-* files (the
+    SPEEDY_MMQ_KQ=1 (the K-quant MMQ prompt kernels) for UD-Q5_K_XL and UD-Q6_K_XL, where its prompt-path KL is equal
+    or better than the FP16 path's; UD-Q4_K_XL keeps it opt-in.  SPEEDY_HC_Q8=1 on CUDA for the UD-* files (the
     GGUF's own Q8_0 hyper-connection projections, closer to the file and faster; the GSQ-RCO packs are untouched).
-    STRATA_ROUTE_TAIL_SKIP=0 where every expert is in RAM (the skip costs KL there); the RAM-budget mode keeps it."""
+    SPEEDY_ROUTE_TAIL_SKIP=0 where every expert is in RAM (the skip costs KL there); the RAM-budget mode keeps it."""
     env = {}
     if family != "unsloth":
         return env
     if model in ("UD-Q5_K_XL", "UD-Q6_K_XL"):
-        env["STRATA_MMQ_KQ"] = "1"
+        env["SPEEDY_MMQ_KQ"] = "1"
     if not hip and model.startswith("UD-"):
-        env["STRATA_HC_Q8"] = "1"
+        env["SPEEDY_HC_Q8"] = "1"
     if not in_budget:
-        env["STRATA_ROUTE_TAIL_SKIP"] = "0"
+        env["SPEEDY_ROUTE_TAIL_SKIP"] = "0"
     return env
 
 
@@ -4034,13 +4133,13 @@ def unsloth_default_env(family: str, model: str, hip: bool, in_budget: bool) -> 
 # 33-35% slower than our tuned 1-card preset on the same card (UD-IQ4_XS 92 vs 138 tok/s, UD-Q4_K_XL 77 vs 118).
 # Tool-call quality (serve side, every model and card count): constrained call opening, call repair, the repeat
 # warning, undeclared tool names kept as calls.
-SPEEDY_TOOL_ENV = {"STRATA_TOOLCALL_CONSTRAIN": "1", "STRATA_TOOLCALL_REPAIR": "1", "STRATA_REPEAT_WARN": "1",
-                   "STRATA_UNDECLARED_TOOL_CALLS": "call"}
+SPEEDY_TOOL_ENV = {"SPEEDY_TOOLCALL_CONSTRAIN": "1", "SPEEDY_TOOLCALL_REPAIR": "1", "SPEEDY_REPEAT_WARN": "1",
+                   "SPEEDY_UNDECLARED_TOOL_CALLS": "call"}
 # The 1-GPU speed profile (NVIDIA, Unsloth UD-* files): residency-biased routing (route prior 1.5; it can end a reply
 # early now and then, accepted for the speed), the routed prompt stream, two-pass expert select, the GDN tensor-core
 # path.  The tail skip stays off (+3-5% decode measured, under our 8% gate for a lossy switch).
-SPEEDY_1GPU_ENV = {"STRATA_ROUTE_PRIOR": "1.5", "STRATA_PREFILL_ROUTED_STREAM": "1", "STRATA_PREFILL_ROUTED_STREAM_PP": "1",
-                   "STRATA_PREFILL_STREAM_MIN": "512", "STRATA_SELECT_TWO_PASS": "1", "STRATA_GDN_TC": "1"}
+SPEEDY_1GPU_ENV = {"SPEEDY_ROUTE_PRIOR": "1.5", "SPEEDY_PREFILL_ROUTED_STREAM": "1", "SPEEDY_PREFILL_ROUTED_STREAM_PP": "1",
+                   "SPEEDY_PREFILL_STREAM_MIN": "512", "SPEEDY_SELECT_TWO_PASS": "1", "SPEEDY_GDN_TC": "1"}
 SPEEDY_1GPU_ARGS = ["--adapt-async", "1", "--adapt-swaps", "80", "--pool-affinity", "measure"]
 SPEEDY_1GPU_PREFILL = "auto:16384"
 SPEEDY_PROFILES = ("tuned", "upstream")
@@ -4063,7 +4162,7 @@ def speedy_profile(profile: str, family: str, model: str, hip: bool, multi: bool
         arch, vram = int((gpu or {}).get("arch") or 0), float((gpu or {}).get("vram_gb") or 0.0)
     except (TypeError, ValueError):
         arch, vram = 0, 0.0
-    if arch >= 120 and 0 < vram <= 16.5:     # RTX 50 <= 16 GB: the adaptive fetch default (STRATA_ADAPT_FETCH=2) needs
+    if arch >= 120 and 0 < vram <= 16.5:     # RTX 50 <= 16 GB: the adaptive fetch default (SPEEDY_ADAPT_FETCH=2) needs
         i = args.index("--adapt-async")      # synchronous adapt swaps, and it is the bigger gain there
         del args[i:i + 2]
     return env, args, SPEEDY_1GPU_PREFILL
@@ -4073,12 +4172,12 @@ def speedy_profile(profile: str, family: str, model: str, hip: bool, multi: bool
 # outputs (self-distilled); experts, index and draft vocabulary stay the stock ones.  Decode +2.5% on UD-Q4_K_XL
 # (accepted drafts 66.5% -> 69.6%), even on UD-IQ4_XS.  The weights derive from Qwen3.8-Flash-Next and are under the
 # Qwen Community License 1.0 (licenses/Qwen-Community-License-1.0.txt; the notice is copied next to the file).
-# The stock drafter: setup --mtp-drafter stock, or "mtp_drafter": "stock" (STRATA_MTP_DRAFTER=stock) in the config.
+# The stock drafter: setup --mtp-drafter stock, or "mtp_drafter": "stock" (SPEEDY_MTP_DRAFTER=stock) in the config.
 MTP_TUNED = {"url": "https://github.com/DevDock-AI/Speedy/releases/download/v0.5.0/mtp-tuned-dense.bin",
              "size": 116099072, "sha256": "dfe18647e0c95d05302907be88f021590119645a1567fcd770c8d309df852d75"}
 # The tuned drafter's own Hugging Face repository (public, no token): dense.bin from a pinned commit, checked against
 # the repository's SHA256SUMS (the sums below are that file's).  It is tried first; the release asset above is the
-# fallback, the stock drafter the last one.  STRATA_MTP_HF=0 skips Hugging Face (the release asset is used).
+# fallback, the stock drafter the last one.  SPEEDY_MTP_HF=0 skips Hugging Face (the release asset is used).
 MTP_HF_REPO = "DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP"
 MTP_HF_REVISION = "193618d85352548981709da69c18e22178ae42f5"   # pinned HF commit of DevDock-AI/Qwen3.8-Flash-Next-Speedy-MTP v1.0
 MTP_HF_FILES = {"dense.bin": (116099072, "d7a2c4a32148c2276ee18418941e157ee691d7032bf6e553f035d8bf5b9b01e0"),
@@ -4090,8 +4189,8 @@ MTP_DRAFTERS = ("tuned", "stock")
 
 
 def mtp_hf_on() -> bool:
-    """Hugging Face is tried for the drafter: a pinned revision, and STRATA_MTP_HF not switched off."""
-    return bool(MTP_HF_REVISION) and os.environ.get("STRATA_MTP_HF", "1").strip().lower() not in ("0", "off", "no", "false")
+    """Hugging Face is tried for the drafter: a pinned revision, and SPEEDY_MTP_HF not switched off."""
+    return bool(MTP_HF_REVISION) and os.environ.get("SPEEDY_MTP_HF", "1").strip().lower() not in ("0", "off", "no", "false")
 
 
 def mtp_dense_sources(url: str | None = None) -> list:
@@ -4218,7 +4317,7 @@ def fetch_mtp_layer(mtp: Path, rt: Path, env: dict, a, corrupt: bool) -> Path | 
     returned.  Otherwise - Hugging Face off or failing, the stock drafter chosen, a corrupt stock layer - the ~5 GB of
     MTP tensors from the Qwen checkpoint, packed into <rt> as before (None)."""
     want_stock = getattr(a, "mtp_drafter", "tuned") == "stock" or \
-        os.environ.get("STRATA_MTP_DRAFTER", "").strip().lower() == "stock"
+        os.environ.get("SPEEDY_MTP_DRAFTER", "").strip().lower() == "stock"
     if a.mtp == "off" and not (rt / "experts.bin").exists():
         rtt = rt.parent / (rt.name + MTP_TUNED_SUFFIX)
         if not want_stock and all((rtt / n).exists() for n in ("dense.bin", "dense.txt", "experts.bin")):
@@ -4307,13 +4406,13 @@ def amd_device_access_problem(dev="/dev", access=os.access, listing=glob.glob) -
 
 def gfx1103_notes(gpu, ram) -> list[str]:
     """What setup tells the owner of a Radeon 780M / 760M / 740M (Phoenix / Hawk Point, gfx1103, unified memory): never
-    the Strix Halo text, which is about another chip (gfx1151).  Opt-in only (STRATA_EXPERIMENTAL_GFX1103=1)."""
+    the Strix Halo text, which is about another chip (gfx1151).  Opt-in only (SPEEDY_EXPERIMENTAL_GFX1103=1)."""
     notes = [f"  Radeon 780M / 760M class (gfx1103, Ryzen 7040 / 8040): the CPU and the GPU share one memory pool ({ram:.0f} GB "
              f"seen by the OS + a {gpu.get('dedicated_gb', 0.0):.1f} GB BIOS carve-out), so the model's experts live in "
              "that pool and the expert cache is sized from the memory the OS can give back."]
     notes.append("  " + ("The engine is compiled here for gfx1103" if not WIN else "This GPU has no ready-made Windows engine")
                  + " with the native dot4 and WMMA kernels and the 780M's exact speed switches"
-                 + " (experimental opt-in, STRATA_EXPERIMENTAL_GFX1103=1; measured on one machine, not validated on a real "
+                 + " (experimental opt-in, SPEEDY_EXPERIMENTAL_GFX1103=1; measured on one machine, not validated on a real "
                  "card): see docs/AMD_HIP.md and docs/RADEON_780M.md. This is not a Strix Halo.")
     if not WIN and gpu.get("shared_gb", 0) < 0.75 * ram - 1:
         notes.append(f"!the GPU can reach {gpu.get('shared_gb', 0):.0f} GB of shared memory (the GTT pool; the kernel's "
@@ -4324,14 +4423,14 @@ def gfx1103_notes(gpu, ram) -> list[str]:
 
 def gfx1150_notes(gpu, ram) -> list[str]:
     """What setup tells the owner of a Radeon 890M / 880M (Ryzen AI 300, Strix Point, gfx1150, unified memory): never
-    the Strix Halo text, which is about another chip (gfx1151).  Opt-in only (STRATA_EXPERIMENTAL_GFX1150=1)."""
+    the Strix Halo text, which is about another chip (gfx1151).  Opt-in only (SPEEDY_EXPERIMENTAL_GFX1150=1)."""
     notes = [f"  Radeon 890M / 880M class (gfx1150, Strix Point): the CPU and the GPU share one memory pool ({ram:.0f} GB "
              f"seen by the OS + a {gpu.get('dedicated_gb', 0.0):.1f} GB BIOS carve-out), so the model's experts live in "
              "that pool and the expert cache is sized from the memory the OS can give back."]
     notes.append("  " + ("The engine is compiled here for gfx1150" if not WIN else
-                         "Windows has no ready-made engine for gfx1150: build one with STRATA_HIP_ARCHS=gfx1150 "
+                         "Windows has no ready-made engine for gfx1150: build one with SPEEDY_HIP_ARCHS=gfx1150 "
                          "tools\\hip\\build_windows.bat and start setup with --prebuilt dist\\")
-                 + " (experimental opt-in, STRATA_EXPERIMENTAL_GFX1150=1, unvalidated: docs/AMD_HIP.md).")
+                 + " (experimental opt-in, SPEEDY_EXPERIMENTAL_GFX1150=1, unvalidated: docs/AMD_HIP.md).")
     if not WIN and gpu.get("shared_gb", 0) < 0.75 * ram - 1:
         notes.append(f"!the GPU can reach {gpu.get('shared_gb', 0):.0f} GB of shared memory (the GTT pool; the kernel's "
                      "default is about half of the RAM). The kernel option ttm.pages_limit raises it; setup changes no "
@@ -4472,7 +4571,7 @@ def amd_gpus(sysfs="/sys"):
 
 def amd_problem(g):
     if g["arch"] not in AMD_ARCHS:
-        return (f"not supported - Strata's AMD backend runs on {AMD_CARDS} only, this is {g['arch']}"
+        return (f"not supported - Speedy's AMD backend runs on {AMD_CARDS} only, this is {g['arch']}"
                 + (" (an integrated Radeon, not Strix Halo)" if g["arch"] in ("gfx1150", "gfx1152", "gfx1103") else ""))
     if g.get("cannot_run"):                            # Windows: the installed engine's own check (--list-devices)
         return g["cannot_run"]
@@ -4498,7 +4597,7 @@ def amd_gpus_win() -> list[dict]:
 
 def amd_parse_gpus(text, amd) -> list:
     """--gpus with AMD cards, numbered as HIP numbers them (setup's list): "1,0", or "all" (every supported card, the
-    most VRAM first).  Every chosen card must be one Strata supports (AMD_ARCHS; they may be of different
+    most VRAM first).  Every chosen card must be one Speedy supports (AMD_ARCHS; they may be of different
     architectures: the engine is compiled for each).  Returns the cards, the main one first."""
     usable = [g for g in amd if amd_problem(g) is None]
     if str(text).strip().lower() == "all":
@@ -4517,7 +4616,7 @@ def amd_parse_gpus(text, amd) -> list:
             fail(f"--gpus takes AMD GPU numbers as setup lists them, e.g. --gpus 1,0 (or --gpus all), not {text!r}")
     if len(sel) < 2 or len(set(sel)) != len(sel):
         fail("--gpus takes two or more different GPUs, e.g. --gpus 1,0 (one GPU: --gpu 1)",
-             "this PC has " + (f"{len(usable)} AMD card{'s' if len(usable) != 1 else ''} Strata can use"
+             "this PC has " + (f"{len(usable)} AMD card{'s' if len(usable) != 1 else ''} Speedy can use"
                                + (": " + ", ".join(f"GPU {g['index']} ({g['name']})" for g in usable) if usable else "")))
     byid = {g["index"]: g for g in amd}
     for i in sel:
@@ -4533,11 +4632,11 @@ def amd_parse_gpus(text, amd) -> list:
 # ------------------------------------------------------------------------------------------------ AMD on Windows
 # Windows has no KFD topology: the cards are found from the display adapters (Win32_VideoController: the ones present,
 # with their PCI ids) and the display-class registry (each adapter's 64-bit VRAM size), before any AMD software is
-# needed.  The engine is the ready-made HIP one (WIN_HIP_ASSET: strata.exe, strata-device.exe and the ROCm libraries it
+# needed.  The engine is the ready-made HIP one (WIN_HIP_ASSET: speedy.exe, speedy-device.exe and the ROCm libraries it
 # loads, built by tools/hip/build_windows.bat); it needs only the AMD driver.  Once it is installed, the cards are
-# numbered as the HIP runtime numbers them (`strata-device --list-devices`): an integrated Radeon takes HIP's device 0
+# numbered as the HIP runtime numbers them (`speedy-device --list-devices`): an integrated Radeon takes HIP's device 0
 # and pushes the discrete card to 1, which the display-adapter order does not show (#325).
-WIN_HIP_ASSET = "strata-windows-x64-hip.zip"   # releases up to 0.1.45; 0.2 releases publish per-card packages in the signed feed (engine_from_feed)
+WIN_HIP_ASSET = "speedy-windows-x64-hip.zip"   # releases up to 0.1.45; 0.2 releases publish per-card packages in the signed feed (engine_from_feed)
 WIN_HIP_MIN_ENGINE = max(MIN_ENGINE, (0, 1, 33))         # the first release with a Windows HIP engine
 WIN_AMD_DRIVER = "https://www.amd.com/en/support/download/drivers.html"
 # PCI device ids (VEN_1002) of the cards the AMD backend knows; the names below cover a card whose id is not listed
@@ -4615,7 +4714,7 @@ def _pci_device_id(text: str) -> int | None:
 
 
 def win_amd_arch(device_id: int | None, name: str) -> str:
-    """A Windows AMD adapter's architecture from its PCI device id, else its name; "" when it is none Strata knows
+    """A Windows AMD adapter's architecture from its PCI device id, else its name; "" when it is none Speedy knows
     (an integrated Radeon, an older card)."""
     if device_id in _WIN_AMD_DID:
         return _WIN_AMD_DID[device_id]
@@ -4624,7 +4723,7 @@ def win_amd_arch(device_id: int | None, name: str) -> str:
 
 def amd_gpus_windows(adapters=None, registry=None) -> list[dict]:
     """The AMD display adapters present, in display-adapter order (setup's numbering until the HIP engine is
-    installed), with the arch Strata would run them as ("" = unknown: listed, not supported).  adapters / registry:
+    installed), with the arch Speedy would run them as ("" = unknown: listed, not supported).  adapters / registry:
     tools/test_setup_amd.py passes mocked ones."""
     adapters = _win_display_adapters() if adapters is None else adapters
     registry = _win_display_registry() if registry is None else registry
@@ -4660,7 +4759,7 @@ def amd_gpus_windows(adapters=None, registry=None) -> list[dict]:
 
 
 def engine_env(eng: Path) -> dict:
-    """The environment for running an installed engine's own programs (`strata --families`, `strata-device
+    """The environment for running an installed engine's own programs (`speedy --families`, `speedy-device
     --list-devices`): the engine's ROCm library folders (its BUILD.json "lib_dirs") first on the dynamic-library path -
     on Windows that is PATH, where the ready-made HIP engine keeps hipblas.dll / libhipblaslt.dll in its rocm/bin and the
     loader finds them only through PATH (#2372: a launch without it shows a "not found" dialog per DLL and prints
@@ -4675,15 +4774,15 @@ def engine_env(eng: Path) -> dict:
 
 
 def hip_probe_path() -> Path:
-    """Where the installed engine's `strata-device` is: engine/ beside setup.py (a checkout), else the HIP engine package in the
-    component folder (the app and `strata update` keep it there, #3418: with only engine/ looked at, the app numbered the cards in
+    """Where the installed engine's `speedy-device` is: engine/ beside setup.py (a checkout), else the HIP engine package in the
+    component folder (the app and `speedy update` keep it there, #3418: with only engine/ looked at, the app numbered the cards in
     display-adapter order and an iGPU on HIP ordinal 0 made "GPU 0" the wrong card)."""
-    name = "strata-device.exe" if WIN else "strata-device"
+    name = "speedy-device.exe" if WIN else "speedy-device"
     own = ROOT / "engine" / name
     if own.exists():
         return own
     try:
-        from strata_control import engine_component as EC
+        from speedy_control import engine_component as EC
         found = EC.resolve(backend="hip", full=False)
         return Path(found.root) / name
     except Exception:                                  # noqa: BLE001 - no component, a damaged one: the old answer
@@ -4692,7 +4791,7 @@ def hip_probe_path() -> Path:
 
 def hip_devices(probe: Path | None = None, text: str | None = None) -> list[dict] | None:
     """The GPUs the HIP runtime enumerates, numbered as HIP_VISIBLE_DEVICES numbers them, from the installed engine's
-    `strata-device --list-devices`; None when there is no HIP engine here or it does not answer.  text: its output
+    `speedy-device --list-devices`; None when there is no HIP engine here or it does not answer.  text: its output
     (tests)."""
     if text is None:
         probe = probe or hip_probe_path()
@@ -4746,7 +4845,7 @@ def hip_lib_dirs(eng: Path) -> list[Path]:
     return [eng / d for d in rel if (eng / d).is_dir()]
 
 
-# #468 #461: the HIP runtime the ready-made engine was built with, next to strata.exe.  Windows looks for an imported
+# #468 #461: the HIP runtime the ready-made engine was built with, next to speedy.exe.  Windows looks for an imported
 # DLL in the exe's folder, then System32, and only then on PATH (where rocm/bin is): an AMD driver that installs its own
 # amdhip64_7.dll in System32 won, and the bundled rocBLAS/hipBLAS ran on that runtime - an access violation (W7900) or
 # hipErrorInvalidDeviceFunction (7900 XTX) on the first prompt.  Only the runtime and the compiler it loads by name:
@@ -4757,7 +4856,7 @@ HIP_RUNTIME_DLLS = ("amdhip64_*.dll", "amd_comgr*.dll")
 def hip_runtime_closure(d: Path) -> list[str]:
     """The DLLs of `d` (the engine's rocm/bin) that amdhip64_7.dll and amd_comgr.dll need, the two included, read from
     their PE import tables and followed recursively (tools/hip/dll_closure.py).  #461: amdhip64_7.dll imports
-    rocm_kpack.dll, which imports the MSVC runtime; with only the two DLLs beside strata.exe the full-path load fails
+    rocm_kpack.dll, which imports the MSVC runtime; with only the two DLLs beside speedy.exe the full-path load fails
     (error 126), Windows falls back to System32's copy of the runtime, and the first big prompt dies with
     hipErrorInvalidDeviceFunction.  Falls back to the names above when the helper cannot be read."""
     roots = sorted({p.name for pat in HIP_RUNTIME_DLLS for p in d.glob(pat)})
@@ -4787,7 +4886,7 @@ def hip_runtime_beside_exe(eng: Path) -> None:
                 shutil.copy2(src, dst)
             except OSError as e:                   # e.g. the engine is running and holds the old copy
                 warn(f"could not put {src.name} next to the AMD engine ({e}); if the engine stops on its first "
-                     "request, close Strata and run START-HERE.bat again")
+                     "request, close Speedy and run START-HERE.bat again")
 
 
 def hip_match(card: dict, listed: list[dict], hip: list[dict]) -> dict | None:
@@ -4803,9 +4902,9 @@ def hip_card(eng: Path, gpu: dict, listed: list[dict]) -> dict:
     """Windows: setup's chosen AMD card as the installed HIP engine numbers it (HIP_VISIBLE_DEVICES), checked by the
     engine itself before the model download: an integrated Radeon is HIP's device 0 (#325), and a PC without a
     working AMD driver stops here with what to install."""
-    hip = hip_devices(eng / "strata-device.exe")
+    hip = hip_devices(eng / "speedy-device.exe")
     hint = (f"install or update the AMD driver (AMD Software: Adrenalin Edition) from {WIN_AMD_DRIVER}, restart the "
-            f"PC and run this again; {eng / 'strata-device.exe'} --list-devices shows what the HIP runtime sees")
+            f"PC and run this again; {eng / 'speedy-device.exe'} --list-devices shows what the HIP runtime sees")
     if not hip:
         fail("the AMD HIP runtime finds no GPU (the ready-made engine's device check)", hint)
     m = hip_match(gpu, listed, hip) if gpu.get("driver") != "hip" else \
@@ -4821,19 +4920,19 @@ def hip_card(eng: Path, gpu: dict, listed: list[dict]) -> dict:
 
 
 def engine_from_feed(eng: Path, updating: bool = False) -> Path | None:
-    """#3469 #3437: the 0.2 releases no longer carry the flat engine zips (strata-windows-x64*.zip); they publish one package
-    per card in the signed update feed.  `strata update --no-control` fetches, verifies and test-starts the package for this PC
+    """#3469 #3437: the 0.2 releases no longer carry the flat engine zips (speedy-windows-x64*.zip); they publish one package
+    per card in the signed update feed.  `speedy update --no-control` fetches, verifies and test-starts the package for this PC
     (into a folder of its own under the install), and its files then become the installed engine in `eng`, the same way a
     zip's do.  None when it cannot be had (no internet, nothing for this card): the caller goes on as before."""
     acquisition.require("the ready-made engine")
-    from strata_control import engine_component as ec
+    from speedy_control import engine_component as ec
     store = home() / "engine-feed"
     env = dict(os.environ)
-    env.pop("STRATA_NO_ACQUIRE", None)
-    env["STRATA_COMPONENTS_DIR"] = str(store)
+    env.pop("SPEEDY_NO_ACQUIRE", None)
+    env["SPEEDY_COMPONENTS_DIR"] = str(store)
     say("  Fetching the ready-made engine from the signed update feed ...")
     try:
-        run = subprocess.run([sys.executable, str(ROOT / "strata.py"), "update", "--no-control", "--output", "json"],
+        run = subprocess.run([sys.executable, str(ROOT / "speedy.py"), "update", "--no-control", "--output", "json"],
                              env=env, cwd=str(ROOT), capture_output=True, text=True, timeout=3600)
     except (OSError, subprocess.SubprocessError) as e:
         warn(f"the update feed could not be run ({e})")
@@ -4896,7 +4995,7 @@ def get_prebuilt_hip(url_base, gpu, updating=False) -> Path | None:
         if not base.startswith(("http://", "https://")):
             break
         try:
-            req = urllib.request.Request(base + WIN_HIP_ASSET, method="HEAD", headers={"User-Agent": "strata-setup"})
+            req = urllib.request.Request(base + WIN_HIP_ASSET, method="HEAD", headers={"User-Agent": "speedy-setup"})
             _urlopen(req, timeout=60).close()
             break
         except OSError as e:
@@ -4905,8 +5004,8 @@ def get_prebuilt_hip(url_base, gpu, updating=False) -> Path | None:
                 continue
             warn(f"no ready-made AMD engine at {base} ({e})")
             return engine_from_feed(eng, updating)
-    say("  Downloading the ready-made Strata engine for AMD GPUs (with the ROCm libraries it uses) ...")
-    download(base + WIN_HIP_ASSET, z, "Strata AMD engine")
+    say("  Downloading the ready-made Speedy engine for AMD GPUs (with the ROCm libraries it uses) ...")
+    download(base + WIN_HIP_ASSET, z, "Speedy AMD engine")
     try:
         verify_engine_archive(z, WIN_HIP_ASSET, base)
     except UnverifiedEngine as e:
@@ -4979,7 +5078,7 @@ def rocm_root(archs):
         if (ver is None or ver >= ROCM_SYSTEM_MIN) and not missing:
             return sysroot, [str(sysroot / "lib")]
         if ver is not None and ver < ROCM_SYSTEM_MIN:
-            warn(f"the ROCm in {sysroot} is {ver[0]}.{ver[1]}; Strata needs {ROCM_SYSTEM_MIN[0]}.{ROCM_SYSTEM_MIN[1]} "
+            warn(f"the ROCm in {sysroot} is {ver[0]}.{ver[1]}; Speedy needs {ROCM_SYSTEM_MIN[0]}.{ROCM_SYSTEM_MIN[1]} "
                  "or newer: using AMD's wheels in .venv instead")
         else:                                          # #446: a runtime-only ROCm (no -dev packages): cmake would fail
             warn(f"the ROCm in {sysroot} has no HIP development files ({', '.join(missing)}): using AMD's wheels in "
@@ -4989,7 +5088,7 @@ def rocm_root(archs):
         fail(f"cards of two GPU families ({', '.join(archs)}) need a system ROCm 7 (in /opt/rocm): AMD's Python "
              "wheels come per family", "install ROCm 7 system-wide, or use cards of one family (--gpu N for one card)")
     index = indexes[0]
-    stamp = Path(sys.prefix) / ".strata-rocm.json"
+    stamp = Path(sys.prefix) / ".speedy-rocm.json"
     have = json.loads(stamp.read_text(encoding="utf-8")) if stamp.exists() else {}
     wheel = None
     if have.get("index") == index and have.get("version") and not ROCM_VERSION_OVERRIDE \
@@ -5042,8 +5141,8 @@ def hipblaslt_table(arch, lib_dirs, ver=None, extra_dirs=()):
     ids are valid only for that pair (the engine refuses any other table and uses plain hipBLAS).  ver: the
     hipBLASLt version the ready-made engine ships (its BUILD.json), else read from the installed headers.  extra_dirs: the
     engine folder's own tuning/ first (a ready-made engine carries its tables), then tools/hip of this checkout.
-    STRATA_HIPBLASLT_TABLE=off: none (strata_control/hipblaslt_tuning.py)."""
-    from strata_control import hipblaslt_tuning as HT
+    SPEEDY_HIPBLASLT_TABLE=off: none (speedy_control/hipblaslt_tuning.py)."""
+    from speedy_control import hipblaslt_tuning as HT
     if HT.switched_off():
         say(f"  hipBLASLt tuning table: off ({HT.SWITCH}=off); the prompt's dense matrix products use plain hipBLAS")
         return None
@@ -5096,15 +5195,15 @@ def build_engine_hip(gpu, llama, vision="none") -> Path:
     os.environ["PATH"] = os.pathsep.join([str(root / "bin"), str(root / "llvm" / "bin"), os.environ.get("PATH", "")])
     say("  The engine's source changed: compiling it again (only what changed, a few minutes) ..."
         if meta.get("backend") == "hip" and (eng / EXE).exists() and has_archs
-        else f"  Compiling the Strata engine for your AMD GPU{'s' if len(archs) > 1 else ''} ({', '.join(archs)}; "
+        else f"  Compiling the Speedy engine for your AMD GPU{'s' if len(archs) > 1 else ''} ({', '.join(archs)}; "
              "10-20 minutes, once) ...")
-    cmake_build(ROOT, ROOT / "build-hip", "strata",
-                ["-DSTRATA_ENABLE_HIP=ON", "-DSTRATA_ENABLE_CUDA=OFF", "-DSTRATA_BUILD_TESTS=OFF",
-                 "-DSTRATA_PREFILL_MMQ=ON", "-DSTRATA_Q6K_EXPERTS=ON", "-DSTRATA_MMQ_KQUANTS=ON", "-DCMAKE_HIP_ARCHITECTURES=" + ";".join(archs),
+    cmake_build(ROOT, ROOT / "build-hip", "speedy",
+                ["-DSPEEDY_ENABLE_HIP=ON", "-DSPEEDY_ENABLE_CUDA=OFF", "-DSPEEDY_BUILD_TESTS=OFF",
+                 "-DSPEEDY_PREFILL_MMQ=ON", "-DSPEEDY_Q6K_EXPERTS=ON", "-DSPEEDY_MMQ_KQUANTS=ON", "-DCMAKE_HIP_ARCHITECTURES=" + ";".join(archs),
                  f"-DCMAKE_HIP_COMPILER={root / 'llvm' / 'bin' / 'clang++'}", f"-DCMAKE_HIP_COMPILER_ROCM_ROOT={root}",
                  "-DCMAKE_PREFIX_PATH=" + ";".join([str(root), *libs]),
                  f"-DCMAKE_HIP_FLAGS=--rocm-path={root} --rocm-device-lib-path={bitcode}",
-                 f"-DSTRATA_GGML_DIR={llama}", *isa_floor_defs(floor, ROOT / "build-hip", meta)], None, "")
+                 f"-DSPEEDY_GGML_DIR={llama}", *isa_floor_defs(floor, ROOT / "build-hip", meta)], None, "")
     if stale_binary(ROOT / "build-hip" / EXE):            # #2054: no stamp for a binary of another version
         fail(f"the engine build finished without a new engine ({EXE} is version "
              f"{binary_engine_version(ROOT / 'build-hip' / EXE)}, this source is {source_version()}): "
@@ -5121,10 +5220,10 @@ def build_engine_hip(gpu, llama, vision="none") -> Path:
 
 def hip_vision(asked, vram_gb: float = 0.0) -> str:
     """The picture reader wanted with the AMD backend (--vision): when nothing was asked or "yes" (pictures are on by default) the
-    default of strata_control/vision_reader.py for this card - the CPU reader under 24 GB, the GPU reader from 24 GB (owner decision
+    default of speedy_control/vision_reader.py for this card - the CPU reader under 24 GB, the GPU reader from 24 GB (owner decision
     2026-10-18, every make of card); "gpu" / "cpu" as asked (#304), "none" for no.  "gpu" is a wish: hip_reader() settles it against
     what the engine folder carries (the HIP reader, else the CPU one) once the engine is known."""
-    from strata_control import vision_reader as VR
+    from speedy_control import vision_reader as VR
     return VR.wanted(asked, vram_gb)
 
 
@@ -5143,10 +5242,10 @@ def reader_archs(eng: Path) -> list:
 
 
 def hip_reader(eng: Path, vision: str, gpu: dict):
-    """AMD: the picture reader this engine folder gets for `vision` ("gpu" or "cpu"; strata_control/vision_reader.py): the HIP
+    """AMD: the picture reader this engine folder gets for `vision` ("gpu" or "cpu"; speedy_control/vision_reader.py): the HIP
     reader with the CPU reader to fall back on, else the CPU reader.  Returns (vision, Reader); a Reader of mode "none" means
     the folder has no reader.  The one plain note (a card the HIP reader has no code for, no HIP reader in this engine) is said."""
-    from strata_control import vision_reader as VR
+    from speedy_control import vision_reader as VR
     r = VR.choose(eng, vision, windows=WIN, gpu_arch=str(gpu.get("arch") or ""), archs=reader_archs(eng))
     if r.note:
         warn(r.note)
@@ -5155,7 +5254,7 @@ def hip_reader(eng: Path, vision: str, gpu: dict):
 
 def build_vision_hip(eng: Path, stamp: Path, meta: dict, llama, vsrc, archs: list, vision: str) -> Path:
     """The picture readers beside the HIP engine: the CPU reader always (the fallback), and for "gpu" the HIP reader
-    (tools/vision, STRATA_VISION_HIP) for the same architectures.  The HIP reader needs the ROCm environment the engine build
+    (tools/vision, SPEEDY_VISION_HIP) for the same architectures.  The HIP reader needs the ROCm environment the engine build
     sets; a build that fails leaves the CPU reader and says so (pictures still work, on the CPU)."""
     if vision == "gpu" and not (shutil.which("hipconfig") or os.environ.get("ROCM_PATH")):
         root, dirs = rocm_root(archs)                    # the engine was built earlier: set the same environment again
@@ -5173,9 +5272,9 @@ def build_vision_hip(eng: Path, stamp: Path, meta: dict, llama, vsrc, archs: lis
                    root / "amdgcn" / "bitcode")
     say("  Compiling the picture reader for your AMD GPU (a few minutes, once) ...")
     try:
-        cmake_build(ROOT / "tools" / "vision", ROOT / "build-vision-hip", "strata-vision",
-                    [f"-DLLAMA_DIR={llama}", "-DSTRATA_VISION_HIP=ON", "-DSTRATA_VISION_HIP_ARCHS=" + ";".join(archs),
-                     "-DSTRATA_PORTABLE=OFF", f"-DCMAKE_HIP_COMPILER={root / 'llvm' / 'bin' / 'clang++'}",
+        cmake_build(ROOT / "tools" / "vision", ROOT / "build-vision-hip", "speedy-vision",
+                    [f"-DLLAMA_DIR={llama}", "-DSPEEDY_VISION_HIP=ON", "-DSPEEDY_VISION_HIP_ARCHS=" + ";".join(archs),
+                     "-DSPEEDY_PORTABLE=OFF", f"-DCMAKE_HIP_COMPILER={root / 'llvm' / 'bin' / 'clang++'}",
                      f"-DCMAKE_HIP_COMPILER_ROCM_ROOT={root}", "-DCMAKE_PREFIX_PATH=" + ";".join([str(root), *libs]),
                      f"-DCMAKE_HIP_FLAGS=--rocm-path={root} --rocm-device-lib-path={bitcode}"], None, "")
         shutil.copy2(ROOT / "build-vision-hip" / "bin" / HVEXE, eng / HVEXE)
@@ -5193,8 +5292,8 @@ def build_vision_cpu(eng: Path, stamp: Path, meta: dict, llama, vsrc) -> Path:
     """#304: the CPU image encoder beside the HIP engine (tools/vision without CUDA), recorded in its BUILD.json."""
     if not ((eng / VEXE).exists() and meta.get("vision_src") == vsrc):
         say("  Compiling the image encoder (for the CPU) ...")
-        cmake_build(ROOT / "tools" / "vision", ROOT / "build-vision", "strata-vision",
-                    [f"-DLLAMA_DIR={llama}", "-DSTRATA_VISION_CUDA=OFF", "-DSTRATA_PORTABLE=OFF"],
+        cmake_build(ROOT / "tools" / "vision", ROOT / "build-vision", "speedy-vision",
+                    [f"-DLLAMA_DIR={llama}", "-DSPEEDY_VISION_CUDA=OFF", "-DSPEEDY_PORTABLE=OFF"],
                     find_vcvars() if WIN else None,
                     "build-vision-cpu.bat" if WIN else "")   # #881: MSVC's environment on Windows, as the CUDA path has
         shutil.copy2(ROOT / "build-vision" / "bin" / VEXE, eng / VEXE)
@@ -5275,7 +5374,7 @@ def apply_native_runner(src: Path) -> None:
     """I2: tools/image/sdcpp_native's runner into the stable-diffusion.cpp source (idempotent)."""
     import importlib.util
     QI = _qimage()
-    spec = importlib.util.spec_from_file_location("strata_sdcpp_native_apply", QI.NATIVE_DIR / "apply.py")
+    spec = importlib.util.spec_from_file_location("speedy_sdcpp_native_apply", QI.NATIVE_DIR / "apply.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod.apply(src)
@@ -5295,7 +5394,7 @@ def build_image_engine(backend: str, gpu: dict) -> tuple[Path, list[str]]:
         ok(f"image generator already built ({backend})")
         return exe, lib_dirs
     src = get_sd_cpp()
-    if backend in QI.NATIVE_BACKENDS:                 # Strata's DiT runner (inert unless the config asks for it)
+    if backend in QI.NATIVE_BACKENDS:                 # Speedy's DiT runner (inert unless the config asks for it)
         apply_native_runner(src)
     vcvars, lib_dirs = None, []
     if backend == "cuda":
@@ -5453,7 +5552,7 @@ def engine_digest(asset: str, base: str) -> tuple[int, str] | None:
     releases, tag = where
     url = f"{releases}/tags/v{tag}" if tag else f"{releases}/latest"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "strata-setup",
+        req = urllib.request.Request(url, headers={"User-Agent": "speedy-setup",
                                                    "Accept": "application/vnd.github+json"})
         with _urlopen(req, timeout=60) as r:
             rel = json.loads(r.read().decode("utf-8"))
@@ -5506,8 +5605,8 @@ def verify_engine_archive(z: Path, asset: str, base: str) -> None:
     to download the same file.  A mark that saves 0.8 s is not worth a class of hole - anything that
     changes the file after it was verified, at any length - so there is no mark here.
     """
-    if os.environ.get("STRATA_SKIP_SHA256") == "1":
-        warn(f"STRATA_SKIP_SHA256=1: NOT checking {asset} against its SHA-256. If the file is corrupt or "
+    if os.environ.get("SPEEDY_SKIP_SHA256") == "1":
+        warn(f"SPEEDY_SKIP_SHA256=1: NOT checking {asset} against its SHA-256. If the file is corrupt or "
              f"tampered with, it will be installed anyway. Unset it to get the check back.")
         return
     want = engine_digest(asset, base)          # one API call: this is a rate-limited API
@@ -5544,9 +5643,9 @@ def engine_refused(asset: str, e: Exception, updating: bool) -> None:
     catches what the download can throw.
     """
     if not updating:
-        fail(f"the downloaded Strata engine does not match GitHub's checksum: {e}",
+        fail(f"the downloaded Speedy engine does not match GitHub's checksum: {e}",
              "the bad download has been deleted (corrupt or tampered), so the next run fetches the "
-             "published file again. Set STRATA_SKIP_SHA256=1 only if you insist on installing it anyway")
+             "published file again. Set SPEEDY_SKIP_SHA256=1 only if you insist on installing it anyway")
         return
     warn(f"keeping the engine that is installed: {e}")
     say("       Nothing was replaced. The bad download was deleted; run setup again to fetch it afresh.")
@@ -5554,7 +5653,7 @@ def engine_refused(asset: str, e: Exception, updating: bool) -> None:
 
 def prebuilt_bases(url_base) -> list[str]:
     """Where to look for the ready-made engine, in order (each ending in a slash).  The default: the release of this
-    checkout's version first, then the latest (#214); an explicit --prebuilt / STRATA_PREBUILT_URL: only that."""
+    checkout's version first, then the latest (#214); an explicit --prebuilt / SPEEDY_PREBUILT_URL: only that."""
     base = url_base if url_base.endswith(("/", "\\")) else url_base + "/"
     if base != PREBUILT_URL:
         return [base]
@@ -5578,7 +5677,7 @@ def install_unpacked(tmp: Path, eng: Path) -> None:
     prev = eng / PREVIOUS_ENGINE
     new = list(tmp.iterdir())
     old = [eng / p.name for p in new if p.name != PREVIOUS_ENGINE and (eng / p.name).exists()]
-    if (eng / KQ_LIB).exists() and all(p.name != KQ_LIB for p in new):   # a zip without strata_kq: an older one of
+    if (eng / KQ_LIB).exists() and all(p.name != KQ_LIB for p in new):   # a zip without speedy_kq: an older one of
         old.append(eng / KQ_LIB)                       # another build would only be refused (kept in .previous too)
     shutil.rmtree(prev, ignore_errors=True)
     moved, placed = [], []
@@ -5681,7 +5780,7 @@ def get_prebuilt(url_base, gpu, vision, updating=False, toolkit=13) -> Path | No
         if not base.startswith(("http://", "https://")):
             break
         try:                                           # not published (yet), or no internet: compile instead
-            req = urllib.request.Request(base + asset, method="HEAD", headers={"User-Agent": "strata-setup"})
+            req = urllib.request.Request(base + asset, method="HEAD", headers={"User-Agent": "speedy-setup"})
             _urlopen(req, timeout=60).close()
             break
         except OSError as e:
@@ -5694,8 +5793,8 @@ def get_prebuilt(url_base, gpu, vision, updating=False, toolkit=13) -> Path | No
                     return got
             warn(f"no ready-made engine at {base} ({e})" + ("" if updating else ": compiling instead"))
             return None
-    say("  Downloading the ready-made Strata engine" + (" (CUDA 12, experimental)" if int(toolkit) == 12 else "") + " ...")
-    download(base + asset, z, "Strata engine")
+    say("  Downloading the ready-made Speedy engine" + (" (CUDA 12, experimental)" if int(toolkit) == 12 else "") + " ...")
+    download(base + asset, z, "Speedy engine")
     try:
         verify_engine_archive(z, asset, base)
     except UnverifiedEngine as e:
@@ -5730,15 +5829,17 @@ def get_prebuilt(url_base, gpu, vision, updating=False, toolkit=13) -> Path | No
         shutil.rmtree(tmp, ignore_errors=True)
         drop_archive(z)
         return None
-    if meta.get("one") and not WIN and (tmp / EXE).exists() and not (tmp / "strata-inkling").exists():
-        (tmp / "strata-inkling").symlink_to(EXE)       # 0.7.2 one-engine zip: serve knows Inkling by this program name
+    if meta.get("one") and not WIN and (tmp / EXE).exists() and not (tmp / "speedy-inkling").exists():
+        (tmp / "speedy-inkling").symlink_to(EXE)       # 0.7.2 one-engine zip: serve knows Inkling by this program name
+    if meta.get("one") and not WIN and not (tmp / VEXE).exists() and (tmp / "speedy-vision-qwen4").exists():
+        (tmp / VEXE).symlink_to("speedy-vision-qwen4")   # its one picture reader (on the CPU) reads this model's pictures too: nothing to compile
     install_unpacked(tmp, eng)
     shutil.rmtree(tmp, ignore_errors=True)
     drop_archive(z)
     if not (eng / EXE).exists():
         fail("the ready-made engine archive has no " + EXE)
     if not WIN:
-        for x in (EXE, VEXE, "strata-dsv41", "strata-inkling"):
+        for x in (EXE, VEXE, "speedy-dsv41", "speedy-inkling"):
             if (eng / x).exists():
                 (eng / x).chmod(0o755)
     ok(f"ready-made engine {meta.get('version', '')} for {', '.join('sm_' + str(a) for a in archs)} (CUDA "
@@ -5792,9 +5893,9 @@ def engine_update_note() -> None:
         else:
             old = ver < need
         if old:
-            warn(f"the installed engine ({meta.get('version') or 'unknown version'}) is older than this Strata expects: "
+            warn(f"the installed engine ({meta.get('version') or 'unknown version'}) is older than this Speedy expects: "
                  "starting it as it is. Starting never updates anything; run "
-                 + ("UPDATE.bat" if WIN else "./update.sh") + " (or `strata install --update`) to update it")
+                 + ("UPDATE.bat" if WIN else "./update.sh") + " (or `speedy install --update`) to update it")
 
 
 def update_installed_engine(url_base, toolkit=None) -> None:
@@ -5910,23 +6011,23 @@ def nvcc_build(nvcc):
 
 def sm120_nvcc(nvcc, cuda_v, archs):
     """#892 / #968: CUDA 13.2.0 / 13.2.1's nvcc for an RTX 50 card (sm_120).  Returns (nvcc, cuda_v): an older 13.x toolkit
-    when one is installed and the user did not name a compiler (STRATA_NVCC), else the one found, with a warning that says
+    when one is installed and the user did not name a compiler (SPEEDY_NVCC), else the one found, with a warning that says
     what to do.  CUDA 13.2.2 (build 86 or newer) is fine.  Recommends, never forces: a user who picked 13.2 keeps it."""
     if not nvcc or cuda_v != CUDA_SM120_SUSPECT or max(archs) < 120:
         return nvcc, cuda_v
     build = nvcc_build(nvcc)
     if build is not None and build >= CUDA_SM120_FIXED_BUILD:
         return nvcc, cuda_v
-    if not os.environ.get("STRATA_NVCC"):
+    if not os.environ.get("SPEEDY_NVCC"):
         alt, alt_v = find_nvcc(below=CUDA_SM120_SUSPECT)
         if alt and alt_v and alt_v >= (13, 0):
             ok(f"CUDA {alt_v[0]}.{alt_v[1]} is used for the RTX 50 card (sm_120): CUDA 13.2.0 / 13.2.1's compiler made wrong "
-               "answers there (#892, #968); STRATA_NVCC=<nvcc> picks another")
+               "answers there (#892, #968); SPEEDY_NVCC=<nvcc> picks another")
             return alt, alt_v
     warn("CUDA 13.2.0 and 13.2.1's compiler (nvcc) made garbage prompts and answers for RTX 50 cards (sm_120) in two "
          "reports (#892, #968): the same source compiled with CUDA 13.0, 13.1 or 13.2.2 is right. If the engine answers "
          "with nonsense, update to CUDA 13.2.2 or install CUDA 13.0 next to it (https://developer.nvidia.com/cuda-toolkit-archive) "
-         "and set STRATA_NVCC to its nvcc; the ready-made engine is built with 13.0")
+         "and set SPEEDY_NVCC to its nvcc; the ready-made engine is built with 13.0")
     return nvcc, cuda_v
 
 
@@ -5955,7 +6056,7 @@ def install_build_tools(gpu, yes):
              f"Toolkit {need12[0]}.{need12[1]} or a newer 12.x (CUDA 13 cannot compile for these cards)" +
              (f"; found CUDA {cuda_v[0]}.{cuda_v[1]}" if nvcc else ""),
              "install CUDA 12.9 (it can sit next to a newer one) from https://developer.nvidia.com/cuda-toolkit-archive "
-             "and run it again (STRATA_NVCC=<its nvcc> picks one toolkit)")
+             "and run it again (SPEEDY_NVCC=<its nvcc> picks one toolkit)")
     # RTX 50 (sm_120): CUDA 13.0 - an engine built with 12.8 crashed in the prompt path on Linux (#220)
     need_cuda = need12 if old else (13, 0) if max(archs) >= 120 else (12, 0)
     vcvars = find_vcvars(cuda_v) if WIN else None
@@ -6094,7 +6195,7 @@ def cmake_build(src, bdir, target, defs, vcvars, bat_name):
         if vcvars is None:                             # #881: the build needs MSVC's environment
             fail("the Visual Studio 2022 C++ build tools were not found (Visual Studio 2019 is too old: the sources are C++20)",
                  "install Visual Studio 2022 Build Tools (workload 'Desktop development with C++'), then run setup again; a ready-made engine "
-                 "needs no compiler: `strata update` fetches it")
+                 "needs no compiler: `speedy update` fetches it")
         bat = ROOT / bat_name
         q = lambda c: " ".join(f'"{x}"' if " " in str(x) else str(x) for x in c)  # noqa: E731
         bat.write_text(f'@echo off\r\ncall "{vcvars}" >nul\r\n{q(conf)} || exit /b 1\r\n{q(build)} && exit /b 0\r\n'
@@ -6124,11 +6225,11 @@ def source_hash(parts) -> str:
 
 
 def isa_floor_defs(floor: str, bdir: Path, meta: dict) -> list:
-    """The experimental older-CPU build's CMake definition (STRATA_ISA_FLOOR, CMakeLists.txt), none for the normal
+    """The experimental older-CPU build's CMake definition (SPEEDY_ISA_FLOOR, CMakeLists.txt), none for the normal
     build.  A build folder configured for another floor is configured afresh: ggml's CPU options are cached there."""
     if (meta.get("isa_floor") or "") != floor and (bdir / "CMakeCache.txt").exists():
         (bdir / "CMakeCache.txt").unlink()
-    return [f"-DSTRATA_ISA_FLOOR={floor}"] if floor else []
+    return [f"-DSPEEDY_ISA_FLOOR={floor}"] if floor else []
 
 
 def host_compiler_defs(cuda: bool) -> list:
@@ -6147,7 +6248,7 @@ def host_compiler_defs(cuda: bool) -> list:
 
 def toolkit_root_defs(nvcc) -> list:
     """CUDAToolkit_ROOT for the toolkit whose nvcc builds the engine.  Without it CMake can take cudart and cuBLAS from
-    another toolkit: with STRATA_NVCC=/opt/cuda-13.0/bin/nvcc on Ubuntu 24.04 that also has the distribution's CUDA
+    another toolkit: with SPEEDY_NVCC=/opt/cuda-13.0/bin/nvcc on Ubuntu 24.04 that also has the distribution's CUDA
     12.0 (nvidia-cuda-toolkit), the engine was compiled with the 13.0 headers but linked libcudart.so.12 from
     /usr/lib/x86_64-linux-gnu.  The distribution's own nvcc (/usr/bin) keeps CMake's search as before."""
     root = Path(nvcc).resolve().parent.parent
@@ -6157,7 +6258,7 @@ def toolkit_root_defs(nvcc) -> list:
 def engine_defs(archs, toolkit=13) -> list:
     """Extra CMake definitions for the engine: the experimental Pascal/Volta build (#295) for cards below sm_75, and
     for every CUDA 12 engine (the same build as the ready-made CUDA 12 one: it admits the older cards)."""
-    return ["-DSTRATA_EXPERIMENTAL_SM60=ON"] if min(int(x) for x in archs) < 75 or int(toolkit) == 12 else []
+    return ["-DSPEEDY_EXPERIMENTAL_SM60=ON"] if min(int(x) for x in archs) < 75 or int(toolkit) == 12 else []
 
 
 def prebuilt_vision(meta: dict, gpu: dict, vision: str) -> str:
@@ -6166,6 +6267,8 @@ def prebuilt_vision(meta: dict, gpu: dict, vision: str) -> str:
     of compiling one, which fails on most Windows PCs (no Visual Studio / CUDA toolkit); --build compiles it."""
     if vision != "gpu":
         return vision
+    if meta.get("one") and meta.get("vision") is False:   # the Linux release zip: its reader runs on the CPU
+        return "cpu"
     va = arch_numbers(meta.get("vision_archs", meta.get("archs")))
     if va and int(gpu["arch"]) not in va and not (meta.get("ptx") and int(gpu["arch"]) > max(va)):
         warn(f"the ready-made image encoder has no code for your GPU (sm_{gpu['arch']}): it runs on the CPU instead "
@@ -6211,14 +6314,14 @@ def build_engine(gpu, vision, yes, llama, toolkit=None) -> Path:
         say("  Compiling the engine for " + ", ".join(f"sm_{x}" for x in archs) + " (a card it had no code for; "
             "10-20 minutes, once) ..." if new_arch else
             "  The engine's source changed: compiling it again (only what changed, a few minutes) ..."
-            if local and (eng / EXE).exists() else "  Compiling the Strata engine for your GPU (10-20 minutes, once) ...")
-        cmake_build(ROOT, bdir, "strata",
-                    ["-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_BUILD_TESTS=OFF", "-DSTRATA_Q6K_EXPERTS=ON", "-DSTRATA_MMQ_KQUANTS=ON",
+            if local and (eng / EXE).exists() else "  Compiling the Speedy engine for your GPU (10-20 minutes, once) ...")
+        cmake_build(ROOT, bdir, "speedy",
+                    ["-DSPEEDY_ENABLE_CUDA=ON", "-DSPEEDY_BUILD_TESTS=OFF", "-DSPEEDY_Q6K_EXPERTS=ON", "-DSPEEDY_MMQ_KQUANTS=ON",
                      f"-DCMAKE_CUDA_ARCHITECTURES={cuda_archs}",
-                     f"-DCMAKE_CUDA_COMPILER={nvcc}", *toolkit_root_defs(nvcc), f"-DSTRATA_GGML_DIR={llama}",
+                     f"-DCMAKE_CUDA_COMPILER={nvcc}", *toolkit_root_defs(nvcc), f"-DSPEEDY_GGML_DIR={llama}",
                      *host_compiler_defs(True), *engine_defs(archs, toolkit),
                      *isa_floor_defs(floor, bdir, meta)],
-                    vcvars, "build-strata-cuda12.bat" if t12 else "build-strata.bat")
+                    vcvars, "build-speedy-cuda12.bat" if t12 else "build-speedy.bat")
         if stale_binary(bdir / EXE):                      # #2054: the stamp below is written only for a binary of this source
             fail(f"the engine build finished without a new engine ({EXE} is version {binary_engine_version(bdir / EXE)}, "
                  f"this source is {source_version()}): the installed engine and its stamp are left as they were",
@@ -6230,12 +6333,12 @@ def build_engine(gpu, vision, yes, llama, toolkit=None) -> Path:
             (eng / KQ_LIB).unlink()
     if not vision_ok:
         say("  Compiling the image encoder" + (" with CUDA (10-20 minutes, once) ..." if vision == "gpu" else " ..."))
-        defs = [f"-DLLAMA_DIR={llama}", f"-DSTRATA_VISION_CUDA={'ON' if vision == 'gpu' else 'OFF'}",
-                "-DSTRATA_PORTABLE=OFF", *host_compiler_defs(vision == "gpu")]   # native, like the engine
+        defs = [f"-DLLAMA_DIR={llama}", f"-DSPEEDY_VISION_CUDA={'ON' if vision == 'gpu' else 'OFF'}",
+                "-DSPEEDY_PORTABLE=OFF", *host_compiler_defs(vision == "gpu")]   # native, like the engine
         if vision == "gpu":
             defs += [f"-DCMAKE_CUDA_ARCHITECTURES={cuda_archs}", f"-DCMAKE_CUDA_COMPILER={nvcc}",
                      *toolkit_root_defs(nvcc)]
-        cmake_build(ROOT / "tools" / "vision", vdir, "strata-vision", defs, vcvars,
+        cmake_build(ROOT / "tools" / "vision", vdir, "speedy-vision", defs, vcvars,
                     "build-vision-cuda12.bat" if t12 else "build-vision.bat")
         shutil.copy2(vdir / "bin" / VEXE, eng / VEXE)
     bindir = Path(nvcc).parent                            # the toolkit's own libraries (bin, bin/x64, lib64)
@@ -6250,9 +6353,9 @@ def build_engine(gpu, vision, yes, llama, toolkit=None) -> Path:
 
 # ------------------------------------------------------------------------------------------------ the data folder
 # The model files - the GGUFs, the prepared packs and the MTP layer, 70-120 GB - live in a data folder NEXT TO the
-# Strata folder (`Strata-data`), not inside it: updating Strata by unzipping a new copy used to give a new, empty
-# folder and a full download again.  Where it is, and which Strata folders this user ran, is kept in a small
-# per-user file, so every Strata folder on the PC finds the same files.
+# Speedy folder (`Strata-data`), not inside it: updating Speedy by unzipping a new copy used to give a new, empty
+# folder and a full download again.  Where it is, and which Speedy folders this user ran, is kept in a small
+# per-user file, so every Speedy folder on the PC finds the same files.
 DATA_ITEMS = ("models", "packs", "mtp")
 
 
@@ -6504,9 +6607,9 @@ def ram_ctx(model, ram, low_ram=False) -> int:
 
 
 def app_settings_file() -> Path | None:
-    """The desktop app keeps its own settings file (STRATA_SETTINGS_FILE, in the app's data folder) and never reads or writes the
-    one an older command-line Strata uses, so an old install is never adopted or moved."""
-    raw = os.environ.get("STRATA_SETTINGS_FILE")
+    """The desktop app keeps its own settings file (SPEEDY_SETTINGS_FILE, in the app's data folder) and never reads or writes the
+    one an older command-line Speedy uses, so an old install is never adopted or moved."""
+    raw = os.environ.get("SPEEDY_SETTINGS_FILE")
     return Path(raw) if raw else None
 
 
@@ -6515,8 +6618,8 @@ def settings_path() -> Path:
     if own is not None:
         return own
     if WIN:
-        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Strata" / "settings.json"
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "strata" / "settings.json"
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Speedy" / "settings.json"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "speedy" / "settings.json"
 
 
 def load_settings() -> dict:
@@ -6547,15 +6650,15 @@ def has_data(folder: Path) -> bool:
 
 
 def other_installs(settings: dict) -> list:
-    """Strata folders besides this one that may hold model files: the ones this user ran before, and Strata* folders
-    next to this one (a zip unpacked again lands in e.g. `Strata-main (1)\\Strata-main`)."""
+    """Speedy folders besides this one that may hold model files: the ones this user ran before, and Speedy* folders
+    next to this one (a zip unpacked again lands in e.g. `Speedy-main (1)\\Speedy-main`)."""
     cands = [Path(p) for p in settings.get("installs", []) if not in_trash(p)]
     for base in dict.fromkeys(() if app_settings_file() else (home().parent, home().parent.parent)):
         try:
             for d in base.iterdir():
-                if d.is_dir() and d.name.lower().startswith("strata"):
+                if d.is_dir() and d.name.lower().startswith("str" "ata"):
                     cands.append(d)
-                    cands += [c for c in d.iterdir() if c.is_dir() and c.name.lower().startswith("strata")]
+                    cands += [c for c in d.iterdir() if c.is_dir() and c.name.lower().startswith("str" "ata")]
         except OSError:
             pass
     found = []
@@ -6692,12 +6795,12 @@ def data_folder(requested: str | None, move: bool = False, yes: bool = True, set
     the person is asked: keep them where they are and use the new folder for new downloads (the answer with --yes
     or when nobody can answer), or move them in (`move`, --move-data, or the answer "move").  Only a move, or
     --set-default-data-dir, or a PC with no model files anywhere, changes the remembered data folder.  Without
-    --data-dir the model files of this folder and of earlier Strata folders on the same drive are gathered into the
+    --data-dir the model files of this folder and of earlier Speedy folders on the same drive are gathered into the
     remembered data folder and their configs point there (that is the data folder's own job)."""
     settings = load_settings()
     remembered = Path(settings["data_dir"]) if settings.get("data_dir") else home().parent / "Strata-data"
     dest = Path(requested).expanduser().resolve() if requested else remembered
-    from strata_control import folders
+    from speedy_control import folders
     bad = folders.problem(dest)
     if bad and requested:
         fail(folders.words(bad)[:400], "Nothing was downloaded or changed, and the folder was not saved as your data folder.")
@@ -6707,7 +6810,7 @@ def data_folder(requested: str | None, move: bool = False, yes: bool = True, set
         settings = {k: v for k, v in settings.items() if k != "data_dir"}
     try:
         dest.mkdir(parents=True, exist_ok=True)
-    except OSError as e:                                # e.g. no write access next to the Strata folder
+    except OSError as e:                                # e.g. no write access next to the Speedy folder
         warn(f"cannot use {dest} for the model files ({e}): keeping them in {home()}")
         dest = home()
     elsewhere = []
@@ -6778,7 +6881,7 @@ def data_folder(requested: str | None, move: bool = False, yes: bool = True, set
             elsewhere.append(folder)                    # in use, or a copy the data folder already has
             warn(f"some model files are still in {folder} (in use, or already in {dest})")
         else:
-            ok(f"model files from {folder} moved to {dest} (a new copy of Strata finds them there)")
+            ok(f"model files from {folder} moved to {dest} (a new copy of Speedy finds them there)")
     installs = [str(home())] + [p for p in settings.get("installs", [])
                                 if p != str(home()) and Path(p).is_dir() and not in_trash(p)]
     save_settings({**settings, "data_dir": str(dest), "installs": installs[:20]})
@@ -6794,10 +6897,10 @@ def data_folder_for(a) -> tuple:
 def data_folder_in_place() -> tuple:
     """(the data folder, []) for a start: where settings.json says the model files are, or the default place.  Reads
     the settings and nothing else: no folder is created, nothing is moved or copied, no setting is saved.  The run
-    configs name their model files, so an install made by an earlier Strata starts from where it is."""
+    configs name their model files, so an install made by an earlier Speedy starts from where it is."""
     settings = load_settings()
     dest = Path(settings["data_dir"]) if settings.get("data_dir") else home().parent / "Strata-data"
-    from strata_control import folders
+    from speedy_control import folders
     if settings.get("data_dir") and folders.problem(dest):      # a folder saved earlier that cannot be used: the default, and it is not kept
         dest = home().parent / "Strata-data"
     return dest, []
@@ -6813,17 +6916,17 @@ def write_config(path: Path, cfg: dict):
 
 # #629: the run config's keys setup writes itself (and rewrites on every setup run); any other key is the user's - a
 # "sampling" or "mcp_servers" block, "allowed_hosts", "cors_origins", "open_browser" - and is kept when setup runs again
-# "args_written" (strata_control/user_args.py) is setup's own; "user_args" is not in SETUP_KEYS on purpose: carry_over keeps it,
+# "args_written" (speedy_control/user_args.py) is setup's own; "user_args" is not in SETUP_KEYS on purpose: carry_over keeps it,
 # then applies the person's options over the generated ones
 SETUP_KEYS = frozenset({"exe", "args", "cwd", "tokenizer", "model_name", "log", "lib_dirs", "port", "backend", "env",
                         "gpu", "gpus_asked", "layer_split", "host", "api_key", "draft_vocab", "vision", "args_written",
-                        "speedy_profile"})
-SETUP_ENV = frozenset({"STRATA_HIPBLASLT_TUNING", "STRATA_ROCBLAS_TUNING", "STRATA_RESIDENT_PIN", "STRATA_NO_ARENA_THP", "STRATA_MMQ_KQ", "STRATA_HC_Q8",
-                       "STRATA_ROUTE_TAIL_SKIP"}) | frozenset(SPEEDY_TOOL_ENV) | frozenset(SPEEDY_1GPU_ENV) | frozenset(GFX1103_SWITCHES) | frozenset(GFX1150_SWITCHES)   # the "env" entries setup writes (the gfx1103 switches are setup's too: a re-run refreshes them, they do not linger)
+                        "speedy_profile", "new_core"})
+SETUP_ENV = frozenset({"SPEEDY_HIPBLASLT_TUNING", "SPEEDY_ROCBLAS_TUNING", "SPEEDY_RESIDENT_PIN", "SPEEDY_NO_ARENA_THP", "SPEEDY_MMQ_KQ", "SPEEDY_HC_Q8",
+                       "SPEEDY_ROUTE_TAIL_SKIP"}) | frozenset(SPEEDY_TOOL_ENV) | frozenset(SPEEDY_1GPU_ENV) | frozenset(GFX1103_SWITCHES) | frozenset(GFX1150_SWITCHES)   # the "env" entries setup writes (the gfx1103 switches are setup's too: a re-run refreshes them, they do not linger)
 # 0.1.44 added these three, written for Unsloth's files only (unsloth_default_env).  In any other model's config they are the
-# user's own (STRATA_ROUTE_TAIL_SKIP=0 to turn the tail skip off, STRATA_MMQ_KQ=1 ...): a setup run again keeps them there
+# user's own (SPEEDY_ROUTE_TAIL_SKIP=0 to turn the tail skip off, SPEEDY_MMQ_KQ=1 ...): a setup run again keeps them there
 # (0.1.44 dropped them with the rest of SETUP_ENV).
-SETUP_ENV_UNSLOTH = frozenset({"STRATA_MMQ_KQ", "STRATA_HC_Q8", "STRATA_ROUTE_TAIL_SKIP"})
+SETUP_ENV_UNSLOTH = frozenset({"SPEEDY_MMQ_KQ", "SPEEDY_HC_Q8", "SPEEDY_ROUTE_TAIL_SKIP"})
 SETUP_VISION = frozenset({"exe", "cpu_exe", "mmproj", "model", "gpu", "max_tokens", "threads"})
 
 
@@ -6870,7 +6973,7 @@ SETUP_CHOICE_FLAGS = frozenset({"--max-context", "--kv", "--vision", "--mtp", "-
 
 def setup_flags() -> frozenset:
     """Every engine option this file names (setup.py's own source): the options setup can write.  Used for a run config
-    that has no `args_written` (written by an earlier Strata): an option in its args that is not in this set was added by hand."""
+    that has no `args_written` (written by an earlier Speedy): an option in its args that is not in this set was added by hand."""
     global _SETUP_FLAGS
     if _SETUP_FLAGS is None:
         try:
@@ -6892,7 +6995,7 @@ def explicit_args(a) -> list[str]:
 
 def carry_user_args(old: dict, cfg: dict, explicit: list[str] | None = None) -> list[str]:
     """#3216 #3215 #3270: the engine options the person set by hand in the earlier run config are put back over the
-    generated ones, and recorded in the new one's "user_args" (strata_control/user_args.py).  They are the earlier
+    generated ones, and recorded in the new one's "user_args" (speedy_control/user_args.py).  They are the earlier
     "user_args", the options of "args" that differ from "args_written" (hand edits), for a config with no "args_written"
     the options its args had and the new ones do not (control vectors, --spec, ...) and an explicit --vram-reserve-mib of
     the earlier file.  `explicit`: options given on this run's command line, which win.  The names kept are returned."""
@@ -7023,7 +7126,7 @@ def model_config_files(folder: Path) -> list:
 
 
 def previous_config(elsewhere_first: list, settings: dict):
-    """The most recently used model config of another Strata folder on this PC, for a folder that has none yet.  One
+    """The most recently used model config of another Speedy folder on this PC, for a folder that has none yet.  One
     that does not parse (an empty or cut-off file, #459) is skipped with a warning: the newest readable one is used,
     and with none this copy is set up as a fresh install."""
     cands = []
@@ -7118,7 +7221,7 @@ def model_config(path: Path) -> bool:
         why = e.strerror or str(e)
     except ValueError:
         why = "not valid JSON"
-    warn(f"skipped {path.name} ({why}): it is not a Strata model config")
+    warn(f"skipped {path.name} ({why}): it is not a Speedy model config")
     return False
 
 
@@ -7129,7 +7232,7 @@ def installed_configs():
 
 def source_version() -> str:
     """The engine version the source tree builds (CMakeLists.txt's project version)."""
-    m = re.search(r"project\(strata VERSION ([\d.]+)", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
+    m = re.search(r"project\(speedy VERSION ([\d.]+)", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
     return m.group(1) if m else "0"
 
 
@@ -7258,7 +7361,7 @@ def calibrate_config(cfg_path: Path) -> bool:
     import calibrate as CAL
     cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
     say()
-    say("  Tuning Strata for this PC: the output speed is measured with a few engine settings (the PCIe share, the")
+    say("  Tuning Speedy for this PC: the output speed is measured with a few engine settings (the PCIe share, the")
     say("  draft depth, the CPU threads, the expert cache; on two or more cards also the prompt chunks). It takes")
     say("  roughly 15-30 minutes (3 rounds of each value); the PC is busy meanwhile.")
     try:
@@ -7274,7 +7377,7 @@ def calibrate_config(cfg_path: Path) -> bool:
             say(f"       the engine said: {why}")
         return False
     cfg["args"] = CAL.apply(cfg["args"], res["settings"])
-    if "env" in res:                                   # HIP: the engine variables it measured (STRATA_SH_STREAM)
+    if "env" in res:                                   # HIP: the engine variables it measured (SPEEDY_SH_STREAM)
         cfg["env"] = CAL.apply_env(cfg.get("env"), res["env"])
     write_config(cfg_path, cfg)
     st = load_settings()
@@ -7342,7 +7445,7 @@ UPGRADE_052_BAK = ".bak-0.5.2"
 
 def _env_says_stock(cfg: dict) -> bool:
     env = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
-    return str(cfg.get("mtp_drafter", "")).lower() == "stock" or str(env.get("STRATA_MTP_DRAFTER", "")).lower() == "stock"
+    return str(cfg.get("mtp_drafter", "")).lower() == "stock" or str(env.get("SPEEDY_MTP_DRAFTER", "")).lower() == "stock"
 
 
 SIGNAL_NAME = "signal-3.8-flash-next"   # agentionai/Signal-3.8-Flash-Next-GGUF: a Qwen3.8-Flash-Next fine-tune
@@ -7376,7 +7479,7 @@ def flash_next_config(cfg: dict) -> bool:
 def upgrade_to_052(cfg_path: Path, cfg: dict, a=None, tuned_cache: dict | None = None, gpu: dict | None = None) -> list:
     """The 0.5 settings for an updated install's config (update_install).  Returns what changed (a list of lines); the
     config is backed up as <name>.bak-0.5.2 and rewritten when anything did.  Nothing a person set by hand is changed:
-    the drafter opt-out ("mtp_drafter": "stock", STRATA_MTP_DRAFTER=stock, --mtp-drafter stock), a thinking budget
+    the drafter opt-out ("mtp_drafter": "stock", SPEEDY_MTP_DRAFTER=stock, --mtp-drafter stock), a thinking budget
     other than our old preset ones, env entries already present, engine options already present, and a config set up
     with --speedy-profile upstream ("speedy_profile": "upstream") all stay."""
     if not flash_next_config(cfg):
@@ -7469,7 +7572,7 @@ def update_install(have: list, a) -> int:
     q4 = qwen4_engine_used()
     start, again = ("START-HERE.bat", "UPDATE.bat") if WIN else ("./setup.sh", "./update.sh")
     if not have and not q4:
-        say("  No model is installed in this Strata folder yet: run START-HERE.bat (Linux: ./setup.sh) to set it up -")
+        say("  No model is installed in this Speedy folder yet: run START-HERE.bat (Linux: ./setup.sh) to set it up -")
         say("  it finds an earlier install's model files next to it and reuses them.")
         return 0
     pip_install(runtime_packages(),
@@ -7478,9 +7581,9 @@ def update_install(have: list, a) -> int:
     if not have:
         say()
         if q4_ok:
-            ok(f"Strata is updated. Start the model with {start} when you want it.")
+            ok(f"Speedy is updated. Start the model with {start} when you want it.")
         else:
-            warn("Strata's files are updated, but the Qwen4 engine was NOT (the reason is above). The model still starts "
+            warn("Speedy's files are updated, but the Qwen4 engine was NOT (the reason is above). The model still starts "
                  "with the old engine.")
         return 0 if q4_ok else 1
     if not a.build:
@@ -7504,12 +7607,12 @@ def update_install(have: list, a) -> int:
     if not q4_ok:
         warn("the Qwen4 engine was NOT updated (the reason is above): Qwen4 still starts with the old one.")
     if any(ver) and tuple(ver) < MIN_ENGINE:             # #3653: the engine step failed above; "updated" would be untrue
-        warn(f"Strata's files are updated, but the engine was NOT: it is still {'.'.join(map(str, ver))} and this Strata wants "
+        warn(f"Speedy's files are updated, but the engine was NOT: it is still {'.'.join(map(str, ver))} and this Speedy wants "
              f"{'.'.join(map(str, MIN_ENGINE))} or newer. The model still starts with the old engine.")
         say(f"  Next step: check the internet connection (and that the model window is closed), then run {again} again; "
             "the line above this one says why the engine was not fetched.")
         return 1
-    ok(("Strata is updated" if q4_ok else "The other models are updated") + (f" (engine {'.'.join(map(str, ver))})" if any(ver) else "") +
+    ok(("Speedy is updated" if q4_ok else "The other models are updated") + (f" (engine {'.'.join(map(str, ver))})" if any(ver) else "") +
        f". Start the model with {start} when you want it.")
     return 0 if q4_ok else 1
 
@@ -7541,10 +7644,20 @@ def settings_summary(cfg: dict, port=None) -> str:
 
 def start(cfg_path: Path, port: int | None, gpu: int | list | None = None, open_browser=True, yes=False,
           layer_split=None, keep=None) -> int:
-    """Start the model.  Nothing is installed, downloaded or compiled while it starts (strata_control/acquisition.py):
-    what is missing is named with the command that installs it (SETUP / UPDATE / strata install)."""
+    """Start the model.  Nothing is installed, downloaded or compiled while it starts (speedy_control/acquisition.py):
+    what is missing is named with the command that installs it (SETUP / UPDATE / speedy install)."""
     with acquisition.forbidden():
         return _start(cfg_path, port, gpu, open_browser, yes, layer_split, keep)
+
+
+def run_server(cmd: list) -> int:
+    if not WIN and os.environ.get("SPEEDY_EXECV"):
+        # Replace this process instead of spawning a child. The Docker image sets SPEEDY_EXECV=1,
+        # so there the server is PID 1 and docker stop's SIGTERM reaches the process that can
+        # answer the engine with QUIT. Normal Linux starts keep spawning the server as a child.
+        os.execve(cmd[0], cmd, {**os.environ, acquisition.ENV: "1"})
+    # the server and everything it starts are told, too: nothing in a running model installs or downloads
+    return subprocess.call(cmd, env={**os.environ, acquisition.ENV: "1"})
 
 
 def _start(cfg_path: Path, port: int | None, gpu: int | list | None = None, open_browser=True, yes=False,
@@ -7580,8 +7693,14 @@ def _start(cfg_path: Path, port: int | None, gpu: int | list | None = None, open
     cfg_path.touch()                                     # the most recently used model
     if "--mtp" in cfg["args"][:-1] and not own_path_config(cfg):
         refresh_draft_vocab(Path(cfg["args"][cfg["args"].index("--mtp") + 1]), cfg.get("draft_vocab", "cjk"))
-    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg_path),
+    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "speedy", "--config", str(cfg_path),
            "--port", str(port or cfg.get("port", 8080))]
+    if cfg.get("new_core") and Path(cfg["new_core"]).is_file() and gpu is None and layer_split is None:   # the server runs that file's engine settings
+        if open_browser and cfg.get("open_browser") is not False:
+            cmd.append("--open")
+        say(f"  Starting {cfg.get('model_name', 'the model')} on the new core ({Path(cfg['new_core']).name}). It loads the model into RAM and onto "
+            "the cards; that takes a few minutes the first time.")
+        return run_server(cmd)
     if cfg.get("backend") == "hip":                    # AMD, numbered as HIP numbers them (setup's KFD order)
         if WIN and not component:
             hip_runtime_beside_exe(Path(cfg["exe"]).parent)   # #468 #461: also fixes a 0.1.34 install
@@ -7677,13 +7796,7 @@ def _start(cfg_path: Path, port: int | None, gpu: int | list | None = None, open
     for n, line in enumerate(textwrap.wrap(f"Settings ({cfg_path.name}): {settings_summary(cfg, port)}", 100,
                                            break_on_hyphens=False)):   # #564: what this start uses
         say(("  " if n == 0 else "    ") + line)
-    if not WIN and os.environ.get("STRATA_EXECV"):
-        # Replace this process instead of spawning a child. The Docker image sets STRATA_EXECV=1,
-        # so there the server is PID 1 and docker stop's SIGTERM reaches the process that can
-        # answer the engine with QUIT. Normal Linux starts keep spawning the server as a child.
-        os.execve(cmd[0], cmd, {**os.environ, acquisition.ENV: "1"})
-    # the server and everything it starts are told, too: nothing in a running model installs or downloads
-    return subprocess.call(cmd, env={**os.environ, acquisition.ENV: "1"})
+    return run_server(cmd)
 
 
 # the draft subsets setup copied before (sha256): replaced by the current one, a subset made by hand is kept
@@ -7969,7 +8082,7 @@ def parallel_note(asked: int | None, vram_gbs, arena_gb: float, ctx: int, kv: st
 
 PREFILL_BIG_RAM_GB = 96        # bench #433 #440 #834 #669: --prefill auto:32768 +21-35% at 96 GB, ~3x slower at 32 GB
 PREFILL_RISK_RAM_GB = 64       # below this an explicit auto:32768 is warned about
-HEADROOM_RAM_GB = 48           # bench #834: STRATA_RESIDENT_HEADROOM_GIB=6 on a PC with this much RAM or less
+HEADROOM_RAM_GB = 48           # bench #834: SPEEDY_RESIDENT_HEADROOM_GIB=6 on a PC with this much RAM or less
 AGENT_CACHE_FREE_GB = 24       # bench #882 #440: RAM left beside the model for the conversation cache
 AGENT_CACHE_MIB = 8192
 SMALL_VISION_VRAM_GB = 12.5    # bench #469: the GPU image encoder shrinks the prompt chunks on cards up to 12 GB
@@ -7997,8 +8110,8 @@ def bench_tips(args, env, ram: float, model_ram_gb: float, vram_gb: float, visio
         tips.append(f"tip: with {ram:.0f} GB of RAM, --prefill auto:32768 in the config's args read prompts 21-35% "
                     "faster in community benchmarks (#433 #440 #834); not set, nothing changes")
     resident = any(a in args for a in ("--resident-experts", "--resident-budget-gib"))
-    if resident and ram <= HEADROOM_RAM_GB and "STRATA_RESIDENT_HEADROOM_GIB" not in (env or {}):
-        tips.append(f"tip: on a PC with {ram:.0f} GB of RAM, \"env\": {{\"STRATA_RESIDENT_HEADROOM_GIB\": \"6\"}} in the "
+    if resident and ram <= HEADROOM_RAM_GB and "SPEEDY_RESIDENT_HEADROOM_GIB" not in (env or {}):
+        tips.append(f"tip: on a PC with {ram:.0f} GB of RAM, \"env\": {{\"SPEEDY_RESIDENT_HEADROOM_GIB\": \"6\"}} in the "
                     "config kept decode speed in a community benchmark and left the system 2 GiB more (#834); the "
                     "default is 4")
     if vision == "gpu" and 0 < vram_gb <= SMALL_VISION_VRAM_GB:
@@ -8139,7 +8252,7 @@ def use_cuda12(cards, cfg_path: Path, cfg: dict, yes: bool) -> dict:
          "CUDA 12 engine (docs/OLDER_GPUS.md; START-HERE.bat --setup --cuda 13 and newer cards only moves it back)")
     main = gpu_info(cards[0]["index"]) or cards[0]
     vision = "gpu" if cfg.get("vision") else "none"
-    eng = get_cuda12_engine(os.environ.get("STRATA_PREBUILT_URL", PREBUILT_URL),
+    eng = get_cuda12_engine(os.environ.get("SPEEDY_PREBUILT_URL", PREBUILT_URL),
                             {**main, "archs": sorted({int(g["arch"]) for g in cards})}, vision, yes)
     cfg["exe"] = str(eng / EXE)
     cfg["cuda"] = 12
@@ -8153,11 +8266,11 @@ def use_cuda12(cards, cfg_path: Path, cfg: dict, yes: bool) -> dict:
 
 def write_run_script(model, cfg_path, port, open_browser=True):
     """run-<model>.bat / .sh: the server with this config; `open_browser` False (#609: --no-browser) leaves --open out."""
-    serve = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg_path),
+    serve = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "speedy", "--config", str(cfg_path),
              "--port", str(port)] + (["--open"] if open_browser else [])
     if WIN:
         script = home() / f"run-{model.lower()}.bat"
-        script.write_text("@echo off\r\ntitle Strata " + model + "\r\ncd /d \"" + str(ROOT) + "\"\r\n" +
+        script.write_text("@echo off\r\ntitle Speedy " + model + "\r\ncd /d \"" + str(ROOT) + "\"\r\n" +
                           " ".join(f'"{x}"' for x in serve) + "\r\nif errorlevel 1 pause\r\n", encoding="utf-8")
     else:
         script = home() / f"run-{model.lower()}.sh"
@@ -8165,6 +8278,40 @@ def write_run_script(model, cfg_path, port, open_browser=True):
                           encoding="utf-8")
         script.chmod(0o755)
     return script
+
+
+def add_new_core(a, cfg_path: Path, cards: list, ram: float, model: Path, drafter, plain: bool) -> bool:
+    """Qwen3.8 UD-Q4_K_XL on the new core where it can run (tools/flash_next_core.py): its config, the test of both engines, and the choice."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+    import engine_pick
+    import flash_next_core as F
+    import setup_qwen4 as Q
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    system = "windows" if WIN else "linux" if sys.platform.startswith("linux") else sys.platform
+    cards = sorted(cards, key=lambda g: -g["vram_gb"])
+    if a.core == "old":
+        why = "asked for with --core old"
+    elif (not plain or a.layer_split or a.replicas or (a.parallel or 1) > 1 or a.vram_reserve_mib is not None or getattr(a, "_roles", None)
+          or a.speedy_profile == "upstream" or a.mtp_drafter == "stock" or cfg.get("mtp") is False or drafter is None
+          or (cfg.get("parallel") or 1) > 1 or cfg.get("replicas") or cfg.get(user_args.USER_KEY)):
+        why = "the options given are for it"
+    else:
+        why = engine_pick.flash_next_no("UD-Q4_K_XL", a.context or 0, [(float(g["vram_gb"]), int(g["arch"]) / 10) for g in cards], system, ram)
+        if not why and not Q.knows_new_core(Path(cfg["exe"]), cfg.get("lib_dirs") or []):
+            why = "this engine has no new core (the ready-made one of the release has it, one compiled here has not)"
+    if why:
+        say(f"  engine: the one of the earlier releases - {why}")
+        return False
+    rows = [out(["nvidia-smi", "-i", str(g["index"]), "--query-gpu=uuid,memory.used", "--format=csv,noheader,nounits"]).strip().split(",") for g in cards]
+    if any(len(r) != 2 for r in rows):
+        say("  engine: the one of the earlier releases - nvidia-smi did not name the cards")
+        return False
+    say("  engine: the new core - it can run on these cards; it was measured on RTX 3080 cards only (this model), so setup tests it here")
+    name = cfg_path.stem + "-fastcore"
+    new = F.config(cfg, model, Path(drafter), [(r[0].strip(), float(g["vram_gb"])) for r, g in zip(rows, cards)], a.context or 0,
+                   Path(cfg["log"]).with_name(name + ".log"))
+    free = all(int(r[1]) <= 2048 for r in rows)
+    return F.add(cfg_path, home() / "configs" / "mine" / (name + ".json"), new, free and not a.no_start_check, a.core == "new", say)
 
 
 # ------------------------------------------------------------------------------------------------ the rope config
@@ -8236,16 +8383,16 @@ def sycl_setup(argv) -> int:
             rest.append(x)
     script = ROOT / "sycl" / "setup_intel.py"
     if not script.exists():
-        fail(f"{script} is missing", "use a full Strata checkout (git clone) - docs/INTEL_ARC.md")
+        fail(f"{script} is missing", "use a full Speedy checkout (git clone) - docs/INTEL_ARC.md")
     return subprocess.call([sys.executable, str(script), *rest])
 
 
 def control_engine_step(gpu, vision):
-    """Step 4 in the app: the engine is the component folder's package (strata_control/engine_component.py), found if it is
+    """Step 4 in the app: the engine is the component folder's package (speedy_control/engine_component.py), found if it is
     there and never fetched or built. A model can be downloaded and prepared before the engine is installed; the run config
     names "component:strata-engine" and the engine is looked up when the model is loaded. llama.cpp's source zip is fetched
     for gguf-py only (the preparation tools), as setup always did: no git, no compiler."""
-    from strata_control import engine_component as EC
+    from speedy_control import engine_component as EC
     llama = get_llama_cpp()
     ok(f"llama.cpp {LLAMA_CPP_COMMIT[:7]} (gguf-py for the preparation tools)")
     try:
@@ -8257,12 +8404,12 @@ def control_engine_step(gpu, vision):
                 say(line)
     except EC.EngineMissing as e:
         plain = getattr(e, "plain_notice", None) or getattr(e, "driver_notice", None)
-        if os.environ.get("STRATA_NEED_ENGINE") == "1" and os.environ.get("STRATA_ALLOW_NO_ENGINE") != "1":
-            # strata launch needs an engine now: stop before step 5 instead of after the download, unless launch itself asked to go on
-            # (STRATA_ALLOW_NO_ENGINE: the person said yes to "download the model anyway").  The app does not stop (owner decision
+        if os.environ.get("SPEEDY_NEED_ENGINE") == "1" and os.environ.get("SPEEDY_ALLOW_NO_ENGINE") != "1":
+            # speedy launch needs an engine now: stop before step 5 instead of after the download, unless launch itself asked to go on
+            # (SPEEDY_ALLOW_NO_ENGINE: the person said yes to "download the model anyway").  The app does not stop (owner decision
             # 2026-10-18): it says so in its download card and still downloads the model.
             fail(plain or "no engine is installed for this PC",
-                 "get the engine that matches this graphics card (`strata update`, or the app's Settings), then run this again; "
+                 "get the engine that matches this graphics card (`speedy update`, or the app's Settings), then run this again; "
                  "nothing was downloaded and files already downloaded are kept")
         eng = home() / "engine"
         meta = {"version": "99.0.0", "source": "local", "component": "missing"}   # its version is checked when it loads
@@ -8272,7 +8419,7 @@ def control_engine_step(gpu, vision):
         if (eng / VEXE).is_file():
             ok(f"image encoder: {eng / VEXE} (carried by the engine component)")
             return llama, eng, meta, [], gpu, vision
-        warn("this engine component has no image encoder (strata-vision): images off for this model")
+        warn("this engine component has no image encoder (speedy-vision): images off for this model")
     return llama, eng, meta, [], gpu, "none"
 
 
@@ -8286,8 +8433,8 @@ def engine_step(a, gpu, hip, amd, cuda_tk, vision):
     if hip and WIN:                                    # AMD on Windows: the ready-made HIP engine (no compiler)
         eng = None if a.build else get_prebuilt_hip(a.prebuilt, gpu)
         if eng is None:
-            fail("no ready-made AMD engine for this Strata version" + (" (--build)" if a.build else ""),
-                 "compiling it on Windows: tools\\hip\\build_windows.bat makes strata-windows-x64-hip.zip, then run "
+            fail("no ready-made AMD engine for this Speedy version" + (" (--build)" if a.build else ""),
+                 "compiling it on Windows: tools\\hip\\build_windows.bat makes speedy-windows-x64-hip.zip, then run "
                  "START-HERE.bat --backend hip --prebuilt <its dist folder> (docs/AMD_HIP.md)")
         gpu = hip_card(eng, gpu, amd)
         a.gpu = gpu["index"] if gpu["count"] > 1 else a.gpu
@@ -8312,7 +8459,7 @@ def engine_step(a, gpu, hip, amd, cuda_tk, vision):
 
 
 def engine_families(eng: Path) -> set:
-    """The model families an engine runs (`strata --families`; an engine from before it: Flash-Next's only)."""
+    """The model families an engine runs (`speedy --families`; an engine from before it: Flash-Next's only)."""
     try:
         text = subprocess.run([str(eng / EXE), "--families"], capture_output=True, text=True, timeout=60,
                               env=engine_env(eng)).stdout      # #2372: with the engine's rocm/bin on PATH
@@ -8336,7 +8483,7 @@ def own_path_size(fam: dict, ram: float) -> str:
 
 def own_path_vision(a, fam: dict, gpu: dict, hip: bool) -> str:
     """The image encoder for an own-path family (Qwen3.6-35B-A3B): "gpu", "cpu" or "none".  Pictures are on by default (owner rule
-    2026-10-18) and the reader follows strata_control/vision_reader.py's one rule on every make of card: the CPU encoder under 24 GB of
+    2026-10-18) and the reader follows speedy_control/vision_reader.py's one rule on every make of card: the CPU encoder under 24 GB of
     VRAM (the GPU one takes ~1.4 GB the experts would use), the GPU encoder from 24 GB.  --vision yes|no|gpu|cpu, else a question whose
     default answer is yes; what is asked for with --vision gpu / cpu is kept, with a note (recommend, never force)."""
     asked = a.vision
@@ -8344,7 +8491,7 @@ def own_path_vision(a, fam: dict, gpu: dict, hip: bool) -> str:
     if asked in ("no", "none"):
         return "none"
     if asked is None:
-        from strata_control import vision_reader as VR
+        from speedy_control import vision_reader as VR
         mode = VR.default_mode(vram)
         say()
         say(f"  Images: {fam['title']} can also read pictures (screenshots, photos, scanned pages). This adds a "
@@ -8514,7 +8661,7 @@ def install_own_path(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopte
         return p.exists() and (done(p) or bool(a.gguf_dir))
     left = 0 if have(gguf) else (size - (part.stat().st_size if part.is_file() else 0)) / 1e9
     if left and free_gb(folder) < left:
-        fail(f"not enough free disk space in {folder}: need ~{left:.0f} GB, {free_gb(folder):.0f} GB free", ("use --data-dir on a bigger drive (strata launch --data-dir)" if CONTROL else "use --models-dir on a bigger drive"))
+        fail(f"not enough free disk space in {folder}: need ~{left:.0f} GB, {free_gb(folder):.0f} GB free", ("use --data-dir on a bigger drive (speedy launch --data-dir)" if CONTROL else "use --models-dir on a bigger drive"))
     if left and free_gb(folder) < left + 1:
         warn(f"little free disk space in {folder}: {free_gb(folder):.1f} GB free for about {left:.1f} GB. Setup goes on and should fit")
 
@@ -8522,7 +8669,7 @@ def install_own_path(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopte
     pip_install(runtime_packages(),
                 "numpy, jinja2, regex, pyyaml, tqdm, requests, cmake, ninja, pillow, psutil, textual (the screens)")
 
-    step(4, "the Strata engine")
+    step(4, "the Speedy engine")
     llama, eng, meta, lib_dirs, gpu, vision = engine_step(a, gpu, hip, amd, cuda_tk, vision)
     reader = None
     if hip and vision != "none":
@@ -8532,7 +8679,7 @@ def install_own_path(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopte
         vision = "none"
     if fam["arch"] not in engine_families(eng):
         fail(f"this engine ({meta.get('version')}) does not run {fam['title']} yet",
-             "update Strata, or compile the engine with --build, and run setup again")
+             "update Speedy, or compile the engine with --build, and run setup again")
     ok("engine: the engine component (looked up when the model loads)" if CONTROL else f"engine: {eng / EXE}")
 
     step(5, f"downloading {fam['title']} {model}")
@@ -8555,12 +8702,12 @@ def install_own_path(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopte
         verify_sha256(mmproj, *fam["sha256"][mmproj.name], own=bool(a.gguf_dir))
         ok(f"vision encoder: {mmproj}")
 
-    step(6, "preparing the model for Strata")
+    step(6, "preparing the model for Speedy")
     data, _ = data_folder_for(a)
     pack = data / "packs" / tag.lower()            # only the tokenizer: the engine reads the GGUF itself
     if not (pack / "tokenizer" / "vocab.json").exists():
-        run([sys.executable, str(ROOT / "tools" / "strata_tokenizer.py"), "--gguf", str(gguf), "--out", str(pack)],
-            env=dict(os.environ, STRATA_GGUF_PY=str(llama / "gguf-py")))
+        run([sys.executable, str(ROOT / "tools" / "speedy_tokenizer.py"), "--gguf", str(gguf), "--out", str(pack)],
+            env=dict(os.environ, SPEEDY_GGUF_PY=str(llama / "gguf-py")))
     ok(f"tokenizer: {pack / 'tokenizer'}")
 
     step(7, "writing the start script")
@@ -8572,7 +8719,7 @@ def install_own_path(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopte
         ok(f"VRAM kept free for other programs: about {a.vram_reserve_mib} MiB (the experts' share is set lower)")
     cfg = {"exe": engine_exe(eng), "args": args, "cwd": str(ROOT), "tokenizer": str(pack / "tokenizer"),
            "model_name": f"{fam['name']}-{model.lower()}", "arch": fam["arch"],
-           "log": str(home() / f"strata-{tag.lower()}.log"), "lib_dirs": lib_dirs, "port": port}
+           "log": str(home() / f"speedy-{tag.lower()}.log"), "lib_dirs": lib_dirs, "port": port}
     if cuda_tk == 12:
         cfg["cuda"] = 12
     if hip:
@@ -8597,7 +8744,7 @@ def install_own_path(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopte
         cfg["vision"] = {"exe": str(eng / VEXE), "mmproj": str(mmproj), "model": str(gguf), "gpu": vision == "gpu",
                          "max_tokens": vt}          # the text model, opened vocab-only
         if reader is not None:                      # AMD: the HIP reader with the CPU reader behind it, or the CPU reader
-            from strata_control import vision_reader as VR
+            from speedy_control import vision_reader as VR
             cfg["vision"] = VR.vision_section(reader, cfg["vision"])
         if vision == "cpu":
             cfg["vision"]["threads"] = vision_threads()
@@ -8630,21 +8777,21 @@ def install_own_path(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopte
     return start(cfg_path, port)
 
 
-# DeepSeek's engine is its own package (feed member "dsv41", strata_control/dsv41_engine.py), downloaded when DeepSeek is chosen and unpacked in
+# DeepSeek's engine is its own package (feed member "dsv41", speedy_control/dsv41_engine.py), downloaded when DeepSeek is chosen and unpacked in
 # <data>/engine-dsv41/<version>-<platform>-<backend>/ beside the engine: the Qwen engine's files are never touched.  Fetched, verified and
-# resumed like an engine update (the signed feed; --feed / STRATA_UPDATE_FEED name another one, as for `strata update`).
+# resumed like an engine update (the signed feed; --feed / SPEEDY_UPDATE_FEED name another one, as for `speedy update`).
 DSV41_ENGINE_DIR = "engine-dsv41"
 
 
 def dsv41_engine_dir(eng: Path) -> Path:
-    """Beside the engine folder; for the app / Terminal (the engine is a component folder Strata does not write into): in Strata's own folder."""
+    """Beside the engine folder; for the app / Terminal (the engine is a component folder Speedy does not write into): in Speedy's own folder."""
     return (home() if CONTROL else Path(eng).parent) / DSV41_ENGINE_DIR
 
 
 def local_feed(feed: str | None = None) -> bool:
     """Is the update feed this run reads a local one (a folder, a file or a loopback address, as a test or an offline copy uses)?  Then
-    nothing is downloaded from GitHub and its being slow or down must not stop the run.  `feed` is --feed, else STRATA_UPDATE_FEED."""
-    src = (feed or os.environ.get("STRATA_UPDATE_FEED") or "").strip()
+    nothing is downloaded from GitHub and its being slow or down must not stop the run.  `feed` is --feed, else SPEEDY_UPDATE_FEED."""
+    src = (feed or os.environ.get("SPEEDY_UPDATE_FEED") or "").strip()
     if not src:
         return False
     if not re.match(r"^[a-z][a-z0-9+.-]*://", src, re.I) or src.lower().startswith("file://"):
@@ -8657,7 +8804,7 @@ def github_reachable(timeout: float = 10.0) -> bool:
     """Does GitHub answer within `timeout` seconds (any HTTP answer counts; no answer, a refused or timed-out connection does not)?  One quick check
     instead of minutes of retries when the connection is down (a SYN that is never answered)."""
     try:
-        _urlopen(urllib.request.Request("https://github.com", method="HEAD", headers={"User-Agent": "strata-setup"}), timeout=timeout).close()
+        _urlopen(urllib.request.Request("https://github.com", method="HEAD", headers={"User-Agent": "speedy-setup"}), timeout=timeout).close()
         return True
     except urllib.error.HTTPError:
         return True
@@ -8667,21 +8814,21 @@ def github_reachable(timeout: float = 10.0) -> bool:
 
 def dsv41_engine_pending(eng: Path) -> bool:
     """A DeepSeek engine package file the person put in engine-dsv41/ is there to be installed (no download needed)."""
-    from strata_control import dsv41_engine
+    from speedy_control import dsv41_engine
     return bool(dsv41_engine.pending(dsv41_engine_dir(eng)))
 
 
 def dsv41_manual_steps(eng: Path) -> str:
-    return (f"If you downloaded the DeepSeek engine package from the release page (the file strata-dsv41-...-{'windows' if WIN else 'linux'}-....tar.gz), "
-            f"run the same command again with --dsv41-package PATH-OF-THE-FILE (strata launch accepts it too), or put the file in {dsv41_engine_dir(eng)} "
-            "and run it again. Strata checks it before it is used.")
+    return (f"If you downloaded the DeepSeek engine package from the release page (the file speedy-dsv41-...-{'windows' if WIN else 'linux'}-....tar.gz), "
+            f"run the same command again with --dsv41-package PATH-OF-THE-FILE (speedy launch accepts it too), or put the file in {dsv41_engine_dir(eng)} "
+            "and run it again. Speedy checks it before it is used.")
 
 
 def get_dsv41_engine(eng: Path, hip: bool, package: str | None = None, feed: str | None = None) -> Path | None:
     """The DeepSeek engine package next to the engine `eng`: one the person gave (--dsv41-package) or put in engine-dsv41/ by hand, else downloaded from
-    the signed feed `feed` (--feed; else STRATA_UPDATE_FEED, a remembered https feed, or the release's).  Checked first either way; its
-    strata-dsv41, or None when it cannot be had."""
-    from strata_control import dsv41_engine
+    the signed feed `feed` (--feed; else SPEEDY_UPDATE_FEED, a remembered https feed, or the release's).  Checked first either way; its
+    speedy-dsv41, or None when it cannot be had."""
+    from speedy_control import dsv41_engine
     root = dsv41_engine_dir(eng)
     if package:
         exe = dsv41_engine.install_package(root, package, emit=lambda m: say("  " + m))
@@ -8694,12 +8841,12 @@ def get_dsv41_engine(eng: Path, hip: bool, package: str | None = None, feed: str
         if exe is not None:
             return exe
     acquisition.require("the DeepSeek engine")
-    from strata_cli import update_cmd
+    from speedy_cli import update_cmd
     source = update_cmd._feed_source(argparse.Namespace(feed=feed), root.parent)
-    say("  Downloading the DeepSeek engine (its own package, separate from the Strata engine) ...")
+    say("  Downloading the DeepSeek engine (its own package, separate from the Speedy engine) ...")
     hw = None
     if hip:
-        from strata_control import updater
+        from speedy_control import updater
         hw = {**updater.detect_hardware(), "backend": "hip", "backend_source": "requested"}
     exe = dsv41_engine.install(root, source, hardware=hw, emit=lambda m: say("  " + m))
     if exe is None:
@@ -8708,12 +8855,12 @@ def get_dsv41_engine(eng: Path, hip: bool, package: str | None = None, feed: str
 
 
 def upgrade_dsv41_engine(eng: Path, exe: Path, feed: str | None = None) -> Path:
-    """The installed DeepSeek engine package is older than the signed feed's (--feed, else STRATA_UPDATE_FEED, a remembered https feed,
-    or the release's): updated next to it, switched after its test start, the old one removed (strata_control.dsv41_engine.upgrade).
+    """The installed DeepSeek engine package is older than the signed feed's (--feed, else SPEEDY_UPDATE_FEED, a remembered https feed,
+    or the release's): updated next to it, switched after its test start, the old one removed (speedy_control.dsv41_engine.upgrade).
     Silent when the feed cannot be reached; a failure is one plain line and `exe` keeps running."""
-    from strata_control import dsv41_engine
+    from speedy_control import dsv41_engine
     try:
-        from strata_cli import update_cmd
+        from speedy_cli import update_cmd
         root = dsv41_engine_dir(eng)
         source = update_cmd._feed_source(argparse.Namespace(feed=feed), root.parent)
         if not dsv41_engine.source_reachable(source):
@@ -8725,13 +8872,13 @@ def upgrade_dsv41_engine(eng: Path, exe: Path, feed: str | None = None) -> Path:
 
 
 def dsv41_exe(eng: Path) -> Path | None:
-    """The DeepSeek-V4.1 engine (strata-dsv41): STRATA_DSV41_EXE (a build of your own), else its own package folder beside the engine (engine-dsv41/),
+    """The DeepSeek-V4.1 engine (speedy-dsv41): SPEEDY_DSV41_EXE (a build of your own), else its own package folder beside the engine (engine-dsv41/),
     else beside the engine in `eng` (an older all-in-one package); None when there is none."""
-    own = (os.environ.get("STRATA_DSV41_EXE") or "").strip()
+    own = (os.environ.get("SPEEDY_DSV41_EXE") or "").strip()
     if own:
         return Path(own) if Path(own).is_file() else None
-    name = "strata-dsv41.exe" if WIN else "strata-dsv41"
-    from strata_control import dsv41_engine
+    name = "speedy-dsv41.exe" if WIN else "speedy-dsv41"
+    from speedy_control import dsv41_engine
     exe = dsv41_engine.find(dsv41_engine_dir(eng)) or (Path(eng) / name)
     if exe.is_file() and not WIN and not os.access(exe, os.X_OK):      # a package copied without its modes (scp / tar from Windows): fix it, do not stop
         try:
@@ -8782,7 +8929,7 @@ def dsv41_find_shared(a, name: str, folder: Path, shared: Path) -> Path:
     roots = [shared, folder]
     if a.gguf_dir:
         base = Path(a.gguf_dir)
-        roots += [base, base.parent, base.parent.parent]          # (strata launch hands over the set's own folder: 2.00bpw/)
+        roots += [base, base.parent, base.parent.parent]          # (speedy launch hands over the set's own folder: 2.00bpw/)
     seen = []
     for r in roots:
         if r in seen:
@@ -8828,7 +8975,7 @@ def dsv41_prefill_chunk_args(cards, ram_gb) -> list:
     4K prompt 78.7 -> 87.2 tok/s, 8K 108.9 -> 125.1, 32K 155.2 -> 176.9; decode unchanged (16.53 -> 16.59 tok/s), because the
     chunk buffers take ~5 GB from the GPU expert tier and the RAM store's hit rate rises to compensate.  The prompt chunk's
     summation order changes, not the model: the repo's chunk-size KL check (1024 0.1705 / 2048 0.1692 / 4096 0.1688 / 8192 0.1695)
-    shows no quality move.  Only where the shared pool has room; STRATA_DSV41_NO_BIG_CHUNK=1 leaves the engine's own choice.
+    shows no quality move.  Only where the shared pool has room; SPEEDY_DSV41_NO_BIG_CHUNK=1 leaves the engine's own choice.
 
     A 16,384-token chunk on the 128 GB box (2026-10-26, engine 0.1.51, the same set, 1-2 runs a point): 8K 119.8 -> 119.4 (nothing,
     the set is read once a chunk either way), 16K 152.2 -> 158.6 (+4.2%), 32K 174.0 -> 179.7 (+3.3%), decode 17.21 -> 17.27
@@ -8839,9 +8986,19 @@ def dsv41_prefill_chunk_args(cards, ram_gb) -> list:
     pool = float(ram_gb or 0) + max([float(c.get('dedicated_gb') or 0.0) for c in cards] or [0.0])
     if pool < 64.0:                       # the RAM Windows sees plus the GPU's BIOS carve-out
         return []
-    if os.environ.get("STRATA_DSV41_NO_BIG_CHUNK") == "1":
+    if os.environ.get("SPEEDY_DSV41_NO_BIG_CHUNK") == "1":
         return []
     return ["--prefill-chunk", "16384" if pool >= 96.0 else "8192"]
+
+
+def dsv41_dspark(cards, plan: dict, mac: bool = False, hip: bool = False) -> str:
+    """--dspark for this PC.  The engine's "auto" leaves the drafter out wherever the experts are much larger than the cards.  With NVIDIA
+    cards of 24 GB or more in all and RAM for every expert beside them it is worth having: 20 GB + 10 GB with 125 GB of RAM wrote 17-30%
+    faster with it (2026-12-22, engine 0.7.4), an RTX 4090 48 GB with 128 GB of RAM about twice as fast (#3935)."""
+    if mac:
+        return "none"
+    big = sum(float(c.get("vram_gb") or 0) for c in cards or []) >= 24.0
+    return "on" if big and not hip and plan.get("verdict") == "fits" and not any(c.get("uma") for c in cards) else "auto"
 
 
 def dsv41_config_env(cards) -> dict:
@@ -8852,10 +9009,10 @@ def dsv41_config_env(cards) -> dict:
     bpw, engine 0.1.51, 256-token code set, greedy): 15.87-16.33 tok/s with the default against 20.14-21.28 with 4 (+31%); the
     agent set with the same accepted tokens a round: 15.93 against 18.48 (+16%).  The same bits come out - only the scheduling
     changes - and the drafter's own single-token windows (T=1) stay on the async path.  A discrete card keeps the engine's
-    default; STRATA_DSV41_ASYNC_T=n overrides the value, STRATA_DSV41_ASYNC_T=8 restores the default."""
+    default; SPEEDY_DSV41_ASYNC_T=n overrides the value, SPEEDY_DSV41_ASYNC_T=8 restores the default."""
     if not cards or not any(c.get("uma") for c in cards):
         return {}
-    value = os.environ.get("STRATA_DSV41_ASYNC_T") or "4"
+    value = os.environ.get("SPEEDY_DSV41_ASYNC_T") or "4"
     return {} if value == "8" else {"DS4_ASYNC_T": value}
 
 
@@ -8868,7 +9025,7 @@ def dsv41_engine_env(lib_dirs) -> dict:
 
 
 def dsv41_pack_info(exe: Path, pack: Path, lib_dirs) -> tuple[bool, str]:
-    """`strata-dsv41 --pack-info --pack P`: (True, text) when every file of the pack is there (no MISSING line), else (False, text)."""
+    """`speedy-dsv41 --pack-info --pack P`: (True, text) when every file of the pack is there (no MISSING line), else (False, text)."""
     try:
         r = subprocess.run([str(exe), "--pack-info", "--pack", str(pack)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
                            env=dsv41_engine_env(lib_dirs))
@@ -8903,11 +9060,11 @@ def dsv41_cards(gpu: dict, all_cards: list | None, asked: bool) -> list:
 
 
 def install_dsv41(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopted, all_cards=None):
-    """Steps 2-7 for DeepSeek-V4.1-Flash (MULTI_FILE_FAMILIES): where it fits (strata_control/dsv41_fit.py, said plainly: a 508 GB
-    download and a model larger than most computers' memory are warnings, never a refusal), the engine (strata-dsv41), the nine
+    """Steps 2-7 for DeepSeek-V4.1-Flash (MULTI_FILE_FAMILIES): where it fits (speedy_control/dsv41_fit.py, said plainly: a 508 GB
+    download and a model larger than most computers' memory are warnings, never a refusal), the engine (speedy-dsv41), the nine
     pinned shards (or your own, --gguf-dir), the engine's pack folder, the tokenizer and chat template from the GGUF, the config.  The
     engine places the experts itself (as many as the cards hold in graphics memory, the rest computed on the CPU from the files)."""
-    from strata_control import dsv41_fit
+    from speedy_control import dsv41_fit
     mac = sys.platform == "darwin"                          # an Apple Silicon Mac (0.2.7.1): the Metal build of the DeepSeek engine, one pool of memory
     fam = MULTI_FILE_FAMILIES[family]
     say()
@@ -9013,35 +9170,35 @@ def install_dsv41(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopted, 
     pip_install(runtime_packages(),
                 "numpy, jinja2, regex, pyyaml, tqdm, requests, cmake, ninja, pillow, psutil, textual (the screens)")
 
-    # DeepSeek runs on its own engine package: the Strata (Qwen) engine, its llama.cpp source and its CUDA libraries are not needed for it, so none of
+    # DeepSeek runs on its own engine package: the Speedy (Qwen) engine, its llama.cpp source and its CUDA libraries are not needed for it, so none of
     # them is downloaded or test-started here (they were ~700 MB, and a stop on every one of them when GitHub could not be reached).
     step(4, "the DeepSeek engine")
     eng, meta, lib_dirs = ROOT / "engine", {"version": None}, []
     exe = dsv41_exe(eng)
     if (exe is None and not getattr(a, "dsv41_package", None) and not dsv41_engine_pending(eng) and not local_feed(getattr(a, "feed", None))
         and not github_reachable()):
-        fail("Strata can't reach GitHub to download the DeepSeek engine.",
+        fail("Speedy can't reach GitHub to download the DeepSeek engine.",
              "Check the internet connection and run the same command again. " + dsv41_manual_steps(eng))
     if exe is None and not getattr(a, "build", False):
         get_dsv41_engine(eng, hip, getattr(a, "dsv41_package", None), getattr(a, "feed", None))
         exe = dsv41_exe(eng)
     if (exe is not None and not getattr(a, "dsv41_package", None) and not getattr(a, "build", False)
-            and not (os.environ.get("STRATA_DSV41_EXE") or "").strip() and exe.parent.parent == dsv41_engine_dir(eng)):
+            and not (os.environ.get("SPEEDY_DSV41_EXE") or "").strip() and exe.parent.parent == dsv41_engine_dir(eng)):
         exe = upgrade_dsv41_engine(eng, exe, getattr(a, "feed", None))   # an installed package older than the signed feed's: updated next to it, switched after it starts
     if exe is not None and exe.parent != Path(eng):
-        from strata_control import dsv41_engine
+        from speedy_control import dsv41_engine
         lib_dirs = [*lib_dirs, *dsv41_engine.lib_dirs(exe)]   # its own package, and the rocm/bin an AMD package keeps the ROCm DLLs in
     if exe is None:
-        if os.environ.get("STRATA_VERBOSE") == "1" or "--verbose" in sys.argv:
-            say("  Details for developers: build it with cmake -DSTRATA_BUILD_DSV41=ON -DCMAKE_CUDA_ARCHITECTURES=<your card: 86 RTX 30, 89 RTX 40, 120 RTX 50> "
-                "and point STRATA_DSV41_EXE at it (docs/DEEPSEEK41.md, \"Building the engine for your card\").")
+        if os.environ.get("SPEEDY_VERBOSE") == "1" or "--verbose" in sys.argv:
+            say("  Details for developers: build it with cmake -DSPEEDY_BUILD_DSV41=ON -DCMAKE_CUDA_ARCHITECTURES=<your card: 86 RTX 30, 89 RTX 40, 120 RTX 50> "
+                "and point SPEEDY_DSV41_EXE at it (docs/DEEPSEEK41.md, \"Building the engine for your card\").")
         fail("DeepSeek's engine is not available for this computer yet",
-             ("It runs on an Apple Silicon Mac with the Metal DeepSeek engine package from the Strata update feed. " if mac else
+             ("It runs on an Apple Silicon Mac with the Metal DeepSeek engine package from the Speedy update feed. " if mac else
               "Supported graphics cards: NVIDIA RTX 30, 40 and 50 series, the Radeon AI PRO R9700, and a Ryzen AI Max (Strix Halo) on "
               "Windows with the AMD DeepSeek engine package. "
-              + ("The DGX Spark (GB10) builds its own: spark/build_engine.sh puts strata-dsv41 beside the engine (docs/DGX_SPARK_LINUX.md). "
+              + ("The DGX Spark (GB10) builds its own: spark/build_engine.sh puts speedy-dsv41 beside the engine (docs/DGX_SPARK_LINUX.md). "
                  if is_arm64() else "")) + dsv41_manual_steps(eng)
-             + " Or update Strata later (a newer version may add your card), pick another model, or build the engine for your card yourself "
+             + " Or update Speedy later (a newer version may add your card), pick another model, or build the engine for your card yourself "
              "(docs/DEEPSEEK41.md, \"Building the engine for your card\"). Nothing has been downloaded.")
     ok(f"engine: {exe}")
 
@@ -9070,7 +9227,7 @@ def install_dsv41(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopted, 
         verify_sha256(f, *fam["sha256"][f.name], own=own_files[f])
     ok(f"model files: {folder} ({len(shards)} shards" + (f"; shared files: {shared_dir if any(not own_files[f] for f in shared) else shared[0].parent}" if shared else "") + ")")
 
-    step(6, "preparing the model for Strata")
+    step(6, "preparing the model for Speedy")
     data, _ = data_folder_for(a)
     pack = data / "packs" / tag.lower()            # the engine's map of the shards, the hash tables, the tokenizer: a few MB
     have_pack = (pack / "tokenizer" / "vocab.json").exists() and (pack / "tensors.txt").exists()
@@ -9101,8 +9258,8 @@ def install_dsv41(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopted, 
             fail(f"the model's pack is not complete ({tail or why[-300:]})",
                  f"delete {pack} and run setup again; if it is still incomplete, the files in {folder} may be damaged (setup checks them)")
         ok(f"pack: {pack} (checked: every file the engine needs is there)")
-        if os.environ.get("STRATA_DSV41_NO_SMOKE") == "1":
-            warn("the 16-word test run was skipped (STRATA_DSV41_NO_SMOKE=1)")
+        if os.environ.get("SPEEDY_DSV41_NO_SMOKE") == "1":
+            warn("the 16-word test run was skipped (SPEEDY_DSV41_NO_SMOKE=1)")
         else:
             say("  Testing the model with a short question (a few minutes: the engine reads the first experts from the disk) ...")
             good, why = dsv41_smoke(exe, pack, lib_dirs, [c["index"] for c in cards] if (a.gpu is not None or a.gpus) else None)
@@ -9118,7 +9275,7 @@ def install_dsv41(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopted, 
 
     step(7, "writing the start script")
     # --dspark auto, never off: "off" still LOADS the drafter, and its 7 GB of experts take the graphics memory (found 2026-10-23);
-    # auto keeps it unloaded when the experts are far larger than the card.  The RAM store sizes itself (--ssd-cache auto is the
+    # auto keeps it unloaded when the experts are far larger than the card, on asks for it where it was measured faster (dsv41_dspark).  The RAM store sizes itself (--ssd-cache auto is the
     # engine's default), and <pack>/expert-profile.bin is read from the pack folder without a flag.  The layer-major chunked prompt
     # is the engine's own default (1024 on a single card whose cards hold most of the experts; its own choice for several); on a
     # unified-memory APU the chunk is written out instead (dsv41_prefill_chunk_args: 8,192 reads 11-15% faster there).
@@ -9127,12 +9284,12 @@ def install_dsv41(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopted, 
     # so only the floor is written.
     # A Mac (0.2.7.1): the drafter is not loaded at all (--dspark none). It was exact there but not faster (15.1 and 11.0 tokens/s against 15.3
     # without it on the M5 Max), and the engine's "auto" would load it on a 128 GB Mac: its 7 GB of experts take memory the trunk's experts need.
-    args = ["--pack", str(pack), "--max-context", str(ctx), "--eos", "1", "--vision", ds_vision, "--dspark", "none" if mac else "auto",
+    args = ["--pack", str(pack), "--max-context", str(ctx), "--eos", "1", "--vision", ds_vision, "--dspark", dsv41_dspark(cards, plan, mac, hip),
             *(["--dspark-conf", "0.65"] if md.get("recipe") == "ista" and not mac else []), *dsv41_prefill_chunk_args(cards, ram),
             *plan["args"]]
     env = dsv41_config_env(cards)
     cfg = {"exe": str(exe), "args": args, "cwd": str(ROOT), "tokenizer": str(pack / "tokenizer"),
-           "model_name": fam["name"], "arch": fam["arch"], "log": str(home() / f"strata-{tag.lower()}.log"),
+           "model_name": fam["name"], "arch": fam["arch"], "log": str(home() / f"speedy-{tag.lower()}.log"),
            "lib_dirs": lib_dirs, "port": port, "engine_ready_s": 3600,      # 300+ GB read from the files: a slow disk needs its time
            **({"env": env} if env else {})}
     if cuda_tk == 12:
@@ -9169,12 +9326,12 @@ def install_dsv41(a, family, gpu, hip, amd, cuda_tk, multi, port, ram, adopted, 
 def preview_family(a) -> int:
     """--family qwen36: a family setup knows but the engine does not run yet (PREVIEW_FAMILIES).  Downloads the chosen
     size (pinned revision, size and SHA-256 checked) and, with --vision, the image encoder - and says plainly that
-    Strata cannot start it yet.  Nothing is configured: no engine, no pack, no start script."""
+    Speedy cannot start it yet.  Nothing is configured: no engine, no pack, no start script."""
     fam = PREVIEW_FAMILIES[a.family]
     names = list(fam["models"])
     say()
     say(f"  {fam['title']} - {fam['by']}: {fam['about']}")
-    warn(f"this Strata version does not run {fam['title']} yet (support is in development): setup downloads its "
+    warn(f"this Speedy version does not run {fam['title']} yet (support is in development): setup downloads its "
          "files, and the engine refuses them with a message until a version that runs it")
     if a.model and a.model not in names:
         fail(f"{fam['title']} has no {a.model} model file", "choose one of: " + ", ".join(names))
@@ -9197,7 +9354,7 @@ def preview_family(a) -> int:
                                            if f.with_name(f.name + ".part").is_file() else 0)
                for f in files if not (f.exists() and done(f))) / 1e9
     if left and free_gb(folder) < left:
-        fail(f"not enough free disk space in {folder}: need ~{left:.0f} GB, {free_gb(folder):.0f} GB free", ("use --data-dir on a bigger drive (strata launch --data-dir)" if CONTROL else "use --models-dir on a bigger drive"))
+        fail(f"not enough free disk space in {folder}: need ~{left:.0f} GB, {free_gb(folder):.0f} GB free", ("use --data-dir on a bigger drive (speedy launch --data-dir)" if CONTROL else "use --models-dir on a bigger drive"))
     if left and free_gb(folder) < left + 1:
         warn(f"little free disk space in {folder}: {free_gb(folder):.1f} GB free for about {left:.1f} GB. Setup goes on and should fit")
     step(5, f"downloading {fam['title']} {model}")
@@ -9207,16 +9364,16 @@ def preview_family(a) -> int:
         verify_sha256(f, *fam["sha256"][f.name])
     ok(f"{fam['title']} {model}: {folder}")
     say()
-    say(f"{fam['title']} is downloaded, but this Strata version cannot run it yet (its engine path is in "
+    say(f"{fam['title']} is downloaded, but this Speedy version cannot run it yet (its engine path is in "
         "development); nothing was configured. Run setup again without --family qwen36 to install a model it runs.")
     return 0
 
 
 def mac_vision(asked, model: str, ram: float) -> str:
     """The picture setting of a Mac's setup: "gpu", "cpu" or "none".  Pictures are on wherever the model can read them (owner rule
-    2026-10-18) and the reader follows strata_control/vision_reader.py: on a Mac, the GPU (Metal) reader, because the memory is shared
+    2026-10-18) and the reader follows speedy_control/vision_reader.py: on a Mac, the GPU (Metal) reader, because the memory is shared
     (no card to keep free) and the CPU reader is ~100x slower.  --vision cpu is kept, with a note (recommend, never force)."""
-    from strata_control import vision_reader as VR
+    from speedy_control import vision_reader as VR
     if asked in ("no", "none", "off"):
         return "none"
     if asked is None and not images_default(model, "qwen", ram):
@@ -9232,9 +9389,9 @@ def mac_vision(asked, model: str, ram: float) -> str:
 
 
 def mac_reader(eng: Path, vision: str):
-    """The picture reader the Mac engine folder carries (strata-vision: Metal built in), for `vision` "gpu" or "cpu".  A folder
+    """The picture reader the Mac engine folder carries (speedy-vision: Metal built in), for `vision` "gpu" or "cpu".  A folder
     without it gets pictures off, said once."""
-    from strata_control import vision_reader as VR
+    from speedy_control import vision_reader as VR
     r = VR.choose(eng, vision, windows=False, mac=True)
     if r.mode == "none":
         warn(r.note or "this engine has no picture reader: pictures off")
@@ -9242,19 +9399,19 @@ def mac_reader(eng: Path, vision: str):
 
 
 def mac_control_setup(a) -> int:
-    """The app (and the Terminal's `strata launch`) on a Mac, STRATA_CONTROL_INSTALL=1: the same job as on Windows and Linux. It
+    """The app (and the Terminal's `speedy launch`) on a Mac, SPEEDY_CONTROL_INSTALL=1: the same job as on Windows and Linux. It
     downloads and prepares the model files and writes a run config whose engine is "component:strata-engine"; it builds nothing
     (the Metal engine is a component: a ready-made package from the feed, or the one inside the installer) and runs no
     metal/setup_mac.py. Which sizes a Mac can run, whether one stays in memory or streams its experts from the SSD, and the
-    Metal flags of the config are strata_control/mac_fit.py's, the module setup_mac.py and the model list use too."""
-    from strata_control import mac_fit as MF
-    say("Strata on a Mac (Apple Silicon, Metal)")
+    Metal flags of the config are speedy_control/mac_fit.py's, the module setup_mac.py and the model list use too."""
+    from speedy_control import mac_fit as MF
+    say("Speedy on a Mac (Apple Silicon, Metal)")
     step(1, "checking your Mac")
     info = MF.mac_info()
     ram = float(info["ram_gb"] or ram_gb())
     ok(f"{info['chip']}, {ram:.0f} GB unified memory, macOS {info['macos'] or '?'}")
     if info.get("rosetta_python"):
-        say("  (the Python that runs this is an Intel build running through Rosetta: Strata works, and the Apple Silicon Python "
+        say("  (the Python that runs this is an Intel build running through Rosetta: Speedy works, and the Apple Silicon Python "
             "from python.org or Homebrew in /opt/homebrew is a little faster to start)")
     problems = MF.mac_problems(info, need_compiler=False)       # the app compiles nothing: no Command Line Tools needed
     for p in problems:
@@ -9292,8 +9449,8 @@ def mac_control_setup(a) -> int:
     tag = fam["tag"] + model
     stream = MF.streams(model, ram)
 
-    step(4, "the Strata engine (Metal)")
-    from strata_control import engine_component as EC
+    step(4, "the Speedy engine (Metal)")
+    from speedy_control import engine_component as EC
     llama = get_llama_cpp()                            # gguf-py for the preparation tools only: no git, no compiler
     ok(f"llama.cpp {LLAMA_CPP_COMMIT[:7]} (gguf-py for the preparation tools)")
     reader = None
@@ -9326,7 +9483,7 @@ def mac_control_setup(a) -> int:
     files = gguf_dir_shards(models_dir, fam, model) if a.gguf_dir else \
         [models_dir / model_file(fam, model, i) for i in range(1, model_shards(fam, model) + 1)]
     problem = gguf_dir_problem(models_dir, files[0], fam, model) if a.gguf_dir else None
-    if problem:                                        # files Strata cannot run, or another choice's files
+    if problem:                                        # files Speedy cannot run, or another choice's files
         fail(*problem)
     for s in files:                                    # a whole file copied in by hand has no finish mark
         if s.exists() and not done(s) and whole_shard(s):
@@ -9362,9 +9519,9 @@ def mac_control_setup(a) -> int:
             verify_sha256(mmproj, *ISTA_FILES[fam["mmproj"]])
         ok(f"vision encoder: {mmproj}")
 
-    step(6, "preparing the model for Strata")
+    step(6, "preparing the model for Speedy")
     pack = find_in(roots, f"packs/{tag.lower()}") or data / "packs" / tag.lower()
-    env = dict(os.environ, STRATA_GGUF_PY=str(llama / "gguf-py"))
+    env = dict(os.environ, SPEEDY_GGUF_PY=str(llama / "gguf-py"))
     if not (pack / "native_experts.txt").exists() or not (pack / "tokenizer" / "vocab.json").exists():
         run([sys.executable, str(ROOT / "tools" / "iq_pack.py"), "--gguf", str(files[0]), "--out", str(pack),
              *fam.get("pack_args", [])], env=env)       # Gyro: --compat-bf16
@@ -9394,8 +9551,8 @@ def mac_control_setup(a) -> int:
     args = MF.engine_args(pack, [files[0], files[0]] if family == "gyro" else files, rt, ctx, stream, ram,
                           ROOT / "data" / "expert-profile.bin")      # Gyro: one file, the model and its n-gram table
     cfg = {"exe": engine_exe(Path("engine")), "args": args, "cwd": str(ROOT), "tokenizer": str(pack / "tokenizer"),
-           "model_name": f"{fam['name']}-{model.lower()}", "log": str(home() / f"strata-{tag.lower()}.log"),
-           "lib_dirs": [], "port": port, "backend": "metal", "env": {"STRATA_METAL_STREAM": "1" if stream else "0"}}
+           "model_name": f"{fam['name']}-{model.lower()}", "log": str(home() / f"speedy-{tag.lower()}.log"),
+           "lib_dirs": [], "port": port, "backend": "metal", "env": {"SPEEDY_METAL_STREAM": "1" if stream else "0"}}
     if a.host:
         cfg["host"] = a.host
     if a.api_key:
@@ -9404,8 +9561,8 @@ def mac_control_setup(a) -> int:
         cfg["draft_vocab"] = a.draft_vocab
     if a.browser is not None:
         cfg["open_browser"] = a.browser
-    if vision != "none":                               # the Mac's one program reads on the GPU (--gpu) or the CPU (strata_control/vision_reader.py)
-        from strata_control import vision_reader as VR
+    if vision != "none":                               # the Mac's one program reads on the GPU (--gpu) or the CPU (speedy_control/vision_reader.py)
+        from speedy_control import vision_reader as VR
         cfg["args"].append("--vision")
         cfg["vision"] = VR.vision_section(reader, {"exe": str(reader.exe), "mmproj": str(mmproj), "model": str(files[0]),
                                                    "gpu": vision == "gpu", "max_tokens": vision_tokens(a.vision_tokens, vision, None)})
@@ -9421,10 +9578,10 @@ def mac_control_setup(a) -> int:
 
 
 def mac_dsv41_setup(a) -> int:
-    """DeepSeek-V4.1-Flash on an Apple Silicon Mac (the app and `strata launch`, Control mode; 0.2.7.1): the model files and the DeepSeek
+    """DeepSeek-V4.1-Flash on an Apple Silicon Mac (the app and `speedy launch`, Control mode; 0.2.7.1): the model files and the DeepSeek
     engine package (macOS arm64, Metal) from the signed feed.  The steps are install_dsv41's; this only checks the Mac and hands over its
-    one pool of unified memory as the "card" the fit plan reads (strata_control/dsv41_fit.py, mac_plan)."""
-    from strata_control import mac_fit as MF
+    one pool of unified memory as the "card" the fit plan reads (speedy_control/dsv41_fit.py, mac_plan)."""
+    from speedy_control import mac_fit as MF
     step(1, "checking your Mac")
     info = MF.mac_info()
     ram = float(info["ram_gb"] or ram_gb())
@@ -9445,18 +9602,28 @@ def mac_dsv41_setup(a) -> int:
 
 
 def main() -> int:
+    speedy_oldnames.adopt_folders()                    # the per-user folders of an earlier version, taken over once
     try:                                               # files made by a run as administrator still belong to the user
-        from strata_control import private_files as _pf
+        from speedy_control import private_files as _pf
         _pf.adopt_user_defaults()
     except Exception:
         pass
     if sys.platform == "darwin" and not CONTROL:       # a Mac: metal/setup_mac.py (the Metal engine); the app (Control mode) goes on below
         return mac_setup(sys.argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--family", choices=list(QWEN4_FAMILY) + list(FAMILIES) + list(PREVIEW_FAMILIES) + list(MULTI_FILE_FAMILIES),
+    ap.add_argument("--family", choices=list(QWEN4_FAMILY) + list(MISTRAL5_FAMILY) + list(MUSE_FAMILY) + list(FAMILIES) + list(PREVIEW_FAMILIES) + list(MULTI_FILE_FAMILIES),
                     help="qwen4 = Qwen4-35B-A3B (NVIDIA, any card(s); measured on 20 GB + 10 GB; tools/setup_qwen4.py, docs/QWEN4.md), qwen = Qwen3.8-Flash-Next, swift = Swift 1.5, qwen36 = Qwen3.6-35B-A3B (pictures with --vision, "
                          "several requests at once with --parallel; docs/QWEN36.md), deepseek41 = DeepSeek-V4.1-Flash "
-                         "(the official 1.75 / 2.00 / 2.25 bpw versions, 239 / 257 / 274 GB; docs/DEEPSEEK41.md)")
+                         "(the official 1.75 / 2.00 / 2.25 bpw versions, 239 / 257 / 274 GB; docs/DEEPSEEK41.md), mistral5 = Mistral 5 Nano (experimental, a 60 GB download under Mistral's own "
+                         "licence; docs/MISTRAL5.md), muse = Muse Glimmer 1.5 (two NVIDIA cards, Linux; docs/DETAILS.md)")
+    ap.add_argument("--core", choices=["auto", "new", "old"],
+                    help="Qwen4, and Qwen3.8 UD-Q4_K_XL (--family unsloth): which engine runs it, the new core or the one of the earlier releases (default: the new one where it can "
+                         "run; setup tests it on this PC). When both are installed this only switches, e.g. --core old goes back")
+    ap.add_argument("--chats", type=int, choices=[1, 4], help="Qwen4 with the new core only: 4 = four chats at once of up to 256K tokens each")
+    ap.add_argument("--fast-4bit", action="store_true", help="Qwen4 with the new core only: its experts with 4 bits instead of 6, faster on small "
+                                                                "cards and less exact on long texts")
+    ap.add_argument("--no-start-check", action="store_true", help="Qwen4 and Qwen3.8 UD-Q4_K_XL: do not test the new core against the earlier engine at the end")
+    ap.add_argument("--accept-license", action="store_true", help="mistral5 only: you have read and accept Mistral's licence")
     ap.add_argument("--model", choices=list(dict.fromkeys([*MODELS, *(m for f in PREVIEW_FAMILIES.values()
                                                                        for m in f["models"]),
                                                           *(m for f in MULTI_FILE_FAMILIES.values() for m in f["models"])])))
@@ -9505,7 +9672,7 @@ def main() -> int:
     ap.add_argument("--gpu", help="one GPU, numbered as nvidia-smi numbers them (AMD: as setup lists them) (default: asked when several can be "
                                   "used; with --setup it is saved, when starting it is for that start only)")
     ap.add_argument("--gpus", help="several GPUs sharing one model, as nvidia-smi numbers them (AMD: as setup lists "
-                                   "them): \"0,2\", or \"all\" (every card that can); Strata puts the faster card last, "
+                                   "them): \"0,2\", or \"all\" (every card that can); Speedy puts the faster card last, "
                                    "and the last card is the Main one. Saved, also when starting (see docs/MULTI_GPU.md)")
     ap.add_argument("--gpu-roles", metavar="LIST", help="a role for each GPU: main, helper or off, e.g. 1=main,0=helper (cards you do not "
                                                         "name are off). Main does the last steps of every answer. Saved (docs/MULTI_GPU.md)")
@@ -9524,7 +9691,7 @@ def main() -> int:
     ap.add_argument("--browser", dest="browser", action="store_true",
                     help="open the chat page again when the model is ready (the default; undoes --no-browser)")
     ap.add_argument("--data-dir", help="where the model files go (~70-120 GB): default Strata-data next to this folder, "
-                                       "remembered for every Strata folder on this PC")
+                                       "remembered for every Speedy folder on this PC")
     ap.add_argument("--move-data", action="store_true",
                     help="with --data-dir: move the model files already on this PC into the new folder (without it nothing "
                          "is moved: the old files stay usable and the new folder gets the new downloads)")
@@ -9534,8 +9701,8 @@ def main() -> int:
     ap.add_argument("--dsv41-package", metavar="FILE", help="DeepSeek: the engine package you downloaded from the release page (a .tar.gz or .zip, "
                                                            "or its unpacked folder); it is checked and installed instead of being fetched")
     ap.add_argument("--feed", metavar="URL|DIR",
-                    help="where the signed update feed (the DeepSeek engine package) is: default STRATA_UPDATE_FEED, a remembered https feed, "
-                         "or the release's (as `strata update --feed`; a folder is a local test feed)")
+                    help="where the signed update feed (the DeepSeek engine package) is: default SPEEDY_UPDATE_FEED, a remembered https feed, "
+                         "or the release's (as `speedy update --feed`; a folder is a local test feed)")
     ap.add_argument("--gguf-dir", help="use GGUF files you already have (a folder with every shard: "
                                        "<name>-00001-of-0000N.gguf ... -0000N-of-0000N.gguf)")
     ap.add_argument("--yes", action="store_true", help="accept the recommended answers")
@@ -9550,15 +9717,15 @@ def main() -> int:
     ap.add_argument("--source", choices=SOURCES, default=None,
                     help="where the model files come from: auto (default: Hugging Face), huggingface or modelscope "
                          "(mainland China: the same files, checked against ModelScope's published SHA-256; "
-                         "STRATA_SOURCE)")
+                         "SPEEDY_SOURCE)")
     ap.add_argument("--inspect", nargs="+", metavar=("SOURCE", "VARIANT"),
-                    help="what a GGUF is and whether Strata runs it, from its headers only (no download): a file, a "
+                    help="what a GGUF is and whether Speedy runs it, from its headers only (no download): a file, a "
                          "folder, a URL, ms:owner/repo (ModelScope) or hf:owner/repo, and optionally a variant name")
-    ap.add_argument("--cuda", choices=["12", "13", "auto"], default=os.environ.get("STRATA_CUDA") or None,
+    ap.add_argument("--cuda", choices=["12", "13", "auto"], default=os.environ.get("SPEEDY_CUDA") or None,
                     help="NVIDIA: the CUDA toolkit of this model's engine. auto (default): CUDA 13, the ready-made "
                          "engine; CUDA 12 (experimental) when a chosen card is older than CUDA 13 supports (Pascal, "
                          "Volta). 12 also runs with an older driver (Windows 528+, Linux 525+). docs/OLDER_GPUS.md")
-    ap.add_argument("--prebuilt", default=os.environ.get("STRATA_PREBUILT_URL", PREBUILT_URL),
+    ap.add_argument("--prebuilt", default=os.environ.get("SPEEDY_PREBUILT_URL", PREBUILT_URL),
                     help="where the ready-made engine is (a URL folder or a local folder)")
     ap.add_argument("--check", action="store_true", help="only check this PC and exit")
     ap.add_argument("--calibrate", action="store_true",
@@ -9602,7 +9769,7 @@ def main() -> int:
                          "experts fit on the GPU); auto: when the RAM has room for it")
     ap.add_argument("--backend", choices=["cuda", "hip", "sycl"],
                     help="cuda = NVIDIA (default), hip = AMD RX 7900 / 7800 / 7700 XT, RX 9060 XT / 9070 / AI PRO R9700 on "
-                         "Linux or Windows (chosen by itself when the PC has no NVIDIA card Strata can use), "
+                         "Linux or Windows (chosen by itself when the PC has no NVIDIA card Speedy can use), "
                          "sycl = Intel Arc, EXPERIMENTAL: Linux, built from source (docs/INTEL_ARC.md)")
     ap.add_argument("--skip-build", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
@@ -9614,19 +9781,33 @@ def main() -> int:
         ap.error("--ple-gguf goes with --gguf")
     if a.gguf and a.family not in QWEN4_FAMILY:
         ap.error("--gguf FILE is a Qwen4 option (--family qwen4); other families use --gguf-dir FOLDER")
+    if (a.core or a.chats or a.fast_4bit) and a.family is None:
+        a.family = "qwen4"
+        a._core_only = not ((a.setup and not CONTROL) or a.model or a.check or a.update or a.gguf or a.quant or a.chats or a.fast_4bit)
+    if (a.chats or a.fast_4bit or (a.core and a.family != "unsloth")) and a.family not in QWEN4_FAMILY:
+        ap.error("--core, --chats and --fast-4bit are Qwen4 options (--family qwen4; --core also goes with --family unsloth)")
     if a.quant and a.family not in QWEN4_FAMILY:
         ap.error("--quant is a Qwen4 option (--family qwen4); other families use --model")
     for opt, val in (("--engine", a.engine), ("--dry-run", a.dry_run)):
-        if val and a.family is not None and a.family not in QWEN4_FAMILY:
+        if val and a.family is not None and a.family not in (*QWEN4_FAMILY, *MISTRAL5_FAMILY, *MUSE_FAMILY):
             ap.error(f"{opt} is a Qwen4 option (--family qwen4)")
+    if a.family in MISTRAL5_FAMILY:                    # its own installer; the ones below know nothing of it
+        return install_mistral5(a)
+    if a.family in MUSE_FAMILY:
+        return install_muse(a)
+    if getattr(a, "_core_only", False) and a.core != "auto" and not a.dry_run:
+        cfg = switch_qwen4_core(a.core)
+        if cfg is not None:
+            ok(f"Qwen4-35B-A3B now runs on {'the new core' if a.core == 'new' else 'the engine of the earlier releases'} ({cfg.name})")
+            return 0 if a.no_start else start_qwen4(cfg, a.port)
     own_folder_aliases(a)
     if a.model and a.model not in MODELS and a.family not in PREVIEW_FAMILIES and a.family not in MULTI_FILE_FAMILIES:
         ap.error(f"--model {a.model} is a size of " + ", ".join(f"--family {f}" for f, d in {**PREVIEW_FAMILIES, **MULTI_FILE_FAMILIES}.items()
                                                               if a.model in d["models"]))
     if a.source:
-        os.environ["STRATA_SOURCE"] = a.source
+        os.environ["SPEEDY_SOURCE"] = a.source
     if a.inspect:                                      # headers only: nothing is installed
-        sys.exit(subprocess.run([sys.executable, str(ROOT / "tools" / "strata_inspect.py"), *a.inspect[:2]]).returncode)
+        sys.exit(subprocess.run([sys.executable, str(ROOT / "tools" / "speedy_inspect.py"), *a.inspect[:2]]).returncode)
     if sys.platform == "darwin" and CONTROL:           # the app on a Mac: model files only; the Metal engine is a component
         if a.family in MULTI_FILE_FAMILIES:            # DeepSeek-V4.1-Flash: its own engine package, the generic DeepSeek install
             return mac_dsv41_setup(a)
@@ -9650,7 +9831,7 @@ def main() -> int:
     if a.gpu_roles:
         if a.gpu is not None or a.gpus:
             ap.error("use --gpu-roles (a role for each card) or --gpu / --gpus (which cards), not both")
-        from strata_control import gpu_roles as GR
+        from speedy_control import gpu_roles as GR
         try:
             named = GR.parse_roles(a.gpu_roles)
         except ValueError as e:
@@ -9667,7 +9848,7 @@ def main() -> int:
             a.gpus = ",".join(str(i) for i in order)
         else:
             a.gpu = order[0]
-    say("Strata - " + family_title(a.family) + " on a normal PC (a GPU + system RAM + CPU)")
+    say("Speedy - " + family_title(a.family) + " on a normal PC (a GPU + system RAM + CPU)")
     have = installed_configs()
     # A plain start of an installed model finds everything where it already is: it creates, moves and copies nothing
     # (the model paths are in the run config; the data folder is the one settings.json remembers).  Setting up, checking,
@@ -9697,7 +9878,7 @@ def main() -> int:
     if q4 and not have and not explicit and not a.calibrate:   # tools/setup_qwen4.py's config: later runs just start it
         return start_qwen4(q4[0], a.port)
     adopted = None                                     # #629: the earlier install this copy is set up like
-    if not have and not explicit:                      # a new copy of Strata (an update unzipped elsewhere): set it
+    if not have and not explicit:                      # a new copy of Speedy (an update unzipped elsewhere): set it
         prev = previous_config(elsewhere, load_settings())   # up like the last one, from the files already here
         if prev is not None:
             ch = choices_from_config(prev)
@@ -9776,7 +9957,7 @@ def main() -> int:
     # Speedy #24: a busy port is found before the download (it used to fail the first start after 84 GB, like a broken install)
     if not a.check and not a.no_start and port_busy(a.host or "127.0.0.1", port):
         if a.port:
-            fail(f"port {port} is already in use (another server, or Strata already running)",
+            fail(f"port {port} is already in use (another server, or Speedy already running)",
                  f"stop that server, or pick another port: {'START-HERE.bat' if WIN else './setup.sh'} --port {port + 11}")
         alt = free_port(a.host or "127.0.0.1", port)
         if alt is None:
@@ -9803,7 +9984,7 @@ def main() -> int:
     if a.backend is None and nv_ok and amd_ok:
         # both kinds of card: asked (a first run on such a PC used to take NVIDIA without mentioning the Radeon)
         say()
-        say("  This PC has NVIDIA and AMD cards Strata can use:")
+        say("  This PC has NVIDIA and AMD cards Speedy can use:")
         say("  1) NVIDIA: " + ", ".join(f"{g['name']} ({g['vram_gb']:.0f} GB)" for g in found if gpu_problem(g) is None)
             + "   (recommended)")
         say("  2) AMD: " + ", ".join(f"{g['name']} ({g['vram_gb']:.0f} GB{', unified memory' if g.get('uma') else ''})"
@@ -9812,7 +9993,7 @@ def main() -> int:
               " - docs/AMD_HIP.md)")
         say("  One engine drives the cards of one make: a model is never split across NVIDIA and AMD cards, and two models at the same")
         say("  time, one on each, is not supported yet.")
-        from strata_control import gpu_fit
+        from speedy_control import gpu_fit
         bigger = gpu_fit.other_vendor_note([{**g, "vendor": "nvidia", "usable": gpu_problem(g) is None} for g in found] +
                                            [{**g, "vendor": "amd", "usable": True} for g in amd_ok], "nvidia")
         if bigger:
@@ -9829,7 +10010,7 @@ def main() -> int:
         for g in amd:
             say(f"    GPU {g['index']}: {g['name']}, {amd_mem_text(g)} - " + (amd_problem(g) or "can be used"))
         if not WIN:                                    # WSL: the Linux HIP engines hang there; a warning, the run goes on
-            from strata_control.engine_component import wsl_amd_note
+            from speedy_control.engine_component import wsl_amd_note
             wsl_note = wsl_amd_note("hip", wsl=is_wsl())
             if wsl_note:
                 warn(wsl_note)
@@ -9845,7 +10026,7 @@ def main() -> int:
                         "empty: ROCm cannot use it yet (docs/STRIX_HALO.md: the amdgpu driver and /dev/kfd access, "
                         "your user in the render and video groups)")
         if not usable:
-            fail("no AMD GPU Strata can use", f"the AMD backend runs on {AMD_CARDS}")
+            fail("no AMD GPU Speedy can use", f"the AMD backend runs on {AMD_CARDS}")
         if a.gpus:                                     # a layer split across these cards, the first one the main
             chosen = amd_parse_gpus(a.gpus, amd)
             gpu = chosen[0]
@@ -9911,7 +10092,7 @@ def main() -> int:
                  "update it with the NVIDIA App or from https://www.nvidia.com/drivers, restart, and run this again")
     if gpu["vram_gb"] < 11:
         warn("less than 12 GB of " + ("GPU memory (this APU's carve-out + shared memory)" if gpu.get("uma") else "VRAM")
-             + ": Strata will run, but most experts stay on the CPU and it will be slow")
+             + ": Speedy will run, but most experts stay on the CPU and it will be slow")
     ram = ram_gb()
     cpu, avx2, avx512 = cpu_info()
     need = min(d["ram_gb"] for d in MODELS.values() if not d.get("mem_total"))   # Gyro counts VRAM + RAM: not a RAM floor
@@ -9920,11 +10101,11 @@ def main() -> int:
         # every model keeps ALL its experts in RAM (23+ GB); VRAM only holds a copy of the most-used ones, so a
         # bigger GPU does not lower this.  The owner's rule: a stop by default, a risk the user can take (--model
         # with --yes, or y)
-        confirm_risk(f"RAM: {ram:.0f} GB - the smallest model (the Coder) needs about {need} GB: Strata keeps all of "
+        confirm_risk(f"RAM: {ram:.0f} GB - the smallest model (the Coder) needs about {need} GB: Speedy keeps all of "
                      "the model's experts in RAM (23-50 GB, whatever the GPU), so the OS will page them from disk. "
                      "Expect it to be very slow, and it may not start at all.", bool(a.model), a.yes,
                      f"RAM: {ram:.0f} GB - the smallest model (the Coder) needs about {need} GB",
-                     "Strata keeps all of the model's experts in RAM (23-50 GB, whatever the GPU) and the GPU holds a "
+                     "Speedy keeps all of the model's experts in RAM (23-50 GB, whatever the GPU) and the GPU holds a "
                      "copy of the most-used ones: it needs 32 GB of RAM or more (48 GB for the full model); --model "
                      "NAME --yes installs one anyway")
         warn(f"going on with {ram:.0f} GB of RAM, as you chose")
@@ -9944,7 +10125,7 @@ def main() -> int:
             warn(problem)
     floor = cpu_floor(avx2)
     if floor == "unsupported":
-        fail("this CPU has neither AVX2 nor SSE4.2; Strata needs at least SSE4.2 (Intel Nehalem, 2008, or newer)")
+        fail("this CPU has neither AVX2 nor SSE4.2; Speedy needs at least SSE4.2 (Intel Nehalem, 2008, or newer)")
     if is_arm64():
         # DGX Spark / GB10 (#3622): the engine is the linux-aarch64 package of the signed feed when the release has one, else compiled here
         # (spark/build_engine.sh). A warning, not a stop.
@@ -9955,8 +10136,8 @@ def main() -> int:
         # #394 #595 #623: the ready-made engine is AVX2; an older CPU gets one compiled here, whose CPU experts run on
         # ggml-cpu's kernels for this CPU.  Experimental: measured only on newer CPUs with the older path forced, and by
         # users on a few Xeons.  A warning, not a stop.
-        warn(f"this CPU has no AVX2: Strata support for it is EXPERIMENTAL and slow. Setup compiles the engine on this "
-             f"PC for {'AVX' if floor == 'avx' else 'SSE4.2'} (STRATA_ISA_FLOOR={floor}; 10-20 minutes, once), and the "
+        warn(f"this CPU has no AVX2: Speedy support for it is EXPERIMENTAL and slow. Setup compiles the engine on this "
+             f"PC for {'AVX' if floor == 'avx' else 'SSE4.2'} (SPEEDY_ISA_FLOOR={floor}; 10-20 minutes, once), and the "
              "CPU's share of the experts runs on ggml-cpu's kernels, a few times slower than on an AVX2 CPU. "
              "See \"Older CPUs\" in docs/INSTALL.md")
         if hip and WIN:
@@ -9992,9 +10173,12 @@ def main() -> int:
                 any_fits = any_fits or (not verdict.startswith("does not fit") and not d.get("mem_total"))
             say(f"  {m:8s} needs ~{d['ram_gb']} GB {'of VRAM + RAM' if d.get('mem_total') else 'RAM'}: {verdict}")
         if not hip:                                    # QA 12-05: --check named every family but the menu's default
-            say("  " + qwen4_check_line([g for g in found if gpu_problem(g) is None]))
-        try:                                           # DeepSeek-V4.1-Flash: a line, from the real numbers (strata_control/dsv41_fit.py)
-            from strata_control import dsv41_fit
+            usable = [g for g in found if gpu_problem(g) is None]
+            say("  " + qwen4_check_line(usable))
+            if usable:
+                say("  " + qwen4_engine_line(usable, ram_gb()))
+        try:                                           # DeepSeek-V4.1-Flash: a line, from the real numbers (speedy_control/dsv41_fit.py)
+            from speedy_control import dsv41_fit
             cards_ok = amd_ok if hip else [g for g in found if gpu_problem(g) is None]
             for mname in ("IST-DAS-2.00bpw", "IST-DAS-2.25bpw", "IST-DAS-1.75bpw", "UD-Q8_K_XL"):
                 ds = dsv41_fit.plan(cards_ok, ram, None, model=mname)
@@ -10010,10 +10194,10 @@ def main() -> int:
         if not any_fits:
             # #977: every size says "does not fit", so the verdict says so too (and the exit code, for scripts). It only
             # reports: --model NAME --yes still installs one anyway.
-            say(f"\nThis PC cannot run Strata yet: no model size fits {ram:.0f} GB of RAM (the smallest needs about "
+            say(f"\nThis PC cannot run Speedy yet: no model size fits {ram:.0f} GB of RAM (the smallest needs about "
                 f"{need} GB). --model NAME --yes installs one anyway, slowly.")
             return 1
-        say("\nThis PC can run Strata. Run it again without --check to install.")
+        say("\nThis PC can run Speedy. Run it again without --check to install.")
         return 0
 
     # ---- 2. the questions
@@ -10072,7 +10256,7 @@ def main() -> int:
     names = [m for m in MODELS if family in MODELS[m].get("families", ("qwen", "swift"))]
     names.sort(key=lambda m: bool(MODELS[m].get("experimental")))   # an experimental size last, never the default
     if a.model and a.model not in names:
-        # #444: say which family has that size, and (with --gguf-dir) which files Strata can run at all
+        # #444: say which family has that size, and (with --gguf-dir) which files Speedy can run at all
         elsewhere_fams = [f for f in FAMILIES if f in MODELS[a.model].get("families", ("qwen", "swift"))]
         fail(f"{fam['title']} has no {a.model} model file", "choose one of: " + ", ".join(names)
              + (f" (or {a.model}: " + ", ".join(f"--family {f} --model {a.model}" for f in elsewhere_fams) + ")"
@@ -10117,7 +10301,7 @@ def main() -> int:
                  "2-3-bit models" if in_budget else "") + "; quality checked against llama.cpp")
         if hip and MODELS[model].get("nvidia_only"):
             # #429 (jkuepker): checked before the 111 GB download.  The HIP engine has no prompt kernels for its
-            # Q4_K / Q5_K experts (STRATA_MMQ_KQUANTS is CUDA-only) and it has not been run on AMD: asked, not refused
+            # Q4_K / Q5_K experts (SPEEDY_MMQ_KQUANTS is CUDA-only) and it has not been run on AMD: asked, not refused
             confirm_risk(f"{model} has not been run on AMD cards yet: its prompt kernels are NVIDIA-only, so on "
                          f"{gpu_name(gpu)} long prompts read much more slowly, and it may not work at all",
                          bool(a.model), a.yes, f"{model} is NVIDIA-only so far", "choose one of the 2-3-bit models, "
@@ -10319,7 +10503,7 @@ def main() -> int:
     ready = bool(fam.get("ready"))                     # NVFP4: ready-made packs (NVFP4_REPOS), no GGUF shards
     if ready:
         models_dir = Path(a.models_dir)
-        for r in elsewhere:                            # already downloaded and checked in a Strata folder elsewhere
+        for r in elsewhere:                            # already downloaded and checked in a Speedy folder elsewhere
             if all(ready_verified(ready_where(r / "models", f), f[5]) for f in ready_needed(model, r / "models")):
                 models_dir = r / "models"
                 ok(f"model files found in {models_dir}")
@@ -10330,10 +10514,10 @@ def main() -> int:
         shards = gguf_dir_shards(models_dir, fam, model) if a.gguf_dir else \
             [models_dir / model_file(fam, model, i) for i in range(1, model_shards(fam, model) + 1)]
     problem = gguf_dir_problem(models_dir, shards[0], fam, model) if a.gguf_dir else None
-    if problem:                                        # #444: files Strata cannot run, or another choice's files
+    if problem:                                        # #444: files Speedy cannot run, or another choice's files
         fail(*problem)
     if not ready and not a.gguf_dir and not all(sh.exists() and done(sh) for sh in shards):
-        for r in elsewhere:                            # already downloaded in a Strata folder on another drive
+        for r in elsewhere:                            # already downloaded in a Speedy folder on another drive
             cand = [r / "models" / tag / sh.name for sh in shards]
             if all(c.exists() and done(c) for c in cand):
                 models_dir, shards = cand[0].parent, cand
@@ -10364,7 +10548,7 @@ def main() -> int:
     prep_gb = MODELS[model].get("prepare_gb", 0.0) if ready and MODELS[model].get("prepare") and \
         not prepared_done(model, models_dir) else 0.0
     margin = 2 if mtp_have else 8                      # working room: a guess, not bytes that will be written
-    mtp_fetch = 5.2 if (not mtp_have and not ready and a.mtp != "off") else 0.0      # the draft layer's tensors step 6 fetches (strata_control.discovery.MTP_FETCH_GB)
+    mtp_fetch = 5.2 if (not mtp_have and not ready and a.mtp != "off") else 0.0      # the draft layer's tensors step 6 fetches (speedy_control.discovery.MTP_FETCH_GB)
     real = to_fetch + prep_gb + mtp_fetch + \
         (40 if q2_avx and not pack_bin else 0) + (1 if vision != "none" else 0) + \
         (MODELS[model]["arena_gb"] + 1 if low_ram and not q2_avx and not pack_bin else 0)
@@ -10373,7 +10557,7 @@ def main() -> int:
     if free_now < real:
         fail(f"not enough free disk space in {models_dir}: need ~{real:.0f} GB, {free_now:.0f} GB free" +
              (f" ({on_disk:.0f} GB of the model is already there)" if on_disk >= 1 and not have_model else ""),
-             ("use --data-dir on a bigger drive (strata launch --data-dir)" if CONTROL else "use --models-dir on a bigger drive"))
+             ("use --data-dir on a bigger drive (speedy launch --data-dir)" if CONTROL else "use --models-dir on a bigger drive"))
     if free_now < need:
         warn(f"little free disk space in {models_dir}: {free_now:.0f} GB free for about {real:.0f} GB of files. "
              "Setup goes on and should fit; free up space if it stops")
@@ -10384,7 +10568,7 @@ def main() -> int:
                 "numpy, jinja2, regex, pyyaml, tqdm, requests, pillow, psutil, textual (the screens)")
 
     # ---- 4. the engine
-    step(4, "the Strata engine")
+    step(4, "the Speedy engine")
     llama, eng, meta, lib_dirs, gpu, vision = engine_step(a, gpu, hip, amd, cuda_tk, vision)
     reader = None
     if hip and vision != "none":                       # AMD: the engine folder's reader (GPU, else CPU), settled now the engine is known
@@ -10402,7 +10586,7 @@ def main() -> int:
     # checked before the 94-188 GB download
     if (MODELS[model].get("budget") or family == "gyro") and engine_ver < need_engine:
         fail(f"{model} needs engine {'.'.join(map(str, need_engine))} or newer; this one is {meta.get('version')}",
-             "update Strata (or compile the engine with --build) and run setup again")
+             "update Speedy (or compile the engine with --build) and run setup again")
     ok("engine: the engine component (looked up when the model loads)" if CONTROL else f"engine: {eng / EXE}")
 
     # ---- 5. the model files
@@ -10462,12 +10646,12 @@ def main() -> int:
                 "cosine 0.999 vs BF16); see 'A Q8_0 encoder' in docs/DETAILS.md")
 
     # ---- 6. the pack and the MTP draft layer
-    step(6, "preparing the model for Strata")
+    step(6, "preparing the model for Speedy")
     pack = find_in(roots, f"packs/{tag.lower()}") or data / "packs" / tag.lower()
-    env = dict(os.environ, STRATA_GGUF_PY=str(llama / "gguf-py"))
+    env = dict(os.environ, SPEEDY_GGUF_PY=str(llama / "gguf-py"))
     prepared = bool(ready and MODELS[model].get("prepare"))
     if prepared and not prepared_done(model, models_dir):
-        say("  NVIDIA's checkpoint is turned into a Strata pack on this PC (once; 20-40 minutes, reads the 102 GB, writes about")
+        say("  NVIDIA's checkpoint is turned into a Speedy pack on this PC (once; 20-40 minutes, reads the 102 GB, writes about")
         say(f"  {MODELS[model]['prepare_gb']:.0f} GB). Nothing of NVIDIA's weights leaves this PC.")
         ensure_nvfp4_local_packages()
         run([sys.executable, str(ROOT / "tools" / "nvfp4_local_pack.py"), "prepare",
@@ -10481,11 +10665,11 @@ def main() -> int:
         # the Q2_0 experts repacked for the AVX-512 kernel (the measured speed): a one-time ~40 GB conversion
         if not (pack / "index.txt").exists() or not (pack / "experts.bin").exists():   # index.txt is written last
             say("  Converting the Q2_0 experts for the AVX-512 kernel (one time, ~40 GB written, 2-5 min) ...")
-            run([sys.executable, str(ROOT / "tools" / "strata_pack.py"), "build", "--gguf", str(shards[0]),
+            run([sys.executable, str(ROOT / "tools" / "speedy_pack.py"), "build", "--gguf", str(shards[0]),
                  "--out", str(pack), "--skip-hash", "--force"], env=env)   # --force: #634 refuses an occupied pack
             run([sys.executable, str(ROOT / "tools" / "pack_index.py"), "--pack", str(pack)], env=env)
         if not (pack / "tokenizer" / "vocab.json").exists():
-            run([sys.executable, str(ROOT / "tools" / "strata_tokenizer.py"), "--gguf", str(shards[0]),
+            run([sys.executable, str(ROOT / "tools" / "speedy_tokenizer.py"), "--gguf", str(shards[0]),
                  "--out", str(pack)], env=env)   # writes <pack>/tokenizer/
     elif not (pack / "native_experts.txt").exists() or not (pack / "tokenizer" / "vocab.json").exists():
         # every tensor as the GGUF stores it; the experts are read from the GGUF at start (seconds to build)
@@ -10776,7 +10960,7 @@ def main() -> int:
         args += ["--control-vector-scaled", f"{esp}:1.0", "--control-vector-layer-range", "4", "44",
                  "--cvec-mode", "project", "--cvec-dir", "per-layer"]
     cfg = {"exe": engine_exe(eng), "args": args, "cwd": str(ROOT), "tokenizer": str(pack / "tokenizer"),
-           "model_name": f"{fam['name']}-{model.lower()}", "log": str(home() / f"strata-{tag.lower()}.log"),
+           "model_name": f"{fam['name']}-{model.lower()}", "log": str(home() / f"speedy-{tag.lower()}.log"),
            "lib_dirs": lib_dirs, "port": port}
     if cuda_tk == 12:                                  # the experimental CUDA 12 engine (engine-cuda12/)
         cfg["cuda"] = 12
@@ -10803,14 +10987,14 @@ def main() -> int:
         # prompt speed on the 7900 XTX): only a table for this card's arch AND the installed hipBLASLt version (the
         # engine refuses any other one and falls back to plain hipBLAS)
         if CONTROL:
-            pass    # the app's engine is a package: the server picks its tuning/ table for the card when it starts (strata_control/hipblaslt_tuning.py)
+            pass    # the app's engine is a package: the server picks its tuning/ table for the card when it starts (speedy_control/hipblaslt_tuning.py)
         else:
             table = hipblaslt_table(gpu["arch"], lib_dirs, meta.get("hipblaslt_version"), [eng / "tuning"])
             if table:
-                cfg["env"] = {"STRATA_HIPBLASLT_TUNING": str(table)}
+                cfg["env"] = {"SPEEDY_HIPBLASLT_TUNING": str(table)}
         if GFX1103_OPT_IN and gfx_arch_is(gpu["arch"], "gfx1103") and not WIN:
             # the 780M's KFD queues are evicted (a GPU reset) while transparent huge pages move the pinned expert arena
-            cfg.setdefault("env", {})["STRATA_NO_ARENA_THP"] = "1"
+            cfg.setdefault("env", {})["SPEEDY_NO_ARENA_THP"] = "1"
             # the exact gfx1151 speed switches measured on this chip (GFX1103_SWITCHES): the engine has no arch defaults
             # for gfx1103, so setup writes them into the config.  They are setup's own (SETUP_ENV), so a re-run refreshes
             # them and turning the opt-in off takes them out again.
@@ -10826,10 +11010,10 @@ def main() -> int:
         # <arch>-rocblas-<version>.txt for its own library, or runs the default kernels and says so in its log.
         rocblas_tables = sorted(p.name for p in (ROOT / "tools" / "hip").glob(f"{gpu['arch']}-rocblas-*.txt"))
         if rocblas_tables:
-            cfg.setdefault("env", {})["STRATA_ROCBLAS_TUNING"] = str(ROOT / "tools" / "hip")
+            cfg.setdefault("env", {})["SPEEDY_ROCBLAS_TUNING"] = str(ROOT / "tools" / "hip")
             ok(f"rocBLAS tuning tables for {gpu['arch']}: {', '.join(rocblas_tables)} (the engine takes the one of its rocBLAS build)")
         if resident:   # ROCm: large page-locked host allocations can fail or be slow for the CPU; keep the copy pageable
-            cfg.setdefault("env", {})["STRATA_RESIDENT_PIN"] = "0"
+            cfg.setdefault("env", {})["SPEEDY_RESIDENT_PIN"] = "0"
     if gpu["count"] > 1 or a.gpu is not None:
         cfg["gpu"] = gpu["index"]                      # the engine is told this card (issue #51)
         cfg["gpus_asked"] = True                       # chosen at setup: not asked again at start
@@ -10840,7 +11024,7 @@ def main() -> int:
             cfg["gpu_order"] = "as_given"
         ok(f"layer split across GPUs {multi} ({cfg['layer_split']})")
         recommend_remote_expert_opt(cfg, off=a.no_remote_expert_opt)
-    if getattr(a, "_roles", None):                     # the roles themselves (strata_control/gpu_roles.py); "gpu" above is their mirror
+    if getattr(a, "_roles", None):                     # the roles themselves (speedy_control/gpu_roles.py); "gpu" above is their mirror
         final = cfg["gpu"] if isinstance(cfg.get("gpu"), list) else [cfg["gpu"]]      # what the checks above left (a model that cannot share keeps one card)
         main = final[-1]
         cfg["gpu_roles"] = {str(i): ("main" if i == main else "helper" if i in final else "off") for i in sorted(set(a._roles) | set(final))}
@@ -10897,7 +11081,7 @@ def main() -> int:
                          "model": str(ready_paths(model, models_dir)["dense"] if ready else shards[0]),
                          "gpu": vision == "gpu", "max_tokens": vt}
         if reader is not None:                          # AMD: the HIP reader with the CPU reader behind it, or the CPU reader
-            from strata_control import vision_reader as VR
+            from speedy_control import vision_reader as VR
             cfg["vision"] = VR.vision_section(reader, cfg["vision"])
         if vision == "cpu":
             cfg["vision"]["threads"] = vision_threads()
@@ -10924,9 +11108,11 @@ def main() -> int:
         say("  " + line)
     write_setup_config(cfg_path, cfg, adopted if adopted is not None and adopted.name == cfg_path.name else None, explicit_args(a))
     script = write_run_script(tag, cfg_path, port, cfg.get("open_browser") is not False)
+    new_core = family == "unsloth" and model == "UD-Q4_K_XL" and not CONTROL and add_new_core(
+        a, cfg_path, chosen, ram, Path(shards[0]), rt, plain=not hip and esp is None)
     # offered only when someone answers: --yes installs and adopted earlier installs are not held up by it
-    if cal is None and not hip and not a.no_start and not a.yes and ask(
-            "Tune Strata for this PC now? It measures a few engine settings (about 15-30 minutes, longer on a slow card; the PC is busy "
+    if cal is None and not new_core and not hip and not a.no_start and not a.yes and ask(
+            "Tune Speedy for this PC now? It measures a few engine settings (about 15-30 minutes, longer on a slow card; the PC is busy "
             "meanwhile; later: START-HERE --calibrate)", ["y", "n"], "y", a.yes) == "y":
         tuned = calibrate_config(cfg_path)
     else:
@@ -10958,7 +11144,7 @@ def main() -> int:
     if not a.yes and sys.stdin.isatty() and ask(
             "Run a quick benchmark now? It measures this install for about 10 minutes and writes a report you can share "
             f"(later: {'BENCH.bat' if WIN else './bench.sh'})", ["y", "n"], "n", a.yes) == "y":
-        subprocess.call([sys.executable, str(ROOT / "tools" / "strata_bench.py"), "--config", str(cfg_path), "--port", str(port)])
+        subprocess.call([sys.executable, str(ROOT / "tools" / "speedy_bench.py"), "--config", str(cfg_path), "--port", str(port)])
     return start(cfg_path, port)
 
 

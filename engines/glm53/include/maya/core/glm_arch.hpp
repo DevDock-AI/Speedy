@@ -9,7 +9,7 @@
 //     Flash-neutral defaults, mixed into Glm5Geometry as a CRTP base so every Maya reader stays bit-identical;
 //   * the helpers the engine asks instead of assuming Flash (qk_head, kv_row, attn_scale, mhc, residual_floats,
 //     idx_full, boundary_ok, n_moe_layers);
-//   * the hooks Maya-owned files call (one line each, listed in STRATA-EDITS.txt): the arch dispatch in
+//   * the hooks Maya-owned files call (one line each, listed in SPEEDY-EDITS.txt): the arch dispatch in
 //     Glm5Geometry::from_gguf, the tensor-shape check at load, the pack geometry read before the split bounds, the
 //     per-arch NextN tensor lists, the prompt-path gate and the forward gate.
 //

@@ -20,7 +20,7 @@
 #include <random>
 #include <vector>
 
-using namespace strata::inkling2::hip;
+using namespace speedy::inkling2::hip;
 
 namespace {
 
@@ -68,7 +68,7 @@ double rel_l2_err(const std::vector<float>& ref, const std::vector<float>& got, 
     return std::sqrt(num / std::max(den, 1e-30));
 }
 
-bool test_sf4(strata::hip_uma::AmdGen gen, bool is_uma) {
+bool test_sf4(speedy::hip_uma::AmdGen gen, bool is_uma) {
     std::mt19937 rng(42);
     std::uniform_int_distribution<int> byte_dist(0, 255);
     std::uniform_int_distribution<int> sc_dist(0x28, 0x48);  // positive normal E4M3 scales
@@ -81,9 +81,9 @@ bool test_sf4(strata::hip_uma::AmdGen gen, bool is_uma) {
     for (auto& b : h_p) b = static_cast<uint8_t>(byte_dist(rng));
     for (auto& b : h_s) b = static_cast<uint8_t>(sc_dist(rng));
 
-    strata::hip_uma::GpuBuffer d_p, d_s;
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_p, h_p.size(), is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_s, h_s.size(), is_uma));
+    speedy::hip_uma::GpuBuffer d_p, d_s;
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_p, h_p.size(), is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_s, h_s.size(), is_uma));
     INK_HCK(hipMemcpy(d_p.dev_ptr, h_p.data(), h_p.size(), hipMemcpyHostToDevice));
     INK_HCK(hipMemcpy(d_s.dev_ptr, h_s.data(), h_s.size(), hipMemcpyHostToDevice));
 
@@ -108,9 +108,9 @@ bool test_sf4(strata::hip_uma::AmdGen gen, bool is_uma) {
             }
         }
 
-        strata::hip_uma::GpuBuffer d_x, d_y;
-        INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_x, h_x.size() * sizeof(half_t), is_uma));
-        INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_y, ref.size() * sizeof(float), is_uma));
+        speedy::hip_uma::GpuBuffer d_x, d_y;
+        INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_x, h_x.size() * sizeof(half_t), is_uma));
+        INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_y, ref.size() * sizeof(float), is_uma));
         INK_HCK(hipMemcpy(d_x.dev_ptr, h_x.data(), h_x.size() * sizeof(half_t), hipMemcpyHostToDevice));
 
         launch_sf4_linear(d_p.dev_ptr, d_s.dev_ptr, outer, reinterpret_cast<const half_t*>(d_x.dev_ptr),
@@ -123,7 +123,7 @@ bool test_sf4(strata::hip_uma::AmdGen gen, bool is_uma) {
         std::printf("[sf4] M=%2d f16/default rel_l2=%.3e max_abs=%.3e %s\n", M, err, ma, err < 1e-2 ? "PASS" : "FAIL");
         if (err >= 1e-2) ok = false;
 
-        if (gen == strata::hip_uma::AmdGen::Rdna4 && M >= 8) {
+        if (gen == speedy::hip_uma::AmdGen::Rdna4 && M >= 8) {
             launch_sf4_linear(d_p.dev_ptr, d_s.dev_ptr, outer, reinterpret_cast<const half_t*>(d_x.dev_ptr),
                               reinterpret_cast<float*>(d_y.dev_ptr), M, N, K, gen, nullptr, true);
             INK_HCK(hipDeviceSynchronize());
@@ -133,16 +133,16 @@ bool test_sf4(strata::hip_uma::AmdGen gen, bool is_uma) {
             if (err_i8 >= 1.5e-2) ok = false;
         }
 
-        strata::hip_uma::free_gpu_buffer(d_x);
-        strata::hip_uma::free_gpu_buffer(d_y);
+        speedy::hip_uma::free_gpu_buffer(d_x);
+        speedy::hip_uma::free_gpu_buffer(d_y);
     }
 
-    strata::hip_uma::free_gpu_buffer(d_p);
-    strata::hip_uma::free_gpu_buffer(d_s);
+    speedy::hip_uma::free_gpu_buffer(d_p);
+    speedy::hip_uma::free_gpu_buffer(d_s);
     return ok;
 }
 
-bool test_mx8(strata::hip_uma::AmdGen gen, bool is_uma) {
+bool test_mx8(speedy::hip_uma::AmdGen gen, bool is_uma) {
     std::mt19937 rng(123);
     std::uniform_int_distribution<int> w_dist(0, 254);
     std::uniform_int_distribution<int> s_dist(122, 130);  // 2^-5 .. 2^3
@@ -157,9 +157,9 @@ bool test_mx8(strata::hip_uma::AmdGen gen, bool is_uma) {
     }
     for (auto& b : h_s) b = static_cast<uint8_t>(s_dist(rng));
 
-    strata::hip_uma::GpuBuffer d_w, d_s;
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_w, h_w.size(), is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_s, h_s.size(), is_uma));
+    speedy::hip_uma::GpuBuffer d_w, d_s;
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_w, h_w.size(), is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_s, h_s.size(), is_uma));
     INK_HCK(hipMemcpy(d_w.dev_ptr, h_w.data(), h_w.size(), hipMemcpyHostToDevice));
     INK_HCK(hipMemcpy(d_s.dev_ptr, h_s.data(), h_s.size(), hipMemcpyHostToDevice));
 
@@ -182,9 +182,9 @@ bool test_mx8(strata::hip_uma::AmdGen gen, bool is_uma) {
                 ref[m * N + n] = static_cast<float>(acc);
             }
         }
-        strata::hip_uma::GpuBuffer d_x, d_y;
-        INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_x, h_x.size() * sizeof(half_t), is_uma));
-        INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_y, ref.size() * sizeof(float), is_uma));
+        speedy::hip_uma::GpuBuffer d_x, d_y;
+        INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_x, h_x.size() * sizeof(half_t), is_uma));
+        INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_y, ref.size() * sizeof(float), is_uma));
         INK_HCK(hipMemcpy(d_x.dev_ptr, h_x.data(), h_x.size() * sizeof(half_t), hipMemcpyHostToDevice));
         launch_mx8_linear(d_w.dev_ptr, d_s.dev_ptr, reinterpret_cast<const half_t*>(d_x.dev_ptr),
                           reinterpret_cast<float*>(d_y.dev_ptr), M, N, K, gen, nullptr);
@@ -195,11 +195,11 @@ bool test_mx8(strata::hip_uma::AmdGen gen, bool is_uma) {
         const double err = rel_l2_err(ref, got, &ma);
         std::printf("[mx8] M=%2d rel_l2=%.3e max_abs=%.3e %s\n", M, err, ma, err < 1e-2 ? "PASS" : "FAIL");
         if (err >= 1e-2) ok = false;
-        strata::hip_uma::free_gpu_buffer(d_x);
-        strata::hip_uma::free_gpu_buffer(d_y);
+        speedy::hip_uma::free_gpu_buffer(d_x);
+        speedy::hip_uma::free_gpu_buffer(d_y);
     }
-    strata::hip_uma::free_gpu_buffer(d_w);
-    strata::hip_uma::free_gpu_buffer(d_s);
+    speedy::hip_uma::free_gpu_buffer(d_w);
+    speedy::hip_uma::free_gpu_buffer(d_s);
     return ok;
 }
 
@@ -258,15 +258,15 @@ bool test_flash_swa_and_dspark(bool is_uma) {
         }
     };
 
-    strata::hip_uma::GpuBuffer d_q, d_sink, d_slots, d_pos, d_pt, d_kp, d_vp, d_out;
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_q, h_q.size() * 4, is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_sink, h_sink.size() * 4, is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_slots, h_slots.size() * 4, is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_pos, h_pos.size() * 4, is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_pt, h_pt.size() * 4, is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_kp, h_kpool.size() * sizeof(half_t), is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_vp, h_vpool.size() * sizeof(half_t), is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_out, h_q.size() * 4, is_uma));
+    speedy::hip_uma::GpuBuffer d_q, d_sink, d_slots, d_pos, d_pt, d_kp, d_vp, d_out;
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_q, h_q.size() * 4, is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_sink, h_sink.size() * 4, is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_slots, h_slots.size() * 4, is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_pos, h_pos.size() * 4, is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_pt, h_pt.size() * 4, is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_kp, h_kpool.size() * sizeof(half_t), is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_vp, h_vpool.size() * sizeof(half_t), is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_out, h_q.size() * 4, is_uma));
     INK_HCK(hipMemcpy(d_q.dev_ptr, h_q.data(), h_q.size() * 4, hipMemcpyHostToDevice));
     INK_HCK(hipMemcpy(d_sink.dev_ptr, h_sink.data(), h_sink.size() * 4, hipMemcpyHostToDevice));
     INK_HCK(hipMemcpy(d_slots.dev_ptr, h_slots.data(), h_slots.size() * 4, hipMemcpyHostToDevice));
@@ -297,30 +297,30 @@ bool test_flash_swa_and_dspark(bool is_uma) {
     std::printf("[k3-flash-swa] B=64 paged FP16 err(slot0)=%.3e err(slot63)=%.3e %s\n",
                 e0, e63, (e0 < 1e-4 && e63 < 1e-4) ? "PASS" : "FAIL");
 
-    strata::hip_uma::free_gpu_buffer(d_q);
-    strata::hip_uma::free_gpu_buffer(d_sink);
-    strata::hip_uma::free_gpu_buffer(d_slots);
-    strata::hip_uma::free_gpu_buffer(d_pos);
-    strata::hip_uma::free_gpu_buffer(d_pt);
-    strata::hip_uma::free_gpu_buffer(d_kp);
-    strata::hip_uma::free_gpu_buffer(d_vp);
-    strata::hip_uma::free_gpu_buffer(d_out);
+    speedy::hip_uma::free_gpu_buffer(d_q);
+    speedy::hip_uma::free_gpu_buffer(d_sink);
+    speedy::hip_uma::free_gpu_buffer(d_slots);
+    speedy::hip_uma::free_gpu_buffer(d_pos);
+    speedy::hip_uma::free_gpu_buffer(d_pt);
+    speedy::hip_uma::free_gpu_buffer(d_kp);
+    speedy::hip_uma::free_gpu_buffer(d_vp);
+    speedy::hip_uma::free_gpu_buffer(d_out);
     return (e0 < 1e-4 && e63 < 1e-4);
 }
 
-void bench_sf4_bw(strata::hip_uma::AmdGen gen, bool is_uma) {
+void bench_sf4_bw(speedy::hip_uma::AmdGen gen, bool is_uma) {
     const int N = 2304, K = 2304;  // Exact Inkling-2-Mini w13 expert shape!
-    strata::hip_uma::GpuBuffer d_p, d_s, d_x, d_y;
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_p, static_cast<size_t>(N) * (K / 2), is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_s, static_cast<size_t>(N) * (K / 16), is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_x, static_cast<size_t>(64) * K * sizeof(half_t), is_uma));
-    INK_HCK(strata::hip_uma::alloc_gpu_buffer(d_y, static_cast<size_t>(64) * N * sizeof(float), is_uma));
+    speedy::hip_uma::GpuBuffer d_p, d_s, d_x, d_y;
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_p, static_cast<size_t>(N) * (K / 2), is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_s, static_cast<size_t>(N) * (K / 16), is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_x, static_cast<size_t>(64) * K * sizeof(half_t), is_uma));
+    INK_HCK(speedy::hip_uma::alloc_gpu_buffer(d_y, static_cast<size_t>(64) * N * sizeof(float), is_uma));
     INK_HCK(hipMemset(d_p.dev_ptr, 0x22, d_p.bytes));
     INK_HCK(hipMemset(d_s.dev_ptr, 0x38, d_s.bytes));
     INK_HCK(hipMemset(d_x.dev_ptr, 0x3C, d_x.bytes));
 
     for (int M : {1, 8, 64}) {
-        const int n_modes = (gen == strata::hip_uma::AmdGen::Rdna4 && M > 4) ? 2 : 1;
+        const int n_modes = (gen == speedy::hip_uma::AmdGen::Rdna4 && M > 4) ? 2 : 1;
         for (int mi = 0; mi < n_modes; ++mi) {
             const bool use_i8 = (mi == 1);
             for (int w = 0; w < 5; ++w)
@@ -350,10 +350,10 @@ void bench_sf4_bw(strata::hip_uma::AmdGen gen, bool is_uma) {
         }
     }
 
-    strata::hip_uma::free_gpu_buffer(d_p);
-    strata::hip_uma::free_gpu_buffer(d_s);
-    strata::hip_uma::free_gpu_buffer(d_x);
-    strata::hip_uma::free_gpu_buffer(d_y);
+    speedy::hip_uma::free_gpu_buffer(d_p);
+    speedy::hip_uma::free_gpu_buffer(d_s);
+    speedy::hip_uma::free_gpu_buffer(d_x);
+    speedy::hip_uma::free_gpu_buffer(d_y);
 }
 
 // #6736 / #6737: k1_loop_ctrl_up3 runs the three channels as unordered blocks of one launch.  On a sliding-window
@@ -440,9 +440,9 @@ bool test_loop_ctrl_up3_swa_race() {
 int main() {
     hipDeviceProp_t dp{};
     INK_HCK(hipGetDeviceProperties(&dp, 0));
-    const auto gen = strata::hip_uma::classify_amd_gen(dp.gcnArchName);
-    const bool is_uma = (dp.integrated != 0) || strata::hip_uma::is_known_amd_igpu_arch(dp.gcnArchName);
-    const auto guard = strata::hip_uma::compute_dispatch_guard(dp.gcnArchName, dp.multiProcessorCount, is_uma,
+    const auto gen = speedy::hip_uma::classify_amd_gen(dp.gcnArchName);
+    const bool is_uma = (dp.integrated != 0) || speedy::hip_uma::is_known_amd_igpu_arch(dp.gcnArchName);
+    const auto guard = speedy::hip_uma::compute_dispatch_guard(dp.gcnArchName, dp.multiProcessorCount, is_uma,
 #if defined(_WIN32)
         true
 #else
@@ -452,7 +452,7 @@ int main() {
     size_t fr = 0, tot = 0;
     INK_HCK(hipMemGetInfo(&fr, &tot));
     uint64_t ufr = fr, utot = tot;
-    strata::hip_uma::effective_uma_memory(is_uma, fr, tot, ufr, utot);
+    speedy::hip_uma::effective_uma_memory(is_uma, fr, tot, ufr, utot);
     std::printf("[ink-hip-test] %s (%s, CUs=%d, UMA=%d) carve=%.2f/%.2f GiB eff=%.2f/%.2f GiB max_chunk=%d flush=%d\n",
                 dp.name, dp.gcnArchName, dp.multiProcessorCount, is_uma ? 1 : 0,
                 fr / 1073741824.0, tot / 1073741824.0, ufr / 1073741824.0, utot / 1073741824.0,

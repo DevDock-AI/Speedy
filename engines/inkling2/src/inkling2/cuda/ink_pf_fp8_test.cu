@@ -2,7 +2,7 @@
 //
 // Build twice from the same source and compare the printed output hashes:
 //   nvcc ... ink_pf_fp8_test.cu -o pf_new                       (the register-prefetch loader)
-//   nvcc ... -DSTRATA_PF_FP8_LEGACY ink_pf_fp8_test.cu -o pf_old (the generic loader)
+//   nvcc ... -DSPEEDY_PF_FP8_LEGACY ink_pf_fp8_test.cu -o pf_old (the generic loader)
 // Run: pf_new [--reps R]     Output: one line per case with an FNV-1a hash of the output bytes and the kernel time; equal hashes = bit-identical.
 #include "ink_rtx5090_kernels.cuh"
 #include "ink_attn.cuh"
@@ -12,7 +12,7 @@
 #include <cstring>
 #include <vector>
 
-using namespace strata::ink;
+using namespace speedy::ink;
 
 static __device__ __forceinline__ uint32_t mix32(uint64_t x) {
     x += 0x9E3779B97F4A7C15ull;
@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) if (!std::strcmp(argv[i], "--reps") && i + 1 < argc) reps = std::atoi(argv[++i]);
     cudaDeviceProp prop;
     cudaGetDeviceProperties(&prop, 0);
-#ifdef STRATA_PF_FP8_LEGACY
+#ifdef SPEEDY_PF_FP8_LEGACY
     std::printf("device %s: LEGACY generic FP8 loader\n", prop.name);
 #else
     std::printf("device %s: register-prefetch FP8 loader\n", prop.name);

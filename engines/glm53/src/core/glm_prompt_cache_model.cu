@@ -118,7 +118,7 @@ bool Glm5Model::slot_load_prefix(const std::string& path, int64_t n_file, int64_
 
 std::string Glm5Model::pcache_identity() const {
     std::ostringstream id;
-    id << "strata-pcache-1";
+    id << "speedy-pcache-1";
 #ifdef MAYA_VERSION
     id << " engine=" << MAYA_VERSION;
 #endif

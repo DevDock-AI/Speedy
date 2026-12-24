@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The app and installer icon, refined from the existing Strata mark (apps/host/public/brand/strata-mark-*.svg and the current
+ * The app and installer icon, refined from the existing Speedy mark (apps/host/public/brand/speedy-mark-*.svg and the current
  * icons/icon.png): the same three rounded bars on the same dark tile, in the same colours. Nothing is redrawn. What changes is
  * how it is cut for small sizes: at 16-48 px the bars are snapped to whole pixels and made a little bolder and wider so they
  * stay crisp instead of blurring; from 64 px up the geometry is the mark's own proportions.

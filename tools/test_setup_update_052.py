@@ -40,7 +40,7 @@ class Upgrade052(unittest.TestCase):
     def old_cfg(self, **kw):
         cfg = {"exe": "x", "model_name": "qwen3.8-flash-next-unsloth-ud-iq4_xs",
                "args": ["--pack", "p", "--prefill", "auto", "--mtp", str(self.rt), "--spec", "4"],
-               "env": {"STRATA_HC_Q8": "1"}, "reasoning_budget_tokens": 16384}
+               "env": {"SPEEDY_HC_Q8": "1"}, "reasoning_budget_tokens": 16384}
         cfg.update(kw)
         return cfg
 
@@ -57,9 +57,9 @@ class Upgrade052(unittest.TestCase):
         self.assertEqual(cfg["args"][cfg["args"].index("--mtp") + 1], str(self.tuned))
         self.assertTrue((self.tuned / "draft_vocab.bin").exists())
         self.assertNotIn("reasoning_budget_tokens", cfg)        # the server default 32768, as a fresh config
-        self.assertEqual(cfg["env"]["STRATA_ROUTE_PRIOR"], "1.5")
-        self.assertEqual(cfg["env"]["STRATA_TOOLCALL_CONSTRAIN"], "1")
-        self.assertEqual(cfg["env"]["STRATA_HC_Q8"], "1")
+        self.assertEqual(cfg["env"]["SPEEDY_ROUTE_PRIOR"], "1.5")
+        self.assertEqual(cfg["env"]["SPEEDY_TOOLCALL_CONSTRAIN"], "1")
+        self.assertEqual(cfg["env"]["SPEEDY_HC_Q8"], "1")
         self.assertIn("--adapt-swaps", cfg["args"])
         self.assertEqual(cfg["args"][cfg["args"].index("--prefill") + 1], "auto:16384")
         self.assertEqual(cfg["speedy_profile"], "tuned")
@@ -75,7 +75,7 @@ class Upgrade052(unittest.TestCase):
         self.assertEqual(p.read_text(), before)
 
     def test_opt_out_kept(self):
-        for kw in ({"mtp_drafter": "stock"}, {"env": {"STRATA_MTP_DRAFTER": "stock"}}):
+        for kw in ({"mtp_drafter": "stock"}, {"env": {"SPEEDY_MTP_DRAFTER": "stock"}}):
             _, ch = self.run_up(self.old_cfg(**kw))
             self.assertEqual(self.calls, 0)
             self.assertFalse(any("drafter" in c for c in ch))
@@ -85,7 +85,7 @@ class Upgrade052(unittest.TestCase):
     def test_upstream_profile_kept(self):
         p, _ = self.run_up(self.old_cfg(speedy_profile="upstream"))
         cfg = json.loads(p.read_text())
-        self.assertNotIn("STRATA_ROUTE_PRIOR", cfg["env"])
+        self.assertNotIn("SPEEDY_ROUTE_PRIOR", cfg["env"])
         self.assertNotIn("--adapt-swaps", cfg["args"])
 
     def test_custom_budget_kept(self):
@@ -106,14 +106,14 @@ class Upgrade052(unittest.TestCase):
         self.assertFalse(any("drafter" in c for c in ch))
 
     def test_user_env_not_overwritten(self):
-        p, _ = self.run_up(self.old_cfg(env={"STRATA_ROUTE_PRIOR": "1.0"}))
-        self.assertEqual(json.loads(p.read_text())["env"]["STRATA_ROUTE_PRIOR"], "1.0")
+        p, _ = self.run_up(self.old_cfg(env={"SPEEDY_ROUTE_PRIOR": "1.0"}))
+        self.assertEqual(json.loads(p.read_text())["env"]["SPEEDY_ROUTE_PRIOR"], "1.0")
 
     def test_multi_gpu_gets_tool_env_only(self):
         p, _ = self.run_up(self.old_cfg(gpu=[0, 1]))
         cfg = json.loads(p.read_text())
-        self.assertNotIn("STRATA_ROUTE_PRIOR", cfg["env"])
-        self.assertEqual(cfg["env"]["STRATA_TOOLCALL_REPAIR"], "1")
+        self.assertNotIn("SPEEDY_ROUTE_PRIOR", cfg["env"])
+        self.assertEqual(cfg["env"]["SPEEDY_TOOLCALL_REPAIR"], "1")
 
     def test_own_path_and_deepseek_untouched(self):
         own = next(iter(setup.OWN_PATH_FAMILIES.values()))
@@ -133,7 +133,7 @@ class Upgrade052(unittest.TestCase):
         self.assertEqual(out["args"][out["args"].index("--mtp") + 1], str(self.tuned))
         self.assertEqual(len(ch), 1)                              # the drafter only: the rest stays as written
         self.assertEqual(out["reasoning_budget_tokens"], 16384)
-        self.assertEqual(out["env"], {"STRATA_HC_Q8": "1"})
+        self.assertEqual(out["env"], {"SPEEDY_HC_Q8": "1"})
         self.assertNotIn("--adapt-swaps", out["args"])
         self.assertEqual(out["args"][out["args"].index("--prefill") + 1], "auto")
 

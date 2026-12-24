@@ -1,4 +1,4 @@
-"""serve/test_default_sampling.py - 0.4.8 server-side default sampling (STRATA_DEFAULT_SAMPLING / "default_sampling").
+"""serve/test_default_sampling.py - 0.4.8 server-side default sampling (SPEEDY_DEFAULT_SAMPLING / "default_sampling").
 
 Per field: a request's own fields win, an explicit temperature 0 stays greedy (no defaulted penalty), "off" gives
 greedy for absent fields (no model-card defaults either), and the Anthropic route merges the same way.
@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from serve.frontend import ChatTemplate  # noqa: E402
-from serve.server import (DEFAULT_SAMPLING_ON, ByteTokenizer, MockEngine, Service, StrataEngine,  # noqa: E402
+from serve.server import (DEFAULT_SAMPLING_ON, ByteTokenizer, MockEngine, Service, SpeedyEngine,  # noqa: E402
                           merge_default_sampling, resolve_default_sampling, serve)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,30 +28,30 @@ class Resolve(unittest.TestCase):
         self.assertEqual(DEFAULT_SAMPLING_ON, ON)
 
     def test_env_on_off_json(self):
-        self.assertEqual(resolve_default_sampling({}, {"STRATA_DEFAULT_SAMPLING": "on"}), (ON, "env"))
-        self.assertEqual(resolve_default_sampling({"default_sampling": "on"}, {"STRATA_DEFAULT_SAMPLING": "off"}),
+        self.assertEqual(resolve_default_sampling({}, {"SPEEDY_DEFAULT_SAMPLING": "on"}), (ON, "env"))
+        self.assertEqual(resolve_default_sampling({"default_sampling": "on"}, {"SPEEDY_DEFAULT_SAMPLING": "off"}),
                          ({}, "off"))
-        self.assertEqual(resolve_default_sampling({}, {"STRATA_DEFAULT_SAMPLING": '{"temperature": 0.5, "top_k": 10}'}),
+        self.assertEqual(resolve_default_sampling({}, {"SPEEDY_DEFAULT_SAMPLING": '{"temperature": 0.5, "top_k": 10}'}),
                          ({"temperature": 0.5, "top_k": 10}, "env"))
         with self.assertRaises(SystemExit):
-            resolve_default_sampling({}, {"STRATA_DEFAULT_SAMPLING": "{bad"})
+            resolve_default_sampling({}, {"SPEEDY_DEFAULT_SAMPLING": "{bad"})
         with self.assertRaises(SystemExit):
-            resolve_default_sampling({}, {"STRATA_DEFAULT_SAMPLING": '{"temprature": 0.5}'})
+            resolve_default_sampling({}, {"SPEEDY_DEFAULT_SAMPLING": '{"temprature": 0.5}'})
         with self.assertRaises(SystemExit):
-            resolve_default_sampling({}, {"STRATA_DEFAULT_SAMPLING": '{"top_k": 500}'})
+            resolve_default_sampling({}, {"SPEEDY_DEFAULT_SAMPLING": '{"top_k": 500}'})
 
     def test_config_key_and_legacy_block(self):
         self.assertEqual(resolve_default_sampling({"default_sampling": "on"}, {}), (ON, "config"))
         self.assertEqual(resolve_default_sampling({"default_sampling": False}, {}), ({}, "off"))
         self.assertEqual(resolve_default_sampling({}, {}), ({}, "none"))
-        legacy = {"sampling": {"temperature": 0.6, "strata_tune": {"pcie_frac": 0.5}}}
+        legacy = {"sampling": {"temperature": 0.6, "speedy_tune": {"pcie_frac": 0.5}}}
         self.assertEqual(resolve_default_sampling(legacy, {}),
-                         ({"temperature": 0.6, "strata_tune": {"pcie_frac": 0.5}}, "sampling"))
+                         ({"temperature": 0.6, "speedy_tune": {"pcie_frac": 0.5}}, "sampling"))
         # default_sampling replaces the block's sampling fields but keeps its other keys
         self.assertEqual(resolve_default_sampling({**legacy, "default_sampling": "on"}, {}),
-                         ({"strata_tune": {"pcie_frac": 0.5}, **ON}, "config"))
+                         ({"speedy_tune": {"pcie_frac": 0.5}, **ON}, "config"))
         self.assertEqual(resolve_default_sampling({**legacy, "default_sampling": "off"}, {}),
-                         ({"strata_tune": {"pcie_frac": 0.5}}, "off"))
+                         ({"speedy_tune": {"pcie_frac": 0.5}}, "off"))
 
     def test_merge_field_by_field(self):
         self.assertEqual(merge_default_sampling(ON, {}), ON)
@@ -100,7 +100,7 @@ class Routes(unittest.TestCase):
         req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=10).read()
-        return StrataEngine.sampling_keys(self.engine.sampling)
+        return SpeedyEngine.sampling_keys(self.engine.sampling)
 
     def chat(self, **body):
         return self.post("/v1/chat/completions",

@@ -1,4 +1,4 @@
-"""Qwen4-35B-A3B's chat template (the GGUF's own, serve/fixtures/qwen4_chat_template.jinja) in serve/ (from Strata #7782):
+"""Qwen4-35B-A3B's chat template (the GGUF's own, serve/fixtures/qwen4_chat_template.jinja) in serve/ (from Speedy #7782):
 detection, effort mapping ("Reasoning effort is set to X.", default high), the same XML tool calls as Signal, and
 Signal's template unchanged."""
 from __future__ import annotations

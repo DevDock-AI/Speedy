@@ -1,7 +1,7 @@
-"""Pictures for DeepSeek-V4.1-Flash through the engine's OWN vision tower (strata-dsv41 --vision on, the default).
+"""Pictures for DeepSeek-V4.1-Flash through the engine's OWN vision tower (speedy-dsv41 --vision on, the default).
 
-The Qwen engines get pictures from a separate reader process (strata-vision): it turns a picture into embeddings and the server writes
-those into the file a `GENI` line names.  strata-dsv41 carries its own 319 MiB tower, so the server only has to
+The Qwen engines get pictures from a separate reader process (speedy-vision): it turns a picture into embeddings and the server writes
+those into the file a `GENI` line names.  speedy-dsv41 carries its own 319 MiB tower, so the server only has to
   1. decode each picture to RGB and bring it to a size the tower takes (both sides a multiple of 42 = patch 14 x merge 3, at most
      `vision.max_image_tokens` image tokens, at least `vision.min_pixels` pixels),
   2. put one run of image tokens into the prompt where the template wrote its single `<｜deepseek_image｜>` placeholder: the run is
@@ -136,7 +136,7 @@ class DsPictures:
         try:
             from PIL import Image, ImageOps
         except ImportError:
-            raise ValueError("DeepSeek reads pictures with Pillow, which is not installed here (python -m pip install pillow)") from None
+            raise ValueError("this model reads pictures with Pillow, which is not installed here (python -m pip install pillow)") from None
         try:
             im = Image.open(io.BytesIO(data))
             im.load()
@@ -167,6 +167,10 @@ class DsPictures:
             data = Vision.load(source)
         self.prepare(data)
 
+    def run(self, width: int, height: int) -> list[int]:
+        """The ids one picture takes in the prompt."""
+        return [self.image_token] * span_length(width, height, self.patch, self.merge)
+
     def build(self, ids: list[int], pictures: list[bytes]) -> tuple[list[int], str]:
         """The prompt ids with each placeholder expanded to its picture's span, and the path of the DSI1 file for the GENI line.
         `pictures`: the bytes of every image of the request, in prompt order."""
@@ -180,11 +184,11 @@ class DsPictures:
             w, h, rgb = self.prepare(data)
             out += ids[last:pos]
             entries.append((len(out), w, h, rgb))
-            out += [self.image_token] * span_length(w, h, self.patch, self.merge)
+            out += self.run(w, h)
             last = pos + 1
         out += ids[last:]
         self.dir.mkdir(parents=True, exist_ok=True)
-        fd, path = tempfile.mkstemp(prefix="strata-ds-pics-", suffix=".dsi", dir=str(self.dir))
+        fd, path = tempfile.mkstemp(prefix="speedy-ds-pics-", suffix=".dsi", dir=str(self.dir))
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(b"DSI1" + struct.pack("<i", len(entries)))

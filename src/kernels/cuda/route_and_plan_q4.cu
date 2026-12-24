@@ -4,8 +4,8 @@
 // Compiled with --use_fast_math like native_router.cu: the fused router must give the same ids and the same weight bits as
 // native_router_topk_logits (route_topk_logits), whose expf / divide / compares are the fast-math ftz forms.  In
 // verify_kernels.cu (IEEE expf and divide) the weights were off by an ulp and q4_opt_parity failed for every row count.
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/core/q4_opt.hpp"
+#include "speedy/kernels/verify_kernels.hpp"
+#include "speedy/core/q4_opt.hpp"
 
 #include <cuda_runtime.h>
 
@@ -13,14 +13,14 @@
 #include <cstdio>
 #include <cstdlib>
 
-#if defined(STRATA_Q4_OPT) && !defined(__HIPCC__)
-namespace strata::kernels {
+#if defined(SPEEDY_Q4_OPT) && !defined(__HIPCC__)
+namespace speedy::kernels {
 namespace {
 void check(const char* what) {
     const cudaError_t e = cudaGetLastError();
     if (e != cudaSuccess) { std::fprintf(stderr, "%s: %s\n", what, cudaGetErrorString(e)); std::exit(1); }
 }
-// ---- qwen4-opt (alesha-pro/Strata 0d42d69f1a): the 256 x 8 router fused with the all-resident expert plan.  Qwen4-35B only; CUDA only (the match-any kernels need sm_70+).
+// ---- qwen4-opt (alesha-pro/Speedy 0d42d69f1a): the 256 x 8 router fused with the all-resident expert plan.  Qwen4-35B only; CUDA only (the match-any kernels need sm_70+).
 __device__ __forceinline__ int32_t topk_256x8_warp(const float* __restrict__ logits,
                                                     int32_t* __restrict__ ids,
                                                     float* __restrict__ weights) {
@@ -286,7 +286,7 @@ __global__ void __launch_bounds__(256) route_and_plan_256x8_m8_kernel(
 }
 }  // namespace
 bool route_and_plan_256x8_supported() {
-    if (!strata::core::q4_opt_enabled()) return false;
+    if (!speedy::core::q4_opt_enabled()) return false;
     int dev = 0, major = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) return false;
     if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) != cudaSuccess) return false;
@@ -308,5 +308,5 @@ void route_and_plan_256x8(const float* logits, int32_t* ids, float* weights, int
     }
     check("route_and_plan_256x8");
 }
-}  // namespace strata::kernels
+}  // namespace speedy::kernels
 #endif

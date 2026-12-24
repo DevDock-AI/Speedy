@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2023-2026 The ggml authors
 // Copyright (c) 2026 Harin Mani Karri
-// Copyright (c) 2026 Strata Contributors
+// Copyright (c) 2026 Speedy Contributors
 //
-// engine/src/inkling2/ink_cold_store.hpp - 3-Tier NVMe Streaming ColdStore for `strata-inkling`
+// engine/src/inkling2/ink_cold_store.hpp - 3-Tier NVMe Streaming ColdStore for `speedy-inkling`
 // Unlocks first-class `GPU + SSD` Only (bounded 1-2 GiB pinned DMA ring, 0 OS swap) and
 // `CPU + SSD` Only (bounded RAM LRU + O_DIRECT/FILE_FLAG_NO_BUFFERING + proj_ready[3] overlap).
 
 #pragma once
 
-#include "strata/core/moe_wave_plan.hpp"
-#include "strata/core/ssd_stream_scheduler.hpp"
-#include "strata/platform/direct_file.hpp"
+#include "speedy/core/moe_wave_plan.hpp"
+#include "speedy/core/ssd_stream_scheduler.hpp"
+#include "speedy/platform/direct_file.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -52,7 +52,7 @@ struct InkColdExpertDesc {
 };
 
 /// Bounded LRU + 2-Priority Late-Binding Chunked O_DIRECT / FILE_FLAG_NO_BUFFERING ColdStore
-/// for `strata-inkling` CPU, CUDA, and HIP backends.
+/// for `speedy-inkling` CPU, CUDA, and HIP backends.
 class InkColdStore {
 public:
     using AllocFn = std::function<uint8_t*(size_t bytes)>;
@@ -70,12 +70,12 @@ public:
             const char* e = std::getenv(k);
             return e && (e[0] == '1' || e[0] == 't' || e[0] == 'T');
         };
-        return on("STRATA_INK_COLD_16K") || on("STRATA_INK_ELASTIC_1M");
+        return on("SPEEDY_INK_COLD_16K") || on("SPEEDY_INK_ELASTIC_1M");
     }
 
-    /// Open `strata_path` for unbuffered NVMe streaming into a bounded LRU cache of `budget_bytes`.
+    /// Open `speedy_path` for unbuffered NVMe streaming into a bounded LRU cache of `budget_bytes`.
     /// Pass custom `alloc_fn`/`free_fn` (e.g., `cudaHostAlloc` / `cudaFreeHost`) for pinned GPU DMA rings.
-    bool open(const std::string& strata_path,
+    bool open(const std::string& speedy_path,
               std::vector<InkColdExpertDesc> descs,
               size_t max_expert_bytes,
               size_t budget_bytes,
@@ -94,7 +94,7 @@ public:
 
 #ifdef _WIN32
         DWORD flags = FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED | FILE_FLAG_RANDOM_ACCESS | FILE_FLAG_NO_BUFFERING;
-        h_ = CreateFileA(strata_path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+        h_ = CreateFileA(speedy_path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                          OPEN_EXISTING, flags, nullptr);
         if (h_ != INVALID_HANDLE_VALUE) {
             direct_ = true;
@@ -103,7 +103,7 @@ public:
                 const size_t phys = fsi.PhysicalBytesPerSectorForPerformance
                     ? static_cast<size_t>(fsi.PhysicalBytesPerSectorForPerformance)
                     : static_cast<size_t>(fsi.LogicalBytesPerSector);
-                sector_align_ = strata::platform::round_up_sector_alignment(phys);
+                sector_align_ = speedy::platform::round_up_sector_alignment(phys);
             }
             if (cold_16k_enabled() && sector_align_ < 16384u) {
                 sector_align_ = 16384u;
@@ -111,16 +111,16 @@ public:
         } else {
             direct_ = false;
             flags = FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED | FILE_FLAG_RANDOM_ACCESS;
-            h_ = CreateFileA(strata_path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+            h_ = CreateFileA(speedy_path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                              OPEN_EXISTING, flags, nullptr);
             if (h_ == INVALID_HANDLE_VALUE) {
-                err = "InkColdStore: cannot open " + strata_path;
+                err = "InkColdStore: cannot open " + speedy_path;
                 return false;
             }
         }
 #else
 #if defined(O_DIRECT)
-        fd_ = ::open(strata_path.c_str(), O_RDONLY | O_DIRECT);
+        fd_ = ::open(speedy_path.c_str(), O_RDONLY | O_DIRECT);
 #else
         fd_ = -1;
 #endif
@@ -130,9 +130,9 @@ public:
             sector_align_ = cold_16k_enabled() ? 16384u : 4096u;
         } else {
             direct_ = false;
-            fd_ = ::open(strata_path.c_str(), O_RDONLY);
+            fd_ = ::open(speedy_path.c_str(), O_RDONLY);
             if (fd_ < 0) {
-                err = "InkColdStore: cannot open " + strata_path;
+                err = "InkColdStore: cannot open " + speedy_path;
                 return false;
             }
 #if defined(__APPLE__) && defined(F_NOCACHE)
@@ -191,10 +191,10 @@ public:
             if (probe < 0 && errno == EINVAL) {
                 ::close(fd_);
                 direct_ = false;
-                fd_ = ::open(strata_path.c_str(), O_RDONLY);
+                fd_ = ::open(speedy_path.c_str(), O_RDONLY);
                 if (fd_ < 0) {
                     close();
-                    err = "InkColdStore: fallback open failed for " + strata_path;
+                    err = "InkColdStore: fallback open failed for " + speedy_path;
                     return false;
                 }
             }
@@ -208,10 +208,10 @@ public:
             [this](int /*file_idx*/, uint64_t off, uint8_t* dst, size_t len) -> bool {
                 return read_raw(off, dst, len);
             },
-            [this](const strata::core::StreamExpertReq& req, int& out_slot, uint8_t*& out_dst) -> bool {
+            [this](const speedy::core::StreamExpertReq& req, int& out_slot, uint8_t*& out_dst) -> bool {
                 return bind_prefetch_slot(req.key, out_slot, out_dst);
             },
-            [this](const strata::core::StreamExpertReq& req, bool ok, bool /*was_pf*/) {
+            [this](const speedy::core::StreamExpertReq& req, bool ok, bool /*was_pf*/) {
                 if (req.slot >= 0 && req.slot < n_slots_) {
                     std::lock_guard<std::mutex> lk(mu_);
                     auto& sl = slots_[static_cast<size_t>(req.slot)];
@@ -338,7 +338,7 @@ public:
         if (need_io) {
             uint8_t* base = pool_ + static_cast<size_t>(slot) * slot_stride_;
             const size_t dn_split = (d.dn_off > 0 && d.dn_off < d.body_bytes) ? (head_pad + d.dn_off) : 0;
-            auto req = strata::core::StreamExpertReq::make_contiguous_split(
+            auto req = speedy::core::StreamExpertReq::make_contiguous_split(
                 key, layer, gen, slot, base, 0, aligned_off, read_len, dn_split, align);
             sched_.enqueue_demand(std::move(req));
         }
@@ -392,7 +392,7 @@ public:
         const size_t head_pad = static_cast<size_t>(d.file_off - aligned_off);
         const size_t read_len = ((head_pad + d.body_bytes + align - 1u) / align) * align;
         const size_t dn_split = (d.dn_off > 0 && d.dn_off < d.body_bytes) ? (head_pad + d.dn_off) : 0;
-        auto req = strata::core::StreamExpertReq::make_contiguous_split(
+        auto req = speedy::core::StreamExpertReq::make_contiguous_split(
             key, layer, gen, -1, nullptr, 0, aligned_off, read_len, dn_split, align);
         sched_.enqueue_prefetch(std::move(req));
     }
@@ -458,7 +458,7 @@ public:
     uint64_t hits()   const noexcept { return hits_.load(std::memory_order_relaxed); }
     uint64_t misses() const noexcept { return misses_.load(std::memory_order_relaxed); }
     uint64_t bytes_read() const noexcept { return sched_.stats().bytes_read; }
-    strata::core::SsdSchedulerStats scheduler_stats() const { return sched_.stats(); }
+    speedy::core::SsdSchedulerStats scheduler_stats() const { return sched_.stats(); }
 
 private:
     struct Slot {
@@ -588,8 +588,8 @@ private:
     std::vector<Slot> slots_;
     std::unordered_map<int, int> where_;
     uint64_t tick_ = 0;
-    strata::core::TwoPriorityExpertScheduler sched_;
-    strata::core::IdlePreloader idle_;
+    speedy::core::TwoPriorityExpertScheduler sched_;
+    speedy::core::IdlePreloader idle_;
     std::vector<int> idle_keys_;
     std::atomic<size_t> idle_cursor_{0};
     std::atomic<uint64_t> hits_{0};

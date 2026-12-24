@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import models
+from speedy_control import models
 
 
 class DotInModelId(unittest.TestCase):
@@ -19,7 +19,7 @@ class DotInModelId(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / "strata-deepseek-v4.1-flash-ist-das-2.00bpw.json").write_text(json.dumps(
-                {"exe": "/x/strata-dsv41", "tokenizer": str(folder), "args": ["--max-context", "8192"], "model_name": "deepseek-v4.1-flash"}))
+                {"exe": "/x/speedy-dsv41", "tokenizer": str(folder), "args": ["--max-context", "8192"], "model_name": "deepseek-v4.1-flash"}))
             listed = models.list_installed(str(folder))
             self.assertEqual([m["id"] for m in listed["models"]], ["deepseek-v4.1-flash-ist-das-2.00bpw"])
 

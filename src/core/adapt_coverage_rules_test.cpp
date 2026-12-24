@@ -1,5 +1,5 @@
-// src/core/adapt_coverage_rules_test.cpp - the mid-coverage adaptive defaults: on for CUDA, off for HIP, STRATA_ADAPT_MID=1/0 forces; no GPU needed.
-#include "strata/core/adapt_coverage_rules.hpp"
+// src/core/adapt_coverage_rules_test.cpp - the mid-coverage adaptive defaults: on for CUDA, off for HIP, SPEEDY_ADAPT_MID=1/0 forces; no GPU needed.
+#include "speedy/core/adapt_coverage_rules.hpp"
 
 #include <cstdio>
 #include <initializer_list>
@@ -8,13 +8,13 @@ static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 
 int main() {
-    using namespace strata::core;
-#if defined(STRATA_USE_HIP)
+    using namespace speedy::core;
+#if defined(SPEEDY_USE_HIP)
     CHECK(!adapt_mid_default_on());
 #else
     CHECK(adapt_mid_default_on());
 #endif
-    // HIP default (off): the 0.1.65 values (every 4, 96 swaps, decay 0.70) stay in every band unless STRATA_ADAPT_MID=1
+    // HIP default (off): the 0.1.65 values (every 4, 96 swaps, decay 0.70) stay in every band unless SPEEDY_ADAPT_MID=1
     for (const double cov : {0.05, 0.15, 0.188, 0.325, 0.468, 0.65, 0.9}) {
         CHECK(!adapt_mid_coverage_applies(cov, nullptr, false));
         CHECK(!adapt_mid_coverage_applies(cov, "", false));
@@ -27,7 +27,7 @@ int main() {
     CHECK(adapt_mid_coverage_applies(0.325, "1", false));
     CHECK(adapt_mid_coverage_applies(0.468, "1", false));
     CHECK(adapt_mid_coverage_applies(0.65, "1", false));
-    // CUDA default (on): the band 15%..65%, both ends included, nothing outside; STRATA_ADAPT_MID=0 turns it off
+    // CUDA default (on): the band 15%..65%, both ends included, nothing outside; SPEEDY_ADAPT_MID=0 turns it off
     CHECK(adapt_mid_coverage_applies(0.15, nullptr, true));
     CHECK(adapt_mid_coverage_applies(0.30, nullptr, true));
     CHECK(adapt_mid_coverage_applies(0.65, "", true));

@@ -1,4 +1,4 @@
-"""setup.dsv41_prefill_chunk_args: the 8,192-token prompt chunk Strata writes for a unified-memory Ryzen AI Max (Strix Halo) PC.
+"""setup.dsv41_prefill_chunk_args: the 8,192-token prompt chunk Speedy writes for a unified-memory Ryzen AI Max (Strix Halo) PC.
 
 Measured on the 128 GB box (2.00 bpw, engine 0.1.51, 2026-10-25): 4K prompt 78.7 -> 87.2 tok/s, 8K 108.9 -> 125.1, 32K 155.2 ->
 176.9, decode unchanged (16.53 -> 16.59).  The engine's own 1,024-token rule was calibrated on cards that hold most of the experts;
@@ -36,7 +36,7 @@ class StrixChunkArgs(unittest.TestCase):
         self.assertEqual(setup.dsv41_prefill_chunk_args([], 128.0), [])
 
     def test_the_escape_hatch_turns_it_off(self):
-        with mock.patch.dict(os.environ, {"STRATA_DSV41_NO_BIG_CHUNK": "1"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_DSV41_NO_BIG_CHUNK": "1"}):
             self.assertEqual(setup.dsv41_prefill_chunk_args(HALO, 63.6), [])
 
 

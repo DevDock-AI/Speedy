@@ -3,7 +3,7 @@
 // The weights are spread over a buffer far bigger than the caches (default 512 MiB), so cold-expert memory traffic is included.
 //   sk_tier_bench [MiB] [reps]
 #include "sk_tiers.hpp"
-#include "strata/quant/isa.hpp"
+#include "speedy/quant/isa.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -12,7 +12,7 @@
 #include <cstring>
 #include <vector>
 
-using namespace strata::quant::sk;
+using namespace speedy::quant::sk;
 
 namespace {
 
@@ -35,7 +35,7 @@ double best_of(int reps, F&& f) {
 int main(int argc, char** argv) {
     const size_t mib = argc > 1 ? (size_t)std::atoi(argv[1]) : 512;
     const int reps = argc > 2 ? std::atoi(argv[2]) : 3;
-    const auto& c = strata::quant::caps();
+    const auto& c = speedy::quant::caps();
     const bool has2 = c.avx2, has5 = c.avx512 && c.avx512_vnni;
     std::printf("sk_tier_bench: avx2 %s, avx512+vnni %s, buffer %zu MiB, best of %d, dispatcher '%s'\n", has2 ? "yes" : "no", has5 ? "yes" : "no", mib, reps, active_sk_isa());
     std::vector<uint8_t> buf(mib << 20);

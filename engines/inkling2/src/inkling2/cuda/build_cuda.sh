@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# engine/src/inkling2/cuda/build_cuda.sh - Build strata-inkling-cuda & ink_kernel_test for sm_70..sm_121a
+# engine/src/inkling2/cuda/build_cuda.sh - Build speedy-inkling-cuda & ink_kernel_test for sm_70..sm_121a
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -63,13 +63,13 @@ done
 echo "== Compiling ink_moe_fp4_sm120.cu ($SM120A_FLAGS) =="
 $NVCC $COMMON_FLAGS $SM120A_FLAGS $INC -c "$SCRIPT_DIR/ink_moe_fp4_sm120.cu" -o "$OUT_DIR/ink_moe_fp4_sm120.o"
 
-echo "== Compiling strata_reader.cpp =="
-g++ -O3 -std=c++20 -fPIC $INC -c "$REPO_ROOT/engine/src/artifact/strata_reader.cpp" -o "$OUT_DIR/strata_reader.o"
+echo "== Compiling speedy_reader.cpp =="
+g++ -O3 -std=c++20 -fPIC $INC -c "$REPO_ROOT/engine/src/artifact/speedy_reader.cpp" -o "$OUT_DIR/speedy_reader.o"
 
 echo "== Building ink_kernel_test ($PORTABLE_FLAGS) =="
 $NVCC $COMMON_FLAGS $PORTABLE_FLAGS $INC "$SCRIPT_DIR/ink_kernel_test.cu" "$OUT_DIR/ink_moe_fp4_sm120.o" -lcublas -o "$OUT_DIR/ink_kernel_test"
 
-echo "== Building strata-inkling-cuda ($PORTABLE_FLAGS) =="
-$NVCC $COMMON_FLAGS $PORTABLE_FLAGS $INC "$SCRIPT_DIR/ink_cuda_main.cu" "$OUT_DIR/ink_moe_fp4_sm120.o" "$OUT_DIR/strata_reader.o" $ZSTD_OBJS -lcublas -o "$OUT_DIR/strata-inkling-cuda"
+echo "== Building speedy-inkling-cuda ($PORTABLE_FLAGS) =="
+$NVCC $COMMON_FLAGS $PORTABLE_FLAGS $INC "$SCRIPT_DIR/ink_cuda_main.cu" "$OUT_DIR/ink_moe_fp4_sm120.o" "$OUT_DIR/speedy_reader.o" $ZSTD_OBJS -lcublas -o "$OUT_DIR/speedy-inkling-cuda"
 
-ls -lh "$OUT_DIR/ink_kernel_test" "$OUT_DIR/strata-inkling-cuda"
+ls -lh "$OUT_DIR/ink_kernel_test" "$OUT_DIR/speedy-inkling-cuda"

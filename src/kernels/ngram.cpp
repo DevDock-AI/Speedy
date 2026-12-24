@@ -1,13 +1,13 @@
 // src/kernels/ngram.cpp - P2.S4: the PLE n-gram hash and the IQ4_NL table read.
 //
-// See include/strata/kernels/ngram.hpp for the semantics, the rival readings, and the note on MADV_RANDOM.
-#include "strata/kernels/ngram.hpp"
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/artifact/dequant.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/ngram/ple_reader.hpp"
-#include "strata/platform/memory.hpp"
-#include "strata/platform/touch.hpp"
+// See include/speedy/kernels/ngram.hpp for the semantics, the rival readings, and the note on MADV_RANDOM.
+#include "speedy/kernels/ngram.hpp"
+#include "speedy/artifact/gguf_reader.hpp"
+#include "speedy/artifact/dequant.hpp"
+#include "speedy/kernels/f16_bits.hpp"
+#include "speedy/ngram/ple_reader.hpp"
+#include "speedy/platform/memory.hpp"
+#include "speedy/platform/touch.hpp"
 
 #include <cerrno>
 #include <cmath>
@@ -34,7 +34,7 @@
 #include <windows.h>
 #endif
 
-namespace strata::kernels {
+namespace speedy::kernels {
 
 namespace {
 /// The A/B arm.  Host-token-path only, so it needs no atomics; see the note on `ple_prefetch_enable`.
@@ -185,13 +185,13 @@ void dequant_nvfp4(const uint8_t* row, float scale, float* out160) { nvfp4_row_d
 
 const PleFormatInfo kPleFormats[] = {
     {PleFormat::IQ4_NL, "IQ4_NL", "IQ4_NL", PLE_ROW_BYTES, false, dequant_iq4_nl},
-    {PleFormat::Q5_0, "Q5_0", "Q5_0", (PLE_HEAD_DIM / 32) * 22, false, dequant_blocks<strata::dequantize_q5_0, 22>},
+    {PleFormat::Q5_0, "Q5_0", "Q5_0", (PLE_HEAD_DIM / 32) * 22, false, dequant_blocks<speedy::dequantize_q5_0, 22>},
     {PleFormat::F8_E4M3, "F8_E4M3", "I8", PLE_ROW_BYTES_FP8, true, dequant_fp8},
     // Ordinary GGUFs ship the table in other types: Unsloth's UD-Q6_K_XL and Swift-1.5 Q4_K_L as Q8_0, a Q5_K_M finetune as Q5_1
-    {PleFormat::Q5_1, "Q5_1", "Q5_1", PLE_ROW_BYTES_Q5_1, false, dequant_blocks<strata::dequantize_q5_1, 24>},
-    {PleFormat::Q8_0, "Q8_0", "Q8_0", PLE_ROW_BYTES_Q8_0, false, dequant_blocks<strata::dequantize_q8_0, 34>},
+    {PleFormat::Q5_1, "Q5_1", "Q5_1", PLE_ROW_BYTES_Q5_1, false, dequant_blocks<speedy::dequantize_q5_1, 24>},
+    {PleFormat::Q8_0, "Q8_0", "Q8_0", PLE_ROW_BYTES_Q8_0, false, dequant_blocks<speedy::dequantize_q8_0, 34>},
     // Q4_0 (plain llama-quantize Q4_0 files, #599): 90-byte rows like IQ4_NL (18-byte blocks), a linear 4-bit grid
-    {PleFormat::Q4_0, "Q4_0", "Q4_0", PLE_ROW_BYTES, false, dequant_blocks<strata::dequantize_q4_0, 18>},
+    {PleFormat::Q4_0, "Q4_0", "Q4_0", PLE_ROW_BYTES, false, dequant_blocks<speedy::dequantize_q4_0, 18>},
     // BF16 (#586): the checkpoint's own table at full precision, 320-byte rows; self-describing, so no scale and no
     // metadata to trust (tools/ple_fp8_pack.py writes the FP8 form of the same table)
     {PleFormat::BF16, "BF16", "BF16", PLE_ROW_BYTES_BF16, false, dequant_bf16},
@@ -231,8 +231,8 @@ struct PleTable::Impl {
     // Direct mode (plan v0.3 P2): the mapping above is released after the header parse and every row comes
     // from an unbuffered SSD read into `raw`.
     PleIo mode = PleIo::Mmap;
-    strata::ngram::PleReader reader;
-    strata::ngram::PleReader::Ticket ticket;
+    speedy::ngram::PleReader reader;
+    speedy::ngram::PleReader::Ticket ticket;
     bool pending = false;
     bool locked = false;
     // the table is shared by the prompt path and the decode windows; they can use it at once (one on a worker thread)
@@ -241,19 +241,19 @@ struct PleTable::Impl {
     uint8_t raw[PLE_N_HEADS * PLE_ROW_BYTES_MAX] = {};
     static constexpr size_t kMaxPrefetch = 16;
     size_t n_prefetch = 0;
-    strata::ngram::PleReader::Ticket prefetch_tickets[kMaxPrefetch] = {};
+    speedy::ngram::PleReader::Ticket prefetch_tickets[kMaxPrefetch] = {};
     uint32_t prefetch_keys[kMaxPrefetch][PLE_N_HEADS] = {};
     uint8_t prefetch_raw[kMaxPrefetch][PLE_N_HEADS * PLE_ROW_BYTES_MAX] = {};
     float scale = 1.0f;               // the FP8 table's one scale
     uint32_t rb = PLE_ROW_BYTES;      // bytes per row
     void decode(const uint8_t* row, float* out160) const { fmt->dequant(row, scale, out160); }
-    // STRATA_PLE_CHECK=1 (a diagnostic for #3602, off by default): the file and the table's offset, to re-read a row whose decoded
+    // SPEEDY_PLE_CHECK=1 (a diagnostic for #3602, off by default): the file and the table's offset, to re-read a row whose decoded
     // values are not plausible and compare the bytes the direct reader delivered with the file's own
     std::string path;
     uint64_t table_offset = 0;
     mutable int check_reports = 0;
     static bool check_on() {
-        static const bool on = [] { const char* v = std::getenv("STRATA_PLE_CHECK"); return v != nullptr && std::atoi(v) != 0; }();
+        static const bool on = [] { const char* v = std::getenv("SPEEDY_PLE_CHECK"); return v != nullptr && std::atoi(v) != 0; }();
         return on;
     }
     /// One decoded row (`out160`, from `raw`): when a value is not finite or beyond 1e5 (a real PLE value is orders smaller; the
@@ -276,7 +276,7 @@ struct PleTable::Impl {
                 read = (uint32_t) f.gcount() == rb;
             }
         }
-        std::fprintf(stderr, "strata ple check: %s: row %u (file offset %llu, page offset %llu): value %d of 160 decodes to %g", where,
+        std::fprintf(stderr, "speedy ple check: %s: row %u (file offset %llu, page offset %llu): value %d of 160 decodes to %g", where,
                      row, (unsigned long long) at, (unsigned long long) (at % 4096), bad, (double) out160[bad]);
         if (!read) {
             std::fprintf(stderr, "; the file could not be re-read\n");
@@ -418,20 +418,20 @@ bool PleTable::open(const std::string& gguf_path, std::string& err, const PleIoO
         MEMORYSTATUSEX ms;
         ms.dwLength = sizeof(ms);
         if (GlobalMemoryStatusEx(&ms) && need > ms.ullTotalPhys / 2)
-            std::fprintf(stderr, "strata: warning: --ple-io ram locks %.1f GiB, more than half of this PC's %.1f GiB of RAM\n",
+            std::fprintf(stderr, "speedy: warning: --ple-io ram locks %.1f GiB, more than half of this PC's %.1f GiB of RAM\n",
                          (double) need / (1ull << 30), (double) ms.ullTotalPhys / (1ull << 30));
-        // STRATA_PLE_PAR_TOUCH (default on since 0.7.0; =0 turns it off): fault the table in with several threads before VirtualLock, as the POSIX
+        // SPEEDY_PLE_PAR_TOUCH (default on since 0.7.0; =0 turns it off): fault the table in with several threads before VirtualLock, as the POSIX
         // path does (VirtualLock alone brings it in one page at a time from one thread; llamAmpere v0.8.0.6 PLERAM idea)
-        if (const char* pt = std::getenv("STRATA_PLE_PAR_TOUCH"); pt == nullptr || pt[0] != '0')
-            (void) strata::platform::touch_pages_parallel(impl_->data, need);
-        const strata::platform::LockResult lr =
-            strata::platform::lock_resident((void*) impl_->data, need);
+        if (const char* pt = std::getenv("SPEEDY_PLE_PAR_TOUCH"); pt == nullptr || pt[0] != '0')
+            (void) speedy::platform::touch_pages_parallel(impl_->data, need);
+        const speedy::platform::LockResult lr =
+            speedy::platform::lock_resident((void*) impl_->data, need);
         if (lr.ok && lr.locked_bytes >= need) {
             impl_->locked = true;
         } else {
             // a partial lock is not a lock: the unlocked rest would fault on the token path, so give it back
-            if (lr.locked_bytes > 0) strata::platform::unlock_resident((void*) impl_->data, lr.locked_bytes);
-            std::fprintf(stderr, "strata: PLE table lock failed (%s): touching its pages instead\n",
+            if (lr.locked_bytes > 0) speedy::platform::unlock_resident((void*) impl_->data, lr.locked_bytes);
+            std::fprintf(stderr, "speedy: PLE table lock failed (%s): touching its pages instead\n",
                          lr.note.c_str());
             volatile uint8_t sink = 0;
             for (uint64_t off = 0; off < need; off += 4096) sink = sink + impl_->data[off];
@@ -471,7 +471,7 @@ bool PleTable::open(const std::string& gguf_path, std::string& err, const PleIoO
             struct rlimit up = rl;
             up.rlim_cur = want;
             if (setrlimit(RLIMIT_MEMLOCK, &up) == 0)
-                std::fprintf(stderr, "strata: the memory this program may lock was %llu MiB; raised to %llu MiB for the PLE table\n",
+                std::fprintf(stderr, "speedy: the memory this program may lock was %llu MiB; raised to %llu MiB for the PLE table\n",
                              (unsigned long long) (rl.rlim_cur >> 20), (unsigned long long) (want >> 20));
         }
         if (mlock((const void*) a0, a1 - a0) == 0) {
@@ -480,12 +480,12 @@ bool PleTable::open(const std::string& gguf_path, std::string& err, const PleIoO
             const int why = errno;
             struct rlimit now {};
             if (getrlimit(RLIMIT_MEMLOCK, &now) == 0 && now.rlim_cur != RLIM_INFINITY && (uint64_t) now.rlim_cur < a1 - a0)
-                std::fprintf(stderr, "strata: the PLE table (%.1f GiB) was not locked in RAM: this program may lock only %.1f GiB "
+                std::fprintf(stderr, "speedy: the PLE table (%.1f GiB) was not locked in RAM: this program may lock only %.1f GiB "
                                      "(RLIMIT_MEMLOCK). It still works, with the table's pages faulted in but reclaimable; the lock was measured "
                                      "up to 6%% faster in decode (#4671). In a systemd service set LimitMEMLOCK=infinity, elsewhere run `ulimit -l unlimited`\n",
                              (double) (a1 - a0) / (1ull << 30), (double) now.rlim_cur / (1ull << 30));
             else
-                std::fprintf(stderr, "strata: PLE table mlock failed (%s; raise `ulimit -l`): its pages stay faulted in "
+                std::fprintf(stderr, "speedy: PLE table mlock failed (%s; raise `ulimit -l`): its pages stay faulted in "
                                      "but may be reclaimed\n", std::strerror(why));
         }
 #endif
@@ -549,7 +549,7 @@ bool PleTable::locked() const { return impl_->locked; }
 bool PleTable::unlock() {
     std::lock_guard<std::recursive_mutex> lk(impl_->mu);
     if (!impl_->locked || impl_->data == nullptr) return false;
-    strata::platform::unlock_resident((void*) impl_->data, impl_->n_rows * (uint64_t) impl_->rb);
+    speedy::platform::unlock_resident((void*) impl_->data, impl_->n_rows * (uint64_t) impl_->rb);
     impl_->locked = false;
     return true;
 }
@@ -740,7 +740,7 @@ void PleTable::set_injected_delay_us(double us) { impl_->reader.set_injected_del
 
 std::string PleTable::io_report() const {
     if (impl_->mode != PleIo::Direct || !impl_->reader.is_open()) return {};
-    const strata::ngram::ReaderStats s = impl_->reader.snapshot();
+    const speedy::ngram::ReaderStats s = impl_->reader.snapshot();
     char buf[400];
     int n = std::snprintf(buf, sizeof buf,
                   "ple io: %llu rows, %.1f%% row-cache hits, %llu SSD reads (%.1f MB), read p50 %.0f us p99 %.0f us, "
@@ -800,4 +800,4 @@ void PleTable::gather(const uint32_t* rows16, float* out2560) const {
     for (int h = 0; h < PLE_N_HEADS; ++h) read_row(rows16[h], out2560 + (size_t) h * PLE_HEAD_DIM);
 }
 
-}  // namespace strata::kernels
+}  // namespace speedy::kernels

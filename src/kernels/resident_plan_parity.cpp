@@ -9,7 +9,7 @@
 // then the plan is untouched) and without one (the all-resident graph: a non-resident expert gives an empty plan and
 // sets *plan_err).
 // Every word of the plan the host pool would read is compared with memcmp. GPU, synthetic, no model.
-#include "strata/kernels/verify_kernels.hpp"
+#include "speedy/kernels/verify_kernels.hpp"
 
 #include <cuda_runtime.h>
 
@@ -20,7 +20,7 @@
 #include <random>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = speedy::kernels;
 
 namespace {
 void ck(cudaError_t e, const char* w) {
@@ -64,7 +64,7 @@ int main() {
             const int pool = variant == 0 ? 3 : (variant == 1 ? 12 : (variant == 2 ? 40 : 512));
             std::vector<int32_t> ids(n);
             for (int i = 0; i < n; ++i) ids[i] = (int32_t) ((rng() % pool) * (512 / pool));
-#ifdef STRATA_Q4_OPT
+#ifdef SPEEDY_Q4_OPT
             // the Q4_OPT one-warp plan (Strata 0.2.28) takes n == k as one token's top-k, whose experts a router never repeats:
             // that case is drawn distinct here (the duplicates are still covered by every other n)
             if (n == K)

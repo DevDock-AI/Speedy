@@ -1,7 +1,7 @@
 #!/bin/bash
 # ggml declares its tables with GGML_TABLE_BEGIN(type, name, size) ... GGML_TABLE_END(); parse that form.
 set -u
-cd "$HOME/strata-mac/dsv41" || exit 1
+cd "$HOME/speedy-mac/dsv41" || exit 1
 python3 - <<'PY'
 import re, os
 s = open("third_party/ggml/ggml-common.h").read()

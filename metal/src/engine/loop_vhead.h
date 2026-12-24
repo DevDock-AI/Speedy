@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace strata::metal_engine {
+namespace speedy::metal_engine {
 
 inline int64_t loop_vhead_slot(int64_t v, int64_t hk, int64_t hv) { const int64_t R = hv / hk; return (v % R) * hk + v / R; }
 
@@ -30,4 +30,4 @@ inline bool loop_vhead_tile(std::vector<float>& m, int64_t rows, int64_t cols, b
     return true;
 }
 
-}  // namespace strata::metal_engine
+}  // namespace speedy::metal_engine

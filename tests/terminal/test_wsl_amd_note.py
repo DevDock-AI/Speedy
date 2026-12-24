@@ -8,9 +8,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
-from strata_control import engine_component as ec
+from speedy_cli.launch import settings as S
+from speedy_cli.launch.runner import Runner
+from speedy_control import engine_component as ec
 
 
 def dev(root: str, dxg: bool = True, kfd: bool = False) -> str:
@@ -58,7 +58,7 @@ class WslAmdNote(unittest.TestCase):
         text = (Path(__file__).resolve().parents[2] / "setup.py").read_text(encoding="utf-8")
         i = text.index("wsl_amd_note(\"hip\", wsl=is_wsl())")
         self.assertIn("warn(wsl_note)", text[i:i + 200])
-        self.assertLess(i, text.index("no AMD GPU Strata can use"))
+        self.assertLess(i, text.index("no AMD GPU Speedy can use"))
 
 
 if __name__ == "__main__":

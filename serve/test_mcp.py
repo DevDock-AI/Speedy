@@ -62,7 +62,7 @@ class Client(unittest.TestCase):
         cls.log.close()
         os.environ["FAKE_MCP_LOG"] = cls.log.name
         cls.hub = McpHub({"fake": stdio(), "paged": stdio("--page", "4"), "broken": stdio("--crash-at-start"),
-                          "missing": {"command": "strata-no-such-program"}},
+                          "missing": {"command": "speedy-no-such-program"}},
                          {"timeout_s": 1.5, "max_result_chars": 1000})
         cls.hub.start(wait=True)
 
@@ -231,7 +231,7 @@ class Config(unittest.TestCase):
 
 # ------------------------------------------------------------------------------------------------ the tool loop
 class ToolLoop(unittest.TestCase):
-    """The web app's chat (`"strata_mcp": true`): the model calls an MCP tool, the server runs it and the model
+    """The web app's chat (`"speedy_mcp": true`): the model calls an MCP tool, the server runs it and the model
     answers with its result; plain API requests never see the MCP tools."""
 
     def setUp(self):
@@ -277,10 +277,10 @@ class ToolLoop(unittest.TestCase):
 
     def test_tool_call_then_answer(self):
         self.start(call_script("fake__echo", text="hello from the tool"), "</think>\n\nThe tool said hello.")
-        code, text = self.post({"strata_mcp": True})
+        code, text = self.post({"speedy_mcp": True})
         self.assertEqual(code, 200, text)
         cs = self.chunks(text)
-        mcp = [c["strata_mcp"] for c in cs if "strata_mcp" in c]
+        mcp = [c["speedy_mcp"] for c in cs if "speedy_mcp" in c]
         self.assertEqual([m["event"] for m in mcp], ["start", "call", "result"])
         self.assertEqual(mcp[1]["arguments"], {"text": "hello from the tool"})
         self.assertEqual((mcp[1]["server"], mcp[1]["tool"]), ("fake", "echo"))
@@ -302,10 +302,10 @@ class ToolLoop(unittest.TestCase):
         """#211: the model's turn ends inside an MCP call: nothing runs (it used to run with no arguments)."""
         script = call_script("fake__echo", text="hello from the tool")
         self.start(script[:script.index("from the tool")], "</think>\n\nnever")
-        code, text = self.post({"strata_mcp": True})
+        code, text = self.post({"speedy_mcp": True})
         self.assertEqual(code, 200, text)
         cs = self.chunks(text)
-        mcp = [c["strata_mcp"] for c in cs if "strata_mcp" in c]
+        mcp = [c["speedy_mcp"] for c in cs if "speedy_mcp" in c]
         self.assertEqual([m["event"] for m in mcp], ["start"])        # the web app shows it as "Not run" at the end
         self.assertEqual(len(self.engine.prompts), 1)
         self.assertNotIn('"call"', Path(self.log.name).read_text())    # nothing ran
@@ -313,11 +313,11 @@ class ToolLoop(unittest.TestCase):
 
     def test_non_stream(self):
         self.start(call_script("fake__add", a=2, b=3), "</think>\n\n5.")
-        code, text = self.post({"strata_mcp": True}, stream=False)
+        code, text = self.post({"speedy_mcp": True}, stream=False)
         self.assertEqual(code, 200, text)
         msg = json.loads(text)["choices"][0]["message"]
         self.assertEqual(msg["content"], "Let me check.5.")
-        self.assertEqual(msg["strata_mcp"][-1]["text"], "5")
+        self.assertEqual(msg["speedy_mcp"][-1]["text"], "5")
 
     def test_plain_requests_get_no_mcp_tools(self):
         self.start(call_script("fake__echo", text="x"), "</think>\n\nnever")
@@ -325,14 +325,14 @@ class ToolLoop(unittest.TestCase):
         self.assertEqual(code, 200, text)
         self.assertNotIn("fake__echo", self.engine.prompt_text(0))
         cs = self.chunks(text)
-        self.assertFalse([c for c in cs if "strata_mcp" in c])
+        self.assertFalse([c for c in cs if "speedy_mcp" in c])
         # #3075: a request that declared no tools gets no tool call back; the call is the text it was written as
         self.assertEqual(cs[-1]["choices"][0]["finish_reason"], "stop")
         self.assertFalse([tc for c in cs for tc in c["choices"][0]["delta"].get("tool_calls") or []])
         self.assertIn("<function=fake__echo>", "".join(c["choices"][0]["delta"].get("content") or "" for c in cs))
         self.assertEqual(len(self.engine.prompts), 1)
         self.assertNotIn('"call"', Path(self.log.name).read_text())    # nothing ran
-        for req in ({"strata_mcp": "yes"}, {"strata_mcp": 1}):         # only a real true opts in
+        for req in ({"speedy_mcp": "yes"}, {"speedy_mcp": 1}):         # only a real true opts in
             self.post(req)
             self.assertNotIn("fake__echo", self.engine.prompt_text(-1))
 
@@ -340,7 +340,7 @@ class ToolLoop(unittest.TestCase):
         own = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object", "properties": {
             "q": {"type": "string"}}}}}]
         self.start(call_script("lookup", q="x"), "</think>\n\nnever")
-        code, text = self.post({"strata_mcp": True, "tools": own})
+        code, text = self.post({"speedy_mcp": True, "tools": own})
         cs = self.chunks(text)
         calls = [tc for c in cs for tc in c["choices"][0]["delta"].get("tool_calls") or []]
         self.assertEqual(calls[0]["function"]["name"], "lookup")
@@ -351,15 +351,15 @@ class ToolLoop(unittest.TestCase):
 
     def test_tool_error_is_a_result(self):
         self.start(call_script("fake__fail"), "</think>\n\nIt failed.")
-        code, text = self.post({"strata_mcp": True})
-        mcp = [c["strata_mcp"] for c in self.chunks(text) if "strata_mcp" in c]
+        code, text = self.post({"speedy_mcp": True})
+        mcp = [c["speedy_mcp"] for c in self.chunks(text) if "speedy_mcp" in c]
         self.assertEqual((mcp[-1]["ok"], mcp[-1]["text"]), (False, "error: it failed on purpose"))
         self.assertIn("<tool_response>\nerror: it failed on purpose\n</tool_response>", self.engine.prompt_text(1))
         self.assertEqual(self.chunks(text)[-1]["choices"][0]["finish_reason"], "stop")
 
     def test_truncated_for_the_model(self):
         self.start(call_script("fake__big", n=3000), "</think>\n\nLong.")
-        self.post({"strata_mcp": True})
+        self.post({"speedy_mcp": True})
         second = self.engine.prompt_text(1)
         self.assertIn("y" * 500 + "\n\n[... truncated: the tool returned 3,000 characters", second)
         self.assertNotIn("y" * 501, second)
@@ -367,10 +367,10 @@ class ToolLoop(unittest.TestCase):
     def test_max_rounds(self):
         self.start(call_script("fake__echo", text="first result"),
                    call_script("fake__echo", text="second result"), "</think>\n\nSummary of both results.")
-        code, text = self.post({"strata_mcp": True})
+        code, text = self.post({"speedy_mcp": True})
         self.assertEqual(code, 200, text)
         chunks = self.chunks(text)
-        mcp = [chunk["strata_mcp"] for chunk in chunks if "strata_mcp" in chunk]
+        mcp = [chunk["speedy_mcp"] for chunk in chunks if "speedy_mcp" in chunk]
         self.assertEqual(len(self.engine.prompts), 3)
         self.assertEqual(sum(m["event"] == "call" for m in mcp), 2)
         self.assertIn({"event": "limit", "max_rounds": 2}, mcp)
@@ -388,7 +388,7 @@ class ToolLoop(unittest.TestCase):
     def test_max_rounds_non_stream_with_existing_system(self):
         self.hub.settings["max_rounds"] = 1
         self.start(call_script("fake__add", a=2, b=3), "</think>\n\nThe result is 5.")
-        code, text = self.post({"strata_mcp": True, "messages": [
+        code, text = self.post({"speedy_mcp": True, "messages": [
             {"role": "system", "content": "Keep answers concise."},
             {"role": "developer", "content": "Use the provided evidence."},
             {"role": "user", "content": "Add 2 and 3."}]}, stream=False)
@@ -405,10 +405,10 @@ class ToolLoop(unittest.TestCase):
         self.hub.settings["max_rounds"] = 1
         self.start(call_script("fake__echo", text="source A") + "\n" +
                    call_script("fake__echo", text="source B"), "</think>\n\nBoth sources agree.")
-        code, text = self.post({"strata_mcp": True})
+        code, text = self.post({"speedy_mcp": True})
         self.assertEqual(code, 200, text)
         chunks = self.chunks(text)
-        mcp = [chunk["strata_mcp"] for chunk in chunks if "strata_mcp" in chunk]
+        mcp = [chunk["speedy_mcp"] for chunk in chunks if "speedy_mcp" in chunk]
         calls = [event for event in mcp if event["event"] == "call"]
         self.assertEqual([event["round"] for event in calls], [1, 1])
         self.assertEqual(len(self.engine.prompts), 2)
@@ -421,10 +421,10 @@ class ToolLoop(unittest.TestCase):
         self.hub.settings["max_rounds"] = 16
         scripts = [call_script("fake__echo", text=f"source {index}") for index in range(16)]
         self.start(*scripts, "</think>\n\nSummary after sixteen rounds.")
-        code, text = self.post({"strata_mcp": True})
+        code, text = self.post({"speedy_mcp": True})
         self.assertEqual(code, 200, text)
         chunks = self.chunks(text)
-        mcp = [chunk["strata_mcp"] for chunk in chunks if "strata_mcp" in chunk]
+        mcp = [chunk["speedy_mcp"] for chunk in chunks if "speedy_mcp" in chunk]
         self.assertEqual(sum(event["event"] == "call" for event in mcp), 16)
         self.assertIn({"event": "limit", "max_rounds": 16}, mcp)
         self.assertEqual(len(self.engine.prompts), 17)
@@ -439,7 +439,7 @@ class ToolLoop(unittest.TestCase):
         self.hub.settings["max_rounds"] = 1
         own = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}]
         self.start(call_script("fake__fail"), "</think>\n\nThe source failed; here is what is known.")
-        code, text = self.post({"strata_mcp": True, "tools": own})
+        code, text = self.post({"speedy_mcp": True, "tools": own})
         self.assertEqual(code, 200, text)
         chunks = self.chunks(text)
         self.assertFalse(any(chunk["choices"][0]["delta"].get("tool_calls") for chunk in chunks))
@@ -451,17 +451,17 @@ class ToolLoop(unittest.TestCase):
     def test_max_rounds_does_not_execute_more_calls(self):
         self.hub.settings["max_rounds"] = 1
         self.start(call_script("fake__echo", text="known"), call_script("fake__echo", text="must not run"))
-        code, text = self.post({"strata_mcp": True})
+        code, text = self.post({"speedy_mcp": True})
         self.assertEqual(code, 200, text)
         self.assertEqual(len(self.engine.prompts), 2)
-        mcp = [chunk["strata_mcp"] for chunk in self.chunks(text) if "strata_mcp" in chunk]
+        mcp = [chunk["speedy_mcp"] for chunk in self.chunks(text) if "speedy_mcp" in chunk]
         self.assertEqual(sum(event["event"] == "call" for event in mcp), 1)
         self.assertNotIn("must not run", Path(self.log.name).read_text())
 
     def test_stop_during_a_tool(self):
         """Closing the connection while a slow tool runs stops the tool (notifications/cancelled) and the loop."""
         self.start(call_script("fake__sleep", seconds=8), "</think>\n\nnever")
-        body = {"model": "m", "messages": [{"role": "user", "content": "x"}], "stream": True, "strata_mcp": True}
+        body = {"model": "m", "messages": [{"role": "user", "content": "x"}], "stream": True, "speedy_mcp": True}
         req = urllib.request.Request(self.base + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         r = urllib.request.urlopen(req, timeout=30)
@@ -481,16 +481,16 @@ class ToolLoop(unittest.TestCase):
     def test_only_from_the_app_s_own_page(self):
         self.start("</think>\n\nhi")
         req = urllib.request.Request(self.base + "/v1/chat/completions", data=json.dumps(
-            {"model": "m", "messages": [{"role": "user", "content": "x"}], "strata_mcp": True}).encode(),
+            {"model": "m", "messages": [{"role": "user", "content": "x"}], "speedy_mcp": True}).encode(),
             headers={"Content-Type": "text/plain"})                  # a cross-site "simple" request
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             urllib.request.urlopen(req, timeout=10)
         self.assertEqual(ctx.exception.code, 415)
-        code, _ = self.post({"strata_mcp": True}, {"Origin": "http://evil.example"})
+        code, _ = self.post({"speedy_mcp": True}, {"Origin": "http://evil.example"})
         self.assertEqual(code, 403)
         self.assertEqual(self.engine.prompts, [])
         host = self.base.split("://", 1)[1]
-        code, _ = self.post({"strata_mcp": True}, {"Origin": "http://" + host})
+        code, _ = self.post({"speedy_mcp": True}, {"Origin": "http://" + host})
         self.assertEqual(code, 200)
 
     def test_get_mcp(self):
@@ -521,7 +521,7 @@ class NoServers(unittest.TestCase):
             with urllib.request.urlopen(base + "/mcp", timeout=10) as r:
                 self.assertEqual(json.loads(r.read()), {"servers": [], "tools": 0})
             req = urllib.request.Request(base + "/v1/chat/completions", data=json.dumps(
-                {"model": "m", "messages": [{"role": "user", "content": "x"}], "strata_mcp": True}).encode(),
+                {"model": "m", "messages": [{"role": "user", "content": "x"}], "speedy_mcp": True}).encode(),
                 headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=10) as r:
                 self.assertEqual(json.loads(r.read())["choices"][0]["message"]["content"], "hi")

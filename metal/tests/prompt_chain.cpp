@@ -412,11 +412,11 @@ int main(int argc, char** argv) {
             D(P(lib, "route_topk"), {mtl::Arg::B(logits), mtl::Arg::B(ids), mtl::Arg::B(wts), mtl::Arg::V(nt), mtl::Arg::V((uint32_t)NEXP)}, (T + 7) / 8, 1,
               256, "router");
             const int nent = T * TOPK, nblk = (nent + 1023) / 1024;
-            const strata::metal_engine::MoeTile gu_t = strata::metal_engine::gu2_tile(eg.type);
-            const strata::metal_engine::MoeTile dn_t = strata::metal_engine::dn2_tile(ed.type);
+            const speedy::metal_engine::MoeTile gu_t = speedy::metal_engine::gu2_tile(eg.type);
+            const speedy::metal_engine::MoeTile dn_t = speedy::metal_engine::dn2_tile(ed.type);
             MmPlanArgs pa{(uint32_t)nent, TOPK, NEXP, (uint32_t)TM, (uint32_t)nblk,
-                          (uint32_t)(gu_v3 ? NFF / (gu3[1] * gu3[3]) : strata::metal_engine::moe_grid_x(NFF, gu_t.tn)),
-                          (uint32_t)(dn_v3 ? N / (dn3[1] * dn3[3]) : strata::metal_engine::moe_grid_x(N, dn_t.tn))};
+                          (uint32_t)(gu_v3 ? NFF / (gu3[1] * gu3[3]) : speedy::metal_engine::moe_grid_x(NFF, gu_t.tn)),
+                          (uint32_t)(dn_v3 ? N / (dn3[1] * dn3[3]) : speedy::metal_engine::moe_grid_x(N, dn_t.tn))};
             const uint32_t nclr = maxrows;
             D(P(lib, "mm_clear"), {mtl::Arg::B(stok), mtl::Arg::V(nclr)}, (maxrows + 255) / 256, 1, 256, "experts");
             D(P(lib, "mm_hist"), {mtl::Arg::B(ids), mtl::Arg::B(bcnt), mtl::Arg::V(pa)}, nblk, 1, 1024, "experts");

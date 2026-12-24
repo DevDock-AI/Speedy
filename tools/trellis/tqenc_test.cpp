@@ -1,4 +1,4 @@
-// tools/trellis/tqenc_test.cpp - tests of the trellis encoder (tqenc.hpp) against Strata's own CPU decoder
+// tools/trellis/tqenc_test.cpp - tests of the trellis encoder (tqenc.hpp) against Speedy's own CPU decoder
 // (src/kernels/cpu/tq_states.hpp, tq_cpu.cpp: scalar / AVX2 / AVX-512 kernels).  Build and run: tools/trellis/build.sh test.
 //
 //   T1  fp16 conversion (all 65536 halves, random floats vs the hardware where F16C exists)
@@ -16,7 +16,7 @@
 //   T9  quality on Gaussian blocks: SQNR against the rate-distortion bound 6.02 * K/4 dB; approximate vs exact search
 #include "tqenc.hpp"
 
-#include "strata/kernels/cpu/tq_cpu.hpp"
+#include "speedy/kernels/cpu/tq_cpu.hpp"
 #include "tq_states.hpp"
 
 #include <algorithm>
@@ -33,13 +33,13 @@
 #include <immintrin.h>
 #endif
 
-namespace strata::kernels::cpu {
+namespace speedy::kernels::cpu {
 bool cpu_avx512_ok() { return __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") && __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("avx512vbmi") && __builtin_cpu_supports("avx512vnni"); }
 bool cpu_avx2_ok() { return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma"); }
-}  // namespace strata::kernels::cpu
+}  // namespace speedy::kernels::cpu
 
 using namespace tqenc;
-namespace kc = strata::kernels::cpu;
+namespace kc = speedy::kernels::cpu;
 
 static int g_fail = 0, g_checks = 0;
 #define CHECK(cond, ...)                                                                          \

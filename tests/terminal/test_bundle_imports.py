@@ -32,8 +32,8 @@ def imports_of(path: Path) -> set[str]:
 class BundleImports(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory(prefix="strata-bundle-")
-        cls.root = Path(cls.temp.name) / "strata-terminal"
+        cls.temp = tempfile.TemporaryDirectory(prefix="speedy-bundle-")
+        cls.root = Path(cls.temp.name) / "speedy-terminal"
         cls.root.mkdir()
         ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
         for item in pt.PAYLOAD:
@@ -80,17 +80,17 @@ class BundleImports(unittest.TestCase):
                 "    module = importlib.import_module(name)\n"
                 f"    assert os.path.samefile(os.path.dirname(module.__file__), {str(self.root / 'tools')!r}), (name, module.__file__)\n"
                 "print('imports ok')\n")
-        env = {**os.environ, "STRATA_CONTROL_INSTALL": "1", "PYTHONNOUSERSITE": "1"}
+        env = {**os.environ, "SPEEDY_CONTROL_INSTALL": "1", "PYTHONNOUSERSITE": "1"}
         for key in ("PYTHONPATH", "PYTHONHOME"):
             env.pop(key, None)
         # mtp_pack / mtp_rt / q8_dense_gguf import llama.cpp's gguf-py when imported (setup.py downloads it; a dev tree or
-        # STRATA_GGUF_PY has it). Find it the way the tools do and hand it to the bundle explicitly, so the result does not
+        # SPEEDY_GGUF_PY has it). Find it the way the tools do and hand it to the bundle explicitly, so the result does not
         # depend on where the staged bundle happens to sit; a computer with no gguf-py at all cannot run this check.
         found = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import _paths; print(_paths.gguf_py())",
                                 str(ROOT / "tools")], env=env, capture_output=True, text=True, timeout=60)
         if found.returncode != 0:
-            self.skipTest("llama.cpp's gguf-py is not on this computer (run setup.py once, or set STRATA_GGUF_PY)")
-        env["STRATA_GGUF_PY"] = found.stdout.strip().splitlines()[-1]
+            self.skipTest("llama.cpp's gguf-py is not on this computer (run setup.py once, or set SPEEDY_GGUF_PY)")
+        env["SPEEDY_GGUF_PY"] = found.stdout.strip().splitlines()[-1]
         done = subprocess.run([sys.executable, "-I", "-c", code], cwd=str(self.root.parent), env=env,
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, (done.stdout or "") + (done.stderr or "")[-1500:])

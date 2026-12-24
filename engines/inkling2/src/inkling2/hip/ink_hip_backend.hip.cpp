@@ -1,5 +1,5 @@
 // engine/src/inkling2/hip/ink_hip_backend.hip.cpp
-// Complete Multi-Gen AMD ROCm/HIP Backend for strata-inkling (Inkling-2-Mini 24->48 Looped MoE + DSpark + Vision).
+// Complete Multi-Gen AMD ROCm/HIP Backend for speedy-inkling (Inkling-2-Mini 24->48 Looped MoE + DSpark + Vision).
 // Supports:
 //   - RDNA4 (gfx1200/1201): Wave32 half8 + 2x-rate iu8 WMMA
 //   - RDNA3 / RDNA3.5 (gfx1100/1101/1102, gfx1103 Radeon 780M iGPU, gfx1150 Strix Point 890M, gfx1151 Strix Halo)
@@ -22,13 +22,13 @@
 #include "ink_hip_r9700_state.hpp"
 #include "ink_hip_strixhalo_megakernel.hip.h"
 #include "ink_hip_df2.hip.h"
-#include "strata/hip_uma_guard.hpp"
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/platform/cgroup_mem.hpp"
-#include "strata/platform/commit.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "speedy/hip_uma_guard.hpp"
+#include "speedy/inkling2/inkling2_loop.hpp"
+#include "speedy/platform/cgroup_mem.hpp"
+#include "speedy/platform/commit.hpp"
+#include "speedy/quant/sk_codecs.hpp"
 #if defined(__linux__)
-#include "strata/platform/numa_balancing.hpp"
+#include "speedy/platform/numa_balancing.hpp"
 #endif
 
 #include <algorithm>
@@ -45,10 +45,10 @@
 namespace ink2 {
 namespace {
 
-using namespace strata::inkling2;
-using namespace strata::inkling2::hip;
-using namespace strata::hip_uma;
-using namespace strata::quant::sk;
+using namespace speedy::inkling2;
+using namespace speedy::inkling2::hip;
+using namespace speedy::hip_uma;
+using namespace speedy::quant::sk;
 
 struct DeviceMemoryInfo {
     char device_name[256]{};
@@ -88,12 +88,12 @@ static inline void hip_ign(hipError_t) noexcept {}
 
 __global__ void __launch_bounds__(256) k_bf16_to_f32_vec(const uint16_t* src, float* dst, int n) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < n) dst[i] = strata::inkling2::hip::bf16_to_f32(src[i]);
+    if (i < n) dst[i] = speedy::inkling2::hip::bf16_to_f32(src[i]);
 }
 
 __global__ void __launch_bounds__(256) k_f32_to_bf16_vec(const float* src, uint16_t* dst, int n) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < n) dst[i] = strata::inkling2::hip::f32_to_bf16(src[i]);
+    if (i < n) dst[i] = speedy::inkling2::hip::f32_to_bf16(src[i]);
 }
 
 __global__ void __launch_bounds__(256) k_f32_to_bf16_vec4(const float* __restrict__ src, uint16_t* __restrict__ dst, int n4) {
@@ -101,8 +101,8 @@ __global__ void __launch_bounds__(256) k_f32_to_bf16_vec4(const float* __restric
     if (i >= n4) return;
     const float4 v = reinterpret_cast<const float4*>(src)[i];
     reinterpret_cast<uint2*>(dst)[i] = make_uint2(
-        static_cast<uint32_t>(strata::inkling2::hip::f32_to_bf16(v.x)) | (static_cast<uint32_t>(strata::inkling2::hip::f32_to_bf16(v.y)) << 16),
-        static_cast<uint32_t>(strata::inkling2::hip::f32_to_bf16(v.z)) | (static_cast<uint32_t>(strata::inkling2::hip::f32_to_bf16(v.w)) << 16));
+        static_cast<uint32_t>(speedy::inkling2::hip::f32_to_bf16(v.x)) | (static_cast<uint32_t>(speedy::inkling2::hip::f32_to_bf16(v.y)) << 16),
+        static_cast<uint32_t>(speedy::inkling2::hip::f32_to_bf16(v.z)) | (static_cast<uint32_t>(speedy::inkling2::hip::f32_to_bf16(v.w)) << 16));
 }
 
 __global__ void __launch_bounds__(256) k_add_bias_rows(float* Y, const float* bias, int M, int N) {
@@ -126,7 +126,7 @@ __global__ void __launch_bounds__(256) k_dspark_ctx_scatter(
     const int b = blockIdx.y;
     if (c >= cols || b >= B) return;
     uint16_t* dst = dst_tbl[slot_ids[b]] + static_cast<size_t>(pos[b]) * cols;
-    dst[c] = strata::inkling2::hip::f32_to_bf16(src[static_cast<size_t>(b) * cols + c]);
+    dst[c] = speedy::inkling2::hip::f32_to_bf16(src[static_cast<size_t>(b) * cols + c]);
 }
 
 // Single-launch batched ShortConv clear across ALL n_visits for a pair of contiguous pools [n_visits, max_slots, 3, C]!
@@ -531,7 +531,7 @@ public:
     const char* backend_name() const noexcept override { return ep2_active_ ? "hip-ep2" : "hip"; }
 
     int effective_max_ctx() const override { return max_ctx_; }
-    // compact GGUF (GSQ-RCO) on a card of 13 GB or less runs 256-token prefill chunks so that every expert fits in the card (STRATA_INK_GGUF_CHUNK256=0 turns it off)
+    // compact GGUF (GSQ-RCO) on a card of 13 GB or less runs 256-token prefill chunks so that every expert fits in the card (SPEEDY_INK_GGUF_CHUNK256=0 turns it off)
     // (the R9700 and Strix Halo opt-ins keep their own chunk when they are active; the compact-GGUF chunk applies to every other run)
     int effective_chunk() const override {
         if (r9700_ && r9700_->cfg.prefill_chunk > 0) return r9700_->cfg.prefill_chunk;
@@ -544,10 +544,10 @@ public:
 
     // Opt-in router tail skip (cuda/ink_tail_skip.cuh): the HIP router reads the process-wide setting at every launch; the direct MoE path applies it.
     bool set_tail_skip(const std::string& spec, std::string& err) override {
-        strata::ink::InkTailCfg c;
-        if (!strata::ink::ink_tail_parse(spec, c, err)) return false;
-        (void)strata::ink::ink_tail_cfg();
-        strata::ink::ink_tail_cfg_ref() = c;
+        speedy::ink::InkTailCfg c;
+        if (!speedy::ink::ink_tail_parse(spec, c, err)) return false;
+        (void)speedy::ink::ink_tail_cfg();
+        speedy::ink::ink_tail_cfg_ref() = c;
         return true;
     }
 
@@ -672,7 +672,7 @@ public:
     bool init(const InkModelFile& model, const BackendOpts& opts, std::string& err) override {
         cleanup();
 #if defined(__linux__)
-        if (const std::string nb = strata::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
+        if (const std::string nb = speedy::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
             std::fprintf(stderr, "%s\n", nb.c_str());
         }
 #endif
@@ -680,9 +680,9 @@ public:
         opts_ = opts;
         c_ = model.m.c;
         dspark_cfg_ = model.m.dspark;
-        // Debug only (--spec-check): STRATA_INK_TAP_VISITS=a,b,c,d takes the four host taps after those visits instead of the
+        // Debug only (--spec-check): SPEEDY_INK_TAP_VISITS=a,b,c,d takes the four host taps after those visits instead of the
         // drafter's [5, 23, 41, 48]; the drafter reads the same taps, so use it with --draft off or in a check run only.
-        if (const char* tv = std::getenv("STRATA_INK_TAP_VISITS"); tv && tv[0] && dspark_cfg_.target_visits.size() >= 4) {
+        if (const char* tv = std::getenv("SPEEDY_INK_TAP_VISITS"); tv && tv[0] && dspark_cfg_.target_visits.size() >= 4) {
             std::vector<int> vv;
             for (const char* q = tv; *q;) {
                 char* ee = nullptr;
@@ -846,7 +846,7 @@ public:
             }
         }
 
-        // Opt-in AMD Strix Halo (gfx1151) specialization: zero HIP calls & zero drift when STRATA_INK_STRIXHALO is OFF!
+        // Opt-in AMD Strix Halo (gfx1151) specialization: zero HIP calls & zero drift when SPEEDY_INK_STRIXHALO is OFF!
         // (The two opt-ins are for different cards and never both active: R9700 is gfx1201 discrete, Strix Halo is gfx1151 UMA.)
         if (r9700_ == nullptr)
         if (const StrixHaloCfg hcfg = query_strixhalo_cfg(gpu0_id_, ep2_active_, gpu1_id_); hcfg.enabled) {
@@ -873,9 +873,9 @@ public:
 
         // Auto-select FP8_E4M3 KV when high concurrency (>= 16) on <= 32 GiB GPU. The K/V stays FP16 on the 8 / 10 / 12 GB cards (it was FP8 there before 0.2.23: the teacher-forced
         // KL of the CUDA 8 / 12 GB rows shows the FP8 K/V is the costly part of a small-card setup); the post-load check below still picks FP8 when the FP16 K/V does not fit.
-        // STRATA_HIP_KV_FP8_SMALL=1 brings the old default back.
+        // SPEEDY_HIP_KV_FP8_SMALL=1 brings the old default back.
         default_kv_dtype_ = opts.kv_dtype;
-        const bool kv_fp8_small = std::getenv("STRATA_HIP_KV_FP8_SMALL") && std::getenv("STRATA_HIP_KV_FP8_SMALL")[0] == '1';
+        const bool kv_fp8_small = std::getenv("SPEEDY_HIP_KV_FP8_SMALL") && std::getenv("SPEEDY_HIP_KV_FP8_SMALL")[0] == '1';
         if (opts.kv_dtype_auto &&
             ((opts.parallel >= 16 && mem_info_.effective_total_bytes <= 36ULL * 1073741824ULL) ||
              (kv_fp8_small && !mem_info_.is_uma && mem_info_.effective_total_bytes <= 13ULL * 1073741824ULL) ||
@@ -890,7 +890,7 @@ public:
         // A ring of swa_win + S positions is safe for any batch whose per-slot position span is <= S + 1, so the
         // ring gets the prefill chunk as margin (as the CUDA backend: swa_ring = kInkSwaWin + max_batch,
         // cuda/ink_runner.cuh) and forward_batch splits larger batches at S. Rounded to whole 64-token pages, capped
-        // at max_ctx (positions below the ring size never wrap). STRATA_INK_SWA_RING=N overrides the ring size
+        // at max_ctx (positions below the ring size never wrap). SPEEDY_INK_SWA_RING=N overrides the ring size
         // (N = swa_win restores the old exact-window ring and its overwrite, for A/B checks only).
         if (halo_ && halo_->cfg.swa_fused) {
             // Fixed SWA ring = swa_win + 64 (1088) regardless of prefill_chunk=8192:
@@ -904,7 +904,7 @@ public:
                          swa_ring_, guard_.max_prefill_chunk);
         } else {
             const int win = std::max(1, c_.swa_win);
-            const char* env_ring = std::getenv("STRATA_INK_SWA_RING");
+            const char* env_ring = std::getenv("SPEEDY_INK_SWA_RING");
             if (r9700_ && r9700_->cfg.fixed_swa_ring && !(env_ring && *env_ring)) {
                 // Fixed swa_ring_=1024: contiguous prefill chunks read intra-chunk K/V directly from contiguous buffers
                 // and commit only the final min(B, 1024) tail AFTER attention -> zero ring overwrite & saves GiBs at C64!
@@ -927,8 +927,8 @@ public:
             }
         }
 
-        if (const char* ev = std::getenv("STRATA_INK_EXACT_ROWS")) exact_verify_enabled_ = !(ev[0] == '0');
-        if (const char* ev = std::getenv("STRATA_INK_HASH"); ev && ev[0] == '1') {
+        if (const char* ev = std::getenv("SPEEDY_INK_EXACT_ROWS")) exact_verify_enabled_ = !(ev[0] == '0');
+        if (const char* ev = std::getenv("SPEEDY_INK_HASH"); ev && ev[0] == '1') {
             dbg_hash_on_ = alloc_gpu_buffer(d_dbg_hash_, static_cast<size_t>(kTreeMaxM) * kDbgSlots * 8, mem_info_.is_uma) == hipSuccess;
         }
         // Initialize dynamic hipBLASLt Tensile runner (RDNA3/3.5/4; cleanly falls back on RDNA2 or missing DLL/SO)
@@ -936,20 +936,20 @@ public:
         blaslt_.warmup(mem_info_.is_uma, stream_);
         // M >= 8 unlocks hipBLASLt for B=8 DSpark verify, DSpark 3L drafter, and c=8..64 batching!
         blaslt_min_m_ = 8;
-        if (const char* ev = std::getenv("STRATA_HIPBLASLT_MIN_M")) {
+        if (const char* ev = std::getenv("SPEEDY_HIPBLASLT_MIN_M")) {
             const int v = std::atoi(ev);
             if (v >= 1) blaslt_min_m_ = v;
         }
         // Fused zero-DRAM-write 2-launch INT8/FP16 WMMA Grouped-MoE beats unpack-once on both R9700 & Strix Halo
-        // (10x less memory traffic, 300x fewer launches!). Keep unpack-once env-tunable via STRATA_HIPBLASLT_MOE_MIN_B.
+        // (10x less memory traffic, 300x fewer launches!). Keep unpack-once env-tunable via SPEEDY_HIPBLASLT_MOE_MIN_B.
         blaslt_moe_min_b_ = 999999;
-        if (const char* ev = std::getenv("STRATA_HIPBLASLT_MOE_MIN_B")) {
+        if (const char* ev = std::getenv("SPEEDY_HIPBLASLT_MOE_MIN_B")) {
             const int v = std::atoi(ev);
             if (v >= 16) blaslt_moe_min_b_ = v;
         }
         // RDNA4 (gfx120x) has true 2x-rate 16x16x32 iu8 WMMA; RDNA3/3.5 (gfx11xx) wins with double-buffered FP16 WMMA!
         use_i8_moe_wmma_ = (mem_info_.gen == AmdGen::Rdna4);
-        if (const char* ev = std::getenv("STRATA_HIP_MOE_I8")) {
+        if (const char* ev = std::getenv("SPEEDY_HIP_MOE_I8")) {
             use_i8_moe_wmma_ = (std::atoi(ev) != 0);
         }
         if (blaslt_.ready() && blaslt_moe_min_b_ < 999999) {
@@ -1167,7 +1167,7 @@ public:
         df2_try_init(model, opts);
 
         // 3. Load Section 4 experts in 3x loop-weighted vram_load_order priority!
-        // Uses strata::hip_uma::alloc_gpu_buffer so 780M (gfx1103) & 890M (gfx1150) with small 512M-4G BIOS carveout
+        // Uses speedy::hip_uma::alloc_gpu_buffer so 780M (gfx1103) & 890M (gfx1150) with small 512M-4G BIOS carveout
         // seamlessly allocate coherent GTT UMA memory and fit SQ-10 (9.75 GiB) & SQ-15 (13.36 GiB) 100% on GPU!
         // For community .gguf (GGUF_RAW), preserve native lossless GGUF_RAW bytes for all 14 supported GGML types
         // (Q4_K/Q5_K/Q6_K/Q8_0/IQ4_XS/IQ3_XXS/IQ4_NL/Q4_0/Q3_K/Q2_K/MXFP4/BF16/F16/F32) for zero transcode overhead
@@ -1234,9 +1234,9 @@ public:
                 std::fprintf(stderr, "[ink-hip] compact GGUF trunk: embedding in pinned host RAM, trunk in the card %.0f MiB\n", static_cast<double>(trunk_now) / 1048576.0);
             }
             if (model.m.embed_host_tail && !mem_info_.is_uma && mem_info_.effective_total_bytes <= 13ULL * 1073741824ULL && opts.chunk_auto &&
-                !(std::getenv("STRATA_INK_GGUF_CHUNK256") && std::getenv("STRATA_INK_GGUF_CHUNK256")[0] == '0')) {
+                !(std::getenv("SPEEDY_INK_GGUF_CHUNK256") && std::getenv("SPEEDY_INK_GGUF_CHUNK256")[0] == '0')) {
                 hip_eff_chunk_ = 256;
-                std::fprintf(stderr, "[ink-hip] compact GGUF on a card of %.1f GiB: prefill chunk 256 (STRATA_INK_GGUF_CHUNK256=0 or --chunk N overrides)\n",
+                std::fprintf(stderr, "[ink-hip] compact GGUF on a card of %.1f GiB: prefill chunk 256 (SPEEDY_INK_GGUF_CHUNK256=0 or --chunk N overrides)\n",
                              static_cast<double>(mem_info_.effective_total_bytes) / 1073741824.0);
             }
             const int plan_chunk_cap = hip_eff_chunk_ > 0 ? hip_eff_chunk_ : 512;
@@ -1271,8 +1271,8 @@ public:
             max_exp_bytes = std::max(max_exp_bytes, aligned);
         }
         // Residency first (coordinator, 11-26): a drafter whose VRAM takes the model out of full residency (every expert in the card) costs more than it brings (the engine leaves the
-        // all-GPU path for the hybrid one: 7900 XT, SQ-20: decode -20%, prefill -54%). Then DFlash 2 is not loaded unless `--draft on` (or STRATA_INK_DFLASH2_FORCE=1) asks for it.
-        if (has_df2_ && budget_free_limited && opts.vram_experts_gb < 0.0 && !opts.draft_forced && !std::getenv("STRATA_INK_DFLASH2_FORCE") && total_all_exp_bytes > vram_budget) {
+        // all-GPU path for the hybrid one: 7900 XT, SQ-20: decode -20%, prefill -54%). Then DFlash 2 is not loaded unless `--draft on` (or SPEEDY_INK_DFLASH2_FORCE=1) asks for it.
+        if (has_df2_ && budget_free_limited && opts.vram_experts_gb < 0.0 && !opts.draft_forced && !std::getenv("SPEEDY_INK_DFLASH2_FORCE") && total_all_exp_bytes > vram_budget) {
             const size_t df2_bytes = df2_->footprint_bytes();
             if (total_all_exp_bytes <= vram_budget + df2_bytes) {
                 std::fprintf(stderr,
@@ -1321,7 +1321,7 @@ public:
         size_t ram_cap = (opts.ssd_experts || opts.ram_experts_gb == 0.0)
             ? 0u
             : ((opts.ram_experts_gb > 0.0)
-                ? static_cast<size_t>(strata::platform::cgroup_mem::gib_to_bytes(opts.ram_experts_gb))
+                ? static_cast<size_t>(speedy::platform::cgroup_mem::gib_to_bytes(opts.ram_experts_gb))
                 : static_cast<size_t>(-1));
         if (opts.ram_experts_gb < 0.0 && !opts.ssd_experts) {
             // Auto-cap RAM experts to safe available host memory so cold SSD streaming activates automatically on tight-RAM hosts!
@@ -1341,9 +1341,9 @@ public:
                 MEMORYSTATUSEX ms{};
                 ms.dwLength = sizeof(ms);
                 if (GlobalMemoryStatusEx(&ms)) {
-                    const uint64_t commit = strata::platform::commit_available(static_cast<uint64_t>(ms.ullAvailPageFile),
-                                                                                 strata::platform::commit_growth(static_cast<uint64_t>(ms.ullTotalPhys)));
-                    host_avail = strata::platform::host_ram_budget(static_cast<uint64_t>(ms.ullAvailPhys), commit);
+                    const uint64_t commit = speedy::platform::commit_available(static_cast<uint64_t>(ms.ullAvailPageFile),
+                                                                                 speedy::platform::commit_growth(static_cast<uint64_t>(ms.ullTotalPhys)));
+                    host_avail = speedy::platform::host_ram_budget(static_cast<uint64_t>(ms.ullAvailPhys), commit);
                 }
             }
 #endif
@@ -1354,8 +1354,8 @@ public:
             }
         }
         {
-            const auto cg = strata::platform::cgroup_mem::probe_cgroup_room(strata::platform::cgroup_mem::kUnlimited);
-            if (cg.limited && cg.available_bytes != strata::platform::cgroup_mem::kUnlimited && cg.available_bytes > 0) {
+            const auto cg = speedy::platform::cgroup_mem::probe_cgroup_room(speedy::platform::cgroup_mem::kUnlimited);
+            if (cg.limited && cg.available_bytes != speedy::platform::cgroup_mem::kUnlimited && cg.available_bytes > 0) {
                 const uint64_t reserve = std::min<uint64_t>(cg.available_bytes / 8, 2ULL << 30);
                 const size_t cg_cap = static_cast<size_t>(
                     cg.available_bytes > reserve ? cg.available_bytes - reserve : 0);
@@ -1403,7 +1403,7 @@ public:
         // A GGUF whose experts need a transcode (types without a HIP kernel: IQ1_S, IQ2_*, IQ3_S ...) grows when it is
         // transcoded to S_K, so the planner's file-size budget can leave experts that fit neither VRAM nor RAM. They would
         // be re-read from the file and re-transcoded on every token (0.3 tok/s, #6729). Keep them in RAM when RAM allows.
-        if (model.kind != ModelSourceKind::Strata && !opts.ssd_experts && !ep2_active_) {
+        if (model.kind != ModelSourceKind::Speedy && !opts.ssd_experts && !ep2_active_) {
             std::vector<char> in_ram(n_dir, 0);
             for (uint16_t idx : ram_plan) in_ram[idx] = 1;
             std::vector<uint16_t> left;
@@ -1449,7 +1449,7 @@ public:
             if (!halo_->slab_arena.alloc_experts(dir, gpu_plan, mem_info_.is_uma, err)) return false;
             UmaSlabArena::log_vgm_telemetry(mem_info_.carveout_total_bytes, mem_info_.effective_total_bytes,
                                             halo_->slab_arena.carveout_slabs, halo_->slab_arena.mapped_slabs);
-            if (model.kind == ModelSourceKind::Strata) {
+            if (model.kind == ModelSourceKind::Speedy) {
                 std::vector<uint8_t> tmp;
                 for (uint16_t idx : gpu_plan) {
                     if (!model.rd.read_expert_body(idx, tmp, err)) return false;
@@ -1519,7 +1519,7 @@ public:
             if (!hip_ok(arena_err, "expert GPU arena alloc", err)) {
                 return false;
             }
-            if (model.kind == ModelSourceKind::Strata) {
+            if (model.kind == ModelSourceKind::Speedy) {
                 std::vector<uint8_t> tmp;
                 for (uint16_t idx : gpu_plan) {
                     if (!model.rd.read_expert_body(idx, tmp, err)) return false;
@@ -1568,7 +1568,7 @@ public:
                 (void)hipSetDevice(gpu0_id_);
                 return false;
             }
-            if (model.kind == ModelSourceKind::Strata) {
+            if (model.kind == ModelSourceKind::Speedy) {
                 std::vector<uint8_t> tmp;
                 for (uint16_t idx : peer_gpu_plan) {
                     if (!model.rd.read_expert_body(idx, tmp, err)) {
@@ -1618,7 +1618,7 @@ public:
         }
         vram_experts_loaded_ = gpu_plan.size() + peer_gpu_plan.size();
         if (!ram_plan.empty()) {
-            if (model.kind == ModelSourceKind::Strata) {
+            if (model.kind == ModelSourceKind::Speedy) {
                 for (uint16_t idx : ram_plan) {
                     if (!model.rd.read_expert_body(idx, expert_ram_bodies_[idx], err)) return false;
                     if ((dir[idx].gu_code_id == CODE_SF4 || dir[idx].dn_code_id == CODE_SF4) && expert_ram_bodies_[idx].size() >= 16) {
@@ -1646,7 +1646,7 @@ public:
             }
         }
         ram_experts_loaded_ = ram_plan.size();
-        if (model.kind == ModelSourceKind::Strata && vram_experts_loaded_ + ram_experts_loaded_ < n_dir && max_exp_bytes > 0) {
+        if (model.kind == ModelSourceKind::Speedy && vram_experts_loaded_ + ram_experts_loaded_ < n_dir && max_exp_bytes > 0) {
             std::vector<InkColdExpertDesc> cdescs(n_dir);
             const uint64_t sec4_off = model.rd.header().sections[4].file_offset;
             for (size_t i = 0; i < n_dir; ++i) {
@@ -1918,14 +1918,14 @@ public:
                 (void)alloc_gpu_buffer(r9700_->d_moe_meta, 4u * sizeof(int32_t), false);
             }
 
-            // 4. WinPath16 buffers (+ optional Top-32K INT4 DSpark Screen Head via STRATA_INK_R9700_INT4_SCREEN=1;
+            // 4. WinPath16 buffers (+ optional Top-32K INT4 DSpark Screen Head via SPEEDY_INK_R9700_INT4_SCREEN=1;
             //    kept OFF by default because Inkling-2-Mini's 200K vocab places multi-char JSON/code tokens above 32K
             //    and SQ-20's S6_K unembed is already 6.18-bit compact!)
             if (r9700_->cfg.spec_opt && has_dspark_) {
                 (void)hipMemGetInfo(&free_now, &tot_now);
                 const int V = c_.vocab_unpadded;
                 const int D = c_.hidden;
-                const char* scr_env = std::getenv("STRATA_INK_R9700_INT4_SCREEN");
+                const char* scr_env = std::getenv("SPEEDY_INK_R9700_INT4_SCREEN");
                 const bool want_int4_screen = scr_env && (std::atoi(scr_env) != 0);
                 if (want_int4_screen && !r9700_->cfg.exact && max_slots_ <= 8 && free_now >= (1024ULL << 20) && (D & 63) == 0) {
                     const int V_scr = std::min(V, 32768);
@@ -2676,7 +2676,7 @@ public:
 
     bool forward_batch_cand(const StepBatch& batch, CandRows& out, std::string& err) override {
         if (!r9700_ || !r9700_->cfg.cand_rows) {
-            err = "hip: candidate rows require STRATA_INK_R9700=1";
+            err = "hip: candidate rows require SPEEDY_INK_R9700=1";
             return false;
         }
         const int B_tot = batch.n_tokens;
@@ -2724,9 +2724,9 @@ public:
     }
 
     // ---- DFlash 2 (ink_hip_df2.hip.h): the glue to this backend ----
-    // Loads the sidecar (dflash2.safetensors beside the model, or STRATA_INK_DFLASH2) when DFlash 2 is the drafter. Silent when it is not wanted; one line when it cannot start.
+    // Loads the sidecar (dflash2.safetensors beside the model, or SPEEDY_INK_DFLASH2) when DFlash 2 is the drafter. Silent when it is not wanted; one line when it cannot start.
     void df2_try_init(const InkModelFile& model, const BackendOpts& opts) {
-        using namespace strata::ink;
+        using namespace speedy::ink;
         has_df2_ = false;
         if (!opts.enable_dspark || ink2::dormant_dspark_allowed() || !df2_requested()) return;
         df2_model_path() = model.path;
@@ -2764,10 +2764,10 @@ public:
         d->h.vocab = c_.vocab_unpadded;
         d->h.softcap = c_.logit_softcap;
         d->h.small_vram = !mem_info_.is_uma && mem_info_.effective_total_bytes < (24ull << 30);
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_RATIO"); e && *e && std::atof(e) > 0.0) { df2_ratio_ = std::atof(e); df2_ratio_set_ = true; }
+        if (const char* e = std::getenv("SPEEDY_INK_DFLASH2_RATIO"); e && *e && std::atof(e) > 0.0) { df2_ratio_ = std::atof(e); df2_ratio_set_ = true; }
         else if (opts.spec_cost > 0.0) { df2_ratio_ = opts.spec_cost; df2_ratio_set_ = true; }
         if (opts.spec_plain > 0.0) df2_plain_ = opts.spec_plain;
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_PLAIN"); e && *e) df2_plain_ = std::atof(e);
+        if (const char* e = std::getenv("SPEEDY_INK_DFLASH2_PLAIN"); e && *e) df2_plain_ = std::atof(e);
         size_t f0 = 0, t0 = 0, f1 = 0, t1 = 0;
         (void)hipMemGetInfo(&f0, &t0);
         std::string e2;
@@ -2806,10 +2806,10 @@ public:
     void hint_prompt_len(int slot, int prompt_len) override {
         if (has_df2_) df2_->hint_prompt(slot, prompt_len);
         // R9700 FP8 rows and the DFlash 2 drafter: FP8 prompt rows change the taps the drafter reads (acceptance fell 5 to 15 points on p620), so while the drafter runs
-        // (up to 16 slots) the FP8 trunk / MoE only read the prompt rows the drafter never looks at (older than its window before the prompt's end). STRATA_INK_R9700_FP8_TAIL=n
+        // (up to 16 slots) the FP8 trunk / MoE only read the prompt rows the drafter never looks at (older than its window before the prompt's end). SPEEDY_INK_R9700_FP8_TAIL=n
         // sets the length of the exact tail (default 2304, 0 = FP8 for every prompt row).
         if (r9700_ && has_df2_ && max_slots_ <= 16 && slot >= 0 && slot < max_slots_) {
-            static const int tail = [] { const char* e = std::getenv("STRATA_INK_R9700_FP8_TAIL"); return (e && *e) ? std::max(0, std::atoi(e)) : 2304; }();
+            static const int tail = [] { const char* e = std::getenv("SPEEDY_INK_R9700_FP8_TAIL"); return (e && *e) ? std::max(0, std::atoi(e)) : 2304; }();
             if (r9700_fp8_until_.size() < static_cast<size_t>(max_slots_)) r9700_fp8_until_.assign(max_slots_, INT32_MAX);
             r9700_fp8_until_[slot] = (tail > 0) ? std::max(0, prompt_len - tail) : INT32_MAX;
         }
@@ -2851,7 +2851,7 @@ public:
 
     void df2_ingest(int B) {
         const int off = df2_off_;
-        static const bool no_ingest = std::getenv("STRATA_INK_DFLASH2_NOINGEST") != nullptr;   // ablation: the taps are captured, nothing is ingested
+        static const bool no_ingest = std::getenv("SPEEDY_INK_DFLASH2_NOINGEST") != nullptr;   // ablation: the taps are captured, nothing is ingested
         if (off >= B || no_ingest) return;
         const size_t D = static_cast<size_t>(c_.hidden);
         df2_->ingest_dev(reinterpret_cast<const float*>(sc_taps_[0].dev_ptr) + off * D, reinterpret_cast<const float*>(sc_taps_[1].dev_ptr) + off * D,
@@ -2889,7 +2889,7 @@ public:
             if (rate > best_rate) { best_rate = rate; best_m = mb; }
         }
         int nd = best_m - 1;
-        static const int fixed_nd = std::getenv("STRATA_INK_DFLASH2_FIXED") ? std::atoi(std::getenv("STRATA_INK_DFLASH2_FIXED")) : 0;   // measurement: always this many drafts
+        static const int fixed_nd = std::getenv("SPEEDY_INK_DFLASH2_FIXED") ? std::atoi(std::getenv("SPEEDY_INK_DFLASH2_FIXED")) : 0;   // measurement: always this many drafts
         if (fixed_nd > 0) nd = std::min(fixed_nd, max_draft);
         if (df2_trace_) {
             std::fprintf(stderr, "[df2] pos %d anchor %d -> nd %d  conf", anchor_pos, anchor_tok, nd);
@@ -2956,7 +2956,7 @@ public:
         const int32_t h_in[2] = {anchor_pos, anchor_tok};
         if (!hip_ok(hipMemcpyAsync(d_toks, h_in, 2 * sizeof(int32_t), hipMemcpyHostToDevice, stream_), "dspark hdr", err)) return 0;
 
-        const bool ds_prof = (std::getenv("STRATA_HIP_DSPARK_PROF") && std::atoi(std::getenv("STRATA_HIP_DSPARK_PROF")) > 0);
+        const bool ds_prof = (std::getenv("SPEEDY_HIP_DSPARK_PROF") && std::atoi(std::getenv("SPEEDY_HIP_DSPARK_PROF")) > 0);
         const bool use_ds_graph = (!ds_prof && n_draft >= 1 && n_draft <= 7 &&
                                    static_cast<int>(dspark_qkv_.size()) == dspark_cfg_.n_layers &&
                                    dspark_qkv_[0].dev_ptr != nullptr && dspark_gu_[0].dev_ptr != nullptr && hd <= 128);
@@ -3216,7 +3216,7 @@ public:
         }
 
         // ---- STAGE 1 & 2: Realized-Gain Cooldown + On-GPU W=4 Beam Draft + Sparse-MoE Bayes Tree Sizing ----
-        const bool tprof = (std::getenv("STRATA_HIP_TREE_PROF") && std::atoi(std::getenv("STRATA_HIP_TREE_PROF")) > 0);
+        const bool tprof = (std::getenv("SPEEDY_HIP_TREE_PROF") && std::atoi(std::getenv("SPEEDY_HIP_TREE_PROF")) > 0);
         hipEvent_t tev[4]{};
         if (tprof) {
             for (int i = 0; i < 4; ++i) (void)hipEventCreate(&tev[i]);
@@ -4759,7 +4759,7 @@ public:
             err = "hip SF4 selfcheck failed: rel_l2=" + std::to_string(rel_l2);
             return false;
         }
-        if (model_ && model_->kind == ModelSourceKind::Strata) {
+        if (model_ && model_->kind == ModelSourceKind::Speedy) {
             std::vector<uint8_t> s5;
             if (!model_->rd.read_section(5, s5, err)) return false;
             if (s5.empty()) { err = "Section 5 sq.selfcheck is empty"; return false; }
@@ -5359,7 +5359,7 @@ private:
     bool load_vision_gpu(const std::string& path, std::string& err) {
         vision_.release();
         if (!vision_probe(path, vision_.info, err)) return false;
-        strata::artifact::StrataFileReader rd;
+        speedy::artifact::SpeedyFileReader rd;
         if (!rd.open(path, err)) return false;
         std::vector<uint8_t> s1;
         if (!rd.read_section(1, s1, err)) return false;
@@ -5669,7 +5669,7 @@ private:
         for (const auto& p : swa_pools_) kv_gen_sum += p.pool_gen;
         for (const auto& p : glob_pools_) kv_gen_sum += p.pool_gen;
 
-        const int prof_mode = (std::getenv("STRATA_HIP_PROF") ? std::atoi(std::getenv("STRATA_HIP_PROF")) : 0);
+        const int prof_mode = (std::getenv("SPEEDY_HIP_PROF") ? std::atoi(std::getenv("SPEEDY_HIP_PROF")) : 0);
         const bool use_graph = (prof_mode < 2) && all_gpu_layers && all_want_logits && max_img_row < 0 && taps_out == nullptr &&
                                !(r9700_ && r9700_->bspec_rec_active) &&
                                ((all_distinct_slots && rec_slot < 0 && B <= 64) ||
@@ -5764,7 +5764,7 @@ private:
             cur, B, D, c_.rms_eps);
 
         auto maybe_tap = [&](int visit_id, const float* vec) {
-            static const bool notap = std::getenv("STRATA_INK_DFLASH2_NOTAP") != nullptr;   // ablation only
+            static const bool notap = std::getenv("SPEEDY_INK_DFLASH2_NOTAP") != nullptr;   // ablation only
             if (!need_taps || notap) return;
             for (int k = 0; k < 4 && k < static_cast<int>(dspark_cfg_.target_visits.size()); ++k) {
                 if (dspark_cfg_.target_visits[k] == visit_id) {
@@ -6558,7 +6558,7 @@ private:
             // Fast Path A1 (B <= 4, all GPU-resident): 2-launch ZERO-SYNC parallel-expert direct MoE (2,304 blocks!)
             // Fast Path A2 (B >= blaslt_moe_min_b_, all GPU-resident, hipBLASLt ready): L3/MALL-resident unpack-once + hipBLASLt FP16 GEMM!
             // Fast Path A3 (B >= 5, all GPU-resident): 4-launch ZERO-SYNC Wave32 WMMA Grouped-MoE
-            // Fast Path B1 (Hybrid partial-VRAM, B <= 16): Strata Predictive CPU/RAM Hybrid (GPU VRAM+ElasticCache || Spin-Wait CPU Pool + 3x-Loop Async DMA Prefetch!)
+            // Fast Path B1 (Hybrid partial-VRAM, B <= 16): Speedy Predictive CPU/RAM Hybrid (GPU VRAM+ElasticCache || Spin-Wait CPU Pool + 3x-Loop Async DMA Prefetch!)
             // Fast Path B2 (Hybrid partial-VRAM, B > 16): Chunked Double-Buffered GPU Matrix-Core Expert Streaming!
             bool fused_moe_post = false;
             if (ep2_active_) {
@@ -6962,7 +6962,7 @@ private:
                 k_moe_reduce_buckets<<<dim3((D + 255) / 256, B), 256, 0, stream_>>>(
                     d_by, d_s2b, tk_w, moeout, B, c_.top_k, D);
             } else if (hybrid_.active() && B <= 16) {
-                // Fast Path B1: Strata Predictive CPU/RAM Hybrid Decode!
+                // Fast Path B1: Speedy Predictive CPU/RAM Hybrid Decode!
                 // Coherent Host Doorbell + Spin-Wait AVX-512/AVX2 CPU Worker Pool overlapped with GPU VRAM + Elastic Cache + 3x-Loop Predictive Async DMA Prefetch!
                 const double hp_t0 = hyb_prof_.on ? HybProf::now() : 0.0;
                 if (!hybrid_.ensure_doorbell_cap(B, D, c_.top_k)) {
@@ -7655,7 +7655,7 @@ private:
         if (B < 1 || B > max_b) return false;
         const bool want_exact = exact_verify_enabled_ && !(r9700_ && !r9700_->cfg.exact);
         const ExactRowsScope exact_scope(exact_rows_, want_exact);
-        const int tprof_lvl = (std::getenv("STRATA_HIP_TREE_PROF") ? std::atoi(std::getenv("STRATA_HIP_TREE_PROF")) : 0);
+        const int tprof_lvl = (std::getenv("SPEEDY_HIP_TREE_PROF") ? std::atoi(std::getenv("SPEEDY_HIP_TREE_PROF")) : 0);
         const bool tprof_detail = (tprof_lvl >= 2);
         const bool use_r9700_tgraph = (r9700_ && (B > 12 || sampled_mode));
         if (sampled_mode) {
@@ -8592,7 +8592,7 @@ private:
             return 0;
         }
 
-        const bool tprof = (std::getenv("STRATA_HIP_TREE_PROF") && std::atoi(std::getenv("STRATA_HIP_TREE_PROF")) > 0);
+        const bool tprof = (std::getenv("SPEEDY_HIP_TREE_PROF") && std::atoi(std::getenv("SPEEDY_HIP_TREE_PROF")) > 0);
         hipEvent_t tev[4]{};
         if (tprof) {
             for (int i = 0; i < 4; ++i) (void)hipEventCreate(&tev[i]);
@@ -9763,19 +9763,19 @@ private:
     }
 
     // Strix Halo SF4 trunk / Coda transcode: true for the layers whose output the drafter taps (5, 11, 17, 23). They keep their shipped format.
-    // STRATA_INK_STRIXHALO_SF4_TAPS=1 puts them in 4-bit too (the owner's first version; measurement only).
+    // SPEEDY_INK_STRIXHALO_SF4_TAPS=1 puts them in 4-bit too (the owner's first version; measurement only).
     static bool halo_sf4_keeps_layer(int il) {
-        static const bool taps_4bit = [] { const char* e = std::getenv("STRATA_INK_STRIXHALO_SF4_TAPS"); return e && e[0] == '1'; }();
+        static const bool taps_4bit = [] { const char* e = std::getenv("SPEEDY_INK_STRIXHALO_SF4_TAPS"); return e && e[0] == '1'; }();
         return !taps_4bit && (il == 5 || il == 11 || il == 17 || il == 23);
     }
 
     // R9700 FP8 trunk / FP8 MoE and the drafter-tapped layers (5, 11, 17, 23: the layers whose output DFlash 2 / DSpark reads). They keep their shipped format, except in a step of a
     // multi-slot batch with more than 16 rows (the C17..C64 decode rows): a lone request (rows from one slot) keeps exact taps, also on a --parallel 64 server.
-    // STRATA_INK_R9700_FP8_TAPS=1 puts the tapped layers in FP8 everywhere (the owner's first version; measurement only).
+    // SPEEDY_INK_R9700_FP8_TAPS=1 puts the tapped layers in FP8 everywhere (the owner's first version; measurement only).
     // p620 11-27: C64 serve 285 -> 360 tok/s e2e, 360 -> 462 steady; KLD at width 64 0.0110 prose / 0.0099 code against 0.0098 / 0.0092 for the default, floor 0.0055 / 0.0047.
     static bool r9700_tap_layer(int il) { return il == 5 || il == 11 || il == 17 || il == 23; }
     static bool r9700_taps_fp8_env() {
-        static const bool v = [] { const char* e = std::getenv("STRATA_INK_R9700_FP8_TAPS"); return e && e[0] == '1'; }();
+        static const bool v = [] { const char* e = std::getenv("SPEEDY_INK_R9700_FP8_TAPS"); return e && e[0] == '1'; }();
         return v;
     }
     // may the step's tapped layers run in FP8? (rows > 16 from at least two slots, or the explicit switch)
@@ -9945,10 +9945,10 @@ private:
     HybProf hyb_prof_;
     int blaslt_min_m_ = 16;
     // #6671: while a drafter's verify window runs (the tree verify, the chain verify of a recorded single slot), every linear
-    // layer uses the kernels whose row m is the value the one-token step gives (launch_bf16_rows_exact).  STRATA_INK_EXACT_ROWS=0 turns it off.
+    // layer uses the kernels whose row m is the value the one-token step gives (launch_bf16_rows_exact).  SPEEDY_INK_EXACT_ROWS=0 turns it off.
     bool exact_rows_ = false;
     bool exact_verify_enabled_ = true;
-    // #6671 diagnostics (STRATA_INK_HASH=1): per row hashes of cur before the MoE (slot 4v), mlpin (4v+1), the router logits (4v+3),
+    // #6671 diagnostics (SPEEDY_INK_HASH=1): per row hashes of cur before the MoE (slot 4v), mlpin (4v+1), the router logits (4v+3),
     // cur at the end of the visit (4v+2) and the final norm (192), printed as [HASH] lines by dbg_hash_print.
     bool dbg_hash_on_ = false;
     GpuBuffer d_dbg_hash_;
@@ -9979,13 +9979,13 @@ private:
     KvDtype default_kv_dtype_ = KvDtype::FP16;
     bool has_dspark_ = false;
     bool has_df2_ = false;                                   // DFlash 2 is the drafter (ink_hip_df2.hip.h)
-    std::unique_ptr<strata::ink::InkHipDFlash2> df2_;
-    double df2_ratio_ = 4.2;                                 // MoE share of a verify step in the window-size model (--draft-cost / STRATA_INK_DFLASH2_RATIO); 8 when part of the experts is on the host
+    std::unique_ptr<speedy::ink::InkHipDFlash2> df2_;
+    double df2_ratio_ = 4.2;                                 // MoE share of a verify step in the window-size model (--draft-cost / SPEEDY_INK_DFLASH2_RATIO); 8 when part of the experts is on the host
     bool df2_ratio_set_ = false;
     std::vector<int> df2_skip_, df2_plain_run_;              // per slot: steps left without a draft after plain decisions
-    bool df2_noskip_ = std::getenv("STRATA_INK_DFLASH2_NOSKIP") != nullptr;
-    bool df2_trace_ = std::getenv("STRATA_INK_DFLASH2_TRACE") != nullptr;   // one line per draft: position, window, confidences, ids
-    double df2_plain_ = 1.0;                               // > 0: a plain step is allowed when the window does not pay (--draft-plain, STRATA_INK_DFLASH2_PLAIN=0 turns it off)
+    bool df2_noskip_ = std::getenv("SPEEDY_INK_DFLASH2_NOSKIP") != nullptr;
+    bool df2_trace_ = std::getenv("SPEEDY_INK_DFLASH2_TRACE") != nullptr;   // one line per draft: position, window, confidences, ids
+    double df2_plain_ = 1.0;                               // > 0: a plain step is allowed when the window does not pay (--draft-plain, SPEEDY_INK_DFLASH2_PLAIN=0 turns it off)
     int max_slots_ = 1;
     int max_ctx_ = 32768;
     int swa_ring_ = 1024;   // SWA KV ring positions per slot (init: window + batch span margin, see there)
@@ -10014,7 +10014,7 @@ private:
     GpuBuffer d_exp_stage_;
     GpuBuffer d_exp_w13_f16_, d_exp_w2_f16_;
     std::vector<size_t> expert_gpu_offset_;
-    std::vector<strata::artifact::StrataExpertEntry> adj_dir_;
+    std::vector<speedy::artifact::SpeedyExpertEntry> adj_dir_;
     std::vector<uint8_t> expert_native_gguf_;
     std::vector<std::vector<uint8_t>> expert_ram_bodies_;
     InkColdStore cold_store_;

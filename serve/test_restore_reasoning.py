@@ -9,6 +9,7 @@ history, so the next prompt left the conversation cache at that turn and the who
 from __future__ import annotations
 
 import json
+import os
 import sys
 import unittest
 import urllib.request
@@ -167,7 +168,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-PACK_TOK = Path("/srv/models/strata-qwen38/packs/unsloth-ud-iq4_xs/tokenizer")
+PACK_TOK = Path(os.environ.get("SPEEDY_TEST_MODELS") or os.devnull) / "speedy-qwen38/packs/unsloth-ud-iq4_xs/tokenizer"
 
 
 @unittest.skipUnless((PACK_TOK / "vocab.json").exists(), "needs the Qwen3.8 pack tokenizer")
@@ -179,7 +180,7 @@ class RestoredTurnKeepsItsIds(unittest.TestCase):
     def setUp(self):
         import types
         sys.path.insert(0, str(ROOT / "tools"))
-        import strata_tokenizer as ST
+        import speedy_tokenizer as ST
         from serve.server import Service, _Written
         vocab = json.loads((PACK_TOK / "vocab.json").read_text(encoding="utf-8"))
         tokens = [None] * len(vocab)

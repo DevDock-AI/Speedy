@@ -1,4 +1,4 @@
-// Strata. The DeepSeek-V4.1 CPU lane's ggml-type rows (src/dsv41/ds4_gg_cpu.cpp): ggml-cpu's row dot against Strata's AVX2
+// Speedy. The DeepSeek-V4.1 CPU lane's ggml-type rows (src/dsv41/ds4_gg_cpu.cpp): ggml-cpu's row dot against Speedy's AVX2
 // multi-token i-quant rows, on random blocks of IQ2_XXS / IQ3_XXS.
 //   ds4_gg_bench [--type 16|18] [--threads N] [--mb M] [--nt 1..8] [--reps R]
 // Checks first (every row, every token): the two paths' results agree to a few float ulps (the integer sums are the same;
@@ -8,8 +8,8 @@
 #include "ds4_gguf_cpu.hpp"
 
 #include "ggml-cpu.h"
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/iq_avx512.hpp"
+#include "speedy/kernels/cpu/expert_layout.hpp"
+#include "speedy/kernels/cpu/iq_avx512.hpp"
 #include "ggml.h"
 
 #include <algorithm>
@@ -24,7 +24,7 @@
 #include <thread>
 #include <vector>
 
-using namespace strata::ds4::gguf;
+using namespace speedy::ds4::gguf;
 using clk = std::chrono::steady_clock;
 
 static double secs(clk::time_point a) { return std::chrono::duration<double>(clk::now() - a).count(); }
@@ -176,8 +176,8 @@ int main(int argc, char** argv) {
         gg_cpu_quant(f.gu_act, x.data(), n, a[(size_t) t].data());
         ap[(size_t) t] = a[(size_t) t].data();
     }
-    if (k512) {   // --k512: Strata's AVX-512 rows (iq512x_rows) called directly against ggml-cpu's dot, bit for bit: no dispatcher in between
-        const bool cpu_ok = strata::kernels::cpu::cpu_avx512_ok(), sup = strata::kernels::cpu::iq512x_supported(type);
+    if (k512) {   // --k512: Speedy's AVX-512 rows (iq512x_rows) called directly against ggml-cpu's dot, bit for bit: no dispatcher in between
+        const bool cpu_ok = speedy::kernels::cpu::cpu_avx512_ok(), sup = speedy::kernels::cpu::iq512x_supported(type);
         std::printf("k512: type %d nt %d: cpu_avx512_ok %d, iq512x_supported %d%s\n", type, nt, (int) cpu_ok, (int) sup,
                     cpu_ok && sup ? "" : "  -> the AVX-512 rows cannot run here");
         if (!cpu_ok || !sup) return 3;
@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
         for (int t = 0; t < nt; ++t) q1.push_back(r1v[(size_t) t].data());
         for (long r = 0; r < rows; ++r)
             for (int t = 0; t < nt; ++t) tc->vec_dot(n, &r0v[(size_t) t][(size_t) r], 0, w.data() + (size_t) r * rb, 0, ap[(size_t) t], 0, 1);
-        strata::kernels::cpu::iq512x_rows(type, w.data(), rb, n, ap.data(), nt, q1.data(), 0, (int) rows);
+        speedy::kernels::cpu::iq512x_rows(type, w.data(), rb, n, ap.data(), nt, q1.data(), 0, (int) rows);
         long dif = 0;
         for (int t = 0; t < nt; ++t)
             for (long r = 0; r < rows; ++r)
@@ -199,7 +199,7 @@ int main(int argc, char** argv) {
     std::vector<float*> p0, p1;
     for (int t = 0; t < nt; ++t) { p0.push_back(o0[(size_t) t].data()); p1.push_back(o1[(size_t) t].data()); }
 
-    // a pass over all rows on `threads` threads, mode 0 ggml-cpu, 1 Strata's rows; returns the best time of reps
+    // a pass over all rows on `threads` threads, mode 0 ggml-cpu, 1 Speedy's rows; returns the best time of reps
     auto pass = [&](int mode, float* const* out) {
         gg_cpu_set_iq256(mode);
         double best = 1e30;
@@ -300,7 +300,7 @@ int main(int argc, char** argv) {
     }
     const double gb = (double) w.size() / 1e9;
     std::printf("type %d nt %d threads %d: %.2f GB of weights (%ld rows)\n", type, nt, threads, gb, rows);
-    std::printf("  ggml-cpu rows %.3f s = %.1f GB/s | Strata AVX2 rows %.3f s = %.1f GB/s (x%.2f) | plain read %.1f GB/s\n", t_gg, gb / t_gg,
+    std::printf("  ggml-cpu rows %.3f s = %.1f GB/s | Speedy AVX2 rows %.3f s = %.1f GB/s (x%.2f) | plain read %.1f GB/s\n", t_gg, gb / t_gg,
                 t_own, gb / t_own, t_gg / t_own, gb / t_rd);
     std::printf("  results: %ld of %ld differ in bits, worst |x-y|/|x| %.2e, %ld beyond 1e-5\n", differ, (long) nt * rows, worst, bad);
     std::printf("  vs a double reference on %d sampled rows: worst %.2e of the L1 norm (tol 1e-5); |x-y| max %.2e of |x| max %.2e\n",

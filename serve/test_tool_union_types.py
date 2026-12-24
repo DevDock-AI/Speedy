@@ -1,4 +1,4 @@
-"""serve/test_tool_union_types.py - STRATA_TOOL_UNION_TYPES=1: anyOf/oneOf parameter types (mixed text/JSON).
+"""serve/test_tool_union_types.py - SPEEDY_TOOL_UNION_TYPES=1: anyOf/oneOf parameter types (mixed text/JSON).
 
     python -m unittest serve.test_tool_union_types -v
 """
@@ -16,7 +16,7 @@ MIXED = {"anyOf": [{"type": "string"}, {"type": "object"}]}
 
 class UnionTypes(unittest.TestCase):
     def test_on(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_TOOL_UNION_TYPES": "1"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_TOOL_UNION_TYPES": "1"}):
             d = _declared_type(MIXED)
             self.assertEqual(d, ["string", "object"])
             self.assertEqual(coerce_value('{"a": 1}', d), {"a": 1})
@@ -29,7 +29,7 @@ class UnionTypes(unittest.TestCase):
             self.assertEqual(_declared_type({"anyOf": [{"type": "string"}, {"enum": ["a"]}]}), "string")
 
     def test_off_keeps_the_old_reading(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_TOOL_UNION_TYPES": "0"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_TOOL_UNION_TYPES": "0"}):
             self.assertIsNone(_declared_type(MIXED))
             self.assertEqual(coerce_value("42", None), 42)
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the Strata images of one release from its engine packages and, only with --push, push them to the registry.
+# Build the Speedy images of one release from its engine packages and, only with --push, push them to the registry.
 # The GitHub Actions workflow (.github/workflows/docker-images.yml) runs this script once per flavor; you can run it by hand too.
 #
 #   docker/publish.sh --release-tag v0.2.7                        # builds every flavor the release has a package for; pushes nothing
@@ -24,7 +24,7 @@
 #   --push               push the images (default: build only)
 #   --no-latest          do not tag / push latest-<flavor>
 #   --keep-images        do not remove the local images after the run (default: removed only when this script pushed them)
-# Environment: STRATA_DOCKER_BUILD_OPTS adds options to `docker build` (see build.sh).
+# Environment: SPEEDY_DOCKER_BUILD_OPTS adds options to `docker build` (see build.sh).
 set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
@@ -55,7 +55,7 @@ command -v docker >/dev/null || { echo "publish.sh: docker not found" >&2; exit 
 PY=${PYTHON:-python3}
 
 own_work=""
-if [ -z "$work" ]; then work=$(mktemp -d "${TMPDIR:-/tmp}/strata-docker-pkgs.XXXXXX"); own_work=1; fi
+if [ -z "$work" ]; then work=$(mktemp -d "${TMPDIR:-/tmp}/speedy-docker-pkgs.XXXXXX"); own_work=1; fi
 mkdir -p "$work"
 cleanup() { if [ -n "$own_work" ]; then rm -rf "$work"; fi; }
 trap cleanup EXIT
@@ -75,7 +75,7 @@ for flavor in $(echo "$flavor_list" | tr ',' ' '); do
   "$here/build.sh" --flavor "$bflavor" --engine "$folder" --tag "$img" --version "$version" --repo "$repo"
   [ -n "$latest" ] && docker tag "$img" "$image:latest-$flavor"
   # the image starts and its Terminal runs (no GPU needed for this)
-  docker run --rm --entrypoint /opt/strata/terminal/bin/strata "$img" --version
+  docker run --rm --entrypoint /opt/speedy/terminal/bin/speedy "$img" --version
   rm -rf "$folder"
   if [ -n "$push" ]; then
     docker push "$img"

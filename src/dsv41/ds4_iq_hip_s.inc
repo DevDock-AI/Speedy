@@ -1,4 +1,4 @@
-// Strata. Part of ds4_iq_hip_r.inc: the weights of a whole 64-value step (two 32-value sub-blocks) of one weight row in a few wide
+// Speedy. Part of ds4_iq_hip_r.inc: the weights of a whole 64-value step (two 32-value sub-blocks) of one weight row in a few wide
 // loads, and the decode of its four 8-value groups (k-steps) from registers.  The loads are unaligned (the blocks of the i-quants are
 // 2-byte aligned; the AMD hardware takes unaligned vector loads).  A lane holds the group p = 2 ks + hi of every sub-block, so
 // the two lanes of a column (hi 0 / 1) share most of their bytes.  s: the step (64 values), b: the block (256 values: 4 steps),

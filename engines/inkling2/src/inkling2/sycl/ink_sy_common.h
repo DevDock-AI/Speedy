@@ -27,10 +27,10 @@
 #include <vector>
 
 #include "../ink_json.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/artifact/strata_layout.hpp"
-#include "strata/core/device_error_exit.hpp"
-#include "strata/core/ink_draft_rule.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
+#include "speedy/artifact/speedy_layout.hpp"
+#include "speedy/core/device_error_exit.hpp"
+#include "speedy/core/ink_draft_rule.hpp"
 #ifdef INK_SYCL_WITH_MODEL_FILE
 #include "../ink_gguf_transcode.h"
 #endif
@@ -47,11 +47,11 @@ inline double now_s() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-// STRATA_SYCL_NO_XMX=1 (or the older name INK_SYCL_NO_XMX=1) turns the oneMKL XMX GEMM path off. On Arc A-series (Alchemist / DG2) that GEMM
+// SPEEDY_SYCL_NO_XMX=1 (or the older name INK_SYCL_NO_XMX=1) turns the oneMKL XMX GEMM path off. On Arc A-series (Alchemist / DG2) that GEMM
 // gives last-bit differences between runs in prompt reading; without it the logits repeat, at about 40% of the prompt speed (docs/INTEL.md).
 inline bool sy_no_xmx_requested() {
     static const bool v = [] {
-        const char* e = std::getenv("STRATA_SYCL_NO_XMX");
+        const char* e = std::getenv("SPEEDY_SYCL_NO_XMX");
         if (!e || !e[0]) e = std::getenv("INK_SYCL_NO_XMX");
         return e && e[0] == '1';
     }();
@@ -76,7 +76,7 @@ inline bool seek_abs(FILE* fp, uint64_t off) {
 }
 
 // Work around oneAPI 2026.1.1 Level Zero V2 + legacy oneMKL GEMM SIGSEGV (exit 139) on Battlemage when OFF.
-// Under STRATA_INK_INTELARC=1 (zero-oneMKL native SG16 joint_matrix XMX), opt into Level Zero V2 + immediate command lists!
+// Under SPEEDY_INK_INTELARC=1 (zero-oneMKL native SG16 joint_matrix XMX), opt into Level Zero V2 + immediate command lists!
 // Preserves any explicit user override of UR_LOADER_USE_LEVEL_ZERO_V2.
 inline void ensure_l0_v1_default() {
     if (!std::getenv("UR_LOADER_USE_LEVEL_ZERO_V2")) {
@@ -346,7 +346,7 @@ inline T* dalloc(size_t n) {
     if (!p) {
         char what[160];
         std::snprintf(what, sizeof(what), "[ink_sycl] dalloc (%zu bytes, total=%zu)", cnt * sizeof(T), dev_bytes_allocated());
-        strata::core::exit_device_error(what, "out of device memory");
+        speedy::core::exit_device_error(what, "out of device memory");
     }
     dev_bytes_allocated() += cnt * sizeof(T);
     return p;
@@ -359,7 +359,7 @@ inline T* halloc(size_t n) {
     if (!p) {
         char what[160];
         std::snprintf(what, sizeof(what), "[ink_sycl] halloc (%zu bytes)", cnt * sizeof(T));
-        strata::core::exit_device_error(what, "out of host USM memory");
+        speedy::core::exit_device_error(what, "out of host USM memory");
     }
     return p;
 }
@@ -823,7 +823,7 @@ struct InkSyclModel {
     float* static_sconv_dev = nullptr;     // [24 * kSconvLayerFloats]
     float* rel_proj_pad_dev = nullptr;     // [24 * 16 * 1025]
 
-    // The one drafter rule (strata/core/ink_draft_rule.hpp, principle 1): the backend sets `draft_probe.bytes` (what DFlash 2 adds to the reserve) before load();
+    // The one drafter rule (speedy/core/ink_draft_rule.hpp, principle 1): the backend sets `draft_probe.bytes` (what DFlash 2 adds to the reserve) before load();
     // load() asks the rule with the real expert bytes and, when the drafter would move the model off full residency or cut the expert tier by 10% or more, takes its bytes
     // back out of the reserve and sets `vetoed` (the backend then does not load the drafter and prints `line`).
     struct DraftProbe { size_t bytes = 0; bool user_on = false; bool vetoed = false; std::string line; } draft_probe;
@@ -832,16 +832,16 @@ struct InkSyclModel {
         const size_t with_b = gpu_mem > used + reserve ? gpu_mem - used - reserve : 0;
         const size_t res_wo = reserve - draft_probe.bytes;
         const size_t wo_b = gpu_mem > used + res_wo ? gpu_mem - used - res_wo : 0;
-        strata::core::InkDraftLoadIn in;
+        speedy::core::InkDraftLoadIn in;
         in.full_without = total_expert_bytes <= wo_b;
         in.full_with = total_expert_bytes <= with_b;
         in.tier_budget_mib = (double)wo_b / 1048576.0;
         in.drafter_mib = (double)draft_probe.bytes / 1048576.0;
         in.user_on = draft_probe.user_on;
-        const auto out = strata::core::ink_draft_load_rule(in);
+        const auto out = speedy::core::ink_draft_load_rule(in);
         if (out.load) return reserve;
         draft_probe.vetoed = true;
-        draft_probe.line = strata::core::ink_draft_veto_line("[ink_sycl]", "DFlash 2", (double)total_expert_bytes / 1073741824.0, (double)with_b / 1073741824.0,
+        draft_probe.line = speedy::core::ink_draft_veto_line("[ink_sycl]", "DFlash 2", (double)total_expert_bytes / 1073741824.0, (double)with_b / 1073741824.0,
                                                              in.drafter_mib, (double)wo_b / 1073741824.0);
         return res_wo;
     }
@@ -852,7 +852,7 @@ struct InkSyclModel {
     size_t max_expert_bytes = 0;
     double t_load = 0.0;
 
-    // Host shadow metadata for Strata Predictive CPU/RAM Hybrid + Elastic VRAM Cache Ring
+    // Host shadow metadata for Speedy Predictive CPU/RAM Hybrid + Elastic VRAM Cache Ring
     std::vector<InkSyExpertDev> h_ed;
     std::vector<const uint8_t*> host_body_ptrs;
     std::vector<uint32_t> expert_body_bytes;
@@ -891,14 +891,14 @@ struct InkSyclModel {
 
         uint8_t frame[4096];
         if (std::fread(frame, 1, 4096, fp) != 4096) { std::fclose(fp); err = "short header"; return false; }
-        // magic, 6 sections, and which header layout (4 KiB or 16 KiB aligned) this file has: strata_layout.hpp
-        strata::artifact::StrataHeader shdr;
-        if (!strata::artifact::strata_parse_header_frame(frame, 4096, strata::artifact::strata_file_size(fp), shdr, err)) {
+        // magic, 6 sections, and which header layout (4 KiB or 16 KiB aligned) this file has: speedy_layout.hpp
+        speedy::artifact::SpeedyHeader shdr;
+        if (!speedy::artifact::speedy_parse_header_frame(frame, 4096, speedy::artifact::speedy_file_size(fp), shdr, err)) {
             std::fclose(fp);
             return false;
         }
         format_minor = (uint8_t)(shdr.flags & 0xFFu);
-        const strata::artifact::StrataSectionEntry* secs = shdr.sections;
+        const speedy::artifact::SpeedySectionEntry* secs = shdr.sections;
 
         std::string mjson;
         if (!read_section0_zstd(fp, secs[0].file_offset, secs[0].byte_length, mjson, err)) {
@@ -992,7 +992,7 @@ struct InkSyclModel {
 
         // 2. Read Section 3 expert directory + 3x loop-weighted vram_load_order[3072]
         const size_t n_total = (size_t)man.c.n_phys * (size_t)man.c.n_experts;
-        std::vector<strata::artifact::StrataExpertEntry> ents_by_gid(n_total);
+        std::vector<speedy::artifact::SpeedyExpertEntry> ents_by_gid(n_total);
         std::vector<uint16_t> order;
         if (secs[3].byte_length > 0) {
             std::vector<uint8_t> s3(secs[3].byte_length);
@@ -1002,12 +1002,12 @@ struct InkSyclModel {
             const bool has_order = (secs[3].flags & 1u) != 0;
             // the 16 KiB layout pads Section 3: the entry count is then the manifest's (layers x experts), not length / 34
             size_t n_ent = 0;
-            if (!strata::artifact::strata_section3_entry_count(shdr, s3.size(), has_order,
-                                                               shdr.layout == strata::artifact::StrataLayout::Page16K ? n_total : 0, n_ent, err)) {
+            if (!speedy::artifact::speedy_section3_entry_count(shdr, s3.size(), has_order,
+                                                               shdr.layout == speedy::artifact::SpeedyLayout::Page16K ? n_total : 0, n_ent, err)) {
                 std::fclose(fp);
                 return false;
             }
-            const auto* raw_ents = reinterpret_cast<const strata::artifact::StrataExpertEntry*>(s3.data());
+            const auto* raw_ents = reinterpret_cast<const speedy::artifact::SpeedyExpertEntry*>(s3.data());
             for (size_t i = 0; i < std::min(n_ent, n_total); ++i) {
                 const size_t layer = i / (size_t)man.c.n_experts;
                 const size_t gid = layer * (size_t)man.c.n_experts + raw_ents[i].expert_id;
@@ -1421,7 +1421,7 @@ struct InkSyclModel {
         //    & 3x loop-weighted VRAM vs Host-USM placement
         const size_t n_total = (size_t)man.c.n_phys * (size_t)man.c.n_experts;
         const bool force_sk_tc = (std::getenv("INK_SYCL_FORCE_SK_TRANSCODE") && std::atoi(std::getenv("INK_SYCL_FORCE_SK_TRANSCODE")) != 0);
-        std::vector<strata::artifact::StrataExpertEntry> adj_dir = mf.expert_directory();
+        std::vector<speedy::artifact::SpeedyExpertEntry> adj_dir = mf.expert_directory();
         std::vector<uint8_t> native_gguf(adj_dir.size(), 0);
         size_t n_native_gguf = 0;
         if (mf.kind == ink2::ModelSourceKind::Gguf && mf.gguf_adapter) {
@@ -1464,7 +1464,7 @@ struct InkSyclModel {
             return ink2::transcode::read_or_transcode_expert(mf, di, out_b, out_dn, out_gu, out_dnc, lerr);
         };
 
-        std::vector<strata::artifact::StrataExpertEntry> ents_by_gid(n_total);
+        std::vector<speedy::artifact::SpeedyExpertEntry> ents_by_gid(n_total);
         std::vector<size_t> dir_idx_by_gid(n_total, (size_t)-1);
         for (size_t i = 0; i < std::min(adj_dir.size(), n_total); ++i) {
             const size_t layer = i / (size_t)man.c.n_experts;
@@ -1695,12 +1695,12 @@ struct InkSyclModel {
         if (!fp) { err = "cannot open " + p; return false; }
         uint8_t frame[4096];
         if (std::fread(frame, 1, 4096, fp) != 4096) { std::fclose(fp); err = "short header"; return false; }
-        strata::artifact::StrataHeader shdr;  // either header layout (4 KiB or 16 KiB aligned): strata_layout.hpp
-        if (!strata::artifact::strata_parse_header_frame(frame, 4096, strata::artifact::strata_file_size(fp), shdr, err)) {
+        speedy::artifact::SpeedyHeader shdr;  // either header layout (4 KiB or 16 KiB aligned): speedy_layout.hpp
+        if (!speedy::artifact::speedy_parse_header_frame(frame, 4096, speedy::artifact::speedy_file_size(fp), shdr, err)) {
             std::fclose(fp);
             return false;
         }
-        const strata::artifact::StrataSectionEntry s0 = shdr.sections[0];
+        const speedy::artifact::SpeedySectionEntry s0 = shdr.sections[0];
         std::string mjson;
         bool ok = read_section0_zstd(fp, s0.file_offset, s0.byte_length, mjson, err);
         std::fclose(fp);

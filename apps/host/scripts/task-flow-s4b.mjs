@@ -1,11 +1,11 @@
 /**
  * Real-clock check of a scheduled task through the real app: creates a task due two minutes from now (the host's real scheduler runs it),
- * keeps the Tasks page open to capture the toast, then shows Last result. node scripts/task-flow-s4b.mjs  (STRATA_URL, SHOTS, MODE, PROMPT)
+ * keeps the Tasks page open to capture the toast, then shows Last result. node scripts/task-flow-s4b.mjs  (SPEEDY_URL, SHOTS, MODE, PROMPT)
  */
 import { chromium } from 'playwright-core';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-const BASE = process.env.STRATA_URL; if (!BASE) { console.error('STRATA_URL required'); process.exit(2); }
+const BASE = process.env.SPEEDY_URL; if (!BASE) { console.error('SPEEDY_URL required'); process.exit(2); }
 const SHOTS = resolve(process.env.SHOTS ?? 'task-shots'); mkdirSync(SHOTS, { recursive: true });
 const CHROME = process.env.CHROME ?? ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome'].find(existsSync);
 let failed = false; const check = (ok, label) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failed = true; };

@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import components
+from speedy_control import components
 from tests.terminal import update_fixture as fx
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,7 +20,7 @@ SCRIPT = ROOT / "docker" / "fetch-engines.py"
 @unittest.skipUnless(components.host_platform() == "linux-x86_64", "the Docker images are for linux-x86_64 packages")
 class FetchEngines(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-dockfetch-")
+        self.temp = tempfile.TemporaryDirectory(prefix="speedy-dockfetch-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.key = fx.make_key()
@@ -36,9 +36,9 @@ class FetchEngines(unittest.TestCase):
 
     def run_script(self, *args, trust=True):
         env = dict(os.environ)
-        env.pop("STRATA_UPDATE_TRUSTED_KEYS", None)
+        env.pop("SPEEDY_UPDATE_TRUSTED_KEYS", None)
         if trust:
-            env["STRATA_UPDATE_TRUSTED_KEYS"] = str(self.trust)
+            env["SPEEDY_UPDATE_TRUSTED_KEYS"] = str(self.trust)
         return subprocess.run([sys.executable, str(SCRIPT), "--source", str(self.release), "--out", str(self.out), *args],
                               capture_output=True, text=True, env=env, cwd=str(ROOT))
 

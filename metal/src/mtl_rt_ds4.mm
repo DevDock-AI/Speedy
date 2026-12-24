@@ -6,7 +6,7 @@
 #include "resource_path.h"
 
 #include <chrono>
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 #include <execinfo.h>
 #include <algorithm>
 #include <atomic>
@@ -40,11 +40,11 @@ std::string read_file(const std::string& path) {
     return ss.str();
 }
 
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 extern "C" void* ds4_gpu_residency_set() __attribute__((weak_import));
 #endif
 struct Context::Impl {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     id<MTLCommandBuffer> cb_def = nil;   // the open command buffer single dispatches accumulate in
     id<MTLComputeCommandEncoder> enc_def = nil;
     int def_n = 0;
@@ -65,7 +65,7 @@ struct Context::Impl {
 static inline id<MTLBuffer> B(const Buffer& b) { return (__bridge id<MTLBuffer>)b.handle; }
 // the MTLBuffer and offset that bind byte `off` of b (a chunked buffer: the chunk the offset selects)
 static inline id<MTLBuffer> BO(const Buffer& b, size_t off, size_t& o) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (!b.chunks) { o = off + b.bias; return B(b); }
 #else
     if (!b.chunks) { o = off; return B(b); }
@@ -77,7 +77,7 @@ static inline id<MTLBuffer> BO(const Buffer& b, size_t off, size_t& o) {
 static inline id<MTLComputePipelineState> P(const Pipeline* p) { return (__bridge id<MTLComputePipelineState>)p->handle; }
 static std::string g_device_name = "unknown GPU";
 
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 
 // ---- DS4_TIMELINE=1: every deferred dispatch in its own encoder with start / end GPU timestamps; the report at exit gives, per kernel,
 // its GPU time and the gap the GPU sat idle before it (host waits, event waits, launch).  DS4_TL_FROM=N: only from dispatch N on.
@@ -295,7 +295,7 @@ extern "C" void ds4_busy_end() {
 #endif
 Context::Context() : impl_(new Impl) {
     impl_->dev = MTLCreateSystemDefaultDevice();
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (std::getenv("DS4_TIMELINE") && !g_tl.reg) {
         g_tl.on = true;
         g_tl.reg = true;
@@ -308,15 +308,15 @@ Context::Context() : impl_(new Impl) {
         std::exit(2);
     }
     impl_->q = [impl_->dev newCommandQueue];
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (ds4_gpu_residency_set && !std::getenv("DS4_NO_RESIDENCY")) {
         id<MTLResidencySet> rs = (__bridge id<MTLResidencySet>)ds4_gpu_residency_set();
         if (rs) [impl_->q addResidencySet:rs];
     }
 #endif
     // env, then <exe dir>/metal/ (a component package), then the compiled-in source-tree path
-    ggml_common_path = strata_metal::resource("STRATA_GGML_COMMON", "ggml-common.h", STRATA_GGML_COMMON_DEFAULT);
-    kernel_dir = strata_metal::resource("STRATA_METAL_KERNELS", "kernels", STRATA_METAL_KERNELS_DEFAULT);
+    ggml_common_path = speedy_metal::resource("SPEEDY_GGML_COMMON", "ggml-common.h", SPEEDY_GGML_COMMON_DEFAULT);
+    kernel_dir = speedy_metal::resource("SPEEDY_METAL_KERNELS", "kernels", SPEEDY_METAL_KERNELS_DEFAULT);
 }
 
 Context::~Context() { delete impl_; }
@@ -347,7 +347,7 @@ int Context::compile(const std::vector<std::string>& files, const std::string& p
     // Safe math by default: no reassociation, so every token of a window is bitwise what a one-token call gives
     // (the kernels write their contractions as explicit fma).  Measured free on the M5 Max.
     fast_math = false;
-    if (const char* m = std::getenv("STRATA_METAL_MATH")) fast_math = std::string(m) == "fast";
+    if (const char* m = std::getenv("SPEEDY_METAL_MATH")) fast_math = std::string(m) == "fast";
     if (@available(macOS 15.0, *)) {
         o.mathMode = fast_math ? MTLMathModeFast : MTLMathModeSafe;
     } else {
@@ -365,7 +365,7 @@ int Context::compile(const std::vector<std::string>& files, const std::string& p
     return (int)impl_->libs.size() - 1;
 }
 
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 
 // ---- the keep-alive spin (see mtl_rt.h)
 static std::atomic<int64_t> g_last_act_ns{0};
@@ -452,7 +452,7 @@ size_t Context::zc_count() const { std::lock_guard<std::mutex> lk(g_zc_mu); retu
 
 #endif
 Pipeline Context::pipeline(int lib, const std::string& fn, const Constants& c) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     // (cached: the host helpers ask for the same pipeline a dispatch at a time; newComputePipelineState costs ~0.3 ms and
     // [MTLDevice name] reads the preferences - the prompt path's expert copies (3 a streamed expert) spent seconds there)
     static std::mutex cache_mu;
@@ -515,7 +515,7 @@ Pipeline Context::pipeline_uncached(int lib, const std::string& fn, const Consta
     Pipeline p;
     p.handle = (__bridge_retained void*)ps;
     p.max_threads = (int)ps.maxTotalThreadsPerThreadgroup;
-    if (const char* cap = std::getenv("STRATA_METAL_MAX_THREADS_CAP")) {   // test hook, see require_fit
+    if (const char* cap = std::getenv("SPEEDY_METAL_MAX_THREADS_CAP")) {   // test hook, see require_fit
         const int lim = std::atoi(cap);
         if (lim > 0 && lim < p.max_threads) p.max_threads = lim;
     }
@@ -528,7 +528,7 @@ Pipeline Context::pipeline_uncached(int lib, const std::string& fn, const Consta
             p.name += (i ? "," : "") + std::to_string(c.vals[i].index) + "=" + std::to_string((int)c.vals[i].v);
         p.name += "}";
     }
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (g_device_name == "unknown GPU") g_device_name = [[impl_->dev name] UTF8String];
 #else
     g_device_name = [[impl_->dev name] UTF8String];
@@ -539,7 +539,7 @@ Pipeline Context::pipeline_uncached(int lib, const std::string& fn, const Consta
 void require_fit(const Pipeline& p, uint32_t threads, const char* where) {
     if (threads == 0 || (int64_t)threads <= (int64_t)p.max_threads) return;
     std::fprintf(stderr,
-                 "strata metal: the kernel %s can run at most %d threads per threadgroup on this GPU (%s), but the %s asks "
+                 "speedy metal: the kernel %s can run at most %d threads per threadgroup on this GPU (%s), but the %s asks "
                  "for %u.\nMetal skips such a dispatch without any error, so every answer would be wrong; stopping here "
                  "instead.  Please report this (the GPU, macOS version and this line) at "
                  "https://github.com/Niko1221/Strata/issues .  (#2323)\n",
@@ -565,7 +565,7 @@ Buffer Context::alloc(size_t bytes) {
 
 Buffer Context::wrap(void* p, size_t bytes, size_t max_span) {
     const size_t pg = 16384, maxlen = [impl_->dev maxBufferLength] / pg * pg;
-    if (bytes <= maxlen || std::getenv("STRATA_METAL_WRAP_SPLIT") && std::string(std::getenv("STRATA_METAL_WRAP_SPLIT")) == "0")
+    if (bytes <= maxlen || std::getenv("SPEEDY_METAL_WRAP_SPLIT") && std::string(std::getenv("SPEEDY_METAL_WRAP_SPLIT")) == "0")
         return wrap(p, bytes);
     const size_t span = (max_span + pg - 1) / pg * pg;
     if (span >= maxlen / 2) {
@@ -595,8 +595,8 @@ Buffer Context::wrap(void* p, size_t bytes, size_t max_span) {
     return r;
 }
 
-#if defined(STRATA_DS4_RUNTIME)
-// The runtime's own MTLBuffer under a CPU address (strata::gpu's allocations), when [p, p + bytes) lies inside one.  Binding it
+#if defined(SPEEDY_DS4_RUNTIME)
+// The runtime's own MTLBuffer under a CPU address (speedy::gpu's allocations), when [p, p + bytes) lies inside one.  Binding it
 // - the same MTLBuffer, so the same GPU address, as every other kernel that touches this memory - instead of a fresh no-copy
 // buffer per call.  (Each fresh wrapper is a second GPU mapping of the same pages: the quantiser read the activations through
 // one mapping while the norm that produced them had written through another, and saw the previous layer's.)
@@ -604,7 +604,7 @@ extern "C" void* ds4_gpu_buffer_for_cpu(const void* cpu, size_t bytes, size_t* o
 extern "C" size_t ds4_gpu_alloc_remaining(const void* cpu) __attribute__((weak_import));
 #endif
 Buffer Context::wrap(void* p, size_t bytes) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (ds4_gpu_buffer_for_cpu && !std::getenv("DS4_WRAP_COPY")) {
         size_t off = 0;
         if (void* mb = ds4_gpu_buffer_for_cpu(p, bytes, &off)) {
@@ -617,7 +617,7 @@ Buffer Context::wrap(void* p, size_t bytes) {
         }
     }
 #endif
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (std::getenv("DS4_WRAP_LOG"))   // debugging: a wrap that is not inside one runtime allocation gets a second GPU mapping of the pages
         std::fprintf(stderr, "mtl: wrap FALLBACK p=%p bytes=%zu alloc_remaining=%zu\n", p, bytes, ds4_gpu_alloc_remaining ? ds4_gpu_alloc_remaining(p) : (size_t) 0);
 #endif
@@ -635,7 +635,7 @@ Buffer Context::wrap(void* p, size_t bytes) {
 }
 
 void Context::free(Buffer& b) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     // The deferred command buffer is made WITHOUT retained references: a buffer released here while a dispatch that names it
     // is still queued is read after it is gone (or after another alloc took its memory: the job arrays of iq_mv read the
     // NEXT call's jobs, measured as rows of zeros and different tokens every run).  Hold it until the buffer has completed.
@@ -643,7 +643,7 @@ void Context::free(Buffer& b) {
     const bool hold = impl_->cb_def != nil || impl_->inflight != nil;
 #endif
     if (b.chunks) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
         for (void* h : *b.chunks) {
             if (hold) impl_->graveyard.push_back(h);
             else { id<MTLBuffer> x = (__bridge_transfer id<MTLBuffer>)h; x = nil; }
@@ -655,7 +655,7 @@ void Context::free(Buffer& b) {
         return;
     }
     if (b.handle) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
         if (hold) impl_->graveyard.push_back(b.handle);
         else { id<MTLBuffer> x = (__bridge_transfer id<MTLBuffer>)b.handle; x = nil; }
 #else
@@ -666,7 +666,7 @@ void Context::free(Buffer& b) {
     b = Buffer{};
 }
 
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 static std::mutex g_hist_mu;
 static std::unordered_map<void*, std::string> g_pipe_names;
 static std::unordered_map<std::string, uint64_t> g_kernel_counts;
@@ -675,12 +675,12 @@ static std::atomic<uint64_t> g_t_pipe{0}, g_t_args{0}, g_t_disp{0};
 #endif
 static void encode(id<MTLComputeCommandEncoder> enc, const Dispatch& d) {
     require_fit(d, "dispatch");
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     static const bool enc_times = std::getenv("DS4_ENC_TIMES") != nullptr;
     const auto t_a = std::chrono::steady_clock::now();
 #endif
     [enc setComputePipelineState:P(d.p)];
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     const auto t_b = std::chrono::steady_clock::now();
 #endif
     for (size_t i = 0; i < d.args.size(); ++i) {
@@ -688,7 +688,7 @@ static void encode(id<MTLComputeCommandEncoder> enc, const Dispatch& d) {
         if (a.buf) {
             size_t o;
             id<MTLBuffer> mb = BO(*a.buf, a.off, o);
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
             static const bool chkbuf = std::getenv("DS4_CHECK_BUF") != nullptr;
             if (chkbuf && o >= [mb length]) std::fprintf(stderr, "mtl: %s arg %zu: offset %zu past the buffer (%zu bytes; Buffer.bytes %zu bias %zu off %zu)\n", d.p->name.c_str(), i, o, (size_t) [mb length], a.buf->bytes, a.buf->bias, (size_t) a.off);
 #endif
@@ -697,7 +697,7 @@ static void encode(id<MTLComputeCommandEncoder> enc, const Dispatch& d) {
         else
             [enc setBytes:a.bytes.data() length:a.bytes.size() atIndex:i];
     }
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     const auto t_c = std::chrono::steady_clock::now();
 #endif
     if (d.tg_mem) [enc setThreadgroupMemoryLength:(d.tg_mem + 15) / 16 * 16 atIndex:0];
@@ -708,7 +708,7 @@ static void encode(id<MTLComputeCommandEncoder> enc, const Dispatch& d) {
     else
         [enc dispatchThreadgroups:MTLSizeMake(d.grid[0], d.grid[1], d.grid[2])
             threadsPerThreadgroup:MTLSizeMake(d.tg[0], d.tg[1], d.tg[2])];
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (enc_times) {
         const auto t_d = std::chrono::steady_clock::now();
         g_t_pipe.fetch_add((uint64_t) std::chrono::duration_cast<std::chrono::nanoseconds>(t_b - t_a).count(), std::memory_order_relaxed);
@@ -862,11 +862,11 @@ void Context::flush_runs() {
 }
 
 double Context::run(const std::vector<Dispatch>& ds, int reps, bool concurrent, bool barrier_between) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     std::lock_guard<std::recursive_mutex> lk_(impl_->mu);
 #endif
     @autoreleasepool {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
         if (ds.size() == 1 && reps == 1 && !barrier_between) {
             { static const std::string skipk = std::getenv("DS4_SKIP_K") ? std::string(",") + std::getenv("DS4_SKIP_K") + "," : std::string();   // debugging: drop these kernels (timing only)
               if (!skipk.empty() && skipk.find("," + ds[0].p->name + ",") != std::string::npos) return 0.0; }
@@ -926,7 +926,7 @@ double Context::run(const std::vector<Dispatch>& ds, int reps, bool concurrent, 
         for (int r = 0; r < reps; ++r)
             for (const auto& d : ds) {
                 encode(enc, d);
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
                 ++g_disp_count;
 #endif
                 if (barrier_between) [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];

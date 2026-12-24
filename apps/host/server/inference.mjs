@@ -2,13 +2,13 @@
  * Inference bridge.
  *
  * Preference order:
- *   1. the Strata engine — the C++ engine behind Strata's own Python API worker. This is the
- *      product's inference path and is tried first. `STRATA_SERVER_URL` names it explicitly;
- *      otherwise the Strata worker's default loopback address is probed.
- *   2. the engine Strata supervises itself (llama.cpp), when one is configured
+ *   1. the Speedy engine — the C++ engine behind Speedy's own Python API worker. This is the
+ *      product's inference path and is tried first. `SPEEDY_SERVER_URL` names it explicitly;
+ *      otherwise the Speedy worker's default loopback address is probed.
+ *   2. the engine Speedy supervises itself (llama.cpp), when one is configured
  *   3. a *different* OpenAI-compatible server already running on localhost, but only when it
  *      identifies itself as one; a host that merely answers a port is not adopted silently
- *   4. a clearly-labelled demo engine — **development only**. A packaged or `STRATA_REAL_ENGINE=1`
+ *   4. a clearly-labelled demo engine — **development only**. A packaged or `SPEEDY_REAL_ENGINE=1`
  *      run never reaches this branch: it raises a typed error instead, so no simulated answer can
  *      enter a production success path.
  */
@@ -17,8 +17,8 @@ import { get as getStore } from './store.mjs';
 import { which } from './util.mjs';
 import { existsSync } from 'node:fs';
 
-/** Where Strata's own API worker listens by default (`serve/server.py`, `--port 8095`). */
-const STRATA_DEFAULT_URL = 'http://127.0.0.1:8095/v1';
+/** Where Speedy's own API worker listens by default (`serve/server.py`, `--port 8095`). */
+const SPEEDY_DEFAULT_URL = 'http://127.0.0.1:8095/v1';
 
 const CANDIDATES = [
   { name: 'llama.cpp', url: 'http://127.0.0.1:8080/v1' },
@@ -32,44 +32,44 @@ let checkedAt = 0;
 /**
  * True when this process must not simulate inference.
  *
- * Packaged builds are always real. `STRATA_REAL_ENGINE` can force it either way for development,
+ * Packaged builds are always real. `SPEEDY_REAL_ENGINE` can force it either way for development,
  * but it can never turn a packaged build back into demo mode — that is the guarantee acceptance
  * checklist row U12 asks for ("no success path using demo responses/metrics").
  */
 export function requiresRealEngine() {
-  if (process.env.STRATA_FORCE_DEMO === '1' && process.env.STRATA_PACKAGED !== '1') return false;
-  if (process.env.STRATA_REAL_ENGINE === '1') return true;
-  return process.env.STRATA_PACKAGED === '1';
+  if (process.env.SPEEDY_FORCE_DEMO === '1' && process.env.SPEEDY_PACKAGED !== '1') return false;
+  if (process.env.SPEEDY_REAL_ENGINE === '1') return true;
+  return process.env.SPEEDY_PACKAGED === '1';
 }
 
-/** Where the Strata API worker is, if it was named explicitly. */
-function strataUrl() {
-  const raw = process.env.STRATA_SERVER_URL?.trim();
-  if (!raw) return STRATA_DEFAULT_URL;
+/** Where the Speedy API worker is, if it was named explicitly. */
+function speedyUrl() {
+  const raw = process.env.SPEEDY_SERVER_URL?.trim();
+  if (!raw) return SPEEDY_DEFAULT_URL;
   return raw.replace(/\/+$/, '').endsWith('/v1') ? raw.replace(/\/+$/, '') : `${raw.replace(/\/+$/, '')}/v1`;
 }
 
 /**
- * Probe a loopback endpoint and confirm it really is a Strata worker.
+ * Probe a loopback endpoint and confirm it really is a Speedy worker.
  *
- * A bare OpenAI-compatible listener is not enough: Strata's worker answers `/v1/status` with its
- * own shape (it carries `service: "strata"` and the reported context). Adopting an unrelated
+ * A bare OpenAI-compatible listener is not enough: Speedy's worker answers `/v1/status` with its
+ * own shape (it carries `service: "speedy"` and the reported context). Adopting an unrelated
  * server because it happens to hold the port is exactly the silent substitution the architecture
  * forbids, so the identity check is required.
  */
-async function probeStrata(baseUrl) {
+async function probeSpeedy(baseUrl) {
   try {
     const res = await fetch(`${baseUrl.replace(/\/v1$/, '')}/v1/status`, { signal: AbortSignal.timeout(900) });
     if (!res.ok) return null;
     const status = await res.json().catch(() => null);
     if (!status || typeof status !== 'object') return null;
-    if (status.service !== 'strata') return null;
+    if (status.service !== 'speedy') return null;
     const models = await fetch(`${baseUrl}/models`, { signal: AbortSignal.timeout(900) })
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
     return {
-      kind: 'strata',
-      name: 'Strata engine',
+      kind: 'speedy',
+      name: 'Speedy engine',
       baseUrl,
       models: (models?.data ?? []).map((m) => m.id).filter(Boolean),
       modelId: status.model ?? null,
@@ -83,10 +83,10 @@ async function probeStrata(baseUrl) {
 }
 
 export async function detectBackend({ force = false } = {}) {
-  // 1. Strata's own engine, always first: it is the product's inference path.
-  const strata = await probeStrata(strataUrl());
-  if (strata) {
-    backend = strata;
+  // 1. Speedy's own engine, always first: it is the product's inference path.
+  const speedy = await probeSpeedy(speedyUrl());
+  if (speedy) {
+    backend = speedy;
     checkedAt = Date.now();
     return backend;
   }
@@ -100,7 +100,7 @@ export async function detectBackend({ force = false } = {}) {
     const status = supervisor.status();
     backend = {
       kind: 'engine',
-      name: 'Strata engine · llama.cpp',
+      name: 'Speedy engine · llama.cpp',
       baseUrl: `http://127.0.0.1:${status.port}/v1`,
       models: status.modelId ? [status.modelId] : [],
     };
@@ -110,10 +110,10 @@ export async function detectBackend({ force = false } = {}) {
 
   if (!force && backend && backend.kind !== 'engine' && Date.now() - checkedAt < 20_000) return backend;
 
-  // Tests only: STRATA_SKIP_LOCAL_ENGINES=1 keeps a demo host from adopting whatever server this PC
+  // Tests only: SPEEDY_SKIP_LOCAL_ENGINES=1 keeps a demo host from adopting whatever server this PC
   // happens to run on 8080/11434/1234 (a developer's own llama-server or llama-swap). Ignored in
-  // packaged and STRATA_REAL_ENGINE=1 runs, so it can never hide a real engine from a user.
-  const skipLocal = process.env.STRATA_SKIP_LOCAL_ENGINES === '1' && !requiresRealEngine();
+  // packaged and SPEEDY_REAL_ENGINE=1 runs, so it can never hide a real engine from a user.
+  const skipLocal = process.env.SPEEDY_SKIP_LOCAL_ENGINES === '1' && !requiresRealEngine();
   for (const c of skipLocal ? [] : CANDIDATES) {
     try {
       const res = await fetch(`${c.url}/models`, { signal: AbortSignal.timeout(700) });
@@ -136,12 +136,12 @@ export async function detectBackend({ force = false } = {}) {
   if (requiresRealEngine()) {
     backend = {
       kind: 'unavailable',
-      name: 'No Strata engine',
+      name: 'No Speedy engine',
       baseUrl: null,
       models: [],
       error:
-        `No Strata engine answered at ${strataUrl()} and no supervised engine is running. ` +
-        'Start Strata (or load a model) and retry. Simulated output is disabled in this build.',
+        `No Speedy engine answered at ${speedyUrl()} and no supervised engine is running. ` +
+        'Start Speedy (or load a model) and retry. Simulated output is disabled in this build.',
     };
     checkedAt = Date.now();
     return backend;
@@ -150,7 +150,7 @@ export async function detectBackend({ force = false } = {}) {
   const binary = supervisor.findBinary() ?? (await which('llama-server'));
   backend = {
     kind: 'demo',
-    name: binary ? 'llama.cpp (engine not running)' : 'Strata demo engine',
+    name: binary ? 'llama.cpp (engine not running)' : 'Speedy demo engine',
     baseUrl: null,
     models: [],
     binary: binary?.path ?? null,
@@ -166,7 +166,7 @@ export function currentBackend() {
     const status = supervisor.status();
     return {
       kind: 'engine',
-      name: 'Strata engine · llama.cpp',
+      name: 'Speedy engine · llama.cpp',
       baseUrl: `http://127.0.0.1:${status.port}/v1`,
       models: status.modelId ? [status.modelId] : [],
     };
@@ -204,7 +204,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function streamChat({ message, history = [], systemPrompt = '', modelLabel, onFrame, signal, engine, candidates = [] }) {
   const be = await detectBackend();
 
-  if (be.kind === 'strata') {
+  if (be.kind === 'speedy') {
     return proxyCompletion({
       baseUrl: be.baseUrl,
       message,
@@ -214,7 +214,7 @@ export async function streamChat({ message, history = [], systemPrompt = '', mod
       signal,
       supervised: false,
       engine,
-      modelId: be.modelId || 'strata',
+      modelId: be.modelId || 'speedy',
     });
   }
 
@@ -233,7 +233,7 @@ export async function streamChat({ message, history = [], systemPrompt = '', mod
 
   if (be.kind === 'unavailable') {
     // Fail loudly and specifically. This is a real, non-simulated error path.
-    throw new Error(be.error ?? 'No Strata engine is available.');
+    throw new Error(be.error ?? 'No Speedy engine is available.');
   }
 
   return demoCompletion({ message, modelLabel, onFrame, signal, engine, candidates });
@@ -319,7 +319,7 @@ export async function proxyCompletion({ baseUrl, message, history = [], systemPr
           continue;
         }
         if (parsed.error) throw new Error(parsed.error.message ?? 'Inference failed.');
-        if(parsed.strata_mcp)onFrame({type:'native-tool',event:parsed.strata_mcp});
+        if(parsed.speedy_mcp)onFrame({type:'native-tool',event:parsed.speedy_mcp});
         if(parsed.timings)timings=parsed.timings;
         if(parsed.choices?.[0]?.finish_reason)finishReason=parsed.choices[0].finish_reason;
 
@@ -487,9 +487,9 @@ async function demoCompletion({ message, modelLabel, onFrame, signal, engine, ca
   const promptTokens = estimateTokens(message);
 
   onFrame({ type: 'start', demo: true, backend: 'demo', promptTokens });
-  // Tests only: while the file named by STRATA_TEST_DEMO_HOLD exists, a demo answer stays open (still cancellable), so a test can
+  // Tests only: while the file named by SPEEDY_TEST_DEMO_HOLD exists, a demo answer stays open (still cancellable), so a test can
   // look at running requests without racing the demo's timing. Demo answers never reach packaged or real-engine runs.
-  const hold = process.env.STRATA_TEST_DEMO_HOLD;
+  const hold = process.env.SPEEDY_TEST_DEMO_HOLD;
   while (hold && existsSync(hold)) { signal?.throwIfAborted(); await sleep(20); }
 
   // Propose tool calls before answering — this is how a local agent behaves,
@@ -535,12 +535,12 @@ async function demoCompletion({ message, modelLabel, onFrame, signal, engine, ca
 
 /**
  * The start-up line "inference · ...". The worker that serves a model is only running once a model is loaded, so on a restart nothing answers
- * at the worker's address even though the engine is installed and usable; the line says that instead of "No Strata engine".
+ * at the worker's address even though the engine is installed and usable; the line says that instead of "No Speedy engine".
  * `engine` is Control's answer (null when there is no Control, as in a source checkout).
  */
 export function inferenceLine({ backend, engine = null, settled = true }) {
   if (!settled) return 'unpacking the bundled engine… (about a minute the first time)';
-  if (backend?.kind !== 'unavailable' || !engine) return backend?.name ?? 'No Strata engine';
-  if (engine.usable) return `Strata engine${engine.engine?.version ? ' ' + engine.engine.version : ''} is installed; no model is loaded yet`;
-  return engine.notice ? `No Strata engine for this PC. ${engine.notice}` : backend.name;
+  if (backend?.kind !== 'unavailable' || !engine) return backend?.name ?? 'No Speedy engine';
+  if (engine.usable) return `Speedy engine${engine.engine?.version ? ' ' + engine.engine.version : ''} is installed; no model is loaded yet`;
+  return engine.notice ? `No Speedy engine for this PC. ${engine.notice}` : backend.name;
 }

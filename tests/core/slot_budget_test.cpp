@@ -1,12 +1,12 @@
 // J13 (Speedy audit): the expert cache's slot stride is what every VRAM budget must price.
-// Exact fit, one byte below, 256-byte boundaries, the STRATA_MMQ_DIRECT guard, mixed slot sizes, and a greedy fit
+// Exact fit, one byte below, 256-byte boundaries, the SPEEDY_MMQ_DIRECT guard, mixed slot sizes, and a greedy fit
 // over a profile that must never exceed the byte budget open_sized() will allocate.
-#include "strata/core/expert_cache.hpp"
+#include "speedy/core/expert_cache.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <vector>
 
-using strata::core::ExpertCache;
+using speedy::core::ExpertCache;
 
 namespace {
 int fails = 0;

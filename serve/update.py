@@ -16,6 +16,15 @@ one in engine-vX.Y.Z/; the running engine is never overwritten.
 """
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.append(str(_Path(__file__).resolve().parents[1]))
+try:                                               # first: settings under the earlier name are read as SPEEDY_ ones
+    from speedy_control import oldnames as speedy_oldnames  # noqa: E402,F401
+except ImportError:                                # (this file alone, copied out of the checkout)
+    speedy_oldnames = None
+
 import argparse
 import hashlib
 import importlib.util
@@ -36,7 +45,7 @@ from version import SPEEDY_VERSION  # noqa: E402
 ROOT = HERE.parent
 STATE = ".speedy-update"                     # <root>/.speedy-update/previous.json + the kept binaries
 WIN = sys.platform == "win32"
-EXE = "strata.exe" if WIN else "strata"
+EXE = "speedy.exe" if WIN else "speedy"
 SETUP_UPDATE = "START-HERE.bat --update" if WIN else "./setup.sh --update"
 FAMILY = {75: "rtx20", 86: "rtx30", 89: "rtx40", 120: "rtx50"}
 
@@ -73,7 +82,7 @@ def family_of(root=ROOT, archs=None) -> str | None:
 
 
 def asset_name(family: str) -> str:
-    return f"strata-{'windows' if WIN else 'linux'}-x64-{family}.zip"
+    return f"speedy-{'windows' if WIN else 'linux'}-x64-{family}.zip"
 
 
 def confirm(question: str, yes: bool) -> bool:
@@ -198,7 +207,7 @@ def update_qwen4(root: Path) -> bool:
 def rebuild(root: Path) -> list:
     """Bring the engines to the checked out release; the commands to run again for what failed ([]: all done)."""
     if (root / "build" / "CMakeCache.txt").exists():   # the arch and options it was configured with stay
-        cmd = ["cmake", "--build", "build", "--target", "strata", "-j", str(os.cpu_count() or 4)]
+        cmd = ["cmake", "--build", "build", "--target", "speedy", "-j", str(os.cpu_count() or 4)]
         todo = [] if step(cmd, root) else [" ".join(cmd)]
         q = qwen4_setup(root)                          # its own process compares versions: this one still has the old number
         if hasattr(q, "used_parts") and any(q.used_parts()) and not update_qwen4(root):
@@ -315,6 +324,9 @@ def update_zip(latest: dict, yes: bool, root=ROOT, opener=None, family=None) -> 
                 if m.startswith(("/", "\\")) or ".." in Path(m).parts:
                     raise SystemExit(f"Unsafe path in the zip: {m}")
             zf.extractall(tmp / "unpacked")
+        for f in (tmp / "unpacked").iterdir():                # Python's zipfile drops the "may be run" bit
+            if f.is_file() and not f.suffix:
+                f.chmod(0o755)
         os.replace(tmp / "unpacked", dest)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

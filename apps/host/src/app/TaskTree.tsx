@@ -37,13 +37,13 @@ export function TaskTree({ collapsed }: {
         };
         refresh();
         const timer = setInterval(refresh, 5000);
-        window.addEventListener('strata:tasks', refresh);
+        window.addEventListener('speedy:tasks', refresh);
         return () => {
             alive = false;
             clearInterval(timer);
             if (animationTimer.current)
                 clearTimeout(animationTimer.current);
-            window.removeEventListener('strata:tasks', refresh);
+            window.removeEventListener('speedy:tasks', refresh);
         };
     }, []);
     async function deleteTask() {
@@ -60,7 +60,7 @@ export function TaskTree({ collapsed }: {
             pushToast('success', 'Task removed');
             if (location.param === task.id)
                 navigate('tasks');
-            animationTimer.current = setTimeout(() => { setTasks(ts => ts.filter(t => t.id !== task.id)); leavingRef.current = null; setLeaving(null); window.dispatchEvent(new Event('strata:tasks')); }, 240);
+            animationTimer.current = setTimeout(() => { setTasks(ts => ts.filter(t => t.id !== task.id)); leavingRef.current = null; setLeaving(null); window.dispatchEvent(new Event('speedy:tasks')); }, 240);
         }
         catch (e) {
             setError(e instanceof Error ? e.message : String(e));

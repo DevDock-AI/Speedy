@@ -1,7 +1,7 @@
 // src/kernels/cuda/glmd_mv_ext.cuh - glm-dsa B10.6 / B10.7 extensions of glm_fast.cu's dense GEMV (gf::mv).
 //
 // Included by glm_fast.cu INSIDE namespace maya::kernels::glmf::{anonymous}, right after mv_kernel_t (one-line hook,
-// STRATA-EDITS.txt), so it uses glm_fast.cu's F<T>, row_dot<T>, rbytes<T>, MvBatch, MV_ROWS and warp_sum.  No
+// SPEEDY-EDITS.txt), so it uses glm_fast.cu's F<T>, row_dot<T>, rbytes<T>, MvBatch, MV_ROWS and warp_sum.  No
 // #include of system headers here.  More one-line hooks call it: mv_type_ok (default: ext_mv_type_ok), row_bytes
 // (default: ext_row_bytes), mv() (ext_mv_shape_ok after the type check, ext_mv right after `done` is declared),
 // mv_nt() (ext_mv_shape_ok) and moe_gate_up() (ext_shared_down_ok).

@@ -57,9 +57,9 @@ def normalize(v, t: Path):
         return [normalize(x, t) for x in v]
     if isinstance(v, str):
         v = v.replace(str(t), "<T>").replace("\\", "/")
-        # the platform's own names of the programs (strata.exe or strata, strata-vision.exe or strata-vision, ...) so the baseline compares on Windows and Linux (#3325)
+        # the platform's own names of the programs (speedy.exe or speedy, speedy-vision.exe or speedy-vision, ...) so the baseline compares on Windows and Linux (#3325)
         for name, label in ((setup.HVEXE, "<HVEXE>"), (setup.VEXE, "<VEXE>"), (setup.EXE, "<EXE>")):
-            v = re.sub(rf"(?<![w.-]){re.escape(name)}(?![w.-])", label, v)   # #973: only the whole name, not "strata-x.log" on Linux
+            v = re.sub(rf"(?<![w.-]){re.escape(name)}(?![w.-])", label, v)   # #973: only the whole name, not "speedy-x.log" on Linux
         return v
     return v
 
@@ -68,7 +68,7 @@ def install(ram, found, argv, answers=None, extra=(), avx512=False, configs=()):
     """setup.main() on a mocked PC -> (exit code, printed text, the written config or None, the questions asked).
     answers: None = --yes (a question fails the run), "" = Enter for every question, a list of answers in order, or
     {words of a question: its answer} (Enter for the others).
-    extra: more patches (mock.patch objects).  configs: (name, dict) run configs already in the Strata folder."""
+    extra: more patches (mock.patch objects).  configs: (name, dict) run configs already in the Speedy folder."""
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         (t / "data" / "mtp" / "rt").mkdir(parents=True)
@@ -146,7 +146,7 @@ def install(ram, found, argv, answers=None, extra=(), avx512=False, configs=()):
         cfg = None
         if written and code == 0:
             cfg = normalize(json.loads(written[-1].read_text(encoding="utf-8")), t)
-            # "args_written" (strata_control/user_args.py): the arguments as setup wrote them, so a later hand edit can be told; the golden configs keep their own keys
+            # "args_written" (speedy_control/user_args.py): the arguments as setup wrote them, so a later hand edit can be told; the golden configs keep their own keys
             assert cfg.pop("args_written", cfg.get("args")) == cfg.get("args"), "args_written is not the written args"
         return code, out.getvalue(), cfg, asked
 

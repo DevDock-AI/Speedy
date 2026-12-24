@@ -3,10 +3,10 @@
 // Smoke Qq3 (12-04) failed every start with "native_experts.txt: layer 41 is missing or not contiguous": generate.cpp
 // read the table with a default-constructed ModelGeometry (Flash-Next's 48 x 512), and the pack listed the in-file MTP
 // block (blk.40) as a 41st routing layer.  The fix: the compiled shape's geometry, and iq_pack.py leaves the MTP block
-// out (Strata 89561aaaf).  This test reads the real pack (argv[1]; exit 77 = skipped when it is absent) and a copy with
+// out (Speedy 89561aaaf).  This test reads the real pack (argv[1]; exit 77 = skipped when it is absent) and a copy with
 // the MTP row put back.
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
+#include "speedy/core/geometry.hpp"
+#include "speedy/kernels/cpu/expert_layout.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-using strata::kernels::cpu::expert_layout_load;
+using speedy::kernels::cpu::expert_layout_load;
 
 static int failures = 0;
 static void check(bool ok, const char* what) {
@@ -26,19 +26,19 @@ static void check(bool ok, const char* what) {
 }
 
 int main(int argc, char** argv) {
-    const char* env = std::getenv("STRATA_QWEN4_PACK");     // the pack tools/setup_qwen4.py makes (pack-ud-q4kxl)
+    const char* env = std::getenv("SPEEDY_QWEN4_PACK");     // the pack tools/setup_qwen4.py makes (pack-ud-q4kxl)
     const std::string pack = argc > 1 ? argv[1] : env ? env : "";
-    if (pack.empty()) { std::printf("skip: pass the Qwen4 pack folder or set STRATA_QWEN4_PACK\n"); return 77; }
+    if (pack.empty()) { std::printf("skip: pass the Qwen4 pack folder or set SPEEDY_QWEN4_PACK\n"); return 77; }
     std::ifstream in(pack + "/native_experts.txt");
     if (!in) { std::printf("skip: no %s/native_experts.txt\n", pack.c_str()); return 77; }
     std::stringstream body;
     body << in.rdbuf();
-    const strata::core::ModelGeometry q = strata::core::kQwen4_35BGeometry;
+    const speedy::core::ModelGeometry q = speedy::core::kQwen4_35BGeometry;
     std::string err;
     check(expert_layout_load(pack, q.n_layers, q.n_expert, err), "the pack loads as the 40 x 256 trunk");
     if (!err.empty()) std::printf("     err: %s\n", err.c_str());
     // the bug: Flash-Next's default geometry (48 layers) on this pack
-    const strata::core::ModelGeometry def{};
+    const speedy::core::ModelGeometry def{};
     err.clear();
     check(!expert_layout_load(pack, def.n_layers, q.n_expert, err) && err.find("layer 40 is missing") != std::string::npos,
           "a default (48-layer) geometry is refused at the first missing layer");

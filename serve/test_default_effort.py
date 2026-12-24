@@ -1,4 +1,4 @@
-"""serve/test_default_effort.py - 0.4.8 server default reasoning effort (STRATA_DEFAULT_REASONING_EFFORT /
+"""serve/test_default_effort.py - 0.4.8 server default reasoning effort (SPEEDY_DEFAULT_REASONING_EFFORT /
 "default_reasoning_effort"): used only when a request names no effort, thinking block, template kwargs or budget.
 
     python -m unittest serve.test_default_effort -v
@@ -22,12 +22,12 @@ class Resolve(unittest.TestCase):
         self.assertEqual(resolve_default_effort({"default_reasoning_effort": "high", "reasoning_effort": "low"}, {}),
                          ("high", "config"))
         self.assertEqual(resolve_default_effort({"default_reasoning_effort": "medium"},
-                                                {"STRATA_DEFAULT_REASONING_EFFORT": "max"}), ("max", "env"))
+                                                {"SPEEDY_DEFAULT_REASONING_EFFORT": "max"}), ("max", "env"))
         self.assertEqual(resolve_default_effort({"default_reasoning_effort": "medium"},
-                                                {"STRATA_DEFAULT_REASONING_EFFORT": "off"}), ("none", "off"))
-        self.assertEqual(resolve_default_effort({}, {"STRATA_DEFAULT_REASONING_EFFORT": " "}), ("medium", "default"))
+                                                {"SPEEDY_DEFAULT_REASONING_EFFORT": "off"}), ("none", "off"))
+        self.assertEqual(resolve_default_effort({}, {"SPEEDY_DEFAULT_REASONING_EFFORT": " "}), ("medium", "default"))
         with self.assertRaises(SystemExit):
-            resolve_default_effort({}, {"STRATA_DEFAULT_REASONING_EFFORT": "huge"})
+            resolve_default_effort({}, {"SPEEDY_DEFAULT_REASONING_EFFORT": "huge"})
         with self.assertRaises(SystemExit):
             resolve_default_effort({"default_reasoning_effort": "x"}, {})
 

@@ -1,8 +1,8 @@
-// Split-KV sparse attention: Strata (dsv41 CUDA lab), used with the DeepSeek attention of Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
+// Split-KV sparse attention: Speedy (dsv41 CUDA lab), used with the DeepSeek attention of Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
 // (the surrounding types, AttnRows and the packed-row formats, are theirs; see third_party/project-maya/NOTICE.md).
 // src/dsv41/ds4_attn_split.cuh - split-KV ("flash-decoding") version of DeepSeek's sparse attention for a few queries
 // (decode T = 1, DSpark verify T = 2..5): 64 heads x d 512, MQA (K = V), window rows (BF16) + selected compressed rows (kKvFp4:
-// E2M1 codes + E4M3 scales per 16) + a learned sink logit per head.  Same inputs and outputs as strata::ds4::sparse_attn
+// E2M1 codes + E4M3 scales per 16) + a learned sink logit per head.  Same inputs and outputs as speedy::ds4::sparse_attn
 // (AttnRows gen 0, ckv kKvFp4); the shipped kernel runs one 256-thread block per (head, query) = 64 blocks on 48 SMs and takes
 // ~125 us per query; this one splits the keys over R-row chunks and groups G heads per block, which share the decoded rows.
 //   phase 1: block (head group, chunk, query): decode R rows to BF16 in shared memory (exact: window rows are BF16, packed
@@ -11,12 +11,12 @@
 //   phase 2: block (head, query): merge the chunks and the sink.
 // Plain C++ (no PTX), shuffles and shared memory only: the HIP port is a rename.
 #pragma once
-#include "ds4_launch.h"   // strata_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
+#include "ds4_launch.h"   // speedy_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
 #include "ds4_kernels.cuh"
 #include "ds4_numerics.cuh"
 #include <cuda_fp16.h>
 
-namespace strata::ds4 {
+namespace speedy::ds4 {
 namespace attnsplit {
 
 
@@ -199,9 +199,9 @@ void sparse_attn_split(const float* q, const uint16_t* win, const uint8_t* ckv, 
                        const AttnRows& ar, const float* sink, int heads, int T, float scale, float* out, const AttnSplitScratch& sc,
                        int total_max, cudaStream_t s) {
     const int nsplit = (total_max + R - 1) / R;
-    strata_ds4_launch(attn_part<G, R>, dim3(heads / G, nsplit, T), 256, 0, s, q, win, ckv, ckv_row_bytes, sel, sel_stride, ar, heads, scale, sc.part, sc.ml, sc.nsplit);
-    strata_ds4_launch(attn_merge, dim3(heads, T), 256, 0, s, sc.part, sc.ml, sink, heads, sc.nsplit, R, ar, out);
+    speedy_ds4_launch(attn_part<G, R>, dim3(heads / G, nsplit, T), 256, 0, s, q, win, ckv, ckv_row_bytes, sel, sel_stride, ar, heads, scale, sc.part, sc.ml, sc.nsplit);
+    speedy_ds4_launch(attn_merge, dim3(heads, T), 256, 0, s, sc.part, sc.ml, sink, heads, sc.nsplit, R, ar, out);
 }
 
 }  // namespace attnsplit
-}  // namespace strata::ds4
+}  // namespace speedy::ds4

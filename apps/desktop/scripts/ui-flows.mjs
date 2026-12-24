@@ -27,7 +27,7 @@ const repoHost = resolve(here, '../../host');
 const staged = resolve(here, '../src-tauri/resources');
 const stagedControl = resolve(args.control ?? join(staged, 'control'));
 const nodeExe = resolve(args.node ?? join(staged, 'node', process.platform === 'win32' ? 'node.exe' : 'node'));
-const work = mkdtempSync(join(tmpdir(), 'strata-ui-flows-'));
+const work = mkdtempSync(join(tmpdir(), 'speedy-ui-flows-'));
 const shots = resolve(args.shots ?? join(work, 'shots'));
 mkdirSync(shots, { recursive: true });
 const only = new Set(String(args.only ?? 'download,models,profile,ui2,ui2d,tune,fail,delete,theme,restart,perf,polish,stop,latest').split(','));
@@ -43,8 +43,8 @@ const check = (ok, label, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'}
 // ------------------------------------------------------------------ the app folder: the real Control with a fake installer
 const control = join(work, 'control');
 mkdirSync(control, { recursive: true });
-for (const name of ['python', 'strata_control', 'strata_cli', 'serve']) symlinkSync(join(stagedControl, name), join(control, name), 'junction');
-for (const name of ['strata.py', 'VERSION', 'BUNDLE.json', 'requirements.txt']) copyFileSync(join(stagedControl, name), join(control, name));
+for (const name of ['python', 'speedy_control', 'speedy_cli', 'serve']) symlinkSync(join(stagedControl, name), join(control, name), 'junction');
+for (const name of ['speedy.py', 'VERSION', 'BUNDLE.json', 'requirements.txt']) copyFileSync(join(stagedControl, name), join(control, name));
 cpSync(join(stagedControl, 'tools'), join(control, 'tools'), { recursive: true });
 const python = isWin ? join(control, 'python', 'python.exe') : join(control, 'python', 'bin', 'python3');
 
@@ -101,7 +101,7 @@ for line in sys.stdin:
         res = {'structuredContent': call(p['name'], p.get('arguments') or {})}
     sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': m['id'], 'result': res}) + '\n'); sys.stdout.flush()
 `;
-writeFileSync(join(control, 'tools', 'strata_mcp.py'), FAKE_INSTALLER);
+writeFileSync(join(control, 'tools', 'speedy_mcp.py'), FAKE_INSTALLER);
 
 const FAKE_ENGINE = `import os, sys, json, time
 from pathlib import Path
@@ -128,10 +128,10 @@ async function scenario(name, { installed = false, env = {} } = {}, body) {
   if (!only.has(name)) return;
   console.log(`--- ${name}`);
   const dir = join(work, name);
-  const dirs = { home: join(dir, 'home'), appdata: join(dir, 'appdata'), local: join(dir, 'local'), components: join(dir, 'local', 'Strata', 'components'), install: join(dir, 'local', 'Strata', 'install'), state: join(dir, 'fake-state'), profiles: join(dir, 'profiles'), runtime: join(dir, 'runtime') };
+  const dirs = { home: join(dir, 'home'), appdata: join(dir, 'appdata'), local: join(dir, 'local'), components: join(dir, 'local', 'Speedy', 'components'), install: join(dir, 'local', 'Speedy', 'install'), state: join(dir, 'fake-state'), profiles: join(dir, 'profiles'), runtime: join(dir, 'runtime') };
   for (const d of [dirs.home, dirs.appdata, dirs.local, dirs.components, dirs.install, dirs.state, join(dir, 'models')]) mkdirSync(d, { recursive: true });
-  const baseEnv = { ...process.env, STRATA_COMPONENTS_DIR: dirs.components, STRATA_PROFILE_DIR: dirs.profiles, STRATA_RUNTIME_DIR: dirs.runtime, STRATA_HOME: dirs.home, STRATA_MODELS_DIR: join(dir, 'models'), APPDATA: dirs.appdata, LOCALAPPDATA: dirs.local, USERPROFILE: dirs.home, XDG_CONFIG_HOME: join(dir, 'xdg'), XDG_DATA_HOME: join(dir, 'xdgdata'), PYTHONDONTWRITEBYTECODE: '1', STRATA_ENGINE_BACKEND: 'cuda', FAKE_STATE: dirs.state, ...env };
-  delete baseEnv.STRATA_API_KEY; delete baseEnv.STRATA_INSTALL_DIR;
+  const baseEnv = { ...process.env, SPEEDY_COMPONENTS_DIR: dirs.components, SPEEDY_PROFILE_DIR: dirs.profiles, SPEEDY_RUNTIME_DIR: dirs.runtime, SPEEDY_HOME: dirs.home, SPEEDY_MODELS_DIR: join(dir, 'models'), APPDATA: dirs.appdata, LOCALAPPDATA: dirs.local, USERPROFILE: dirs.home, XDG_CONFIG_HOME: join(dir, 'xdg'), XDG_DATA_HOME: join(dir, 'xdgdata'), PYTHONDONTWRITEBYTECODE: '1', SPEEDY_ENGINE_BACKEND: 'cuda', FAKE_STATE: dirs.state, ...env };
+  delete baseEnv.SPEEDY_API_KEY; delete baseEnv.SPEEDY_INSTALL_DIR;
   if (installed) {
     const platform = isWin ? 'windows-x86_64' : 'linux-x86_64';
     const folder = join(dirs.components, 'engine', `0.1.45-${platform}-cuda`);
@@ -143,14 +143,14 @@ async function scenario(name, { installed = false, env = {} } = {}, body) {
     writeFileSync(join(folder, 'engine-component.json'), JSON.stringify({ schema_version: 1, id: 'strata-engine', version: '0.1.45', platform, backend: 'cuda', entrypoint: entry, files }));
     const tok = join(dirs.install, 'tokenizer');
     mkdirSync(tok, { recursive: true });
-    const script = `import json, sys\nfrom tools.strata_tokenizer import BYTE_TO_UNICODE\ntok = sys.argv[1]\ntokens = [BYTE_TO_UNICODE[i] for i in range(256)] + ['ab', '<|im_start|>', '<|im_end|>', '<|endoftext|>']\njson.dump({t: i for i, t in enumerate(tokens)}, open(tok + '/vocab.json', 'w'))\nopen(tok + '/merges.txt', 'w').write('a b')\njson.dump([0] * 257 + [3, 3, 3], open(tok + '/token_type.json', 'w'))\n`;
+    const script = `import json, sys\nfrom tools.speedy_tokenizer import BYTE_TO_UNICODE\ntok = sys.argv[1]\ntokens = [BYTE_TO_UNICODE[i] for i in range(256)] + ['ab', '<|im_start|>', '<|im_end|>', '<|endoftext|>']\njson.dump({t: i for i, t in enumerate(tokens)}, open(tok + '/vocab.json', 'w'))\nopen(tok + '/merges.txt', 'w').write('a b')\njson.dump([0] * 257 + [3, 3, 3], open(tok + '/token_type.json', 'w'))\n`;
     const made = spawnSync(python, ['-c', script, tok], { cwd: control, env: { ...baseEnv, PYTHONNOUSERSITE: '1' }, encoding: 'utf8' });
     if (made.status !== 0) throw new Error('tokenizer fixture: ' + made.stderr);
     writeFileSync(join(dirs.install, 'strata-iq3_s.json'), JSON.stringify({ exe: 'component:strata-engine', backend: 'cuda', tokenizer: tok, args: ['--max-context', '32768', '--pool-workers', '12'], cwd: dir, model_name: 'stub', host: '127.0.0.1', port: 0, kv: 'int8' }));
   }
   const port = env.FIXED_PORT ? Number(env.FIXED_PORT) : await freePort(), base = `http://127.0.0.1:${port}`;
   const host = spawn(nodeExe, [join(repoHost, 'server', 'index.mjs')], { cwd: repoHost, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-    env: { ...baseEnv, STRATA_PORT: String(port), STRATA_DIST: join(repoHost, 'dist'), STRATA_PACKAGED: '1', STRATA_REAL_ENGINE: '1', STRATA_NO_ACQUIRE: '1', STRATA_CONTROL_DIR: control, STRATA_SHARE_PORT: String(await freePort()), STRATA_TUNNEL_PORT: String(await freePort()) } });
+    env: { ...baseEnv, SPEEDY_PORT: String(port), SPEEDY_DIST: join(repoHost, 'dist'), SPEEDY_PACKAGED: '1', SPEEDY_REAL_ENGINE: '1', SPEEDY_NO_ACQUIRE: '1', SPEEDY_CONTROL_DIR: control, SPEEDY_SHARE_PORT: String(await freePort()), SPEEDY_TUNNEL_PORT: String(await freePort()) } });
   let log = ''; host.stdout.on('data', c => { log += c; }); host.stderr.on('data', c => { log += c; });
   const api = async (path, init) => { const r = await fetch(base + path, init); return { status: r.status, body: await r.json().catch(() => null) }; };
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
@@ -327,7 +327,7 @@ await scenario('profile', { installed: true }, async ({ base, api, browser, shot
 });
 
 // ------------------------------------------------------------------------------------------------ version list, This computer, Tune, a task
-for (const scheme of ['light', 'dark']) await scenario(scheme === 'light' ? 'ui2' : 'ui2d', { installed: true, env: { FAKE_TOKEN_DELAY: '0.02', FAKE_REPLY: 'I am thinking about it. </think> ' + 'Here is the answer, word by word. '.repeat(12), STRATA_TUNE_NO_QUIET_CHECK: '1' } }, async ({ base, api, browser, shot }) => {
+for (const scheme of ['light', 'dark']) await scenario(scheme === 'light' ? 'ui2' : 'ui2d', { installed: true, env: { FAKE_TOKEN_DELAY: '0.02', FAKE_REPLY: 'I am thinking about it. </think> ' + 'Here is the answer, word by word. '.repeat(12), SPEEDY_TUNE_NO_QUIET_CHECK: '1' } }, async ({ base, api, browser, shot }) => {
   const page = await newPage(browser, base, { colorScheme: scheme });
   await clickText(page, /Go straight to the app/i);
   await page.getByText(/Conversation context/i).first().waitFor({ timeout: 30000 });
@@ -428,8 +428,8 @@ await scenario('tune', { installed: true, env: { FAKE_TOKEN_DELAY: '0.02', FAKE_
   const gib = Number(cfg.args[cfg.args.indexOf('--resident-budget-gib') + 1]);
   check(gib + 10 <= 63.1 * 0.8, 'the budget keeps the model within 80% of the PC RAM', `${gib} GiB`);
   // chat + reading size
-  await page.getByRole('textbox', { name: /Message Strata/i }).waitFor({ timeout: 60000 });
-  await page.getByRole('textbox', { name: /Message Strata/i }).fill('hello');
+  await page.getByRole('textbox', { name: /Message Speedy/i }).waitFor({ timeout: 60000 });
+  await page.getByRole('textbox', { name: /Message Speedy/i }).fill('hello');
   await page.keyboard.press('Enter');
   await page.locator('.st-msg--assistant .st-bubble').first().waitFor({ timeout: 60000 });
   await page.locator('.st-msg--assistant .st-bubble p').first().waitFor({ timeout: 60000 }).catch(async () => console.log('info  reply so far:', JSON.stringify(await page.locator('.st-msg--assistant').first().innerText()).slice(0, 300)));
@@ -533,7 +533,7 @@ await scenario('perf', { installed: true }, async ({ base, api, browser, shot })
   await page.evaluate(() => { window.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }); });
   const t0 = Date.now();
   await page.evaluate(() => { location.hash = '#/chat'; });
-  await page.getByRole('textbox', { name: /Message Strata/i }).waitFor({ timeout: 30000 });
+  await page.getByRole('textbox', { name: /Message Speedy/i }).waitFor({ timeout: 30000 });
   const open = Date.now() - t0;
   await delay(1500);
   const long = await page.evaluate(() => window.__long);
@@ -599,7 +599,7 @@ await scenario('stop', { installed: true, env: { FAKE_TOKEN_DELAY: '0.1', FAKE_R
   if (!ready) { const st = (await api('/api/native')).body; console.log('info  jobs', JSON.stringify(st.jobs.map(j => [j.kind, j.state, j.error ?? j.summary])), JSON.stringify(st.instances.map(i => [i.status, i.error]))); await shot(page, '0-stop-notloaded'); }
   check(ready, 'a model is loaded');
   await page.evaluate(() => { location.hash = '#/chat'; });
-  const box = page.getByRole('textbox', { name: /Message Strata/i });
+  const box = page.getByRole('textbox', { name: /Message Speedy/i });
   await box.waitFor({ timeout: 30000 });
   await box.fill('hello');
   await page.keyboard.press('Enter');
@@ -626,7 +626,7 @@ await scenario('latest', {}, async ({ base, browser, shot }) => {
   await delay(1500);
   if (await page.getByRole('button', { name: /Go straight to the app/i }).count()) { await clickText(page, /Go straight to the app/i); await delay(1500); }
   await page.goto(base + '/#/chat', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('textbox', { name: /Message Strata/i }).waitFor({ timeout: 30000 });
+  await page.getByRole('textbox', { name: /Message Speedy/i }).waitFor({ timeout: 30000 });
   await delay(800);
   await page.locator('.main__body.chat').first().waitFor({ timeout: 15000 }).catch(async () => { await shot(page, '0-latest-missing'); console.log('info  body', JSON.stringify((await page.locator('body').innerText()).slice(0, 300))); });
   await page.locator('.main__body.chat').first().evaluate(el => { el.scrollTop = 3000; });
@@ -715,7 +715,7 @@ await scenario('theme', {}, async ({ base, browser, shot }) => {
 });
 
 // the junctions into the staged Control go first (rmdir on a junction removes only the link)
-for (const name of ['python', 'strata_control', 'strata_cli', 'serve']) { try { rmdirSync(join(control, name)); } catch { /* already gone */ } }
+for (const name of ['python', 'speedy_control', 'speedy_cli', 'serve']) { try { rmdirSync(join(control, name)); } catch { /* already gone */ } }
 try { rmSync(work, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { console.log('info  scratch folder left behind:', work); }
 console.log(`shots in ${shots}`);
 process.exit(failed ? 1 : 0);

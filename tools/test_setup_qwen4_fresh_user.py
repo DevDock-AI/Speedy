@@ -170,8 +170,9 @@ class SetupHandOver(unittest.TestCase):
     def test_reuse_from_is_searched(self):
         import setup_qwen4 as sq2
         with tempfile.TemporaryDirectory() as t:
-            quiet(sq2.main, ["--dry-run", "--gpus", "a,b", "--quant", "Q8_0", "--models-dir", t + "/m",
-                             "--reuse-from", t + "/old"])
+            with mock.patch.object(sq2, "ram_gib", return_value=64.0):         # not the testing PC's, which may be too small for Q8_0
+                quiet(sq2.main, ["--dry-run", "--gpus", "a,b", "--quant", "Q8_0", "--models-dir", t + "/m",
+                                 "--reuse-from", t + "/old"])
             self.assertIn(Path(t + "/old").resolve(), sq2.SEARCH_DIRS)
 
     def test_one_folder_option_for_every_family(self):
@@ -435,8 +436,8 @@ class SetupShPassThrough(unittest.TestCase):
     def test_engine_and_dry_run_reach_the_installer(self):
         import setup
         cmd = setup.qwen4_cmd(argparse.Namespace(yes=False, models_dir=None, build=False, gpus=None, gpu=None,
-                                                 engine="/my/strata-qwen4", dry_run=True))
-        self.assertEqual(cmd[cmd.index("--engine") + 1], "/my/strata-qwen4")
+                                                 engine="/my/speedy-qwen4", dry_run=True))
+        self.assertEqual(cmd[cmd.index("--engine") + 1], "/my/speedy-qwen4")
         self.assertIn("--dry-run", cmd)
         r = subprocess.run([sys.executable, str(ROOT / "setup.py"), "--family", "qwen4", "--dry-run", "--engine", "/x", "--help"],
                            capture_output=True, text=True, timeout=120)

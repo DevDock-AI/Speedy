@@ -1,4 +1,4 @@
-"""Lost tool call retry (opt-in, STRATA_TOOLCALL_LOST_RETRY): a reply that ends ("stop") inside a tool call is written
+"""Lost tool call retry (opt-in, SPEEDY_TOOLCALL_LOST_RETRY): a reply that ends ("stop") inside a tool call is written
 again from that `<tool_call>` with the same tool name, so the client gets a valid call instead of a stop.  Nothing of
 the broken call is sent; what came before it (an earlier, whole call too) is sent once.
 
@@ -100,15 +100,15 @@ class LostRetry(unittest.TestCase):
 class ConfigEnv(unittest.TestCase):
     def test_preset_env_reaches_serve(self):
         env = {}
-        done = apply_config_env({"env": {"STRATA_UNDECLARED_TOOL_CALLS": "call", "STRATA_TOOLCALL_LOST_RETRY": 1,
-                                         "CUDA_VISIBLE_DEVICES": "0", "STRATA_API_KEY": "k"}}, env)
-        self.assertEqual(env, {"STRATA_UNDECLARED_TOOL_CALLS": "call", "STRATA_TOOLCALL_LOST_RETRY": "1"})
+        done = apply_config_env({"env": {"SPEEDY_UNDECLARED_TOOL_CALLS": "call", "SPEEDY_TOOLCALL_LOST_RETRY": 1,
+                                         "CUDA_VISIBLE_DEVICES": "0", "SPEEDY_API_KEY": "k"}}, env)
+        self.assertEqual(env, {"SPEEDY_UNDECLARED_TOOL_CALLS": "call", "SPEEDY_TOOLCALL_LOST_RETRY": "1"})
         self.assertEqual(sorted(done), sorted(env))
 
     def test_process_env_wins(self):
-        env = {"STRATA_UNDECLARED_TOOL_CALLS": "text"}
-        apply_config_env({"env": {"STRATA_UNDECLARED_TOOL_CALLS": "call"}}, env)
-        self.assertEqual(env["STRATA_UNDECLARED_TOOL_CALLS"], "text")
+        env = {"SPEEDY_UNDECLARED_TOOL_CALLS": "text"}
+        apply_config_env({"env": {"SPEEDY_UNDECLARED_TOOL_CALLS": "call"}}, env)
+        self.assertEqual(env["SPEEDY_UNDECLARED_TOOL_CALLS"], "text")
 
     def test_no_env_block(self):
         for cfg in ({}, {"env": None}, {"env": []}):
@@ -117,8 +117,8 @@ class ConfigEnv(unittest.TestCase):
     def test_undeclared_setting_sees_preset(self):
         from serve.server import undeclared_tool_calls_setting
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("STRATA_UNDECLARED_TOOL_CALLS", None)
-            apply_config_env({"env": {"STRATA_UNDECLARED_TOOL_CALLS": "call"}})
+            os.environ.pop("SPEEDY_UNDECLARED_TOOL_CALLS", None)
+            apply_config_env({"env": {"SPEEDY_UNDECLARED_TOOL_CALLS": "call"}})
             self.assertEqual(undeclared_tool_calls_setting({}), "call")
 
 

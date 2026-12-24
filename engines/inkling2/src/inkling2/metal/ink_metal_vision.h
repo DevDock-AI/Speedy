@@ -1,4 +1,4 @@
-// ink_metal_vision.h - Host + Metal ViT Encoder for Inkling-2-Mini-Vision.strata (23-layer BF16 ViT)
+// ink_metal_vision.h - Host + Metal ViT Encoder for Inkling-2-Mini-Vision.speedy (23-layer BF16 ViT)
 // 100% MIT clean-room implementation.
 #pragma once
 
@@ -83,9 +83,9 @@ struct InkMetalVision {
 
         uint8_t frame[4096];
         if (::pread(fd, frame, 4096, 0) != 4096) { err = "short read on vision header"; return false; }
-        strata::artifact::StrataHeader shdr;  // either header layout (4 KiB or 16 KiB aligned): strata_layout.hpp
-        if (!strata::artifact::strata_parse_header_frame(frame, 4096, (uint64_t)fsize, shdr, err)) return false;
-        const strata::artifact::StrataSectionEntry* secs = shdr.sections;
+        speedy::artifact::SpeedyHeader shdr;  // either header layout (4 KiB or 16 KiB aligned): speedy_layout.hpp
+        if (!speedy::artifact::speedy_parse_header_frame(frame, 4096, (uint64_t)fsize, shdr, err)) return false;
+        const speedy::artifact::SpeedySectionEntry* secs = shdr.sections;
         sec1_off = secs[1].file_offset;
 
         std::string mjson;

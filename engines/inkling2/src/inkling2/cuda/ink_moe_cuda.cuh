@@ -5,7 +5,7 @@
 //
 // Zero quality loss:
 //   - Exact Top-8 / 128 sigmoid routing with F32 score-correction bias (bias for selection only, weights from sigmoid,
-//     normalized by sum + 1e-20 and multiplied by route_scale = 8.0; STRATA_ROUTE_TAIL_SKIP = 0!).
+//     normalized by sum + 1e-20 and multiplied by route_scale = 8.0; SPEEDY_ROUTE_TAIL_SKIP = 0!).
 //   - Exact SITU(beta=4.0, lb=25.0) activation on interleaved w13 [2304, 2304] (even=gate, odd=up).
 //   - Exact deterministic 8-slot weighted reduction (zero atomic float non-determinism -> bitwise parity across runs!).
 //   - Supports ALL .strata v1.1 expert codes:
@@ -15,7 +15,7 @@
 #pragma once
 
 #include "ink_cuda.cuh"
-#include "strata/core/ink_caps.hpp"
+#include "speedy/core/ink_caps.hpp"
 #include "ink_moe_fp4_sm120.cuh"
 #include "ink_sm120_cfg.cuh"
 #include "ink_iq_grids.cuh"
@@ -29,9 +29,9 @@
 #include <cstdint>
 #include <cstdlib>
 
-namespace strata::ink {
+namespace speedy::ink {
 
-// ---- Q8_1_G64 activation block for S_K experts (matches strata::quant::sk::BlockQ8_1_G64 bit-for-bit!) ----
+// ---- Q8_1_G64 activation block for S_K experts (matches speedy::quant::sk::BlockQ8_1_G64 bit-for-bit!) ----
 struct alignas(16) InkQ8_1_G64 {
     int8_t qs[64];
     float  d;
@@ -89,8 +89,8 @@ struct InkMoeWorkspace {
     InkQ8_1_G64* hq_sk = nullptr;   // [P, 18]
     InkQ8_1_G32* xq_g32 = nullptr;  // [M, 72] (native GGUF DP4A activation reuse)
     InkQ8_1_G32* hq_g32 = nullptr;  // [P, 36]
-    __half*  x_h      = nullptr;    // [M, 2304] x clamped to fp16 (STRATA_INK_CMP tensor-core experts)
-    __half*  h_h      = nullptr;    // [P, 1152] h clamped to fp16 (written by the STRATA_INK_CMP tensor-core gate/up)
+    __half*  x_h      = nullptr;    // [M, 2304] x clamped to fp16 (SPEEDY_INK_CMP tensor-core experts)
+    __half*  h_h      = nullptr;    // [P, 1152] h clamped to fp16 (written by the SPEEDY_INK_CMP tensor-core gate/up)
     bool     compact  = false;
     void*    raw_buf  = nullptr;
     size_t   raw_bytes = 0;
@@ -134,7 +134,7 @@ struct InkMoeWorkspace {
         const size_t o_hqsk    = bump(compact_sf4_only ? 256u : (P * (kInkInter / 64) * sizeof(InkQ8_1_G64)));
         const size_t o_xqg32   = bump(compact_sf4_only ? 256u : (M * (kInkHidden / 32) * sizeof(InkQ8_1_G32)));
         const size_t o_hqg32   = bump(compact_sf4_only ? 256u : (P * (kInkInter / 32) * sizeof(InkQ8_1_G32)));
-        const bool cmp_ws = !compact_sf4_only && ink_cmp_on();   // STRATA_INK_CMP only: fp16 x / h for the tensor-core expert kernels
+        const bool cmp_ws = !compact_sf4_only && ink_cmp_on();   // SPEEDY_INK_CMP only: fp16 x / h for the tensor-core expert kernels
         const size_t o_xh      = cmp_ws ? bump(M * kInkHidden * 2) : 0;
         const size_t o_hh      = cmp_ws ? bump(P * kInkInter * 2) : 0;
         compact = compact_sf4_only;
@@ -381,7 +381,7 @@ __global__ void __launch_bounds__(32) k_ink_router_select_topk8(
     }
 }
 
-// STRATA_INK_CMP: k_ink_router_select_topk8 with the warp argmax done by __reduce_max_sync / __reduce_min_sync (sm_80): the same selection, bit for bit
+// SPEEDY_INK_CMP: k_ink_router_select_topk8 with the warp argmax done by __reduce_max_sync / __reduce_min_sync (sm_80): the same selection, bit for bit
 __global__ void __launch_bounds__(32) k_ink_router_select_topk8_cmp(
     const float* __restrict__ r_logits, // [M, 128]
     const float* __restrict__ gate_b,   // [128]
@@ -1332,7 +1332,7 @@ __device__ __forceinline__ void ink_gguf_row_dot_multi(
     }
 }
 
-// bit of a GSQ-RCO expert type in the STRATA_INK_IQ_TC_MASK word (the dp4a kernels skip the types whose bit is set; bits 8.. of their skip argument)
+// bit of a GSQ-RCO expert type in the SPEEDY_INK_IQ_TC_MASK word (the dp4a kernels skip the types whose bit is set; bits 8.. of their skip argument)
 __device__ __forceinline__ bool ink_rco_tc_skips(int skip, uint32_t t) {
     if (!(skip & 4)) return false;
     const int bit = (t == 16u) ? 0 : (t == 17u) ? 1 : (t == 18u) ? 2 : (t == 19u) ? 3 : (t == 21u) ? 4 : (t == 22u) ? 5 : (t == 42u) ? 6 : -1;
@@ -2035,7 +2035,7 @@ __device__ __forceinline__ void sk_paired2_dot_1152(
     }
 }
 
-// ---- PR #7486 (STRATA_INK_CMP kernels): exact integer decodes to fp16, no I2F / F2F conversions ----
+// ---- PR #7486 (SPEEDY_INK_CMP kernels): exact integer decodes to fp16, no I2F / F2F conversions ----
 // E2M1 (2 nibbles of one byte): magnitude bits -> fp16 bits 9..11, sign -> bit 15; value * 2^14 is exact.
 __device__ __forceinline__ uint32_t ink_e2m1x2_h2bits_scaled(uint32_t t) {
     return ((t << 9) & 0x00000E00u) | ((t << 12) & 0x00008000u) | ((t << 21) & 0x0E000000u) | ((t << 24) & 0x80000000u);
@@ -2069,8 +2069,8 @@ __device__ __forceinline__ uint32_t ink_e2m1x2_prmt_bits(uint32_t b) {
 
 // Byte-permute (PRMT) weight decode for cards without the hardware FP4 / FP8 -> FP16 converts (used on sm_80 .. sm_89 below).
 // It gives the same FP16 bits as the float path for every input byte (ink_prmt_decode_test.cu checks all of them), so the
-// dot products and the generated tokens do not change. Build with -DSTRATA_INK_NO_PRMT to get the float path back.
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800) && !defined(STRATA_INK_NO_PRMT)
+// dot products and the generated tokens do not change. Build with -DSPEEDY_INK_NO_PRMT to get the float path back.
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800) && !defined(SPEEDY_INK_NO_PRMT)
 #define INK_PRMT_DECODE 1
 #endif
 
@@ -2199,7 +2199,7 @@ __device__ __forceinline__ float dot16_h2_2acc(const __half2 (&w)[8], const __ha
 }
 
 
-// ---- STRATA_INK_CMP (sm_80): SF4 experts on the tensor cores for M >= 8 ----
+// ---- SPEEDY_INK_CMP (sm_80): SF4 experts on the tensor cores for M >= 8 ----
 // E2M1 weight x E4M3 scale exact in fp16, x / h in clamped fp16 as the original staging does, mma f16 -> fp32.
 // x1.14 (M=8) .. x2.8 (M=64) against the scalar kernel, x2.7..x3.3 against k_ink_moe_fp16tc_v2, x1.15 against the 64-token prefill (M=2048), on a CMP 170HX.
 __device__ __forceinline__ void ink_mma_f16_16816(float (&c)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t b0, uint32_t b1) {
@@ -2224,7 +2224,7 @@ __device__ __forceinline__ void ink_sf4_row32_scaled(const uint4 v, uint32_t sc2
 
 // x fp32 -> clamped fp16 (the same conversion as the staging of the original kernels), once per call
 __global__ void k_ink_x_to_half_clamped(const float* __restrict__ x, __half* __restrict__ xh, int n2) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < n2; i += gridDim.x * blockDim.x) {
@@ -2237,7 +2237,7 @@ __global__ void k_ink_x_to_half_clamped(const float* __restrict__ x, __half* __r
 template <int NT, int WPC = 4>
 __global__ void __launch_bounds__(32 * WPC) k_ink_moe_gu_sf4_tcg(const uint8_t* __restrict__ sec4_base, const InkExpertDev* __restrict__ experts, InkMoeTables tb,
                                                                 const __half* __restrict__ x_h, float* __restrict__ h_f32, __half* __restrict__ h_h) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     INK_PDL_WAIT();
@@ -2303,7 +2303,7 @@ __global__ void __launch_bounds__(32 * WPC) k_ink_moe_gu_sf4_tcg(const uint8_t* 
 template <int NT, int WPC = 4>
 __global__ void __launch_bounds__(32 * WPC) k_ink_moe_dn_sf4_tcg(const uint8_t* __restrict__ sec4_base, const InkExpertDev* __restrict__ experts, InkMoeTables tb,
                                                                 const __half* __restrict__ h_h, const float* __restrict__ topk_w, float* __restrict__ y_pair) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     INK_PDL_WAIT();
@@ -2367,7 +2367,7 @@ __global__ void __launch_bounds__(32 * WPC) k_ink_moe_dn_sf4_tcg(const uint8_t* 
 #endif
 }
 
-// ---- STRATA_INK_CMP: SF4 expert prefill as a grouped GEMM (64 tokens x 128 rows per CTA, x in shared memory) ----
+// ---- SPEEDY_INK_CMP: SF4 expert prefill as a grouped GEMM (64 tokens x 128 rows per CTA, x in shared memory) ----
 __device__ __forceinline__ void ink_cp_async16_pf(void* smem, const void* gmem, bool pred) {
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)
     (void)smem; (void)gmem; (void)pred; __trap();
@@ -2398,7 +2398,7 @@ template <bool GU>
 __global__ void __launch_bounds__(256) k_ink_moe_sf4_pf_tc2(const uint8_t* __restrict__ sec4_base, const InkExpertDev* __restrict__ experts, InkMoeTables tb,
                                                           const __half* __restrict__ act_h, const float* __restrict__ topk_w,
                                                           float* __restrict__ out_f32, __half* __restrict__ out_h) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     constexpr int K = GU ? kInkHidden : kInkInter;
@@ -2500,7 +2500,7 @@ __global__ void __launch_bounds__(256) k_ink_moe_sf4_pf_tc2(const uint8_t* __res
 #endif
 }
 
-// STRATA_INK_CMP: the MX8 form of k_ink_moe_sf4_pf_tc2 (a separate kernel, so the SF4 one keeps its code), for layers that are all MX8.
+// SPEEDY_INK_CMP: the MX8 form of k_ink_moe_sf4_pf_tc2 (a separate kernel, so the SF4 one keeps its code), for layers that are all MX8.
 
 // MX8: 32 E4M3 bytes of a row (2 uint4) + 1 UE8M0 scale -> 16 half2 = weight * 2^(e-127) (E4M3 bits -> fp16 x 2^8, then the power of 2)
 __device__ __forceinline__ uint32_t ink_ue8m0_x2p8_half2(uint32_t e) {
@@ -2528,7 +2528,7 @@ template <bool GU>
 __global__ void __launch_bounds__(256) k_ink_moe_mx8_pf_tc2(const uint8_t* __restrict__ sec4_base, const InkExpertDev* __restrict__ experts, InkMoeTables tb,
                                                           const __half* __restrict__ act_h, const float* __restrict__ topk_w,
                                                           float* __restrict__ out_f32, __half* __restrict__ out_h) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     constexpr int K = GU ? kInkHidden : kInkInter;
@@ -2638,9 +2638,9 @@ inline bool ink_cmp_moe_tc_on() {
     return cc_cache[dev] >= 80 && cc_cache[dev] < 90;   // widened from 8.0 (PR #7486) to 8.0 .. 8.9
 }
 // The expert GEMMs of PR #7486 (SF4 / MX8 on mma) are not bit-equal to the M = 1 kernels, so a verify window would differ from the one-token
-// step. They need STRATA_INK_CMP_MOE on top of STRATA_INK_CMP: =1 prefill chunks only (M >= 512), =2 every M as upstream. Unset: off.
+// step. They need SPEEDY_INK_CMP_MOE on top of SPEEDY_INK_CMP: =1 prefill chunks only (M >= 512), =2 every M as upstream. Unset: off.
 inline bool ink_cmp_moe_x_on(int M) {
-    static const int lv = [] { const char* e = std::getenv("STRATA_INK_CMP_MOE"); return (e && e[0] == '2') ? 2 : ((e && e[0] == '1') ? 1 : 0); }();
+    static const int lv = [] { const char* e = std::getenv("SPEEDY_INK_CMP_MOE"); return (e && e[0] == '2') ? 2 : ((e && e[0] == '1') ? 1 : 0); }();
     if (lv == 0 || !ink_cmp_moe_tc_on()) return false;
     return lv == 2 || M >= 512;
 }
@@ -3619,20 +3619,20 @@ inline int ink_cap_device() {
 }
 
 inline bool ink_has_int8_tc() {
-    static strata::core::PerDeviceFlag flag;
+    static speedy::core::PerDeviceFlag flag;
     const int dev = ink_cap_device();
     return flag.get(dev, [dev] {
         cudaDeviceProp p{};
-        return cudaGetDeviceProperties(&p, dev) == cudaSuccess && strata::core::ink_cap_int8_tc(p.major);
+        return cudaGetDeviceProperties(&p, dev) == cudaSuccess && speedy::core::ink_cap_int8_tc(p.major);
     });
 }
 
 inline bool ink_has_wmma_f16() {
-    static strata::core::PerDeviceFlag flag;
+    static speedy::core::PerDeviceFlag flag;
     const int dev = ink_cap_device();
     return flag.get(dev, [dev] {
         cudaDeviceProp p{};
-        return cudaGetDeviceProperties(&p, dev) == cudaSuccess && strata::core::ink_cap_wmma_f16(p.major);
+        return cudaGetDeviceProperties(&p, dev) == cudaSuccess && speedy::core::ink_cap_wmma_f16(p.major);
     });
 }
 
@@ -4976,7 +4976,7 @@ inline void launch_ink_moe_dn_sk_mask(
 }
 
 // Standalone Top-8 / 128 exact sigmoid router (shared by single-GPU, hybrid, and Dual-GPU EP!)
-// STRATA_INK_PROF=1: the runner sets this to record an event at the end of each MoE sub-phase (router, bin, gate/up, down).
+// SPEEDY_INK_PROF=1: the runner sets this to record an event at the end of each MoE sub-phase (router, bin, gate/up, down).
 // Tags 0..3 for SF4 / MX8 / S_K layers, 4..7 for layers with GGUF_RAW experts. Null (and free) otherwise.
 inline void (*g_ink_moe_hook)(int tag, void* ctx) = nullptr;
 inline void* g_ink_moe_hook_ctx = nullptr;
@@ -5117,8 +5117,8 @@ inline void launch_ink_moe_dispatch_only(
     const bool use_fp16_tc  = (!use_sm120_tc && M >= 24 && ink_has_int8_tc());
     const bool use_wmma_tc  = (!use_sm120_tc && !use_fp16_tc && M >= 24 && ink_has_wmma_f16());
     // Prefill chunks on sm_80..89: 64-token tiles per expert (the weight tile is decoded once per 64 tokens, not per 16); same arithmetic,
-    // bit-identical results.  STRATA_INK_PF_TILE=0 keeps the 16-token kernel.
-    static const bool pf_tile_env = [] { const char* e = std::getenv("STRATA_INK_PF_TILE"); return !(e && e[0] == '0'); }();
+    // bit-identical results.  SPEEDY_INK_PF_TILE=0 keeps the 16-token kernel.
+    static const bool pf_tile_env = [] { const char* e = std::getenv("SPEEDY_INK_PF_TILE"); return !(e && e[0] == '0'); }();
     const bool use_pf_tile = pf_tile_env && use_fp16_tc && M >= kInkPrefillTileMinM && (info.has_sf4 || info.has_mx8);
     // The card's table row picks the tile size and the kernel variant for this batch range (RTX 50 fast mode); everything else is the shipped rule.
     const Sm120MoeSel sm_sel = (use_sm120_tc && ws.sm120_tc_smallm && ws.sm120_dev >= 0) ? sm120_moe_sel(sm120_cfg(ws.sm120_dev), M) : Sm120MoeSel{};
@@ -5145,8 +5145,8 @@ inline void launch_ink_moe_dispatch_only(
             k_ink_moe_wmma_f16<true, 16><<<grid, 256, 0, st>>>(sec4_base, experts, ws.tb, x_f32, nullptr, ws.h_f32);
             k_ink_moe_wmma_f16<false, 16><<<grid, 256, 0, st>>>(sec4_base, experts, ws.tb, ws.h_f32, ws.topk_w, ws.y_pair);
         } else {
-            static bool s_carveout_set[strata::core::kInkCapDevices] = {};   // a function attribute belongs to the device it is set on
-            const int cdev = std::min(std::max(ink_cap_device(), 0), strata::core::kInkCapDevices - 1);
+            static bool s_carveout_set[speedy::core::kInkCapDevices] = {};   // a function attribute belongs to the device it is set on
+            const int cdev = std::min(std::max(ink_cap_device(), 0), speedy::core::kInkCapDevices - 1);
             if (!s_carveout_set[cdev]) {
                 cudaFuncSetAttribute(k_ink_moe_wmma_f16_bk64<true,  false>, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
                 cudaFuncSetAttribute(k_ink_moe_wmma_f16_bk64<false, false>, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
@@ -5199,7 +5199,7 @@ inline void launch_ink_moe_dispatch_only(
                 k_ink_moe_sf4_pf_tc2<false><<<dim3(kInkHidden / 256, nty, max_act), 256, 0, st>>>(sec4_base, experts, ws.tb, ws.h_h, ws.topk_w, ws.y_pair, nullptr); ink_moe_mark(3);
             }
         } else if (M >= 512 && !ws.compact && ws.x_h && ws.h_h && info.has_mx8 && !info.has_sf4 && !info.has_sk && !info.has_gguf && !info.mixed_gu_dn && ink_cmp_moe_x_on(M)) {
-            // STRATA_INK_CMP: all-MX8 layers in prefill on the grouped GEMM (the MX8 kernel above)
+            // SPEEDY_INK_CMP: all-MX8 layers in prefill on the grouped GEMM (the MX8 kernel above)
             const int n2 = M * kInkHidden / 2;
             k_ink_x_to_half_clamped<<<std::min(512, (n2 + 255) / 256), 256, 0, st>>>(x_f32, ws.x_h, n2);
             const int nty = (M + kPfTok - 1) / kPfTok;
@@ -5215,7 +5215,7 @@ inline void launch_ink_moe_dispatch_only(
         } else if (use_fp16_tc) {
             const int mt = ink_moe_max_tiles(M, 16);
             const unsigned grid = (unsigned)std::min(std::max(1, mt * 18), 2048);
-            static const bool moe_v1 = [] { const char* e = std::getenv("STRATA_INK_MOE_V1"); return e && e[0] == '1'; }();
+            static const bool moe_v1 = [] { const char* e = std::getenv("SPEEDY_INK_MOE_V1"); return e && e[0] == '1'; }();
             if (info.has_sf4 != info.has_mx8 && !info.has_sk && !info.has_gguf && !info.mixed_gu_dn && !moe_v1) {   // SF4-only or MX8-only layers: the rewritten kernel (same results bit for bit)
                 if (info.has_sf4) {
                     k_ink_moe_fp16tc_v2<true, FMT_SF4><<<grid, 256, 0, st>>>(sec4_base, experts, ws.tb, x_f32, nullptr, ws.h_f32);
@@ -5241,7 +5241,7 @@ inline void launch_ink_moe_dispatch_only(
                 k_ink_moe_dn_sf4_mx8<1><<<g16, 128, 0, st>>>(sec4_base, experts, ws.tb, ws.h_f32, ws.topk_w, ws.y_pair);
                 ink_moe_mark(3);
             } else if (M < 8 && !ws.compact && ws.h_h && info.has_sf4 && !info.has_mx8 && ink_cmp_moe_x_on(M)) {
-                // STRATA_INK_CMP, 2 <= M < 8: an expert almost always gets <= 2 tokens -> instance <2> (half the shared memory, twice the occupancy,
+                // SPEEDY_INK_CMP, 2 <= M < 8: an expert almost always gets <= 2 tokens -> instance <2> (half the shared memory, twice the occupancy,
                 // the same arithmetic) for gate/up, then down on the tensor cores (faster from M = 2); x1.13 overall
                 k_ink_moe_gu_sf4_mx8<2><<<g16, 128, 0, st>>>(sec4_base, experts, ws.tb, x_f32, ws.h_f32);
                 ink_moe_mark(2);
@@ -5299,19 +5299,19 @@ inline void launch_ink_moe_dispatch_only(
         dim3 g_dn_tc(kInkHidden / 64, max_act);
         // Tokens per group of the dp4a kernels (Q8_0 and the other GGUF experts): 2 up to 128 slots. With 16 per group (the old choice above 32 slots) the
         // four Q8_0 layers of a UD-Q4_K_XL file cost 14.1 ms per step at 64 slots on a 5090 (floor 2.4 ms), 30.9 ms on an A6000, 17.9 ms on a 4090;
-        // 2 per group costs 8.0 / 19.9 / 12.7 ms. Equal at 8 slots. STRATA_INK_GGUF_MT = 1 / 2 / 4 / 8 / 16 forces a value.
-        static const int gg_mt = [] { const char* e = std::getenv("STRATA_INK_GGUF_MT"); return e ? std::atoi(e) : 0; }();
+        // 2 per group costs 8.0 / 19.9 / 12.7 ms. Equal at 8 slots. SPEEDY_INK_GGUF_MT = 1 / 2 / 4 / 8 / 16 forces a value.
+        static const int gg_mt = [] { const char* e = std::getenv("SPEEDY_INK_GGUF_MT"); return e ? std::atoi(e) : 0; }();
         const int gmt = (M == 1) ? 1 : (gg_mt > 0 ? gg_mt : (M <= 128 ? 2 : 16));
         // Q8_0 experts on the int8 tensor cores (k_ink_moe_q80_tc, bit for bit the dp4a kernels' results) from 256 tokens: a 2048-token prefill chunk of a
         // UD-Q4_K_XL file on an RTX 4090 goes from 2,805 to 3,370 ppts; below that (decode batches) the dp4a kernels are faster (8 slots 2.3 against
-        // 4.6 ms, 64 slots 12.7 against 17.1 ms). STRATA_INK_Q80_TC = N: from N tokens, 0 = never.
-        static const int q80_tc_min = [] { const char* e = std::getenv("STRATA_INK_Q80_TC"); return e ? std::atoi(e) : 256; }();
-        // IQ4_NL experts (the down projections of the GSQ-RCO files) take the same tensor-core path; STRATA_INK_IQ4NL_TC=0 keeps them on the dp4a kernels (for A/B runs)
-        static const int nl_tc_on = [] { const char* e = std::getenv("STRATA_INK_IQ4NL_TC"); return !(e && e[0] == '0'); }();
+        // 4.6 ms, 64 slots 12.7 against 17.1 ms). SPEEDY_INK_Q80_TC = N: from N tokens, 0 = never.
+        static const int q80_tc_min = [] { const char* e = std::getenv("SPEEDY_INK_Q80_TC"); return e ? std::atoi(e) : 256; }();
+        // IQ4_NL experts (the down projections of the GSQ-RCO files) take the same tensor-core path; SPEEDY_INK_IQ4NL_TC=0 keeps them on the dp4a kernels (for A/B runs)
+        static const int nl_tc_on = [] { const char* e = std::getenv("SPEEDY_INK_IQ4NL_TC"); return !(e && e[0] == '0'); }();
         const int skip_tc = (q80_tc_min > 0 && M >= q80_tc_min && ink_has_int8_tc()) ? 1 : 0;
-        static const int rco_tc_on = [] { const char* e = std::getenv("STRATA_INK_IQ_TC"); return !(e && e[0] == '0'); }();   // the IQ / Q2_0 types of the GSQ-RCO files
-        static const int rco_tg = [] { const char* e = std::getenv("STRATA_INK_IQ_TG"); return e ? std::atoi(e) : 8; }();   // token groups per weight decode in the RCO tensor-core kernels
-        static const unsigned rco_mask = [] { const char* e = std::getenv("STRATA_INK_IQ_TC_MASK"); return e ? (unsigned)std::strtoul(e, nullptr, 0) : 0x7Fu; }();
+        static const int rco_tc_on = [] { const char* e = std::getenv("SPEEDY_INK_IQ_TC"); return !(e && e[0] == '0'); }();   // the IQ / Q2_0 types of the GSQ-RCO files
+        static const int rco_tg = [] { const char* e = std::getenv("SPEEDY_INK_IQ_TG"); return e ? std::atoi(e) : 8; }();   // token groups per weight decode in the RCO tensor-core kernels
+        static const unsigned rco_mask = [] { const char* e = std::getenv("SPEEDY_INK_IQ_TC_MASK"); return e ? (unsigned)std::strtoul(e, nullptr, 0) : 0x7Fu; }();
         const int skip_q80 = skip_tc ? (1 | (nl_tc_on ? 2 : 0) | (rco_tc_on ? 4 : 0) | (int)((rco_mask & 0x7Fu) << 8)) : 0;   // bit 0: Q8_0, bit 1: IQ4_NL, bit 2: the RCO types in bits 8..14
         if (skip_q80) k_ink_moe_q80_tc<true><<<g_gu_tc, 128, 0, st>>>(sec4_base, experts, ws.tb, ws.xq_g32, nullptr, ws.h_f32);
         if (skip_q80 & 2) k_ink_moe_q80_tc<true, 20><<<g_gu_tc, 128, 0, st>>>(sec4_base, experts, ws.tb, ws.xq_g32, nullptr, ws.h_f32);
@@ -5323,7 +5323,7 @@ inline void launch_ink_moe_dispatch_only(
             if (rco_mask & 16u) launch_iq_tc<true, 21>(g_gu_tc, st, rco_tg, sec4_base, experts, ws.tb, ws.xq_g32, nullptr, ws.h_f32);
             if (rco_mask & 32u) launch_iq_tc<true, 22>(g_gu_tc, st, rco_tg, sec4_base, experts, ws.tb, ws.xq_g32, nullptr, ws.h_f32);
         }
-        static const int spec_on = [] { const char* e = std::getenv("STRATA_INK_GGUF_SPEC"); return !(e && e[0] == '0'); }();
+        static const int spec_on = [] { const char* e = std::getenv("SPEEDY_INK_GGUF_SPEC"); return !(e && e[0] == '0'); }();
         if (gmt == 1) {
             launch_gu_gguf_spec<1>(g_gu, st, spec_on ? info.gguf_gu_t : 0u, sec4_base, experts, ws.tb, ws.xq_g32, x_f32, ws.h_f32, skip_q80);
         } else if (gmt == 2) {
@@ -5392,4 +5392,4 @@ inline void launch_ink_moe(
     }
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

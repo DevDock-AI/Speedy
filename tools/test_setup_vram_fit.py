@@ -20,7 +20,7 @@ import setup  # noqa: E402
 from test_setup_golden import card, install  # noqa: E402
 from server import expert_cache_fail_hint, start_failure_hint  # noqa: E402
 
-ISSUE25 = ("strata generate: no VRAM is left for the expert cache: it needs at least 296 slots (657 MiB), about 951 MiB "
+ISSUE25 = ("speedy generate: no VRAM is left for the expert cache: it needs at least 296 slots (657 MiB), about 951 MiB "
            "more than this card has free. To make room: a smaller --max-context (the session, mostly its KV cache, "
            "takes 3741 MiB at 262144 tokens), --kv q4_0, the English draft subset (setup --draft-vocab en; the draft "
            "head takes 184 MiB now), images on the CPU, or close other programs that use the GPU\n")
@@ -97,13 +97,13 @@ class ServerHint(unittest.TestCase):
         self.assertIn("951 MiB short", h)
 
     def test_through_start_failure_hint(self):
-        p = Path(tempfile.mkdtemp()) / "strata.log"
+        p = Path(tempfile.mkdtemp()) / "speedy.log"
         p.write_text("earlier start\n" + ISSUE25, encoding="utf-8")
         self.assertIn("--context 131072", start_failure_hint(str(p), len("earlier start\n")))
         self.assertEqual(start_failure_hint(str(p), p.stat().st_size), "")
 
     def test_without_figures_still_says_what_to_do(self):
-        self.assertIn("too large", expert_cache_fail_hint("strata generate: no VRAM is left for the expert cache\n"))
+        self.assertIn("too large", expert_cache_fail_hint("speedy generate: no VRAM is left for the expert cache\n"))
         self.assertEqual(expert_cache_fail_hint("some other failure\n"), "")
 
 

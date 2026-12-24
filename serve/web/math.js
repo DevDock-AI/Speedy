@@ -85,7 +85,7 @@
     const task = queue.then(async () => {
       if (epoch !== current || cache.get(key) !== task) return {ok: false, reason: "unavailable"};
       try {
-        const adapter = root.StrataMathAdapter;
+        const adapter = root.SpeedyMathAdapter;
         if (!adapter) return {ok: false, reason: "unavailable"};
         initialization ||= Promise.race([adapter.initialize(), new Promise((_, reject) =>
           setTimeout(() => reject(new Error("Math initialization timed out")), 10000))]);
@@ -137,6 +137,6 @@
     });
   }
   const api = {split, markdown, hydrate, reset, script, result};
-  root.StrataMath = api;
+  root.SpeedyMath = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

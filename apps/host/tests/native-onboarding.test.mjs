@@ -7,7 +7,7 @@ import {runtimeVision} from '../server/native-vision.mjs';
 import {nativeFixture,finishJob} from './helpers/native-fixture.mjs';
 
 test('new native downloads use the selected model root without adding a legacy subfolder',async()=>{
- const directory='/fixture/Documents/Strata/Models',f=nativeFixture({modelsDirectory:()=>directory});try{
+ const directory='/fixture/Documents/Speedy/Models',f=nativeFixture({modelsDirectory:()=>directory});try{
   await f.control.refresh();f.installed.models.length=0;await f.control.refresh(true);
   assert.equal(f.control.state().downloadDirectory,directory);
   await f.control.plan({family:'qwen',model:'IQ2_XS'});
@@ -145,9 +145,9 @@ test('runtime vision checks prepared files, validates mode, and leaves the sourc
  assert.equal(runtimeVision(config,'cpu').gpu,false);
  assert.equal(runtimeVision(config,'yes').mmproj,config.vision.mmproj);
  assert.deepEqual(config,before);
- const amd={vision:{exe:'/e/strata-vision-hip',cpu_exe:'/e/strata-vision',mmproj:'/m.gguf',gpu:true}};
- assert.deepEqual(runtimeVision(amd,'cpu'),{exe:'/e/strata-vision',mmproj:'/m.gguf',gpu:false});
- assert.equal(runtimeVision(amd,'gpu').exe,'/e/strata-vision-hip');assert.equal(runtimeVision(amd,'gpu').cpu_exe,'/e/strata-vision');
+ const amd={vision:{exe:'/e/speedy-vision-hip',cpu_exe:'/e/speedy-vision',mmproj:'/m.gguf',gpu:true}};
+ assert.deepEqual(runtimeVision(amd,'cpu'),{exe:'/e/speedy-vision',mmproj:'/m.gguf',gpu:false});
+ assert.equal(runtimeVision(amd,'gpu').exe,'/e/speedy-vision-hip');assert.equal(runtimeVision(amd,'gpu').cpu_exe,'/e/speedy-vision');
  assert.equal(runtimeVision(amd,'yes').gpu,true);
  assert.throws(()=>runtimeVision({},'yes'),/Prepare/);
  assert.throws(()=>runtimeVision(config,'invalid'),/picture reading/);

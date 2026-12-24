@@ -1,5 +1,5 @@
-"""Speedy 0.4.6 tool-call guards (serve/toolguard.py): constrained tool-call opening (STRATA_TOOLCALL_CONSTRAIN), old
-thinking dropped at long context (STRATA_DROP_THINKING_ABOVE) and the repeat warning (STRATA_REPEAT_WARN).
+"""Speedy 0.4.6 tool-call guards (serve/toolguard.py): constrained tool-call opening (SPEEDY_TOOLCALL_CONSTRAIN), old
+thinking dropped at long context (SPEEDY_DROP_THINKING_ABOVE) and the repeat warning (SPEEDY_REPEAT_WARN).
 
     python -m unittest serve.test_toolguard
 """
@@ -147,7 +147,7 @@ class Pure(unittest.TestCase):
 
     def test_fail_log_has_no_default_path(self):
         from serve import server
-        env = {k: v for k, v in os.environ.items() if k != "STRATA_TOOLCALL_FAIL_LOG"}
+        env = {k: v for k, v in os.environ.items() if k != "SPEEDY_TOOLCALL_FAIL_LOG"}
         with mock.patch.dict(os.environ, env, clear=True), mock.patch("builtins.open") as op, \
                 mock.patch("os.makedirs") as mk:
             server.log_toolcall_failure({"outcome": "off"})
@@ -156,8 +156,8 @@ class Pure(unittest.TestCase):
         self.assertFalse(hasattr(server, "TOOLCALL_FAIL_LOG"))
 
     def test_flags(self):
-        with mock.patch.dict(os.environ, {"STRATA_TOOLCALL_CONSTRAIN": ""}, clear=False):
-            self.assertTrue(g.flag(g.env_value("STRATA_TOOLCALL_CONSTRAIN", {"STRATA_TOOLCALL_CONSTRAIN": "1"})))
+        with mock.patch.dict(os.environ, {"SPEEDY_TOOLCALL_CONSTRAIN": ""}, clear=False):
+            self.assertTrue(g.flag(g.env_value("SPEEDY_TOOLCALL_CONSTRAIN", {"SPEEDY_TOOLCALL_CONSTRAIN": "1"})))
         self.assertFalse(g.flag(None))
         self.assertEqual(g.int_setting("300000"), 300000)
         self.assertEqual(g.int_setting("x", 7), 7)
@@ -168,7 +168,7 @@ class Served(unittest.TestCase):
         self.logdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.logdir.cleanup)
         self.failog = os.path.join(self.logdir.name, "toolcall-failures.jsonl")
-        p = mock.patch.dict(os.environ, {"STRATA_TOOLCALL_FAIL_LOG": self.failog, **env})
+        p = mock.patch.dict(os.environ, {"SPEEDY_TOOLCALL_FAIL_LOG": self.failog, **env})
         p.start()
         self.addCleanup(p.stop)
         self.tok = engine.tok
@@ -203,7 +203,7 @@ class Served(unittest.TestCase):
     ASK = [{"role": "user", "content": "read /tmp/x"}]
 
     def test_constrained_opening_turns_the_slip_into_a_declared_call(self):
-        self.start(BiasEngine(CallTokenizer(), self.BROKEN), STRATA_TOOLCALL_CONSTRAIN="1")
+        self.start(BiasEngine(CallTokenizer(), self.BROKEN), SPEEDY_TOOLCALL_CONSTRAIN="1")
         c = self.post(self.ASK)
         self.assertEqual(c["finish_reason"], "tool_calls")
         calls = c["message"]["tool_calls"]
@@ -220,16 +220,16 @@ class Served(unittest.TestCase):
         # every later prompt continues the first one (the engine's cached prefix)
         for p, _, _ in self.engine.calls[1:]:
             self.assertEqual(p[:len(self.engine.calls[0][0])], self.engine.calls[0][0])
-        self.assertIn("[strata] constrained tool call: read", self.log)
+        self.assertIn("[speedy] constrained tool call: read", self.log)
 
     def test_streaming(self):
-        self.start(BiasEngine(CallTokenizer(), self.BROKEN, want="bash"), STRATA_TOOLCALL_CONSTRAIN="1")
+        self.start(BiasEngine(CallTokenizer(), self.BROKEN, want="bash"), SPEEDY_TOOLCALL_CONSTRAIN="1")
         c = self.post(self.ASK, stream=True)
         self.assertEqual(c["names"], ["bash"])
         self.assertNotIn("<4>", c["content"])
 
     def test_off_and_unsupported_engine_unchanged(self):
-        for env, ok in (({"STRATA_TOOLCALL_CONSTRAIN": "0"}, True), ({"STRATA_TOOLCALL_CONSTRAIN": "1"}, False), ({}, False)):
+        for env, ok in (({"SPEEDY_TOOLCALL_CONSTRAIN": "0"}, True), ({"SPEEDY_TOOLCALL_CONSTRAIN": "1"}, False), ({}, False)):
             with self.subTest(env=env):
                 self.start(BiasEngine(CallTokenizer(), self.BROKEN, bias_ok=ok), **env)
                 c = self.post(self.ASK)
@@ -238,14 +238,14 @@ class Served(unittest.TestCase):
                 self.assertIn("<tool_call>", c["message"].get("content") or "")
 
     def test_with_repair_on(self):
-        self.start(BiasEngine(CallTokenizer(), self.BROKEN, want="list"), STRATA_TOOLCALL_CONSTRAIN="1",
-                   STRATA_TOOLCALL_REPAIR="1")
+        self.start(BiasEngine(CallTokenizer(), self.BROKEN, want="list"), SPEEDY_TOOLCALL_CONSTRAIN="1",
+                   SPEEDY_TOOLCALL_REPAIR="1")
         c = self.post(self.ASK)
         self.assertEqual([t["function"]["name"] for t in c["message"]["tool_calls"]], ["list"])
         self.assertNotIn("tool call repaired", self.log)
 
     def test_no_tools_no_constraint(self):
-        self.start(BiasEngine(CallTokenizer(), THINK + "hello"), STRATA_TOOLCALL_CONSTRAIN="1")
+        self.start(BiasEngine(CallTokenizer(), THINK + "hello"), SPEEDY_TOOLCALL_CONSTRAIN="1")
         c = self.post(self.ASK, tools=None)
         self.assertEqual(c["message"]["content"], "hello")
         self.assertEqual(len(self.engine.calls), 1)
@@ -261,8 +261,8 @@ class Served(unittest.TestCase):
         return m
 
     def test_drop_thinking_above_threshold(self):
-        self.start(MockEngine(CallTokenizer(), THINK + "done"), STRATA_DROP_THINKING_ABOVE="1000",
-                   STRATA_DROP_THINKING_STEP="4")
+        self.start(MockEngine(CallTokenizer(), THINK + "done"), SPEEDY_DROP_THINKING_ABOVE="1000",
+                   SPEEDY_DROP_THINKING_STEP="4")
         self.post(self.history(10))
         prompt = self.tok.decode(self.engine.last_prompt)
         self.assertNotIn("thinking number 0 ", prompt)
@@ -272,15 +272,15 @@ class Served(unittest.TestCase):
         self.assertRegex(self.log, r"thinking of 8 older turns left out, \d+ tokens saved")
 
     def test_drop_thinking_below_threshold_untouched(self):
-        self.start(MockEngine(CallTokenizer(), THINK + "done"), STRATA_DROP_THINKING_ABOVE="10000000")
+        self.start(MockEngine(CallTokenizer(), THINK + "done"), SPEEDY_DROP_THINKING_ABOVE="10000000")
         self.post(self.history(10))
         self.assertIn("thinking number 0 ", self.tok.decode(self.engine.last_prompt))
 
     def test_repeat_warning(self):
-        self.start(MockEngine(CallTokenizer(), THINK + "done"), STRATA_REPEAT_WARN="1", STRATA_LOOP_BREAKER="0")
+        self.start(MockEngine(CallTokenizer(), THINK + "done"), SPEEDY_REPEAT_WARN="1", SPEEDY_LOOP_BREAKER="0")
         self.post(self.history(2, repeat=True))
         self.assertIn(g.REPEAT_NOTE, self.tok.decode(self.engine.last_prompt))
-        self.assertIn("[strata] repeated tool call: bash", self.log)
+        self.assertIn("[speedy] repeated tool call: bash", self.log)
         rec = [json.loads(x) for x in Path(self.failog).read_text().splitlines()]
         self.assertEqual([(r["outcome"], r["name"], r["session"]) for r in rec], [("repeat", "bash", "ses_g1")])
 

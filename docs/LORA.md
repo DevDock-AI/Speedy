@@ -8,11 +8,11 @@ Apply standard `llama.cpp`-format GGUF LoRA adapters (`general.type = "adapter"`
 
 ```bash
 # Apply a single LoRA at scale 1.0
-python serve/server.py --engine strata --config path/to/config.json \
+python serve/server.py --engine speedy --config path/to/config.json \
     --lora path/to/adapter.gguf
 
 # Stack multiple LoRAs with explicit scales (additive composition)
-python serve/server.py --engine strata --config path/to/config.json \
+python serve/server.py --engine speedy --config path/to/config.json \
     --lora path/to/agent-lora.gguf \
     --lora-scaled path/to/style-lora.gguf 0.5
 ```
@@ -32,10 +32,10 @@ Add a `"lora"` field to your server config (string, object, or list of either):
 
 Active adapters are reported in `GET /v1/models` under `data[0].meta.loras` as `[{"name": "<basename>", "scale": <float>}, ...]` without exposing host filesystem paths.
 
-### Engine CLI (`strata`)
+### Engine CLI (`speedy`)
 
 ```bash
-strata --pack <pack_dir> --native <shard1.gguf> --ple-gguf <shard2.gguf> \
+speedy --pack <pack_dir> --native <shard1.gguf> --ple-gguf <shard2.gguf> \
     --lora path/to/adapter.gguf \
     --lora-scaled path/to/second.gguf 0.5 \
     ...
@@ -45,8 +45,8 @@ strata --pack <pack_dir> --native <shard1.gguf> --ple-gguf <shard2.gguf> \
 
 | Interface | Option | Meaning |
 | --- | --- | --- |
-| `strata` / `serve/server.py` | `--lora PATH` | Apply a GGUF LoRA adapter at scale `1.0` (repeatable). |
-| `strata` / `serve/server.py` | `--lora-scaled PATH SCALE` | Apply a GGUF LoRA adapter at finite float `SCALE` (repeatable; `0.0` is a validated no-op, negative scales subtract the delta). |
+| `speedy` / `serve/server.py` | `--lora PATH` | Apply a GGUF LoRA adapter at scale `1.0` (repeatable). |
+| `speedy` / `serve/server.py` | `--lora-scaled PATH SCALE` | Apply a GGUF LoRA adapter at finite float `SCALE` (repeatable; `0.0` is a validated no-op, negative scales subtract the delta). |
 | Config JSON | `"lora"` | Path string, `{"path": "...", "scale": 1.0}` object, or list of paths/objects. Relative paths resolve against `cwd` or the current working directory. |
 
 ## Supported formats and tensor coverage
@@ -54,10 +54,10 @@ strata --pack <pack_dir> --native <shard1.gguf> --ple-gguf <shard2.gguf> \
 Adapters follow the `llama.cpp` GGUF LoRA contract (`*.lora_a` / `*.lora_b` pairs in `F32`, `F16`, or `BF16` with optional `adapter.lora.alpha`, scaling by `alpha ? adapter_scale * alpha / rank : adapter_scale`):
 
 - **2D dense, attention, shared-expert, head, and embedding projections:**
-  - Float pack tensors (`WeightTable`: e.g. `ssm_beta`, `ssm_alpha`, `hc_*`, `ffn_gate_inp`) are merged in FP32 and stored back in their native engine dtype (`BF16`, `F16`, or `F32`), including `STRATA_HC_Q8=1`, `STRATA_HC_REQ8=1`, and `STRATA_GR_RDNA_Q8=1` paths.
-  - Quantized native dense projections (`NativeDense`) and `output.weight` (`NativeHead`, including row-sliced TP heads) are dequantized to FP32, merged, and re-quantized to `Q8_0` (preserving `STRATA_Q8_PACKED=1` and accurate layer-split `weight_bytes_for` sizing).
+  - Float pack tensors (`WeightTable`: e.g. `ssm_beta`, `ssm_alpha`, `hc_*`, `ffn_gate_inp`) are merged in FP32 and stored back in their native engine dtype (`BF16`, `F16`, or `F32`), including `SPEEDY_HC_Q8=1`, `SPEEDY_HC_REQ8=1`, and `SPEEDY_GR_RDNA_Q8=1` paths.
+  - Quantized native dense projections (`NativeDense`) and `output.weight` (`NativeHead`, including row-sliced TP heads) are dequantized to FP32, merged, and re-quantized to `Q8_0` (preserving `SPEEDY_Q8_PACKED=1` and accurate layer-split `weight_bytes_for` sizing).
   - `token_embd.weight` (`NativeEmbed`) supports `llama.cpp`'s transposed embedding LoRA layout (`A=[rank, n_vocab]`, `B=[rank, n_embd]`).
-- **Fused Qwen4 LoRA tensors:** Adapters exported by `convert_lora_to_gguf.py` for Qwen4 (`attn_qkv_gate.weight`, `ssm_beta_alpha.weight`, `hc_attn_down_inject.weight`, `hc_ffn_down_inject.weight`) are automatically split to match Strata's unpacked tensor names while retaining the original fused `rank` for `alpha / rank` scaling.
+- **Fused Qwen4 LoRA tensors:** Adapters exported by `convert_lora_to_gguf.py` for Qwen4 (`attn_qkv_gate.weight`, `ssm_beta_alpha.weight`, `hc_attn_down_inject.weight`, `hc_ffn_down_inject.weight`) are automatically split to match Speedy's unpacked tensor names while retaining the original fused `rank` for `alpha / rank` scaling.
 - **3D MoE routed expert LoRAs:** `blk.L.ffn_{gate,up,down}_exps.weight` tensors (including fused shared-expert slices when `shexp_fused` is set) are merged in parallel across CPU threads directly in-place inside `ArenaExpertSource`'s RAM arena, preserving every expert blob's layout and format for both CPU execution and GPU cache residency.
 
 ## Semantics and limits
@@ -66,7 +66,7 @@ Adapters follow the `llama.cpp` GGUF LoRA contract (`*.lora_a` / `*.lora_b` pair
 - **`scale = 0.0` fast path:** All metadata, shapes, and target mappings are validated, and the underlying base weights are left untouched (bitwise identical to running without `--lora`).
 - **3D expert LoRA requirements:**
   - Requires a `--native` pack and the resident RAM expert arena (not `--mmap-experts`; dense-only LoRAs work with `--mmap-experts`).
-  - Automatically bypasses `STRATA_ARENA_SHM` and `STRATA_ARENA_MMAP` so shared memory or on-disk `experts.bin` files are never mutated.
+  - Automatically bypasses `SPEEDY_ARENA_SHM` and `SPEEDY_ARENA_MMAP` so shared memory or on-disk `experts.bin` files are never mutated.
   - Hadamard-folded expert layers, `NVFP4`, and canonical `Q2_0` expert blobs are rejected with a clear error rather than mis-quantized.
 - **MTP drafter:** LoRA deltas are merged into the target model weights; the separate MTP draft layer remains unchanged, so strong stylistic adapters may shift draft acceptance rates while target outputs remain exact.
 - **Startup memory:** Decoded FP32 adapter matrices are freed right after weight loading finishes (keeping only `output.weight` LoRA tensors when `--prefill-head-alias` reloads the head mid-serve).

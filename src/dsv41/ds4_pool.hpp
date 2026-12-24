@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/ds4/ds4_pool.hpp - the DeepSeek engine's CPU workers: run(n, fn) runs fn(0..n-1) on the workers and the caller and
 // returns when every job is done.  The design is glmfast::Workers' (src/core/glm_fast_state.hpp): one 64-bit ticket
 // (generation << 32 | next index) claimed by CAS, so a worker that wakes late for an older batch can never take a job
@@ -22,7 +22,7 @@
 #include <intrin.h>
 #endif
 
-namespace strata::ds4 {
+namespace speedy::ds4 {
 
 inline void cpu_relax() {
 #if defined(_MSC_VER)
@@ -250,4 +250,4 @@ private:
     std::atomic<uint64_t> busy_us_{0}, direct_{0}, buffered_{0};
 };
 
-}  // namespace strata::ds4
+}  // namespace speedy::ds4

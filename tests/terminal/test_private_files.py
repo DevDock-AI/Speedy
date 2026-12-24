@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from strata_control import private_files as pf  # noqa: E402
+from speedy_control import private_files as pf  # noqa: E402
 
 
 def resolved(sddl: str) -> str:
@@ -154,8 +154,8 @@ class ElevatedRunLockoutTests(unittest.TestCase):
             self.lock_out(item)
         with self.assertRaises(PermissionError):
             (folder / "a.json").read_bytes()
-        os.environ["STRATA_HOME"] = str(self.root)
-        self.addCleanup(os.environ.pop, "STRATA_HOME", None)
+        os.environ["SPEEDY_HOME"] = str(self.root)
+        self.addCleanup(os.environ.pop, "SPEEDY_HOME", None)
         report = pf.repair_known_roots()
         self.assertGreaterEqual(report["repaired"], 1)
         self.assertEqual(report["failed"], 0)
@@ -187,7 +187,7 @@ import ctypes
 from ctypes import wintypes
 import subprocess
 import sys
-from strata_control import private_files as pf
+from speedy_control import private_files as pf
 from serve import winjob
 assert pf.adopt_user_defaults()
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -213,9 +213,9 @@ finally:
         self.assertFalse(pf.repair_access(os.environ.get("SystemRoot", "C:\Windows") + "\System32\drivers"))
 
     def test_a_profile_that_was_locked_loads(self):
-        from strata_control import profiles
-        os.environ["STRATA_PROFILE_DIR"] = str(self.root / "profiles")
-        self.addCleanup(os.environ.pop, "STRATA_PROFILE_DIR", None)
+        from speedy_control import profiles
+        os.environ["SPEEDY_PROFILE_DIR"] = str(self.root / "profiles")
+        self.addCleanup(os.environ.pop, "SPEEDY_PROFILE_DIR", None)
         directory = self.root / "profiles"
         directory.mkdir()
         run_config = self.root / "strata-x.json"

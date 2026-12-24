@@ -6,10 +6,10 @@ machine, with that machine's paths and GPU UUIDs replaced by placeholders. Fill 
 | Placeholder | Meaning | Example |
 |---|---|---|
 | `<SPEEDY_DIR>` | this repository (the server runs `serve/server.py` from here; `cwd` and `serve_dir`) | `/opt/speedy` |
-| `<SPEEDY_DIR>/build/strata` | the engine binary you built (see README, "Build") | |
-| `<SPEEDY_DIR>/data/expert-profile.bin` | the expert profile (`--expert-profile`); any path that holds Strata's `expert-profile.bin` | |
-| `<MODELS_DIR>` | where the GGUF files (`models/...`) and Strata packs (`packs/...`, with `tokenizer/`) live | `/models/qwen38` |
-| `<STRATA_DATA>` | Strata's data dir: `mtp/rt` (MTP draft head) and the Q2_0 pack (`packs/q2_0`) | `/models/strata-data` |
+| `<SPEEDY_DIR>/build/speedy` | the engine binary you built (see README, "Build") | |
+| `<SPEEDY_DIR>/data/expert-profile.bin` | the expert profile (`--expert-profile`); any path that holds Speedy's `expert-profile.bin` | |
+| `<MODELS_DIR>` | where the GGUF files (`models/...`) and Speedy packs (`packs/...`, with `tokenizer/`) live | `/models/qwen38` |
+| `<SPEEDY_DATA>` | Speedy's data dir: `mtp/rt` (MTP draft head) and the Q2_0 pack (`packs/q2_0`) | `/models/strata-data` |
 | `<LOG_DIR>` | where the server writes its log (`log`) | `/var/log/speedy` |
 | `<CONFIG_DIR>` | where you keep these JSON files (llama-swap `cmd` lines, harness) | `/etc/speedy` |
 | `<LLAMA_SWAP_DIR>` | the directory with the llama-swap `serve.sh` wrapper (docs/LLAMA_SWAP.md) | |
@@ -23,7 +23,7 @@ you can delete `CUDA_VISIBLE_DEVICES` instead.
 Fill in everything at once, e.g.:
 
 ```sh
-sed -i -e "s#<SPEEDY_DIR>#$PWD#g" -e "s#<MODELS_DIR>#/models/qwen38#g" -e "s#<STRATA_DATA>#/models/strata-data#g" \
+sed -i -e "s#<SPEEDY_DIR>#$PWD#g" -e "s#<MODELS_DIR>#/models/qwen38#g" -e "s#<SPEEDY_DATA>#/models/strata-data#g" \
        -e "s#<LOG_DIR>#$HOME/speedy-logs#g" -e "s#<CONFIG_DIR>#$PWD/configs/mine#g" \
        -e "s#<GPU1_UUID>#$(nvidia-smi -i 0 --query-gpu=uuid --format=csv,noheader)#g" configs/mine/*.json
 ```

@@ -1,6 +1,6 @@
-// pin_budget_test: the pinned-memory headroom (include/strata/core/pin_budget.hpp) with the simulated ceiling.
+// pin_budget_test: the pinned-memory headroom (include/speedy/core/pin_budget.hpp) with the simulated ceiling.
 // Needs a GPU for the pinned calls; without one it prints SKIP and passes.
-#include "strata/core/pin_budget.hpp"
+#include "speedy/core/pin_budget.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -20,9 +20,9 @@ static int g_fail = 0;
 
 int main() {
     // the singleton reads its environment on first use: set everything first
-    SETENV("STRATA_TEST_PIN_BUDGET_MIB", "100");
-    SETENV("STRATA_PIN_RESERVE_MIB", "32");   // soft 32 MiB, hard 64 MiB (a quarter of 32 is below the 64 MiB floor)
-    using namespace strata::core;
+    SETENV("SPEEDY_TEST_PIN_BUDGET_MIB", "100");
+    SETENV("SPEEDY_PIN_RESERVE_MIB", "32");   // soft 32 MiB, hard 64 MiB (a quarter of 32 is below the 64 MiB floor)
+    using namespace speedy::core;
     if (cudaFree(0) != cudaSuccess) {
         std::printf("pin_budget_test: SKIP (no GPU)\n");
         return 0;

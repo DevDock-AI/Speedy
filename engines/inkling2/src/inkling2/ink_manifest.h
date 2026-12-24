@@ -15,8 +15,8 @@
 #include "ink_gguf_loader.h"
 #include "ink_json.h"
 #include "ink_safetensors_loader.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
+#include "speedy/quant/sk_codecs.hpp"
 
 namespace ink2 {
 
@@ -426,14 +426,14 @@ struct Sha256 {
 };
 
 enum class ModelSourceKind : uint8_t {
-    Strata      = 0,  // Flagship native .strata v1.1 (default recommended)
+    Speedy      = 0,  // Flagship native .strata v1.1 (default recommended)
     Safetensors = 1,  // Official HF thinkingmachines/Inkling-2-Mini (+ mtp.safetensors)
     Gguf        = 2,  // Community / Unsloth .gguf (single or multi-shard + optional dspark)
 };
 
 inline const char* source_kind_name(ModelSourceKind k) noexcept {
     switch (k) {
-        case ModelSourceKind::Strata:      return "strata";
+        case ModelSourceKind::Speedy:      return "speedy";
         case ModelSourceKind::Safetensors: return "safetensors";
         case ModelSourceKind::Gguf:        return "gguf";
         default:                           return "unknown";
@@ -444,8 +444,8 @@ inline const char* source_kind_name(ModelSourceKind k) noexcept {
 // shared transparently across CPU / CUDA / HIP / Metal / SYCL backends.
 struct InkModelFile {
     std::string path;
-    ModelSourceKind kind = ModelSourceKind::Strata;
-    strata::artifact::StrataFileReader rd;
+    ModelSourceKind kind = ModelSourceKind::Speedy;
+    speedy::artifact::SpeedyFileReader rd;
     std::unique_ptr<SafetensorsAdapter> st_adapter;
     std::unique_ptr<GgufAdapter> gguf_adapter;
     InkManifest m;
@@ -475,7 +475,7 @@ struct InkModelFile {
                 file_path, m, dir_index_of, vram_load_order, err, keep_tokenizer, explicit_dspark);
         }
 
-        kind = ModelSourceKind::Strata;
+        kind = ModelSourceKind::Speedy;
         if (!rd.open(file_path, err)) return false;
         if (!parse_manifest(rd.manifest_json(), m, err, keep_tokenizer)) return false;
         const auto& dir = rd.expert_directory();
@@ -516,9 +516,9 @@ struct InkModelFile {
 
     // True only for a real .strata file (never for GGUF or safetensors): a backend may then re-open `path` with the .strata reader
     // (#6643 / #6597: "Invalid .strata magic" came from handing a GGUF to that reader).
-    bool is_native_strata() const noexcept { return kind == ModelSourceKind::Strata; }
+    bool is_native_speedy() const noexcept { return kind == ModelSourceKind::Speedy; }
 
-    const std::vector<strata::artifact::StrataExpertEntry>& expert_directory() const {
+    const std::vector<speedy::artifact::SpeedyExpertEntry>& expert_directory() const {
         if (kind == ModelSourceKind::Safetensors && st_adapter) return st_adapter->expert_dir;
         if (kind == ModelSourceKind::Gguf && gguf_adapter) return gguf_adapter->expert_dir;
         return rd.expert_directory();
@@ -537,9 +537,9 @@ struct InkModelFile {
     }
 
     bool verify_sections(std::string& err, bool verify_section4 = true) const {
-        if (kind != ModelSourceKind::Strata) return true;  // safetensors/GGUF verified via header/bounds at open
+        if (kind != ModelSourceKind::Speedy) return true;  // safetensors/GGUF verified via header/bounds at open
         std::vector<uint8_t> chunk(8 * 1024 * 1024);
-        for (int sid = 0; sid < strata::artifact::STRATA_NUM_SECTIONS; ++sid) {
+        for (int sid = 0; sid < speedy::artifact::SPEEDY_NUM_SECTIONS; ++sid) {
             if (sid == 4 && !verify_section4) continue;
             const auto& sec = rd.header().sections[sid];
             if (sec.byte_length == 0) continue;

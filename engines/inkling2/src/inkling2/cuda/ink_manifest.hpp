@@ -11,10 +11,10 @@
 #include <unordered_map>
 #include <vector>
 
-#include "hy4_json.h"  // reuse Strata's lightweight zero-dep MIT JSON parser (or local copy)
+#include "hy4_json.h"  // reuse Speedy's lightweight zero-dep MIT JSON parser (or local copy)
 #include "ink_cuda.cuh"
 
-namespace strata::ink {
+namespace speedy::ink {
 
 struct TensorInfo {
     std::string name;
@@ -89,7 +89,7 @@ inline int ink_fmt_from_str(const std::string& s) {
     if (s == "S8_K")   return FMT_S8_K;
     if (s == "SF4")    return FMT_SF4;
     if (s == "MX8")    return FMT_MX8;
-    std::fprintf(stderr, "strata-inkling: unknown tensor format '%s'\n", s.c_str());
+    std::fprintf(stderr, "speedy-inkling: unknown tensor format '%s'\n", s.c_str());
     std::exit(2);
 }
 
@@ -107,7 +107,7 @@ struct InkManifest {
         if (it != trunk.end()) return it->second;
         auto it2 = dspark.find(name);
         if (it2 != dspark.end()) return it2->second;
-        std::fprintf(stderr, "strata-inkling: missing tensor '%s'\n", name.c_str());
+        std::fprintf(stderr, "speedy-inkling: missing tensor '%s'\n", name.c_str());
         std::exit(2);
     }
     const TensorInfo* find(const std::string& name) const {
@@ -212,4 +212,4 @@ inline void parse_ink_manifest(const std::string& json_text, InkManifest& m, boo
     }
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

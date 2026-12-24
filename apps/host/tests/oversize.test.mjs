@@ -11,7 +11,7 @@ const engine = (tokens) => async () => ({ ok: true, json: async () => ({ input_t
 const instance = { port: 18500, key: 'k', apiModelId: 'm', context: 32768 };
 
 test('file: the whole text is saved in the chat folder, the message names it and shows how it starts', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-oversize-'));
+  const root = mkdtempSync(join(tmpdir(), 'speedy-oversize-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const r = await prepareOversized({ mode: 'file', text: big, root, instance, fetchImpl: engine(36000), now: new Date(2026, 9, 22, 14, 5, 9) });
   assert.equal(r.mode, 'file');

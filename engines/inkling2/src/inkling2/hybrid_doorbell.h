@@ -1,5 +1,5 @@
 // engine/src/inkling2/hybrid_doorbell.h - CUDA-Graph Mapped-Memory Doorbell + NUMA-Aware CPU Expert Pool
-// + Decayed-Use Background Expert Promotion + K8V8/K8V4 KV Compression for strata-inkling.
+// + Decayed-Use Background Expert Promotion + K8V8/K8V4 KV Compression for speedy-inkling.
 //
 // MIT License
 // Copyright (c) 2026 Baptiste Rajaut (PR #6520), merbanan, and the Strata contributors
@@ -21,7 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "strata/quant/sk_codecs.hpp"
+#include "speedy/quant/sk_codecs.hpp"
 
 namespace ink2::hybrid {
 
@@ -54,7 +54,7 @@ struct HostExpertDesc {
     const uint8_t* body = nullptr;      // node-local mapped host bytes (exact InkModelFile wire body)
     uint32_t body_bytes = 0;
     uint32_t dn_offset = 0;
-    uint8_t gu_code = 0;                // strata::quant::sk::SkCode
+    uint8_t gu_code = 0;                // speedy::quant::sk::SkCode
     uint8_t dn_code = 0;
     uint8_t numa_node = 0;
     uint8_t reserved = 0;

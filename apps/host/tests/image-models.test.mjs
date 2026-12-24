@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createImageModels, IMAGE_CATALOG } from '../server/image-models.mjs';
 
 function fixture(t, options = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'strata-image-test-'));
+  const home = mkdtempSync(join(tmpdir(), 'speedy-image-test-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const paths = { dataDir: join(home, 'data'), modelsDir: join(home, 'models') };
   return { ...paths, service: createImageModels({ ...paths, demoDuration: 25, ...options }) };

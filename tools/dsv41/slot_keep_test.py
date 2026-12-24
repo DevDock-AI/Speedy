@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""tools/dsv41/slot_keep_test.py - the kept conversations of strata-dsv41 (STRATA_DS4_SLOT_KEEP=1): a prompt that does
+"""tools/dsv41/slot_keep_test.py - the kept conversations of speedy-dsv41 (SPEEDY_DS4_SLOT_KEEP=1): a prompt that does
 not continue the conversation in the model takes the kept one it does continue back, so an agent and its sub-agents
 that take turns on one model read only their new tokens.
 
-    python tools/dsv41/slot_keep_test.py --exe build/strata-dsv41 --pack /data/pack2.00 --ids-dir /tmp/slot-ids
+    python tools/dsv41/slot_keep_test.py --exe build/speedy-dsv41 --pack /data/pack2.00 --ids-dir /tmp/slot-ids
            [--engine-args "--vram-experts 0 --max-context 20000"] [--turns 3] [--steps ref,old,pin,on,restart,cap]
 
-The prompts are real text (this repo's docs), tokenized through the pack's tokenizer (tools/strata_tokenizer.py, needs
+The prompts are real text (this repo's docs), tokenized through the pack's tokenizer (tools/speedy_tokenizer.py, needs
 `regex`) the first time and kept as .ids files in --ids-dir, so a box without `regex` can run the test from a folder
 made elsewhere (--make-only writes just the folder).  Random ids draw near-tie logits, where two greedy runs differ and
 nothing can be compared; real text does not.
@@ -14,7 +14,7 @@ nothing can be compared; real text does not.
 Runs of the engine's `--serve` protocol, greedy, spec=0 (the state's position is then exactly the answer's).  Two agents,
 A (parent) and B (a sub-agent), each with its own conversation behind the SAME system prompt and tools, take turns
 A1 B1 A2 B2 ... (the server marks the shared start with pin=N on every request):
-  ref      STRATA_DS4_REUSE=0: every request is a fresh read of its whole prompt.  Its answers are the reference every
+  ref      SPEEDY_DS4_REUSE=0: every request is a fresh read of its whole prompt.  Its answers are the reference every
            other run must print, token for token.
   old      the engine as it was (no pin, no slots): each turn reads its whole prompt again, the other agent having
            taken the model.  Timings only.
@@ -73,7 +73,7 @@ def text_tokens(tok, text: str, salt: str, n: int) -> list[int]:
 
 def make_tokenizer(pack: str):
     sys.path.insert(0, str(ROOT / "tools"))
-    import strata_tokenizer as ST   # noqa: E402
+    import speedy_tokenizer as ST   # noqa: E402
     t = Path(pack) / "tokenizer"
     vocab = json.loads((t / "vocab.json").read_text(encoding="utf-8"))
     tokens = [None] * len(vocab)
@@ -134,7 +134,7 @@ def meta_tokens(path: str) -> tuple[list[int], list[int]] | None:
 
 # ------------------------------------------------------------------------------------------------- the engine
 class Engine:
-    """One `strata-dsv41 --serve` process: its READY line, then `GEN` in, `T` / `DONE` out (a reader thread, so it
+    """One `speedy-dsv41 --serve` process: its READY line, then `GEN` in, `T` / `DONE` out (a reader thread, so it
     runs the same on Windows)."""
 
     def __init__(self, exe: str, args: list[str], env: dict):
@@ -248,11 +248,11 @@ def run(exe: str, pack: str, engine_args: list[str], slots: str, keep: bool, ste
         max_new: int, pin: int = 0, reuse: bool = True, slot_gb: float | None = None, load_timeout: float = 3600.0):
     """One engine process; each step is (name, a function of the answers so far that gives its prompt).  `pin`: the
     shared start's length sent with every request (what the server sends); `reuse` False: every request is a fresh
-    read of its whole prompt (STRATA_DS4_REUSE=0)."""
-    env = {"STRATA_DS4_SLOT_KEEP": "1" if keep else "0", "STRATA_DS4_SLOT_DIR": slots, "STRATA_DS4_SLOT_MIN": "256",
-           "STRATA_DS4_REUSE": "1" if reuse else "0"}
+    read of its whole prompt (SPEEDY_DS4_REUSE=0)."""
+    env = {"SPEEDY_DS4_SLOT_KEEP": "1" if keep else "0", "SPEEDY_DS4_SLOT_DIR": slots, "SPEEDY_DS4_SLOT_MIN": "256",
+           "SPEEDY_DS4_REUSE": "1" if reuse else "0"}
     if slot_gb is not None:
-        env["STRATA_DS4_SLOT_GB"] = str(slot_gb)
+        env["SPEEDY_DS4_SLOT_GB"] = str(slot_gb)
     args = ["--pack", pack, "--dspark", "off", "--threads", "on", "--vision", "off", "--expert-profile", "none",
             *engine_args, "--serve"]
     eng = Engine(exe, args, env)
@@ -282,7 +282,7 @@ def run(exe: str, pack: str, engine_args: list[str], slots: str, keep: bool, ste
 def main() -> int:
     ap = argparse.ArgumentParser(description="the kept conversations: two agents taking turns on one model")
     ap.add_argument("--pack", required=True)
-    ap.add_argument("--exe", default=str(ROOT / "build" / "strata-dsv41"))
+    ap.add_argument("--exe", default=str(ROOT / "build" / "speedy-dsv41"))
     ap.add_argument("--ids-dir", default="", help="the prompts' .ids files (made from the docs when missing)")
     ap.add_argument("--make-only", action="store_true", help="write the .ids files and stop")
     ap.add_argument("--engine-args", default="", help="more engine flags, e.g. '--vram-experts 0 --max-context 20000'")
@@ -361,7 +361,7 @@ def main() -> int:
               f"{N} turns per agent, {max_new} new tokens each, pin={PIN}", flush=True)
         need_ref = bool(steps & {"ref", "pin", "on", "restart", "cap"})
         if need_ref:
-            print("ref: A1 B1 A2 B2 ... every request a fresh read of its whole prompt (STRATA_DS4_REUSE=0), shared "
+            print("ref: A1 B1 A2 B2 ... every request a fresh read of its whole prompt (SPEEDY_DS4_REUSE=0), shared "
                   "start marked", flush=True)
             ref, _, load0 = run(a_.exe, a_.pack, engine_args, os.path.join(tmp, "ref"), False,
                                 build_steps(None, N + 1), max_new, pin=PIN, reuse=False)

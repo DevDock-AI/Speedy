@@ -8,7 +8,7 @@
 //   GLM_CB_ONLY=<list>    only these seams: comma-separated seam names ("top_k") or exact dump names ("top_k-26");
 //                         an 8K-token run that appends every seam of every layer would write hundreds of GB
 // llama.cpp's side is tools/llm_logits_dump with LLM_CB_DIR, LLM_CB_APPEND=1 and LLM_CB_ONLY (same syntax), and
-// tools/strata/seam_bisect.py reads both.
+// tools/speedy/seam_bisect.py reads both.
 #pragma once
 
 #include <cstdio>

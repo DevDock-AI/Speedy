@@ -3,19 +3,19 @@
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// Usage: strata-inkling-vit-check --vision Inkling-2-Mini-Vision.strata --image A.png [--image B.jpg ...] [--reps 3] [--cpu-cache DIR] [--skip-cpu]
+// Usage: speedy-inkling-vit-check --vision Inkling-2-Mini-Vision.speedy --image A.png [--image B.jpg ...] [--reps 3] [--cpu-cache DIR] [--skip-cpu]
 //
 // For every picture: the CPU reference (ink2::CpuVisionEncoder, FP32) and the GPU reader (ink_vision_cuda.cuh) each make the [tokens, 2304] embeddings;
 // the tool prints the time of each, the largest absolute and relative error, and the cosine per row (smallest and mean), and the memory the GPU reader
 // holds (weights after load, working buffers of the picture, the lowest free memory seen while it ran).  The CPU result is kept in --cpu-cache DIR so a
-// second run (another STRATA_INK_VIT_PREC) does not read the picture on the CPU again.
+// second run (another SPEEDY_INK_VIT_PREC) does not read the picture on the CPU again.
 #define INKLING_DEFINE_STBI
 #include "ink_vision_cuda.cuh"
 
 #include <atomic>
 #include <thread>
 
-using namespace strata::ink;
+using namespace speedy::ink;
 
 static double ms_since(std::chrono::steady_clock::time_point t) {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();

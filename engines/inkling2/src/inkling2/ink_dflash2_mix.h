@@ -1,4 +1,4 @@
-// ink_dflash2_mix.h - host decoder of the pre-quantized DFlash 2 file ("strata-dflash2-q1", variant "mix", the file Strata downloads next to the model).
+// ink_dflash2_mix.h - host decoder of the pre-quantized DFlash 2 file ("strata-dflash2-q1", variant "mix", the file Speedy downloads next to the model).
 // MIT License - Copyright (c) 2026 Strata contributors
 //
 // The mix file keeps the five layers' attention matrices (q_proj, o_proj) as int8 with one float32 scale per row

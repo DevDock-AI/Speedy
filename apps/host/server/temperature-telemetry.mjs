@@ -59,7 +59,7 @@ $ErrorActionPreference='SilentlyContinue'
 $cs=@'
 using System;
 using System.Runtime.InteropServices;
-public static class StrataDiskTemp {
+public static class SpeedyDiskTemp {
   [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] static extern IntPtr CreateFile(string n, uint a, uint s, IntPtr p, uint d, uint f, IntPtr t);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool DeviceIoControl(IntPtr h, uint c, byte[] i, uint il, byte[] o, uint ol, out uint r, IntPtr ov);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
@@ -82,7 +82,7 @@ while($true){
   if($c.Count -gt 0){ $max=($c | Measure-Object Temperature -Maximum).Maximum }
   else {
     if(-not $compiled){ Add-Type -TypeDefinition $cs; $compiled=$true }
-    foreach($n in 0..15){ $v=[StrataDiskTemp]::Read($n); if($v -gt $max){ $max=$v } }
+    foreach($n in 0..15){ $v=[SpeedyDiskTemp]::Read($n); if($v -gt $max){ $max=$v } }
   }
   if($max -gt 0){ [Console]::Out.WriteLine('ssd '+$max) } else { [Console]::Out.WriteLine('ssd -') }
   [Console]::Out.Flush()

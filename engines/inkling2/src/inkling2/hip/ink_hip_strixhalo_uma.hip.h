@@ -6,14 +6,14 @@
 //          + fixed swa_ring_=1024 intra-chunk KV reads + fused d_rel=16 rel_logits_proj WMMA FlashAttention-2
 //          (eliminates sc_rel_bias_ 1.61 GiB scratch & 96-310 GB DRAM round-trip on 10K-32K prompts!).
 //
-// Strictly opt-in (gated by STRATA_INK_STRIXHALO=1 on verified gfx1151). Zero effect on default path.
+// Strictly opt-in (gated by SPEEDY_INK_STRIXHALO=1 on verified gfx1151). Zero effect on default path.
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
 #pragma once
 
 #include "ink_hip_common.hip.h"
 #include "ink_hip_ops.hip.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/hip_uma_guard.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
+#include "speedy/hip_uma_guard.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
 // =================================================================================================
 // WS1: Zero-Fail 256 MiB UMA Slab Arena (never fails WDDM contiguous 14.6 GiB pin on any carveout!)
@@ -30,7 +30,7 @@ namespace strata::inkling2::hip {
 struct UmaSlabArena {
     static constexpr size_t kSlabBytes = 256ULL << 20;  // 256 MiB per slab
 
-    std::vector<strata::hip_uma::GpuBuffer> slabs;
+    std::vector<speedy::hip_uma::GpuBuffer> slabs;
     std::vector<uint8_t*> h_dev_ptrs;        // device pointer per dir_idx (nullptr if not in slab arena)
     std::vector<uint8_t*> h_cpu_ptrs;        // coherent host pointer if host_mapped (for Zen 5 / XDNA 2 zero-copy!)
     size_t total_allocated_bytes = 0;
@@ -38,7 +38,7 @@ struct UmaSlabArena {
     size_t mapped_slabs = 0;
 
     void release() noexcept {
-        for (auto& s : slabs) strata::hip_uma::free_gpu_buffer(s);
+        for (auto& s : slabs) speedy::hip_uma::free_gpu_buffer(s);
         slabs.clear();
         h_dev_ptrs.clear();
         h_cpu_ptrs.clear();
@@ -52,7 +52,7 @@ struct UmaSlabArena {
     // Allocate one 256 MiB slab: prefer hipMalloc (2 MiB VRAM TLB pages) while carveout_free > 512 MiB,
     // else fall back cleanly to 256 MiB hipHostMallocMapped | hipHostMallocCoherent (never fails WDDM!).
     bool alloc_one_slab(size_t slab_bytes, bool is_uma, std::string& err) {
-        strata::hip_uma::GpuBuffer buf{};
+        speedy::hip_uma::GpuBuffer buf{};
         const size_t al_b = (slab_bytes + 4095ULL) & ~4095ULL;
 
         bool try_carveout = true;
@@ -95,7 +95,7 @@ struct UmaSlabArena {
             err = std::string("[ink-halo] UmaSlabArena 256 MiB slab alloc failed: ") + hipGetErrorString(e);
             return false;
         }
-        strata::hip_uma::advise_no_thp_linux(hp, al_b);
+        speedy::hip_uma::advise_no_thp_linux(hp, al_b);
         void* dp = nullptr;
         e = hipHostGetDevicePointer(&dp, hp, 0);
         if (e != hipSuccess) {
@@ -116,7 +116,7 @@ struct UmaSlabArena {
 
     // Plan and allocate 256 MiB slabs for all experts in `gpu_plan`.
     // Returns true on success and populates h_dev_ptrs[dir_idx] and h_cpu_ptrs[dir_idx].
-    bool alloc_experts(const std::vector<strata::artifact::StrataExpertEntry>& dir,
+    bool alloc_experts(const std::vector<speedy::artifact::SpeedyExpertEntry>& dir,
                        const std::vector<uint16_t>& gpu_plan,
                        bool is_uma,
                        std::string& err) {
@@ -768,4 +768,4 @@ __global__ void __launch_bounds__(256) k3_kv_paged_store_tail_halo(
     }
 }
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

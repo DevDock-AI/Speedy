@@ -1,35 +1,35 @@
 #!/bin/sh
-# Strata Terminal: one-line installer for Linux (x86_64, and ARM64 on the NVIDIA DGX Spark) and macOS (Apple silicon).
+# Speedy Terminal: one-line installer for Linux (x86_64, and ARM64 on the NVIDIA DGX Spark) and macOS (Apple silicon).
 #
 #     curl -fsSL https://github.com/DevDock-AI/Speedy/releases/latest/download/install.sh -o install.sh && sh install.sh
 #
 # What it does, in order (and nothing else):
 #   1. finds out which computer this is (system, processor, graphics card) so it can fetch the right archive;
 #   2. downloads the Terminal archive named in the release folder's install-manifest.txt and checks its SHA-256 against it;
-#   3. unpacks it into  ${XDG_DATA_HOME:-~/.local/share}/strata/terminal/<version>  (no administrator rights, nothing outside your home);
-#   4. checks the release's signed feed with the Terminal it just unpacked (`strata update --check`); if that check fails, it removes
+#   3. unpacks it into  ${XDG_DATA_HOME:-~/.local/share}/speedy/terminal/<version>  (no administrator rights, nothing outside your home);
+#   4. checks the release's signed feed with the Terminal it just unpacked (`speedy update --check`); if that check fails, it removes
 #      what it unpacked and stops;
-#   5. puts a `strata` link in ~/.local/bin and prints:  Installed. Run: strata launch
+#   5. puts a `speedy` link in ~/.local/bin and prints:  Installed. Run: speedy launch
 #
-# The engine (the part that talks to your graphics card) and the model are NOT part of this: `strata launch` fetches the engine for
+# The engine (the part that talks to your graphics card) and the model are NOT part of this: `speedy launch` fetches the engine for
 # your card the first time you choose a model, from the same release folder, signed.
 #
 # <feed> is where the release folder is hosted: GitHub Releases of Niko1221/Strata (the "latest" release's files), built in as the default.
-# Set STRATA_FEED to another folder (a URL) to use that instead, for example a local test feed:  STRATA_FEED=http://127.0.0.1:8099 sh install.sh
+# Set SPEEDY_FEED to another folder (a URL) to use that instead, for example a local test feed:  SPEEDY_FEED=http://127.0.0.1:8099 sh install.sh
 #
-# Settings (all optional): STRATA_FEED, STRATA_DATA_DIR (default ~/.local/share/strata), STRATA_BIN_DIR (default ~/.local/bin),
-# STRATA_INSTALL_TEST_TRUST=1 (a test feed: also fetch <feed>/test-trust.json and trust only that key for the check in step 4).
+# Settings (all optional): SPEEDY_FEED, SPEEDY_DATA_DIR (default ~/.local/share/speedy), SPEEDY_BIN_DIR (default ~/.local/bin),
+# SPEEDY_INSTALL_TEST_TRUST=1 (a test feed: also fetch <feed>/test-trust.json and trust only that key for the check in step 4).
 set -eu
 
-FEED="${STRATA_FEED:-https://github.com/DevDock-AI/Speedy/releases/latest/download}"
+FEED="${SPEEDY_FEED:-https://github.com/DevDock-AI/Speedy/releases/latest/download}"
 FEED="${FEED%/}"
-DATA_DIR="${STRATA_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/strata}"
-BIN_DIR="${STRATA_BIN_DIR:-$HOME/.local/bin}"
+DATA_DIR="${SPEEDY_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/speedy}"
+BIN_DIR="${SPEEDY_BIN_DIR:-$HOME/.local/bin}"
 
 say() { printf '%s\n' "$*"; }
-die() { printf 'strata installer: %s\n' "$*" >&2; exit 1; }
+die() { printf 'speedy installer: %s\n' "$*" >&2; exit 1; }
 
-[ -n "$FEED" ] || die "this installer does not know where the Strata release folder is. Set STRATA_FEED to its address and run it again, for example: STRATA_FEED=https://example.org/strata sh install.sh"
+[ -n "$FEED" ] || die "this installer does not know where the Speedy release folder is. Set SPEEDY_FEED to its address and run it again, for example: SPEEDY_FEED=https://example.org/speedy sh install.sh"
 
 # Everything below is one function, called on the last line: a download that stops half-way is a syntax error (nothing runs), not a half installer.
 main() {
@@ -56,8 +56,8 @@ main() {
     Linux-x86_64|Linux-amd64) platform=linux-x86_64 ;;
     Darwin-arm64|Darwin-aarch64) platform=macos-arm64 ;;
     Linux-aarch64|Linux-arm64) platform=linux-aarch64 ;;      # the NVIDIA DGX Spark (GB10); the note below says so for any other ARM computer
-    Darwin-x86_64) die "this Mac has an Intel processor. Strata for Mac needs Apple silicon (M1 or newer), so it could not run a model here." ;;
-    *) die "this computer ($os $arch) has no Strata Terminal. Supported: Linux x86_64 with an NVIDIA or AMD card, Linux ARM64 on an NVIDIA DGX Spark, macOS on Apple silicon (Windows: use install.ps1)." ;;
+    Darwin-x86_64) die "this Mac has an Intel processor. Speedy for Mac needs Apple silicon (M1 or newer), so it could not run a model here." ;;
+    *) die "this computer ($os $arch) has no Speedy Terminal. Supported: Linux x86_64 with an NVIDIA or AMD card, Linux ARM64 on an NVIDIA DGX Spark, macOS on Apple silicon (Windows: use install.ps1)." ;;
   esac
   gpu=""
   if command -v nvidia-smi >/dev/null 2>&1; then
@@ -70,18 +70,18 @@ main() {
   if [ -z "$gpu" ] && [ "$os" = Darwin ]; then
     gpu=$(system_profiler SPDisplaysDataType 2>/dev/null | sed -n 's/^ *Chipset Model: //p' | head -1 || true)
   fi
-  say "Strata Terminal installer"
+  say "Speedy Terminal installer"
   say "  This computer: $os $arch ($platform)${gpu:+, graphics: $gpu}"
   if [ "$platform" = linux-aarch64 ]; then      # recommend, never force: the Terminal installs on any ARM Linux, its engine is for one machine
     case "$gpu" in
       *GB10*) ;;
-      *) say "  Note: Strata's engine for ARM Linux is built and tested on the NVIDIA DGX Spark (GB10) only. This computer reports ${gpu:-no NVIDIA graphics}: the Terminal installs, but 'strata launch' may find no engine for it." ;;
+      *) say "  Note: Speedy's engine for ARM Linux is built and tested on the NVIDIA DGX Spark (GB10) only. This computer reports ${gpu:-no NVIDIA graphics}: the Terminal installs, but 'speedy launch' may find no engine for it." ;;
     esac
   fi
   say "  Release folder: $FEED"
 
   # ---- 2. download and check
-  work=$(mktemp -d "${TMPDIR:-/tmp}/strata-install.XXXXXX") || die "cannot make a temporary folder"
+  work=$(mktemp -d "${TMPDIR:-/tmp}/speedy-install.XXXXXX") || die "cannot make a temporary folder"
   trap 'rm -rf "$work"' EXIT INT TERM
   fetch "$FEED/install-manifest.txt" "$work/manifest.txt" || die "could not read $FEED/install-manifest.txt. Check the address and your internet connection."
   line=$(awk -v p="$platform" '$1 == p { print; exit }' "$work/manifest.txt")
@@ -100,22 +100,22 @@ main() {
   mkdir -p "$DATA_DIR/terminal" "$BIN_DIR"
   rm -rf "$dest.incoming"; mkdir -p "$dest.incoming"
   tar -xzf "$work/terminal.tar.gz" -C "$dest.incoming" || die "the archive could not be unpacked (is the disk full?). Nothing was installed."
-  if [ ! -f "$dest.incoming/bin/strata" ]; then                  # an archive with one top folder (a terminal archive instead of the feed's control package)
+  if [ ! -f "$dest.incoming/bin/speedy" ]; then                  # an archive with one top folder (a terminal archive instead of the feed's control package)
     inner=$(ls -d "$dest.incoming"/*/ 2>/dev/null | head -1)
-    if [ -n "$inner" ] && [ -f "${inner}bin/strata" ]; then
+    if [ -n "$inner" ] && [ -f "${inner}bin/speedy" ]; then
       mv "${inner%/}" "$dest.inner" && rm -rf "$dest.incoming" && mv "$dest.inner" "$dest.incoming"
     fi
   fi
-  [ -f "$dest.incoming/bin/strata" ] || { rm -rf "$dest.incoming"; die "the archive does not look like a Strata Terminal (no bin/strata). Nothing was installed."; }
-  chmod +x "$dest.incoming/bin/strata" 2>/dev/null || true
+  [ -f "$dest.incoming/bin/speedy" ] || { rm -rf "$dest.incoming"; die "the archive does not look like a Speedy Terminal (no bin/speedy). Nothing was installed."; }
+  chmod +x "$dest.incoming/bin/speedy" 2>/dev/null || true
 
   # ---- 4. the signed feed, checked with the Terminal just unpacked
-  if [ "${STRATA_INSTALL_TEST_TRUST:-}" = 1 ]; then
+  if [ "${SPEEDY_INSTALL_TEST_TRUST:-}" = 1 ]; then
     fetch "$FEED/test-trust.json" "$work/test-trust.json" || { rm -rf "$dest.incoming"; die "the test feed has no test-trust.json"; }
-    STRATA_UPDATE_TRUSTED_KEYS="$work/test-trust.json"; export STRATA_UPDATE_TRUSTED_KEYS
+    SPEEDY_UPDATE_TRUSTED_KEYS="$work/test-trust.json"; export SPEEDY_UPDATE_TRUSTED_KEYS
   fi
   say "Checking the release's signature…"
-  if ! "$dest.incoming/bin/strata" update --check --no-engine --feed "$FEED" >"$work/check.txt" 2>&1; then
+  if ! "$dest.incoming/bin/speedy" update --check --no-engine --feed "$FEED" >"$work/check.txt" 2>&1; then
     sed -e 's/^/    /' "$work/check.txt" >&2
     rm -rf "$dest.incoming"
     die "the release folder's signed feed could not be verified, so nothing was installed. The reason is printed above; if it names a newer feed already accepted here, use the newest release folder, or follow the step it gives. If you trust this source and see no such reason, ask its owner to publish a signed feed."
@@ -126,11 +126,11 @@ main() {
   rm -rf "$dest"
   mv "$dest.incoming" "$dest"
   ln -sfn "$dest" "$DATA_DIR/terminal/current"
-  ln -sf "$DATA_DIR/terminal/current/bin/strata" "$BIN_DIR/strata"
+  ln -sf "$DATA_DIR/terminal/current/bin/speedy" "$BIN_DIR/speedy"
   case ":$PATH:" in
-    *":$BIN_DIR:"*) say "Installed. Run: strata launch" ;;
-    *) say "Installed. Run: $BIN_DIR/strata launch"
-       say "  (To type just 'strata', add this line to your shell profile: export PATH=\"$BIN_DIR:\$PATH\")" ;;
+    *":$BIN_DIR:"*) say "Installed. Run: speedy launch" ;;
+    *) say "Installed. Run: $BIN_DIR/speedy launch"
+       say "  (To type just 'speedy', add this line to your shell profile: export PATH=\"$BIN_DIR:\$PATH\")" ;;
   esac
 }
 

@@ -1,8 +1,8 @@
-# Strata guides
+# Speedy guides
 
-**New here? Start with [Install Strata](INSTALL.md).** Download the one installer for your system (Windows, Linux or Mac), or install the Terminal with one line. Both use released engine packages. This documentation is for version 0.2.5.
+**New here? Start with [Install Speedy](INSTALL.md).** Download the one installer for your system (Windows, Linux or Mac), or install the Terminal with one line. Both use released engine packages. This documentation is for version 0.2.5.
 
-## Use Strata
+## Use Speedy
 
 | I want to… | Guide |
 | --- | --- |
@@ -11,7 +11,7 @@
 | Run DeepSeek V4.1-Flash (app and Terminal) | [DeepSeek V4.1-Flash](MODELS.md#deepseek-v41-flash) |
 | Start from the command line | [Terminal launch](TERMINAL_LAUNCH.md) |
 | Apply a GGUF LoRA adapter | [Load-time GGUF LoRA adapters](LORA.md) |
-| Connect a coding tool | [Tool connections](TERMINAL_LAUNCH.md#connect-your-apps-strata-connect) |
+| Connect a coding tool | [Tool connections](TERMINAL_LAUNCH.md#connect-your-apps-speedy-connect) |
 | Fix an install or startup problem | [Troubleshooting](TROUBLESHOOTING.md) |
 | Check privacy, downloads and network access | [Safety and privacy](SAFETY.md) |
 
@@ -51,7 +51,7 @@ Use the guide for your GPU and operating system. Model and feature support can d
 
 ## Which instructions apply?
 
-`strata launch` belongs to the installed Terminal. `START-HERE.bat`, `SETUP.bat`, `UPDATE.bat` and `setup.sh`
+`speedy launch` belongs to the installed Terminal. `START-HERE.bat`, `SETUP.bat`, `UPDATE.bat` and `setup.sh`
 belong to a **source checkout**. Raw engine commands are a third interface. Their flags are not interchangeable:
 Terminal launch uses `--gpu` and `--vision on|off`; source setup uses `--gpus` and `--vision yes|no`.
 
@@ -78,4 +78,4 @@ Every guide page has this shape:
 
 Label every measurement the same way, directly above the number or table:
 
-> **Measured on:** hardware (GPU, CPU, RAM), model or set, Strata version, workload.
+> **Measured on:** hardware (GPU, CPU, RAM), model or set, Speedy version, workload.

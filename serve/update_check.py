@@ -1,9 +1,9 @@
 """New-release check (0.4.7).
 
-On start and then every STRATA_UPDATE_CHECK_HOURS (default 3) hours a background thread asks GitHub for the latest
+On start and then every SPEEDY_UPDATE_CHECK_HOURS (default 3) hours a background thread asks GitHub for the latest
 Speedy release (GET /repos/DevDock-AI/Speedy/releases/latest, 5 s timeout, User-Agent "Speedy/<version>", nothing
 else is sent) and compares it with SPEEDY_VERSION.  The answer is cached in <user cache dir>/speedy/update-check.json
-for the same interval, so restarts do not ask again.  STRATA_UPDATE_CHECK=0 turns it off; with no network it stays
+for the same interval, so restarts do not ask again.  SPEEDY_UPDATE_CHECK=0 turns it off; with no network it stays
 quiet and asks again at the next interval.  It never updates anything and never touches model output: the result is
 a log line, the "speedy" field of /health, GET /speedy/version and the X-Speedy-Update response header.
 """
@@ -47,15 +47,15 @@ def is_newer(latest, current) -> bool:
 
 def enabled(env=None) -> bool:
     env = os.environ if env is None else env
-    if str(env.get("STRATA_OFFLINE", "")).strip() in ("1", "true") or str(env.get("HF_HUB_OFFLINE", "")).strip() == "1":
+    if str(env.get("SPEEDY_OFFLINE", "")).strip() in ("1", "true") or str(env.get("HF_HUB_OFFLINE", "")).strip() == "1":
         return False                                   # strict local mode: no network at all
-    return str(env.get("STRATA_UPDATE_CHECK", "1")).strip().lower() not in ("0", "off", "false", "no")
+    return str(env.get("SPEEDY_UPDATE_CHECK", "1")).strip().lower() not in ("0", "off", "false", "no")
 
 
 def interval_s(env=None) -> float:
     env = os.environ if env is None else env
     try:
-        h = float(env.get("STRATA_UPDATE_CHECK_HOURS", DEFAULT_HOURS))
+        h = float(env.get("SPEEDY_UPDATE_CHECK_HOURS", DEFAULT_HOURS))
     except (TypeError, ValueError):
         h = DEFAULT_HOURS
     return max(h, 0.25) * 3600.0                       # at least 15 min: GitHub allows 60 unauthenticated calls/hour
@@ -63,8 +63,8 @@ def interval_s(env=None) -> float:
 
 def cache_path(env=None) -> Path:
     env = os.environ if env is None else env
-    if env.get("STRATA_UPDATE_CACHE"):
-        return Path(env["STRATA_UPDATE_CACHE"])
+    if env.get("SPEEDY_UPDATE_CACHE"):
+        return Path(env["SPEEDY_UPDATE_CACHE"])
     if sys.platform == "win32":
         base = Path(env.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     elif sys.platform == "darwin":
@@ -107,7 +107,7 @@ class UpdateChecker:
         self.current = current
         self.env = dict(os.environ if env is None else env)
         self.opener = opener
-        self.log = log or (lambda s: print(f"[strata] {s}", flush=True))
+        self.log = log or (lambda s: print(f"[speedy] {s}", flush=True))
         self.clock = clock
         self.enabled = enabled(self.env)
         self.interval = interval_s(self.env)

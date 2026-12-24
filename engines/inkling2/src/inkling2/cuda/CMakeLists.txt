@@ -1,4 +1,4 @@
-# engine/src/inkling2/cuda/CMakeLists.txt - NVIDIA CUDA Backend Plugin for `strata-inkling` (sm_70..sm_121a)
+# engine/src/inkling2/cuda/CMakeLists.txt - NVIDIA CUDA Backend Plugin for `speedy-inkling` (sm_70..sm_121a)
 # Supports Volta/Turing/Ampere/Ada (sm_70..sm_89), Blackwell RTX 50-series (sm_120/120a native mxf4nvf4 & mxf8f6f4 TC),
 # and DGX Spark GB10 (sm_121/121a aarch64) on both Linux and Windows.
 # MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
@@ -6,19 +6,19 @@
 enable_language(CUDA)
 find_package(CUDAToolkit REQUIRED)
 
-# Default portable CUDA architectures: pass -DSTRATA_INK_CUDA_ARCHS="120" or "native" for single-GPU builds
-if(NOT DEFINED STRATA_INK_CUDA_ARCHS OR "${STRATA_INK_CUDA_ARCHS}" STREQUAL "")
+# Default portable CUDA architectures: pass -DSPEEDY_INK_CUDA_ARCHS="120" or "native" for single-GPU builds
+if(NOT DEFINED SPEEDY_INK_CUDA_ARCHS OR "${SPEEDY_INK_CUDA_ARCHS}" STREQUAL "")
   if(DEFINED CMAKE_CUDA_ARCHITECTURES AND NOT "${CMAKE_CUDA_ARCHITECTURES}" STREQUAL "")
-    set(STRATA_INK_CUDA_ARCHS "${CMAKE_CUDA_ARCHITECTURES}")
+    set(SPEEDY_INK_CUDA_ARCHS "${CMAKE_CUDA_ARCHITECTURES}")
   else()
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|ARM64|arm64)$")
-      set(STRATA_INK_CUDA_ARCHS "121")
+      set(SPEEDY_INK_CUDA_ARCHS "121")
     elseif(CUDAToolkit_VERSION VERSION_GREATER_EQUAL "13.0")
-      set(STRATA_INK_CUDA_ARCHS "75;80;86;89;120")
+      set(SPEEDY_INK_CUDA_ARCHS "75;80;86;89;120")
     elseif(CUDAToolkit_VERSION VERSION_GREATER_EQUAL "12.8")
-      set(STRATA_INK_CUDA_ARCHS "60;61;70;75;80;86;89;120")
+      set(SPEEDY_INK_CUDA_ARCHS "60;61;70;75;80;86;89;120")
     else()
-      set(STRATA_INK_CUDA_ARCHS "60;61;70;75;80;86;89")
+      set(SPEEDY_INK_CUDA_ARCHS "60;61;70;75;80;86;89")
     endif()
   endif()
 endif()
@@ -26,7 +26,7 @@ endif()
 # Native Blackwell block-scaled MMA (mxf4nvf4 & mxf8f6f4) requires arch-specific sm_120a / sm_121a! An inherited CMAKE_CUDA_ARCHITECTURES
 # ("61-real;120-real;89-real") is mapped too, suffix kept (ink_sm120a.cmake, tests/cmake/ink_sm120a_test.cmake).
 include("${CMAKE_CURRENT_SOURCE_DIR}/ink_sm120a.cmake")
-ink_sm120a_archs(_ink_sm120a_archs ${STRATA_INK_CUDA_ARCHS})
+ink_sm120a_archs(_ink_sm120a_archs ${SPEEDY_INK_CUDA_ARCHS})
 
 set(_ink_cuda_inc
   "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -38,18 +38,18 @@ set(_ink_cuda_inc
 )
 
 # 1. Separate sm_120a / sm_121a Blackwell Tensor Core translation unit
-add_library(strata_inkling_cuda_sm120 STATIC
+add_library(speedy_inkling_cuda_sm120 STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/ink_moe_fp4_sm120.cu"
 )
-target_include_directories(strata_inkling_cuda_sm120 PRIVATE ${_ink_cuda_inc})
-set_target_properties(strata_inkling_cuda_sm120 PROPERTIES
+target_include_directories(speedy_inkling_cuda_sm120 PRIVATE ${_ink_cuda_inc})
+set_target_properties(speedy_inkling_cuda_sm120 PROPERTIES
   CUDA_STANDARD 20
   CUDA_STANDARD_REQUIRED ON
   CUDA_ARCHITECTURES "${_ink_sm120a_archs}"
   CUDA_RUNTIME_LIBRARY Shared
   POSITION_INDEPENDENT_CODE ON
 )
-target_compile_options(strata_inkling_cuda_sm120 PRIVATE
+target_compile_options(speedy_inkling_cuda_sm120 PRIVATE
   $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>
 )
 
@@ -57,59 +57,59 @@ target_compile_options(strata_inkling_cuda_sm120 PRIVATE
 # PERF-STEP: the runner TU also gets the arch-specific sm_120a / sm_121a SASS next to the plain one (the plain sm_120 / PTX stay for every other card). On sm_120a
 # the FP4 -> half2 conversion of the M=1 expert kernels is the hardware cvt.rn.f16x2.e2m1x2; plain sm_120 expands it to hundreds of integer instructions
 # (measured on a 5090: gate+up 25.7 -> 17.9 us, down 15.8 -> 9.5 us per visit, identical results). The driver picks the a-variant on an exact match.
-set(_ink_main_archs ${STRATA_INK_CUDA_ARCHS})
+set(_ink_main_archs ${SPEEDY_INK_CUDA_ARCHS})
 if(CUDAToolkit_VERSION VERSION_GREATER_EQUAL "12.8")
-  foreach(_e IN LISTS STRATA_INK_CUDA_ARCHS)
+  foreach(_e IN LISTS SPEEDY_INK_CUDA_ARCHS)
     if("${_e}" MATCHES "^(12[01])(-real)?$")
       list(APPEND _ink_main_archs "${CMAKE_MATCH_1}a-real")
     endif()
   endforeach()
 endif()
 list(REMOVE_DUPLICATES _ink_main_archs)
-add_library(strata_inkling_cuda STATIC
+add_library(speedy_inkling_cuda STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/ink_cuda_backend.cu"
 )
-target_include_directories(strata_inkling_cuda PRIVATE ${_ink_cuda_inc})
-set_target_properties(strata_inkling_cuda PROPERTIES
+target_include_directories(speedy_inkling_cuda PRIVATE ${_ink_cuda_inc})
+set_target_properties(speedy_inkling_cuda PROPERTIES
   CUDA_STANDARD 20
   CUDA_STANDARD_REQUIRED ON
   CUDA_ARCHITECTURES "${_ink_main_archs}"
   CUDA_RUNTIME_LIBRARY Shared
   POSITION_INDEPENDENT_CODE ON
 )
-target_compile_options(strata_inkling_cuda PRIVATE
+target_compile_options(speedy_inkling_cuda PRIVATE
   $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>
 )
 if(WIN32)
-  target_compile_definitions(strata_inkling_cuda PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
-  target_compile_definitions(strata_inkling_cuda_sm120 PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
-  if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND STRATA_ISA_FLOOR STREQUAL "avx")
-    target_compile_options(strata_inkling_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/arch:AVX>)
+  target_compile_definitions(speedy_inkling_cuda PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_compile_definitions(speedy_inkling_cuda_sm120 PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+  if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND SPEEDY_ISA_FLOOR STREQUAL "avx")
+    target_compile_options(speedy_inkling_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/arch:AVX>)
   endif()
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
   # #6618: Keep host code in ink_cuda_backend.cu free of AVX2/FMA; hot host loops dispatch at runtime
-  # into ink_host_avx2.cpp and strata_ink_quant (AVX-512 VNNI / AVX2 / AVX1 / Scalar) via CPUID!
-  if(STRATA_ISA_FLOOR STREQUAL "avx")
-    target_compile_options(strata_inkling_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-mavx,-mno-avx2,-mno-fma,-mno-f16c>)
+  # into ink_host_avx2.cpp and speedy_ink_quant (AVX-512 VNNI / AVX2 / AVX1 / Scalar) via CPUID!
+  if(SPEEDY_ISA_FLOOR STREQUAL "avx")
+    target_compile_options(speedy_inkling_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-mavx,-mno-avx2,-mno-fma,-mno-f16c>)
   else()
-    target_compile_options(strata_inkling_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-msse4.2,-mno-avx,-mno-avx2,-mno-fma,-mno-f16c>)
+    target_compile_options(speedy_inkling_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-msse4.2,-mno-avx,-mno-avx2,-mno-fma,-mno-f16c>)
   endif()
 endif()
 
-target_link_libraries(strata_inkling_cuda PUBLIC
-  strata_inkling_cuda_sm120
-  strata_ink_quant
+target_link_libraries(speedy_inkling_cuda PUBLIC
+  speedy_inkling_cuda_sm120
+  speedy_ink_quant
   CUDA::cudart
   CUDA::cublas
   ${CMAKE_DL_LIBS}   # dlopen / dlsym in the FP8 engines (glibc < 2.34 keeps them in libdl)
 )
 
-target_compile_definitions(strata-inkling PRIVATE INKLING_ENABLE_CUDA=1)
-target_link_libraries(strata-inkling PRIVATE strata_inkling_cuda)
+target_compile_definitions(speedy-inkling PRIVATE INKLING_ENABLE_CUDA=1)
+target_link_libraries(speedy-inkling PRIVATE speedy_inkling_cuda)
 
 # The GPU picture reader against the CPU reference on real pictures (error, time, memory); not part of the release build
-add_executable(strata-inkling-vit-check EXCLUDE_FROM_ALL "${CMAKE_CURRENT_SOURCE_DIR}/ink_vit_check.cu")
-target_include_directories(strata-inkling-vit-check PRIVATE ${_ink_cuda_inc})
-set_target_properties(strata-inkling-vit-check PROPERTIES CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED ON CUDA_ARCHITECTURES "${STRATA_INK_CUDA_ARCHS}" CUDA_RUNTIME_LIBRARY Shared)
-target_compile_options(strata-inkling-vit-check PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>)
-target_link_libraries(strata-inkling-vit-check PRIVATE strata_inkling_core CUDA::cudart CUDA::cublas)
+add_executable(speedy-inkling-vit-check EXCLUDE_FROM_ALL "${CMAKE_CURRENT_SOURCE_DIR}/ink_vit_check.cu")
+target_include_directories(speedy-inkling-vit-check PRIVATE ${_ink_cuda_inc})
+set_target_properties(speedy-inkling-vit-check PROPERTIES CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED ON CUDA_ARCHITECTURES "${SPEEDY_INK_CUDA_ARCHS}" CUDA_RUNTIME_LIBRARY Shared)
+target_compile_options(speedy-inkling-vit-check PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>)
+target_link_libraries(speedy-inkling-vit-check PRIVATE speedy_inkling_core CUDA::cudart CUDA::cublas)

@@ -10,7 +10,7 @@ Disk: 47 GB free. Low Power Mode on. `iogpu.wired_limit_mb` 0 (default). Repo at
   n-gram table (`tools/setup_qwen4.py` PLE_SHARD). Same file for Q2/Q3. Flash-Next's `--ple-gguf` reads it from the SSD.
 
 ## Gap analysis (static reading, unconfirmed by runs)
-Qwen4 geometry comes from `include/strata/core/geometry.hpp:86-107`; the file's own comment marks parts of it
+Qwen4 geometry comes from `include/speedy/core/geometry.hpp:86-107`; the file's own comment marks parts of it
 "pre-release, unconfirmed" (GDN k heads 16 is a guess). Must be checked against the real GGUF header.
 
 | Field | Flash-Next | Qwen4 |
@@ -40,8 +40,8 @@ Metal gaps:
 4. **No engine pick on Metal**: Qwen and DeepSeek are separate binaries; `cmake/one_engine_part.cmake` refuses APPLE
    (GNU ld + objcopy symbol hiding). Metal needs its own mechanism (e.g. `-exported_symbols_list` / `ld -r` with
    `-unexported_symbol`) or a run-time geometry in one translation unit set.
-5. **Host compile**: Metal builds the shared `src/` host as Flash-Next (no STRATA_SHAPE). Qwen4 needs the host
-   compiled with `STRATA_SHAPE_QWEN4_35B` as a second part, or run-time geometry.
+5. **Host compile**: Metal builds the shared `src/` host as Flash-Next (no SPEEDY_SHAPE). Qwen4 needs the host
+   compiled with `SPEEDY_SHAPE_QWEN4_35B` as a second part, or run-time geometry.
 6. Setup: `metal/setup_mac.py`, `mac_fit.py` have no Qwen4 entries. `metal_repack.py` is shape-agnostic (fine for Q2/Q3).
 
 Reuse: GDN/QSA/HC/PLE/MTP/n-gram/streaming machinery, quant decoders, gemv/dense_mm for all dense types Qwen4 uses.
@@ -59,11 +59,11 @@ KV only on the 10 attention layers: 10 x 2 kv heads x 256 dim x 2 (K,V) x 2 byte
   output Q6_K; token_embd IQ4_NL; indexer/PLE BF16. Fused tensors: attn_qkv_gate, ssm_beta_alpha, hc_*_down_inject.
 - Speedy's Metal build was broken on main (missing host sources + new entry points): fixed (commit f806155).
 - Upstream Strata (MIT, github.com/Niko1221/Strata, engine/metal) already has: compile-time shape (geo.h,
-  -DSTRATA_GEOMETRY=q4_lite = Qwen4-35B-A3B), and down kernels for IQ3_S / IQ4_XS / K-quants. Upstream Metal builds
+  -DSPEEDY_GEOMETRY=q4_lite = Qwen4-35B-A3B), and down kernels for IQ3_S / IQ4_XS / K-quants. Upstream Metal builds
   for q4_lite on this Mac. Plan: prove it runs the Q2 GGUF, then port upstream metal into Speedy.
 
 ## 2026-12-11 night: Qwen4 Q2 runs (upstream Strata Metal engine, q4_lite build)
-Engine: github.com/Niko1221/Strata @ 7db5058, `cmake -S engine/metal -DSTRATA_GEOMETRY=q4_lite` (builds clean here).
+Engine: github.com/Niko1221/Strata @ 7db5058, `cmake -S engine/metal -DSPEEDY_GEOMETRY=q4_lite` (builds clean here).
 Files: Unsloth UD-Q2_K_XL shards (SHA-256 match pins). Upstream needs the trunk view: terminal/tools/qwen4_split_gguf.py
 (splits merged tensors, drops blk.40) -> *-trunk40.gguf (16 GB), then upstream terminal/tools/iq_pack.py --compat-bf16
 (Speedy's iq_pack pack is refused by the upstream engine: "holds the tensor only in its GGUF form").
@@ -86,10 +86,10 @@ Run: --native/--native-dense-gguf trunk40, --ple-gguf shard 2 (PLE table), --exp
 - Expert bytes: Q2 13.27 GB, Q3 16.14 GB (dense rest 2.39 / 2.72 GB). Context costs little: 6.35 -> 6.74 GB allocated
   before the arena from 8K to 200K.
 - The engine's own arena plan is noisy ("held before it" 5.9-13.9 GB, counts mapped/host pages): Q3 at 200K got arena
-  11.9-12.7 GB -> hit 0.79, 18 tok/s. STRATA_METAL_ARENA_GB pins it:
+  11.9-12.7 GB -> hit 0.79, 18 tok/s. SPEEDY_METAL_ARENA_GB pins it:
     Q3 ctx 204800, 16K prompt: arena 14 -> hit 0.90, 25.2 tok/s; 16 -> 0.94; 
     Q3 ctx 204800, 4K needle prompt, 200 tok, arena 17 -> hit 0.993, 38.96 tok/s, process 23.7 GB, swapouts delta 0.
-- STRATA_METAL_STREAM=0 (whole file wrapped): system swap grew 0.67 -> 3.4 GB. Rejected (invalid runs).
+- SPEEDY_METAL_STREAM=0 (whole file wrapped): system swap grew 0.67 -> 3.4 GB. Rejected (invalid runs).
 - Bug seen: tools/setup_qwen4.get_ple copied shard 2 (11.5 GB) instead of linking it to Q2's: replaced with a hard link
   by hand; qwen4_mac must link it itself.
 
@@ -100,39 +100,39 @@ All Q3, ctx 204800, palindrome prompt, 200 tokens, interleaved, 2 rounds, output
 - arena 15 / 16 / 17 GB: 35.8 / 37.1 / 37.3; 17 GB showed swapouts in 3 of 4 runs. Keep 16.
 - drafter: FT rt + Q3 indexer 37.0 (0.847) vs in-file blk.40 33.4 (0.705). Keep FT.
 - draft vocab: latin 145K subset 36.5 vs default 106K 34.6 (0.847 vs 0.732). Keep latin.
-- STRATA_METAL_PROMPT_CHUNK 2048 vs 1024 (16K prompt): prefill no better (279 vs 268, noisy), swapouts. Keep default.
-- STRATA_PREFILL_CPU_SHARE=0 vs default: within noise for prefill and decode. Keep default.
+- SPEEDY_METAL_PROMPT_CHUNK 2048 vs 1024 (16K prompt): prefill no better (279 vs 268, noisy), swapouts. Keep default.
+- SPEEDY_PREFILL_CPU_SHARE=0 vs default: within noise for prefill and decode. Keep default.
 - Q2 arena 14 GB: hit 1.000, 33.7 tok/s.
 Setup end to end: ./setup.sh --family qwen4 --model Q3_K_XL --models-dir ... --yes --no-start: exit 0, engine built from
-the pinned zip, config with STRATA_METAL_ARENA_GB=16. Server from that config: 5 coding prompts correct, 35-40 tok/s;
+the pinned zip, config with SPEEDY_METAL_ARENA_GB=16. Server from that config: 5 coding prompts correct, 35-40 tok/s;
 OpenAI tool call, tool-result round trip, streaming with thinking, Anthropic /v1/messages tool_use all fine.
 Not done: serve unit tests (serve/ unchanged), other models (out of scope), oracle comparison against llama.cpp.
 
 ## 2026-12-12: Speedy's own Metal engine (the pinned upstream build above is gone)
-Upstream's engine/metal at 7db5058 was ported onto Speedy's host (compile-time shape `STRATA_SHAPE=qwen4_35b`). DFlash2
+Upstream's engine/metal at 7db5058 was ported onto Speedy's host (compile-time shape `SPEEDY_SHAPE=qwen4_35b`). DFlash2
 is not built on Metal. DeepSeek keeps its previous runtime (`mtl_rt_ds4.mm`, `gpu/runtime_ds4.cpp`).
 - Parity: Q3 greedy output byte-identical to the pinned upstream engine; 30.8 vs 30.3 tok/s interleaved (3 rounds).
 - The trunk must be split first (`metal/tools/qwen4_split_gguf.py`) and Speedy's packer run on the split file.
 - Q3 drafter acceptance on the code prompt: tuned 0.847, stock 0.705. Server, 1,200 tokens: 39.2 vs 35.6 tok/s.
 
 Tiles on the M2 Pro (200-token greedy code prompt, outputs byte-identical to the old tiles):
-- dense GEMV (`STRATA_METAL_QWEN4_TILES=0` turns them off): Q3 36.4 -> 38.9 tok/s (10 runs an arm, alternating),
+- dense GEMV (`SPEEDY_METAL_QWEN4_TILES=0` turns them off): Q3 36.4 -> 38.9 tok/s (10 runs an arm, alternating),
   Q2 30.8 -> 34.4 (3 runs an arm).
 - expert gate/up, 8 lanes a row: Q3 35.2 -> 36.8 (6 vs 6), Q2 31.5 -> 32.6 (4 vs 4). The machine's level drifts between
   sessions, so compare inside a pair only, and do not add the gains up.
 - L (lanes a row) and K (column splits) set the order of the sums. A first version chose L by window size; Q2's greedy
   output changed. The rules now never depend on the number of tokens.
-- `STRATA_METAL_MOE_GU=16,1,4` on Q2 showed 37.8 tok/s, but with a different answer that drafted better (0.887 vs 0.615).
+- `SPEEDY_METAL_MOE_GU=16,1,4` on Q2 showed 37.8 tok/s, but with a different answer that drafted better (0.887 vs 0.615).
   Not a like-for-like gain.
-- Rejected: hyper-connection tiles 8_4, 4_4, 4_2, 16_16 and `STRATA_METAL_HCLD=1` (all slower or no better).
-- Rejected: `STRATA_METAL_PROMPT_GEMM_MIN=8` for short prompts: prefill 6.8 -> 7.7 tok/s cold, but the next 48 tokens fell
+- Rejected: hyper-connection tiles 8_4, 4_4, 4_2, 16_16 and `SPEEDY_METAL_HCLD=1` (all slower or no better).
+- Rejected: `SPEEDY_METAL_PROMPT_GEMM_MIN=8` for short prompts: prefill 6.8 -> 7.7 tok/s cold, but the next 48 tokens fell
   from 36 to 26 tok/s in the same round (the prompt buffers take 1.26 GB of the expert arena, read again afterwards).
 - Draft depth, 2 rounds: Q3 code 33.1 / 35.6 / 33.9 for spec 2 / 3 / 4, prose 33.1 / 30.9 / 29.6. Q2 code 31.6 / 30.1 / 27.1,
   prose 34.3 / 33.1 / 30.7. Kept 3 for Q3 (code) and 2 for Q2.
 - llama.cpp Metal (73fea30), same Q3 file: 31.3 tok/s plain (llama-bench tg128), 31.9 with draft-mtp (200 tokens, greedy).
   Plain decode is still faster there than one single-token window here (about 32 ms against 53 ms before these tiles).
 - Expert down 8,2,4 (best in expert_parity's bench) against the default 4,2,4: no difference end to end on Q2 or Q3. Rejected.
-- `STRATA_METAL_CTAB=0` (the i-quant grids in threadgroup memory): Q2 32.8 -> 33.5 tok/s, 3 of 3 rounds; nothing on Q3.
+- `SPEEDY_METAL_CTAB=0` (the i-quant grids in threadgroup memory): Q2 32.8 -> 33.5 tok/s, 3 of 3 rounds; nothing on Q3.
   Gone at full power (below), so setup does not set it.
 - 190,281-token needle prompt, Q3, final tiles: found, prefill 266 tok/s (715 s), no swapouts. A 3-token window took
   67.6 ms there against 63.7 ms at a short context. (The run's own 37.5 tok/s is not usable: the model had finished

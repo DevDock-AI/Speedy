@@ -1,4 +1,4 @@
-// src/artifact/dequant.cpp - the `strata-dequant` CLI (dequantize a GGUF tensor and dump F32).
+// src/artifact/dequant.cpp - the `speedy-dequant` CLI (dequantize a GGUF tensor and dump F32).
 // The dequantizers themselves are header-only in include/maya/artifact/dequant.hpp.
 #include "maya/artifact/dequant.hpp"
 

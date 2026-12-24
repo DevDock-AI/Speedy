@@ -46,8 +46,8 @@ __global__ void k_sf4(Bad* bad, uint32_t n) {
     else { in[0] = mix32(i * 2u); in[1] = mix32(i * 2u + 1u); }
     in[2] = in[3] = 0;
     __half2 a[8], b[8];
-    strata::ink::sf4_decode16_h2_prmt(in[0], in[1], a);
-    strata::ink::sf4_decode16_h2_ref(in[0], in[1], b);
+    speedy::ink::sf4_decode16_h2_prmt(in[0], in[1], a);
+    speedy::ink::sf4_decode16_h2_ref(in[0], in[1], b);
     for (int k = 0; k < 8; ++k)
         if (h2_bits(a[k]) != h2_bits(b[k])) report(bad, in, h2_bits(a[k]), h2_bits(b[k]));
 }
@@ -65,8 +65,8 @@ __global__ void k_mx8(Bad* bad, uint32_t n) {
     }
     const uint4 wv = make_uint4(in[0], in[1], in[2], in[3]);
     __half2 a[8], b[8];
-    strata::ink::mx8_decode16_h2_prmt(wv, a);
-    strata::ink::mx8_decode16_h2_ref(wv, b);
+    speedy::ink::mx8_decode16_h2_prmt(wv, a);
+    speedy::ink::mx8_decode16_h2_ref(wv, b);
     for (int k = 0; k < 8; ++k)
         if (h2_bits(a[k]) != h2_bits(b[k])) report(bad, in, h2_bits(a[k]), h2_bits(b[k]));
 }

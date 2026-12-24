@@ -1,20 +1,20 @@
 // src/inkling2/inkling2_loop.cpp - Native ModelFamily::Inkling2Loop + DSpark Block-8 Markov ops
 // MIT License - Copyright (c) 2026 Strata contributors
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/quant/act.hpp"
-#include "strata/quant/dequant.hpp"
-#include "strata/quant/dot.hpp"
-#include "strata/quant/isa.hpp"
-#include "strata/quant/types.hpp"
+#include "speedy/inkling2/inkling2_loop.hpp"
+#include "speedy/artifact/gguf_reader.hpp"
+#include "speedy/quant/act.hpp"
+#include "speedy/quant/dequant.hpp"
+#include "speedy/quant/dot.hpp"
+#include "speedy/quant/isa.hpp"
+#include "speedy/quant/types.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-namespace strata::inkling2 {
+namespace speedy::inkling2 {
 
-using namespace strata::quant::sk;
+using namespace speedy::quant::sk;
 
 namespace {
 
@@ -44,7 +44,7 @@ inline float fp16_bits_to_f32(uint16_t h) noexcept {
 }
 
 inline float dot_f32(const float* a, const float* b, size_t n) noexcept {
-    return strata::quant::sk::dot_f32(a, b, n);   // the run-time ISA tier (AVX-512 / AVX2 / NEON; plain C++ on a CPU with none)
+    return speedy::quant::sk::dot_f32(a, b, n);   // the run-time ISA tier (AVX-512 / AVX2 / NEON; plain C++ on a CPU with none)
 }
 
 }  // namespace
@@ -211,18 +211,18 @@ void eval_inkling2_expert_batch(
         GgufExpertHeader hdr{};
         std::memcpy(&hdr, body, sizeof(hdr));
         int be = 0, bb = 0;
-        strata::block_geometry(hdr.gu_type, be, bb);
+        speedy::block_geometry(hdr.gu_type, be, bb);
         const size_t row_b = (be > 0) ? (hidden / static_cast<size_t>(be)) * static_cast<size_t>(bb) : 0;
         const uint8_t* w_base = body + sizeof(GgufExpertHeader);
         const bool interleaved = (hdr.flags & 1u) != 0;
 
-        const auto qt = static_cast<strata::quant::Type>(hdr.gu_type);
-        const auto* ti = strata::quant::type_info(qt);
-        const auto arith = strata::quant::default_arith();
-        const auto* dk = (ti && ti->has_dot) ? strata::quant::dot_kernel(qt, arith) : nullptr;
-        const auto* dk4 = (ti && ti->has_dot) ? strata::quant::dot_x4_kernel(qt, arith) : nullptr;
-        const auto* ak = (dk && ti && ti->act != qt) ? strata::quant::act_kernel(ti->act, arith) : nullptr;
-        const size_t act_rb = ak ? strata::quant::row_bytes(static_cast<int>(ti->act), static_cast<int64_t>(hidden)) : 0;
+        const auto qt = static_cast<speedy::quant::Type>(hdr.gu_type);
+        const auto* ti = speedy::quant::type_info(qt);
+        const auto arith = speedy::quant::default_arith();
+        const auto* dk = (ti && ti->has_dot) ? speedy::quant::dot_kernel(qt, arith) : nullptr;
+        const auto* dk4 = (ti && ti->has_dot) ? speedy::quant::dot_x4_kernel(qt, arith) : nullptr;
+        const auto* ak = (dk && ti && ti->act != qt) ? speedy::quant::act_kernel(ti->act, arith) : nullptr;
+        const size_t act_rb = ak ? speedy::quant::row_bytes(static_cast<int>(ti->act), static_cast<int64_t>(hidden)) : 0;
 
         if (dk && ak && act_rb > 0 && row_b > 0) {
             std::vector<uint8_t> qa(m * act_rb);
@@ -302,7 +302,7 @@ void eval_inkling2_expert_batch(
                         std::memcpy(&wrow[c], &u, 4);
                     }
                 } else {
-                    strata::quant::dequant_row(qt, src, wrow.data(), static_cast<int64_t>(hidden));
+                    speedy::quant::dequant_row(qt, src, wrow.data(), static_cast<int64_t>(hidden));
                 }
             };
             if (interleaved) {
@@ -392,17 +392,17 @@ void eval_inkling2_expert_batch(
         GgufExpertHeader hdr{};
         std::memcpy(&hdr, body, sizeof(hdr));
         int be = 0, bb = 0;
-        strata::block_geometry(hdr.dn_type, be, bb);
+        speedy::block_geometry(hdr.dn_type, be, bb);
         const size_t row_b = (be > 0) ? (inter / static_cast<size_t>(be)) * static_cast<size_t>(bb) : 0;
         const uint8_t* w2_base = body + dn_offset;
 
-        const auto qt = static_cast<strata::quant::Type>(hdr.dn_type);
-        const auto* ti = strata::quant::type_info(qt);
-        const auto arith = strata::quant::default_arith();
-        const auto* dk = (ti && ti->has_dot) ? strata::quant::dot_kernel(qt, arith) : nullptr;
-        const auto* dk4 = (ti && ti->has_dot) ? strata::quant::dot_x4_kernel(qt, arith) : nullptr;
-        const auto* ak = (dk && ti && ti->act != qt) ? strata::quant::act_kernel(ti->act, arith) : nullptr;
-        const size_t act_rb = ak ? strata::quant::row_bytes(static_cast<int>(ti->act), static_cast<int64_t>(inter)) : 0;
+        const auto qt = static_cast<speedy::quant::Type>(hdr.dn_type);
+        const auto* ti = speedy::quant::type_info(qt);
+        const auto arith = speedy::quant::default_arith();
+        const auto* dk = (ti && ti->has_dot) ? speedy::quant::dot_kernel(qt, arith) : nullptr;
+        const auto* dk4 = (ti && ti->has_dot) ? speedy::quant::dot_x4_kernel(qt, arith) : nullptr;
+        const auto* ak = (dk && ti && ti->act != qt) ? speedy::quant::act_kernel(ti->act, arith) : nullptr;
+        const size_t act_rb = ak ? speedy::quant::row_bytes(static_cast<int>(ti->act), static_cast<int64_t>(inter)) : 0;
 
         if (dk && ak && act_rb > 0 && row_b > 0) {
             std::vector<uint8_t> qa(m * act_rb);
@@ -448,7 +448,7 @@ void eval_inkling2_expert_batch(
                         std::memcpy(&wrow[c], &u, 4);
                     }
                 } else {
-                    strata::quant::dequant_row(qt, src, wrow.data(), static_cast<int64_t>(inter));
+                    speedy::quant::dequant_row(qt, src, wrow.data(), static_cast<int64_t>(inter));
                 }
                 for (size_t t = 0; t < m; ++t) {
                     y_out[t * hidden + r] = dot_f32(wrow.data(), act.data() + t * inter, inter) * hdr.dn_scale;
@@ -515,9 +515,9 @@ namespace {
 
 // The GGUF_RAW kernels eval_inkling2_expert_batch picks for one tensor type (quantized dot with an activation quantizer).
 struct GgufDot {
-    const strata::quant::DotKernel* dk = nullptr;
-    const strata::quant::DotX4Kernel* dk4 = nullptr;
-    const strata::quant::ActKernel* ak = nullptr;
+    const speedy::quant::DotKernel* dk = nullptr;
+    const speedy::quant::DotX4Kernel* dk4 = nullptr;
+    const speedy::quant::ActKernel* ak = nullptr;
     size_t row_b = 0, act_rb = 0;
     bool ok = false;
 };
@@ -525,15 +525,15 @@ struct GgufDot {
 GgufDot gguf_dot_for(uint32_t type, size_t cols) noexcept {
     GgufDot g;
     int be = 0, bb = 0;
-    strata::block_geometry(type, be, bb);
+    speedy::block_geometry(type, be, bb);
     g.row_b = (be > 0) ? (cols / static_cast<size_t>(be)) * static_cast<size_t>(bb) : 0;
-    const auto qt = static_cast<strata::quant::Type>(type);
-    const auto* ti = strata::quant::type_info(qt);
-    const auto arith = strata::quant::default_arith();
-    g.dk = (ti && ti->has_dot) ? strata::quant::dot_kernel(qt, arith) : nullptr;
-    g.dk4 = (ti && ti->has_dot) ? strata::quant::dot_x4_kernel(qt, arith) : nullptr;
-    g.ak = (g.dk && ti && ti->act != qt) ? strata::quant::act_kernel(ti->act, arith) : nullptr;
-    g.act_rb = g.ak ? strata::quant::row_bytes(static_cast<int>(ti->act), static_cast<int64_t>(cols)) : 0;
+    const auto qt = static_cast<speedy::quant::Type>(type);
+    const auto* ti = speedy::quant::type_info(qt);
+    const auto arith = speedy::quant::default_arith();
+    g.dk = (ti && ti->has_dot) ? speedy::quant::dot_kernel(qt, arith) : nullptr;
+    g.dk4 = (ti && ti->has_dot) ? speedy::quant::dot_x4_kernel(qt, arith) : nullptr;
+    g.ak = (g.dk && ti && ti->act != qt) ? speedy::quant::act_kernel(ti->act, arith) : nullptr;
+    g.act_rb = g.ak ? speedy::quant::row_bytes(static_cast<int>(ti->act), static_cast<int64_t>(cols)) : 0;
     g.ok = g.dk && g.ak && g.act_rb > 0 && g.row_b > 0;
     return g;
 }
@@ -552,7 +552,7 @@ void gguf_deq_row(uint32_t type, const uint8_t* src, float* wrow, size_t n) noex
             std::memcpy(&wrow[c], &u, 4);
         }
     } else {
-        strata::quant::dequant_row(static_cast<strata::quant::Type>(type), src, wrow, static_cast<int64_t>(n));
+        speedy::quant::dequant_row(static_cast<speedy::quant::Type>(type), src, wrow, static_cast<int64_t>(n));
     }
 }
 
@@ -801,4 +801,4 @@ int32_t dspark_markov_step_f32(
     return best_id;
 }
 
-}  // namespace strata::inkling2
+}  // namespace speedy::inkling2

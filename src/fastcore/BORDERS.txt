@@ -1,0 +1,21 @@
+Fast core: who edits what.  Everything is one class per card (CardCore, include/speedy/fastcore/core.hpp) with its functions
+in the files below; the *.cuh files are included by core.cu / core_kernels.cuh in this order, in one translation unit.
+Lead = decode step, state, exchange.  A change to core.hpp goes through the lead (append-only members may be sent as a patch).
+
+lead      include/speedy/fastcore/core.hpp (Layer, Plan, jobs, CardCore), core.cu, core_kernels.cuh
+          card_core.cuh (start, streams), split.cuh (who computes what), card_memory.cuh, card_share.*, pinned.*, step_rows.cuh
+          state_alloc.cuh, state_kv.cuh, state_slots.cu, step_control.cuh, step_hc.cuh, step_gdn.cuh, step_attention.cuh,
+          step_experts.cuh, step_trunk.cuh, step_graph.cuh, step_launch.cuh, checks.cuh
+          kernels_hc.cuh, kernels_gdn.cuh, kernels_attention.cuh, kernels_experts.cuh, kernels_step.cuh
+          kernels/comm*, gemv*, gemm*, skinny.cu, ops.cu, watchdog.cu; run_main.cpp, main.cpp, CMakeLists.txt
+prompt    prompt.cuh, prompt_cold.cuh, prompt_kernels.cuh, kernels_prompt.cuh, kernels/dn_chunk.cu
+drafters  dflash2.cuh, step_head.cuh, step_mtp.cuh, step_ple.cuh, step_inputs.cuh, kernels_embed.cuh, kernels_ple.cuh,
+          kernels_lookup.cuh, kernels/head4r.cu, kernels/sample.cu, ngram_*.h
+weights   load_tensors.cuh, weights_load.cuh, vram_move.cuh, cold.cuh, safetensors.*, include/speedy/fastcore/pp_plan.h, card_probe.cu, host_*.h
+stays     disk.cuh + disk_tier*.h (PCs with little memory), stages.* + stage_hop.cuh (more or uneven cards, the pair of prompt
+          workers), batch.cuh (the pipeline writes through it)
+session   session_tmp.cpp (the calls the server makes) with its parts, included once and in its order: session_host_memory, session_types,
+          session_engine (the struct), session_jobs, session_pool, session_archive, session_pressure, session_disk, session_prompt_workers,
+          session_pipeline, session_load, session_start, session_prompt, session_step, session_batch, session_release, session_masks,
+          session_files, session_exchange_timing (.hpp each)
+to leave  session_tmp.* + serve_loop_tmp.cpp (only until our own conversation code drives CardCore, M3)

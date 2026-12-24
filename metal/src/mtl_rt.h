@@ -2,7 +2,7 @@
 //
 // The implementation (mtl_rt.mm) is the only Objective-C++ file; every program and test is plain C++ against this
 // header.  Kernels are MSL source files compiled at run time (newLibraryWithSource): the Command Line Tools have no
-// offline `metal` compiler, and the runtime compiler is part of the OS.  The quant header (include/strata/quant/strata-quant-common.h) is
+// offline `metal` compiler, and the runtime compiler is part of the OS.  The quant header (include/speedy/quant/speedy-quant-common.h) is
 // prepended for the i-quant grids and block structs.
 #pragma once
 
@@ -119,7 +119,7 @@ struct FlatDispatch {
 // Metal and raises no error: the dispatch simply does not run, its outputs silently keep whatever was in them, and
 // every answer that reads them is garbage.  So every dispatch is checked: too few threads is fatal, with a message
 // that names the kernel, the limit and the size needed.
-// STRATA_METAL_MAX_THREADS_CAP=N lowers every pipeline's reported limit to N (a test hook: it proves this check).
+// SPEEDY_METAL_MAX_THREADS_CAP=N lowers every pipeline's reported limit to N (a test hook: it proves this check).
 void require_fit(const Pipeline& p, uint32_t threads, const char* where);
 inline void require_fit(const Dispatch& d, const char* where = "dispatch") {
     require_fit(*d.p, d.tg[0] * d.tg[1] * d.tg[2], where);
@@ -157,7 +157,7 @@ public:
     size_t zc_count() const;
     uint64_t allocated() const { return allocated_; }   // bytes of alloc() + wrap() buffers so far
 
-    // Pins this context to safe math: STRATA_METAL_MATH=fast then ends the process instead of silently changing the
+    // Pins this context to safe math: SPEEDY_METAL_MATH=fast then ends the process instead of silently changing the
     // reduction order, and so does any of the switches deterministic_env_violation() names.  Off by default.  hy4-flash
     // turns it on at start-up because its kernels must be bitwise the same for every window size (T invariance).
     void lock_safe_math();
@@ -166,7 +166,7 @@ public:
     // Compiles a library from MSL source files (paths), prepended by `prelude` (defines) and, if include_ggml,
     // ggml-common.h with GGML_COMMON_DECL_METAL/IMPL_METAL.  Returns a library id (index); aborts with the
     // compiler log on error.
-    // Safe math unless STRATA_METAL_MATH=fast (the argument is ignored; kept for callers), or safe math is locked.
+    // Safe math unless SPEEDY_METAL_MATH=fast (the argument is ignored; kept for callers), or safe math is locked.
     int compile(const std::vector<std::string>& files, const std::string& prelude = "", bool fast_math = false);
     // compile() that returns -1 (the compiler's message in *why) on a failure instead of ending the process
     int compile_try(const std::vector<std::string>& files, const std::string& prelude, bool fast_math, std::string* why);
@@ -257,7 +257,7 @@ public:
     //                    armed - the caller arms it for decode and disarms it after)
     //   set_seg_fill(2)  `always`: filler while segmented runs happened in the last 50 ms
     //   set_seg_fill(0)  disarm (the thread parks on a condition variable)
-    // Inert unless called: no thread, queue or compile.  STRATA_METAL_SEG_FILL=off|cut|always overrides the mode the
+    // Inert unless called: no thread, queue or compile.  SPEEDY_METAL_SEG_FILL=off|cut|always overrides the mode the
     // caller asks for (off disables it outright), so it can be switched without a rebuild.  Returns "" or why the
     // filler could not be built.  ~Context stops and joins the thread.
     std::string set_seg_fill(int mode);
@@ -283,7 +283,7 @@ public:
     // Runs `ds` repeatedly for about `seconds` of wall time: lifts the GPU out of its idle clocks before a timing.
     void warm(const std::vector<Dispatch>& ds, double seconds = 0.3);
 
-    std::string ggml_common_path;                // where strata-quant-common.h (formerly ggml-common.h) is read from
+    std::string ggml_common_path;                // where speedy-quant-common.h (formerly ggml-common.h) is read from
     std::string kernel_dir;                      // where relative kernel paths resolve
 
 private:
@@ -300,10 +300,10 @@ private:
 double now_s();                                  // monotonic wall clock (seconds)
 std::string read_file(const std::string& path);
 
-// The environment switches a bitwise-deterministic engine must not inherit: STRATA_METAL_MATH=fast (reassociation),
-// STRATA_METAL_F16 (half activations and half accumulation), STRATA_METAL_SKIP (a timing path that returns wrong
-// values) and STRATA_METAL_GEMV_NR (a tile choice that would vary with the window).  Returns the offending name
-// ("STRATA_METAL_MATH=fast" for the first), or nullptr when none is set.
+// The environment switches a bitwise-deterministic engine must not inherit: SPEEDY_METAL_MATH=fast (reassociation),
+// SPEEDY_METAL_F16 (half activations and half accumulation), SPEEDY_METAL_SKIP (a timing path that returns wrong
+// values) and SPEEDY_METAL_GEMV_NR (a tile choice that would vary with the window).  Returns the offending name
+// ("SPEEDY_METAL_MATH=fast" for the first), or nullptr when none is set.
 const char* deterministic_env_violation();
 
 }  // namespace mtl

@@ -1,5 +1,5 @@
 import { migrateSetup } from './setup.mjs';
-/** Tiny persisted state for the host: one JSON file under STRATA_HOME. */
+/** Tiny persisted state for the host: one JSON file under SPEEDY_HOME. */
 import { accessSync, constants, mkdirSync, readFileSync, writeFileSync, existsSync, realpathSync, readdirSync, statSync, statfsSync, symlinkSync } from 'node:fs';
 import { alignModels, isDriveRoot, libraryFolderFromPick, makeFolder } from './model-folder.mjs';
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
@@ -12,7 +12,7 @@ import { defaultModelDirectory } from './model-directory-default.mjs';
  * folder next to the checkout rather than failing to boot.
  */
 function resolveHome() {
-  const candidates = [process.env.STRATA_HOME, join(homedir(), '.strata'), join(process.cwd(), '.strata')].filter(
+  const candidates = [process.env.SPEEDY_HOME, join(homedir(), '.strata'), join(process.cwd(), '.strata')].filter(
     Boolean,
   );
   for (const dir of candidates) {
@@ -24,7 +24,7 @@ function resolveHome() {
       /* try the next candidate */
     }
   }
-  throw new Error('No writable data directory found — set STRATA_HOME to a writable path');
+  throw new Error('No writable data directory found — set SPEEDY_HOME to a writable path');
 }
 
 export const HOME = resolveHome();
@@ -60,9 +60,9 @@ function read() {
 let state = read();
 const DEFAULT_MODELS_DIRECTORY=defaultModelDirectory();
 /**
- * The model folder for a new install: the saved one, an existing library inside STRATA_HOME, else Documents/Strata/Models. A Documents folder
+ * The model folder for a new install: the saved one, an existing library inside SPEEDY_HOME, else Documents/Speedy/Models. A Documents folder
  * that cannot be made (Controlled folder access, a disconnected share, an offline OneDrive known folder) must not stop the host from starting:
- * the models go to STRATA_HOME/models instead, and `notice` says so in plain words.
+ * the models go to SPEEDY_HOME/models instead, and `notice` says so in plain words.
  */
 export function pickModelsDirectory({ saved, home, preferred, fixedByEnv = false }) {
  if (saved) return { directory: saved, notice: '' };
@@ -70,20 +70,20 @@ export function pickModelsDirectory({ saved, home, preferred, fixedByEnv = false
  let legacy = fallback;
  try { legacy = realpathSync(fallback); } catch { /* the folder is made at start; keep the plain path */ }
  function hasWeights(folder,depth=0){try{return readdirSync(folder,{withFileTypes:true}).some(entry=>entry.isFile()&&/\.gguf(?:\.part|\.partial)?$/i.test(entry.name)||entry.isDirectory()&&depth<4&&hasWeights(join(folder,entry.name),depth+1));}catch{return false;}}
- // Keep an existing library in place. A new install uses Documents/Strata/Models.
+ // Keep an existing library in place. A new install uses Documents/Speedy/Models.
  if (!fixedByEnv && hasWeights(legacy)) return { directory: legacy, notice: '' };
  try {
   mkdirSync(preferred, { recursive: true });
   accessSync(preferred, constants.R_OK | constants.W_OK | constants.X_OK);
   return { directory: realpathSync(preferred), notice: '' };
  } catch (error) {
-  return { directory: legacy, notice: `Strata could not use ${preferred} for models (${error.code ?? error.message}), so models go to ${legacy}. You can pick another folder in Settings.` };
+  return { directory: legacy, notice: `Speedy could not use ${preferred} for models (${error.code ?? error.message}), so models go to ${legacy}. You can pick another folder in Settings.` };
  }
 }
-const MODELS_PICK = pickModelsDirectory({ saved: state.modelsDir, home: HOME, preferred: DEFAULT_MODELS_DIRECTORY, fixedByEnv: !!process.env.STRATA_MODELS_DIR });
+const MODELS_PICK = pickModelsDirectory({ saved: state.modelsDir, home: HOME, preferred: DEFAULT_MODELS_DIRECTORY, fixedByEnv: !!process.env.SPEEDY_MODELS_DIR });
 /** Plain words for the person when the usual model folder could not be used (empty otherwise). */
 export const MODELS_DIR_NOTICE = MODELS_PICK.notice;
-if (MODELS_DIR_NOTICE) console.warn(`[strata] ${MODELS_DIR_NOTICE}`);
+if (MODELS_DIR_NOTICE) console.warn(`[speedy] ${MODELS_DIR_NOTICE}`);
 export let MODELS_DIR = MODELS_PICK.directory;
 
 /** Native setup writes weights to data_dir/models. Keep its data root one level up. */
@@ -102,7 +102,7 @@ export function nativeDataDirectory(input) {
   if(realpathSync(nativeModels)!==root&&!(a.ino&&a.ino===b.ino&&a.dev===b.dev))throw new Error('The model folder conflicts with another library. Choose a different folder.');
   return data;
  }
- if(process.env.STRATA_MODELS_DIR||!existsSync(DEFAULT_MODELS_DIRECTORY)||root!==realpathSync(DEFAULT_MODELS_DIRECTORY))return input;
+ if(process.env.SPEEDY_MODELS_DIR||!existsSync(DEFAULT_MODELS_DIRECTORY)||root!==realpathSync(DEFAULT_MODELS_DIRECTORY))return input;
  const data=dirname(root);
  // `models` and `Models` are one folder on Windows and macOS; where they are not (Linux) a link makes them one, and where no link can be made (exFAT, a share) models go in `models`.
  alignModels(data,root);
@@ -120,11 +120,11 @@ export function validateModelsDirectory(input) {
     if (!statSync(directory).isDirectory()) throw new Error();
     accessSync(directory, constants.R_OK | constants.W_OK | constants.X_OK);
   } catch { throw new Error('This folder is unavailable or not writable. Check the path and folder permissions.'); }
-  // A whole drive (D:\) is not filled with models: D:\Strata\Models is made and used.
+  // A whole drive (D:\) is not filled with models: D:\Speedy\Models is made and used.
   if (isDriveRoot(directory)) directory = realpathSync(makeFolder(libraryFolderFromPick(directory).path));
   const data = realpathSync(DATA_DIR);
   const contains = (parent, child) => { const r = relative(parent, child); return !r || !r.startsWith('..') && !isAbsolute(r); };
-  if (directory === parse(directory).root || contains(directory, data) || contains(data, directory)) throw new Error('Choose a separate folder for models, outside Strata’s app data.');
+  if (directory === parse(directory).root || contains(directory, data) || contains(data, directory)) throw new Error('Choose a separate folder for models, outside Speedy’s app data.');
   return resolve(directory);
 }
 
@@ -147,7 +147,7 @@ export function save() {
   try {
     writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
   } catch (err) {
-    console.error('[strata] could not persist state:', err.message);
+    console.error('[speedy] could not persist state:', err.message);
   }
 }
 

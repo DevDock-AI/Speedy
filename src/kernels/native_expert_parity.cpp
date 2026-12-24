@@ -13,21 +13,21 @@
 // with the per-entry ones: those two are bitwise equal to each other.
 // (d) the GPU dequantizers of the prompt path and the embedding against `to_float` (Q8_0: bit for bit).
 // The synthetic mode and (d) follow eddoursul/Strata 8029fa9.
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/kernels/cpu/native_expert.hpp"
-#include "strata/kernels/cpu/expert.hpp"
-#include "strata/kernels/cpu/iq_avx512.hpp"
-#include "strata/kernels/cpu/iq_avx2.hpp"
-#include "strata/kernels/cpu/kq_avx2.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/hadamard.hpp"
-#include "strata/kernels/cpu/tq_cpu.hpp"
+#include "speedy/artifact/gguf_reader.hpp"
+#include "speedy/kernels/cpu/native_expert.hpp"
+#include "speedy/kernels/cpu/expert.hpp"
+#include "speedy/kernels/cpu/iq_avx512.hpp"
+#include "speedy/kernels/cpu/iq_avx2.hpp"
+#include "speedy/kernels/cpu/kq_avx2.hpp"
+#include "speedy/kernels/cpu/expert_layout.hpp"
+#include "speedy/kernels/cpu/hadamard.hpp"
+#include "speedy/kernels/cpu/tq_cpu.hpp"
 #include "ggml-cpu.h"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/core/native_dense.hpp"
-#include "strata/core/expert_source.hpp"
+#include "speedy/kernels/iq_kernels.hpp"
+#include "speedy/kernels/ngram.hpp"
+#include "speedy/kernels/native_mmvq.hpp"
+#include "speedy/core/native_dense.hpp"
+#include "speedy/core/expert_source.hpp"
 
 #include <fstream>
 #include <set>
@@ -48,7 +48,7 @@
 #include <string>
 #include <vector>
 
-namespace cpu = strata::kernels::cpu;
+namespace cpu = speedy::kernels::cpu;
 
 static double rel(const std::vector<float>& a, const std::vector<float>& b) {
     double n = 0, d = 0;
@@ -60,7 +60,7 @@ static double rel(const std::vector<float>& a, const std::vector<float>& b) {
 namespace {
 constexpr int NT = 3, E = 7;
 // the compiled shape (Flash-Next 2560 x 640, Qwen4-35B-A3B 2048 x 512), so a build checks its own model's experts
-constexpr int64_t H = strata::core::kCompiledGeometry.n_embd, FF = strata::core::kCompiledGeometry.n_ff;
+constexpr int64_t H = speedy::core::kCompiledGeometry.n_embd, FF = speedy::core::kCompiledGeometry.n_ff;
 
 // The three ways and the dequantizers for one expert blob; returns the number of failed checks.
 int check_blob(const cpu::NativeFmt& f, const std::vector<uint8_t>& blob, int seed, const std::string& label,
@@ -371,8 +371,8 @@ int check_blob(const cpu::NativeFmt& f, const std::vector<uint8_t>& blob, int se
     }
     // (c) the GPU: one group holding the NT entries
     {
-        auto L = strata::kernels::native_expert_layout(f.gu_type, f.d_type, H, FF);
-        if (f.had_d) { L.had_block = f.had_block; L.d_signs = strata::kernels::hadamard_device_signs(f.d_signs, (int) FF); }
+        auto L = speedy::kernels::native_expert_layout(f.gu_type, f.d_type, H, FF);
+        if (f.had_d) { L.had_block = f.had_block; L.d_signs = speedy::kernels::hadamard_device_signs(f.d_signs, (int) FF); }
         void *dblob, *dx, *dxq, *dscr;
         float* dout;
         unsigned long long* dptr;
@@ -380,7 +380,7 @@ int check_blob(const cpu::NativeFmt& f, const std::vector<uint8_t>& blob, int se
         cudaMalloc(&dblob, blob.size());
         cudaMalloc(&dx, x.size() * 4);
         cudaMalloc(&dxq, (size_t) NT * H / 32 * 36);
-        cudaMalloc(&dscr, strata::kernels::native_expert_scratch_bytes(NT, FF));
+        cudaMalloc(&dscr, speedy::kernels::native_expert_scratch_bytes(NT, FF));
         cudaMalloc((void**) &dout, (size_t) NT * H * 4);
         cudaMalloc((void**) &dptr, 8);
         cudaMalloc((void**) &dstart, 8);
@@ -397,8 +397,8 @@ int check_blob(const cpu::NativeFmt& f, const std::vector<uint8_t>& blob, int se
         cudaMemcpy(ddst, idx, NT * 4, cudaMemcpyHostToDevice);
         cudaMemcpy(dtok, idx, NT * 4, cudaMemcpyHostToDevice);
         if (f.had_gu) {   // APR: the GPU rotation of x (in place here), then its floats against the CPU's
-            strata::kernels::hadamard_rows((const float*) dx, (float*) dx, NT, H, f.had_block,
-                                           strata::kernels::hadamard_device_signs(f.gu_signs, (int) H), s);
+            speedy::kernels::hadamard_rows((const float*) dx, (float*) dx, NT, H, f.had_block,
+                                           speedy::kernels::hadamard_device_signs(f.gu_signs, (int) H), s);
             std::vector<float> gx(x.size());
             cudaStreamSynchronize(s);
             cudaMemcpy(gx.data(), dx, gx.size() * 4, cudaMemcpyDeviceToHost);
@@ -412,8 +412,8 @@ int check_blob(const cpu::NativeFmt& f, const std::vector<uint8_t>& blob, int se
             uint16_t* dxh = nullptr;
             cudaMalloc((void**) &dxh, xh.size() * 2);
             cudaMemcpy(dxh, xh.data(), xh.size() * 2, cudaMemcpyHostToDevice);
-            strata::kernels::hadamard_rows_f16(dxh, NT, H, f.had_block,
-                                               strata::kernels::hadamard_device_signs(f.gu_signs, (int) H), s);
+            speedy::kernels::hadamard_rows_f16(dxh, NT, H, f.had_block,
+                                               speedy::kernels::hadamard_device_signs(f.gu_signs, (int) H), s);
             cudaStreamSynchronize(s);
             cudaMemcpy(xh_out.data(), dxh, xh.size() * 2, cudaMemcpyDeviceToHost);
             cudaFree(dxh);
@@ -422,17 +422,17 @@ int check_blob(const cpu::NativeFmt& f, const std::vector<uint8_t>& blob, int se
             std::printf("          gpu hadamard_rows_f16 vs cpu float rotation: rel %.2e\n", rel(xf, xr));
             if (!(rel(xf, xr) < 2e-3)) ++failures;
         }
-        strata::kernels::quantize_q8_1_rows((const float*) dx, NT, H, dxq, s);
-        strata::kernels::native_expert_grouped(L, dptr, dstart, dn, ddst, dtok, 1, NT, dxq, dscr, dout, s);
+        speedy::kernels::quantize_q8_1_rows((const float*) dx, NT, H, dxq, s);
+        speedy::kernels::native_expert_grouped(L, dptr, dstart, dn, ddst, dtok, 1, NT, dxq, dscr, dout, s);
         cudaStreamSynchronize(s);
         cudaMemcpy(got_g.data(), dout, got_g.size() * 4, cudaMemcpyDeviceToHost);
         {   // the kernels that decode a weight part once for the NT entries, bitwise vs the per-entry ones (#242;
             // the formats without a decode-once split take the per-entry kernels either way)
             std::vector<float> old_g(got_g.size());
-            const bool was = strata::kernels::iq_old_kernels();
-            strata::kernels::iq_set_old_kernels(!was);
-            strata::kernels::native_expert_grouped(L, dptr, dstart, dn, ddst, dtok, 1, NT, dxq, dscr, dout, s);
-            strata::kernels::iq_set_old_kernels(was);
+            const bool was = speedy::kernels::iq_old_kernels();
+            speedy::kernels::iq_set_old_kernels(!was);
+            speedy::kernels::native_expert_grouped(L, dptr, dstart, dn, ddst, dtok, 1, NT, dxq, dscr, dout, s);
+            speedy::kernels::iq_set_old_kernels(was);
             cudaStreamSynchronize(s);
             cudaMemcpy(old_g.data(), dout, old_g.size() * 4, cudaMemcpyDeviceToHost);
             const bool same = std::memcmp(old_g.data(), got_g.data(), got_g.size() * 4) == 0;
@@ -457,8 +457,8 @@ int check_blob(const cpu::NativeFmt& f, const std::vector<uint8_t>& blob, int se
                 {(const uint8_t*) dblob, f.gu_type, &G}, {(const uint8_t*) dblob + f.up_off, f.gu_type, &U},
                 {(const uint8_t*) dblob + f.down_off, f.d_type, &D}};
             for (const auto& m : mats) {
-                strata::kernels::iq_dequant_f32(m.type, m.src, FF * H, dq, s);
-                strata::kernels::iq_dequant_f16(m.type, m.src, FF * H, dh, s);
+                speedy::kernels::iq_dequant_f32(m.type, m.src, FF * H, dq, s);
+                speedy::kernels::iq_dequant_f16(m.type, m.src, FF * H, dh, s);
                 cudaStreamSynchronize(s);
                 cudaMemcpy(got_dq.data(), dq, got_dq.size() * 4, cudaMemcpyDeviceToHost);
                 cudaMemcpy(got_h.data(), dh, got_h.size() * 2, cudaMemcpyDeviceToHost);
@@ -469,7 +469,7 @@ int check_blob(const cpu::NativeFmt& f, const std::vector<uint8_t>& blob, int se
                 }
             }
             // the gate matrix as an embedding table of FF rows of H values
-            strata::kernels::iq_embed_rows(f.gu_type, dblob, f.gu_row, dtk, FF, H, dq, s);
+            speedy::kernels::iq_embed_rows(f.gu_type, dblob, f.gu_row, dtk, FF, H, dq, s);
             cudaStreamSynchronize(s);
             cudaMemcpy(got_dq.data(), dq, got_dq.size() * 4, cudaMemcpyDeviceToHost);
             size_t emb_differ = 0;
@@ -563,8 +563,8 @@ int check_q5_1_min(cudaStream_t s) {
     cudaMalloc((void**) &dy, rows * 4);
     cudaMemcpy(dw, wq.data(), wq.size(), cudaMemcpyHostToDevice);
     cudaMemcpy(dx, x.data(), n * 4, cudaMemcpyHostToDevice);
-    strata::kernels::quantize_q8_1_rows((const float*) dx, 1, n, dxq, s);
-    strata::kernels::iq_mmvq(GGML_TYPE_Q5_1, dw, dxq, dy, n, rows, 1, s);
+    speedy::kernels::quantize_q8_1_rows((const float*) dx, 1, n, dxq, s);
+    speedy::kernels::iq_mmvq(GGML_TYPE_Q5_1, dw, dxq, dy, n, rows, 1, s);
     cudaStreamSynchronize(s);
     std::vector<float> gpu(rows);
     std::vector<uint8_t> xq((size_t) n / 32 * 36);
@@ -606,8 +606,8 @@ int check_bf16_embd(cudaStream_t s) {
     constexpr int kBf16 = 30;
     const int64_t H = 2560, V = 61, NT = 97;
     int failures = 0;
-    if (!strata::kernels::embed_type_supported(kBf16) || strata::kernels::iq_supported(kBf16) ||
-        strata::kernels::iq_row_bytes(kBf16, H) != (size_t) H * 2) {
+    if (!speedy::kernels::embed_type_supported(kBf16) || speedy::kernels::iq_supported(kBf16) ||
+        speedy::kernels::iq_row_bytes(kBf16, H) != (size_t) H * 2) {
         std::printf("bf16 embedding: type support / row bytes wrong\n");
         return 1;
     }
@@ -629,7 +629,7 @@ int check_bf16_embd(cudaStream_t s) {
     cudaMemcpy(dtok, tok.data(), tok.size() * 4, cudaMemcpyHostToDevice);
     auto widen = [](uint16_t b) { const uint32_t u = (uint32_t) b << 16; float f; std::memcpy(&f, &u, 4); return f; };
     std::vector<float> got((size_t) (out_rows * H));
-    strata::kernels::iq_embed_rows(kBf16, dt, (size_t) H * 2, dtok, NT, H, dout, s);
+    speedy::kernels::iq_embed_rows(kBf16, dt, (size_t) H * 2, dtok, NT, H, dout, s);
     cudaStreamSynchronize(s);
     cudaMemcpy(got.data(), dout, (size_t) (NT * H) * 4, cudaMemcpyDeviceToHost);
     size_t rows_differ = 0;
@@ -638,7 +638,7 @@ int check_bf16_embd(cudaStream_t s) {
             const float want = widen(table[(size_t) (tok[(size_t) r] * H + d)]);
             if (std::memcmp(&got[(size_t) (r * H + d)], &want, 4) != 0) { ++rows_differ; break; }
         }
-    strata::kernels::iq_dequant_f32(kBf16, dt, V * H, dout, s);
+    speedy::kernels::iq_dequant_f32(kBf16, dt, V * H, dout, s);
     cudaStreamSynchronize(s);
     cudaMemcpy(got.data(), dout, table.size() * 4, cudaMemcpyDeviceToHost);
     size_t values_differ = 0;
@@ -656,14 +656,14 @@ int check_bf16_embd(cudaStream_t s) {
 // APR: a GGUF's token_embd as the engine gathers it (iq_embed_rows, any embed_type_supported type: Gyro-S's Q6_K),
 // `n` random rows against ggml's to_float, bit for bit; then iq_dequant_f32 of one row
 int check_gguf_embd(const char* path, int n, cudaStream_t s) {
-    const strata::GgufModel model(strata::gguf_split_paths(path));
+    const speedy::GgufModel model(speedy::gguf_split_paths(path));
     size_t at = 0;
-    const strata::TensorInfo* t = model.find("token_embd.weight", &at);
+    const speedy::TensorInfo* t = model.find("token_embd.weight", &at);
     if (!t || t->shape.size() != 2 || t->shape[0] != (uint64_t) H) { std::printf("%s: no token_embd [2560, V]\n", path); return 1; }
     const int type = (int) t->type;
     const int64_t V = (int64_t) t->shape[1];
-    if (!strata::kernels::embed_type_supported(type)) { std::printf("token_embd type %d: no GPU dequantizer\n", type); return 1; }
-    const size_t rb = strata::kernels::iq_row_bytes(type, H);
+    if (!speedy::kernels::embed_type_supported(type)) { std::printf("token_embd type %d: no GPU dequantizer\n", type); return 1; }
+    const size_t rb = speedy::kernels::iq_row_bytes(type, H);
     if (rb != ggml_row_size((ggml_type) type, H)) { std::printf("row bytes %zu != ggml %zu\n", rb, ggml_row_size((ggml_type) type, H)); return 1; }
     const uint8_t* table = model.shard(at).tensor_data(*t);
     std::mt19937 rng(17);
@@ -681,7 +681,7 @@ int check_gguf_embd(const char* path, int n, cudaStream_t s) {
     cudaMalloc((void**) &dout, (size_t) n * H * 4);
     cudaMemcpy(dt, small.data(), small.size(), cudaMemcpyHostToDevice);
     cudaMemcpy(dtok, idx.data(), (size_t) n * 4, cudaMemcpyHostToDevice);
-    strata::kernels::iq_embed_rows(type, dt, rb, dtok, n, H, dout, s);
+    speedy::kernels::iq_embed_rows(type, dt, rb, dtok, n, H, dout, s);
     cudaStreamSynchronize(s);
     std::vector<float> got((size_t) n * H), want((size_t) H);
     cudaMemcpy(got.data(), dout, got.size() * 4, cudaMemcpyDeviceToHost);
@@ -694,7 +694,7 @@ int check_gguf_embd(const char* path, int n, cudaStream_t s) {
         values_differ += d;
         rows_differ += d != 0;
     }
-    strata::kernels::iq_dequant_f32(type, dt, H, dout, s);
+    speedy::kernels::iq_dequant_f32(type, dt, H, dout, s);
     cudaStreamSynchronize(s);
     cudaMemcpy(got.data(), dout, (size_t) H * 4, cudaMemcpyDeviceToHost);
     tr->to_float(small.data(), want.data(), H);
@@ -709,9 +709,9 @@ int check_gguf_embd(const char* path, int n, cudaStream_t s) {
 // APR: a GGUF's PLE table through PleTable (the engine's reader; mapped and direct SSD I/O), `n` random rows of 16
 // heads against ggml's to_float of the same bytes, bit for bit (Gyro-M's Q8_0 table; IQ4_NL for the others)
 int check_gguf_ple(const char* path, int n) {
-    const strata::GgufModel model(strata::gguf_split_paths(path));
+    const speedy::GgufModel model(speedy::gguf_split_paths(path));
     size_t at = 0;
-    const strata::TensorInfo* t = model.find("per_layer_token_embd.weight", &at);
+    const speedy::TensorInfo* t = model.find("per_layer_token_embd.weight", &at);
     if (!t) { std::printf("%s: no per_layer_token_embd.weight\n", path); return 1; }
     const std::string shard = model.shard(at).path();
     const uint8_t* table = model.shard(at).tensor_data(*t);
@@ -724,12 +724,12 @@ int check_gguf_ple(const char* path, int n) {
     for (auto& v : r16) v = (uint32_t) (rng() % rows);
     r16[0] = 0; r16.back() = (uint32_t) (rows - 1);
     int failures = 0;
-    for (const auto mode : {strata::kernels::PleIo::Mmap, strata::kernels::PleIo::Direct}) {
-        strata::kernels::PleTable ple;
-        strata::kernels::PleIoOptions io;
+    for (const auto mode : {speedy::kernels::PleIo::Mmap, speedy::kernels::PleIo::Direct}) {
+        speedy::kernels::PleTable ple;
+        speedy::kernels::PleIoOptions io;
         io.mode = mode;
         std::string err;
-        if (!ple.open(shard, err, io)) { std::printf("PleTable open (%s): %s\n", mode == strata::kernels::PleIo::Direct ? "direct" : "mmap", err.c_str()); ++failures; continue; }
+        if (!ple.open(shard, err, io)) { std::printf("PleTable open (%s): %s\n", mode == speedy::kernels::PleIo::Direct ? "direct" : "mmap", err.c_str()); ++failures; continue; }
         std::vector<float> got(r16.size() * 160), want(160);
         if (!ple.gather_batch(r16.data(), (size_t) n, got.data(), err)) { std::printf("gather_batch: %s\n", err.c_str()); ++failures; continue; }
         size_t rows_differ = 0;
@@ -739,7 +739,7 @@ int check_gguf_ple(const char* path, int n) {
         }
         std::printf("%s PLE table (%s via PleTable as %s, %s I/O): %zu random rows, %zu differ from ggml to_float\n",
                     path, ggml_type_name((ggml_type) type), ple.format(),
-                    mode == strata::kernels::PleIo::Direct ? "direct" : "mmap", r16.size(), rows_differ);
+                    mode == speedy::kernels::PleIo::Direct ? "direct" : "mmap", r16.size(), rows_differ);
         if (rows_differ) ++failures;
     }
     return failures;
@@ -760,19 +760,19 @@ int check_load(const char* pack, const char* gguf) {
     for (int64_t l = 0; l < (int64_t) lay.fmt.size(); ++l) {
         const auto& f = lay.fmt[(size_t) l];
         folded += f.had_gu && f.had_d;
-        if (!strata::kernels::native_expert_supported(f.gu_type, f.d_type, f.n_embd, f.n_ff))
+        if (!speedy::kernels::native_expert_supported(f.gu_type, f.d_type, f.n_embd, f.n_ff))
             fail("layer " + std::to_string(l) + ": no GPU expert kernels for " + std::to_string(f.gu_type) + "/" +
                  std::to_string(f.d_type));
     }
     std::printf("  experts: native_experts.txt v%d, %zu layers (%s/%s ...), %.2f GiB; hadamard block %d, %d layers folded\n",
                 lay.version, lay.fmt.size(), ggml_type_name((ggml_type) lay.fmt[0].gu_type),
                 ggml_type_name((ggml_type) lay.fmt[0].d_type), lay.total / 1073741824.0, hs.block, folded);
-    if (!strata::core::check_experts_gguf(gguf, lay, err)) fail("check_experts_gguf: " + err);
+    if (!speedy::core::check_experts_gguf(gguf, lay, err)) fail("check_experts_gguf: " + err);
     else std::printf("  check_experts_gguf: ok\n");
-    const std::vector<std::string> shards = strata::gguf_split_paths(gguf);
+    const std::vector<std::string> shards = speedy::gguf_split_paths(gguf);
     std::set<std::string> served;
-    if (!strata::core::NativeDense::served_names(shards, true, served, err)) fail("served_names: " + err);
-    const strata::GgufModel model(shards);
+    if (!speedy::core::NativeDense::served_names(shards, true, served, err)) fail("served_names: " + err);
+    const speedy::GgufModel model(shards);
     std::ifstream idx(std::string(pack) + "/index.txt");
     std::string line;
     int from_gguf = 0, ok_rows = 0;
@@ -784,11 +784,11 @@ int check_load(const char* pack, const char* gguf) {
         if (kind != "0") continue;                   // a dense.bin row
         ++from_gguf;
         size_t at = 0;
-        const strata::TensorInfo* t = model.find(name, &at);
+        const speedy::TensorInfo* t = model.find(name, &at);
         if (!t) { fail(name + ": not in the GGUF"); continue; }
         bool ok = served.count(name) > 0;
-        if (name == "token_embd.weight") ok = strata::kernels::embed_type_supported((int) t->type);
-        if (name == "output.weight") ok = strata::kernels::native_mmvq_supported((int) t->type);
+        if (name == "token_embd.weight") ok = speedy::kernels::embed_type_supported((int) t->type);
+        if (name == "output.weight") ok = speedy::kernels::native_mmvq_supported((int) t->type);
         if (!ok) fail(name + " (" + t->type_name() + "): served from the GGUF but no kernel takes it");
         else ++ok_rows;
     }
@@ -796,8 +796,8 @@ int check_load(const char* pack, const char* gguf) {
                 from_gguf, ok_rows, model.find("token_embd.weight")->type_name(), model.find("output.weight")->type_name());
     size_t pat = 0;
     if (model.find("per_layer_token_embd.weight", &pat)) {
-        strata::kernels::PleTable ple;
-        strata::kernels::PleIoOptions io;   // the engine's default: direct SSD reads
+        speedy::kernels::PleTable ple;
+        speedy::kernels::PleIoOptions io;   // the engine's default: direct SSD reads
         if (!ple.open(model.shard(pat).path(), err, io)) fail("PleTable: " + err);
         else std::printf("  PLE table: %s, %llu rows, direct I/O: ok\n", ple.format(), (unsigned long long) ple.rows());
     }
@@ -820,11 +820,11 @@ int main(int argc, char** argv) {
         return 2;
     }
     // #152's width check tests the opt-in rule (the multi-token kernels from one token on)
-    if (std::getenv("STRATA_IQ_MT_MIN") == nullptr) {
+    if (std::getenv("SPEEDY_IQ_MT_MIN") == nullptr) {
 #ifdef _WIN32
-        _putenv_s("STRATA_IQ_MT_MIN", "1");
+        _putenv_s("SPEEDY_IQ_MT_MIN", "1");
 #else
-        setenv("STRATA_IQ_MT_MIN", "1", 1);
+        setenv("SPEEDY_IQ_MT_MIN", "1", 1);
 #endif
     }
     int failures = 0;
@@ -858,15 +858,15 @@ int main(int argc, char** argv) {
             std::string err;
             // The synthetic check quantizes the blob with ggml and compares against ggml's to_float.  An upstream
             // ggml (the MMQ overlay) has no traits for the trellis types (they sit above GGML_TYPE_COUNT), so the
-            // check needs a ggml that carries them (a build with -DSTRATA_GGML_DIR=<the agention llama.cpp>): skip it
+            // check needs a ggml that carries them (a build with -DSPEEDY_GGML_DIR=<the agention llama.cpp>): skip it
             // here with a message instead of reading past the type table.
             if (gu >= (int) GGML_TYPE_COUNT || dn >= (int) GGML_TYPE_COUNT) {   // (ggml_type_name of an id past the table is not a null pointer: it reads past it)
-                std::printf("%s: skipped (this ggml has no trellis type traits: the check needs STRATA_GGML_DIR=<a "
+                std::printf("%s: skipped (this ggml has no trellis type traits: the check needs SPEEDY_GGML_DIR=<a "
                             "llama.cpp with the trellis types>)\n", arg.c_str());
                 continue;
             }
             if (gu < 0 || dn < 0 || !cpu::native_fmt(gu, dn, H, FF, f, err) ||
-                !strata::kernels::native_expert_supported(gu, dn, H, FF)) {
+                !speedy::kernels::native_expert_supported(gu, dn, H, FF)) {
                 std::printf("%s: %s\n", arg.c_str(), err.empty() ? "not a pair the GPU expert kernels take" : err.c_str());
                 ++failures;
                 continue;
@@ -880,12 +880,12 @@ int main(int argc, char** argv) {
             failures += check_blob(f, synthetic_blob(f, i), i, had ? "hadamard" : "synthetic", s);
         }
     } else {
-        const strata::GgufModel model(strata::gguf_split_paths(argv[1]));
+        const speedy::GgufModel model(speedy::gguf_split_paths(argv[1]));
         std::vector<int> layers;
         for (int i = 2; i < argc; ++i) layers.push_back(std::atoi(argv[i]));
         if (layers.empty()) layers = {0, 1, 2, 3, 20, 47};
         for (int l : layers) {
-            const strata::TensorInfo* t[3] = {};
+            const speedy::TensorInfo* t[3] = {};
             const uint8_t* data[3] = {};
             const char* roles[3] = {"gate", "up", "down"};
             for (int r = 0; r < 3; ++r) {   // each role from the shard that holds it

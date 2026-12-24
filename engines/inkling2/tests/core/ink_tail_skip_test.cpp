@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <string>
 
-using namespace strata::ink;
+using namespace speedy::ink;
 
 static int g_fail = 0;
 #define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #c); ++g_fail; } } while (0)

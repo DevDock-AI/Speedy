@@ -5,9 +5,9 @@
 //      is live (each replay reads the buffers' current contents, as a CUDA graph does)
 //   3. host_device_pointer: a kernel writes a mapped host buffer that the host reads without a copy
 //   4. the cost of replaying a 1,000-dispatch window
-#include "strata/core/graph.hpp"
-#include "strata/gpu/metal.hpp"
-#include "strata/gpu/runtime.hpp"
+#include "speedy/core/graph.hpp"
+#include "speedy/gpu/metal.hpp"
+#include "speedy/gpu/runtime.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace gpu = strata::gpu;
+namespace gpu = speedy::gpu;
 
 static const char* kSrc = R"MSL(
 #include <metal_stdlib>
@@ -83,7 +83,7 @@ int main() {
     {
         float one = 1.0f;
         gpu::memcpy_sync(ds, &one, 4, gpu::kHostToDevice);
-        strata::core::CapturedGraph g;
+        speedy::core::CapturedGraph g;
         CHECK(g.begin(s, err), "begin: %s", err.c_str());
         Axpy w{(uint64_t) dx, (uint64_t) dy, 1.0f, N};
         Scale sc{(uint64_t) dy, (uint64_t) ds, N};
@@ -112,13 +112,13 @@ int main() {
         CHECK(all, "graph replays: %d wrong values", wrong);
         std::printf("2. shared CapturedGraph (src/core/graph.cpp): 3-kernel window, 5 replays with live data: %s\n", all ? "OK" : "FAIL");
 
-        strata::core::GraphRegistry reg(s);
+        speedy::core::GraphRegistry reg(s);
         int bodies = 0;
         for (int k = 0; k < 4; ++k)
-            CHECK(reg.record(strata::core::LayerType::GDN, 1, [&] { ++bodies; gpu::metal::dispatch(s, p_axpy, &w, sizeof w, groups, threads); }, err),
+            CHECK(reg.record(speedy::core::LayerType::GDN, 1, [&] { ++bodies; gpu::metal::dispatch(s, p_axpy, &w, sizeof w, groups, threads); }, err),
                   "record: %s", err.c_str());
         CHECK(bodies == 1 && reg.size() == 1, "registry captured %d bodies", bodies);
-        CHECK(reg.launch(strata::core::LayerType::GDN, 1, 2000, err), "registry launch: %s", err.c_str());
+        CHECK(reg.launch(speedy::core::LayerType::GDN, 1, 2000, err), "registry launch: %s", err.c_str());
         std::printf("   GraphRegistry: body captured once over 4 records, launch+wait: %s\n", bodies == 1 ? "OK" : "FAIL");
     }
 
@@ -138,7 +138,7 @@ int main() {
 
     // ---- 4. replay cost of a 1,000-dispatch window
     {
-        strata::core::CapturedGraph g;
+        speedy::core::CapturedGraph g;
         Axpy w{(uint64_t) dx, (uint64_t) dy, 0.0f, 256};
         g.begin(s, err);
         for (int k = 0; k < 1000; ++k) gpu::metal::dispatch(s, p_axpy, &w, sizeof w, gpu::metal::Grid{1, 1, 1}, threads);

@@ -1,4 +1,4 @@
-"""strata launch finds a model folder whatever its letter case (#3996).
+"""speedy launch finds a model folder whatever its letter case (#3996).
 
 setup.py writes `models/IQ3_S` (the model name's case kept); the run-config tag is lower case (`iq3_s`). On a case-sensitive disk the
 launch lookup missed the downloaded folder and offered the whole download again. The tests make the disk case-sensitive on any system by
@@ -14,8 +14,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from strata_cli.launch import modelstate  # noqa: E402
-from strata_cli.launch.catalog import Catalog  # noqa: E402
+from speedy_cli.launch import modelstate  # noqa: E402
+from speedy_cli.launch.catalog import Catalog  # noqa: E402
 
 _real_is_dir = Path.is_dir
 

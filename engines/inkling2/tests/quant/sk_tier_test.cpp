@@ -4,10 +4,10 @@
 //     BIT-identical (the integer sums are exact and the tier files are -ffp-contract=off, so the float steps are the base tier's);
 //   - the activation quantizer and the Hadamard transform: bit-identical;
 //   - SF4 / MX8: the dequantizers bit-identical, the dots within 1e-5 of the sum of the absolute terms (lane order differs).
-// And the public dispatcher (strata::quant::sk::*) must give the result of the tier it reports in active_sk_isa().
+// And the public dispatcher (speedy::quant::sk::*) must give the result of the tier it reports in active_sk_isa().
 // Tiers the CPU cannot run are skipped; run under `qemu-x86_64 -cpu EPYC-Genoa` (AVX-512 + VNNI) to execute the avx512 tier anywhere.
 #include "sk_tiers.hpp"
-#include "strata/quant/isa.hpp"
+#include "speedy/quant/isa.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -16,7 +16,7 @@
 #include <random>
 #include <vector>
 
-using namespace strata::quant::sk;
+using namespace speedy::quant::sk;
 
 namespace {
 
@@ -180,7 +180,7 @@ void compare_tier(const char* name) {
 }
 
 int main() {
-    const auto& c = strata::quant::caps();
+    const auto& c = speedy::quant::caps();
     const bool has2 = c.avx2, has5 = c.avx512 && c.avx512_vnni;
     std::printf("sk_tier_test: avx2 %s, avx512+vnni %s; dispatcher says '%s'\n", has2 ? "yes" : "no", has5 ? "yes" : "no", active_sk_isa());
     if (has2) compare_tier<avx2_t>("avx2");

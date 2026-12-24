@@ -18,16 +18,16 @@ Sources: [configs/cards/rtx3080-10gb/CARD.md](../../configs/cards/rtx3080-10gb/C
 
 ## 1. Engine and build
 
-- Release asset: the **rtx30** engine (`strata-linux-x64-rtx30.zip` / `strata-windows-x64-rtx30.zip`). `setup.py` maps
+- Release asset: the **rtx30** engine (`speedy-linux-x64-rtx30.zip` / `speedy-windows-x64-rtx30.zip`). `setup.py` maps
   compute capability 86 to `rtx30` (`PREBUILT_FAMILY`), and the release workflow builds it with `ARCHS=86`.
 - From source: `-DCMAKE_CUDA_ARCHITECTURES=86`.
 - Windows on RTX 30 is built but was not run by the maintainers (docs/release-notes-0.2.4.md).
 - The engine turns on an sm_86 default set by itself when every visible card is 8.6 (docs/DETAILS.md):
-  `STRATA_ADAPT_NOWAIT=1`, `STRATA_ADAPT_LAG=2`, `STRATA_CPU_IQ_ALL_EXACT1=1`, `STRATA_SIDE_MIXER=2`, `STRATA_ATTN_DAILY=1`,
-  `STRATA_GR_UP75=1`, `STRATA_GU_SWIGLU=1`, `STRATA_QSA_ROWS=1`, `STRATA_B6_MMVQ_ROWS=1`. `STRATA_SM86_PERF=0` turns the set off.
-- Other defaults that apply to RTX 30 (include/strata/core/sm120_series.hpp): `STRATA_PROMPT_ATTN_IMMA` (int8 tensor-core
-  prompt attention) is on for every CUDA card of compute capability 8.0 or newer; `STRATA_ROUTE_PRIOR` defaults to 1.5 on a
-  discrete CUDA card of 13 GiB or less (a 10 GB or 12 GB card), 0 on larger cards and for Qwen4-35B; `STRATA_PREFILL_LAYER_MAJOR` is on for a
+  `SPEEDY_ADAPT_NOWAIT=1`, `SPEEDY_ADAPT_LAG=2`, `SPEEDY_CPU_IQ_ALL_EXACT1=1`, `SPEEDY_SIDE_MIXER=2`, `SPEEDY_ATTN_DAILY=1`,
+  `SPEEDY_GR_UP75=1`, `SPEEDY_GU_SWIGLU=1`, `SPEEDY_QSA_ROWS=1`, `SPEEDY_B6_MMVQ_ROWS=1`. `SPEEDY_SM86_PERF=0` turns the set off.
+- Other defaults that apply to RTX 30 (include/speedy/core/sm120_series.hpp): `SPEEDY_PROMPT_ATTN_IMMA` (int8 tensor-core
+  prompt attention) is on for every CUDA card of compute capability 8.0 or newer; `SPEEDY_ROUTE_PRIOR` defaults to 1.5 on a
+  discrete CUDA card of 13 GiB or less (a 10 GB or 12 GB card), 0 on larger cards and for Qwen4-35B; `SPEEDY_PREFILL_LAYER_MAJOR` is on for a
   CUDA layer split of 2+ cards.
 
 ## 2. Which preset to use
@@ -47,7 +47,7 @@ UD-Q4_K_XL 71.7 GiB.
 
 ### Settings at a glance (as shipped)
 
-| Preset | Presence penalty | `STRATA_GDN_TC` | `--prefill` | `--kv-resident` | `--vram-reserve-mib` | `--layer-split` |
+| Preset | Presence penalty | `SPEEDY_GDN_TC` | `--prefill` | `--kv-resident` | `--vram-reserve-mib` | `--layer-split` |
 |:---|---:|:---:|:---|---:|---:|:---|
 | 1x Q2_0 med / low | 1.5 | - | auto | 20480 | 444 | - |
 | 1x IQ3_S | 0 | 1 | auto | 20480 | 444 | - |
@@ -71,19 +71,19 @@ All presets share `--kv int8`, `--spec 4 --spec-min-p 0.5` with the MTP head, `-
 |:---|:---|:---|
 | `--vram-reserve-mib 444` (1x) vs `700` (2x) | 700 was the lowest reserve that passed a 127K-token needle on 10 GB (400-450 ran out of memory). Since 0.4.0 the engine reserves **another 256 MiB after the expert cache**. On one card 700 + 256 lost ~110 expert slots and the automatic prompt chunk dropped (UD-IQ4_XS 5632 -> 4608, UD-Q4_K_XL 3840 -> 3072): prefill -10 % / -17 %. 444 + 256 = the old 700, and speed is back to the 1GPU 0.2.0 level (UD-IQ4_XS 1805-1810 t/s, UD-Q4_K_XL 1136 at 57K, ABBA). The 2x presets keep 700: each card holds only its own layers there. | CARD.md, CHANGELOG 0.4.0, TUNING-HISTORY |
 | `--layer-split 26 --trim-stage-weights --vram-reserve-later-mib 500` (2x) | The model is split by layers; the second card starts at layer 26. Trim makes each card keep only its own layers' dense weights, and the freed VRAM goes to its expert cache. vs one card: UD-IQ4_XS prefill +78-89 %, UD-Q4_K_XL +163-185 %, IQ3_S +76-89 %. Split K 24/28 were tested and not adopted. Q2_0 uses `auto`. | CHANGELOG 2GPU 0.1.0 |
-| `--pipeline-windows 2` (2x) | Decode overlap across the two cards. With `STRATA_PIPELINE_PENALTIES=1` penalised requests run pipelined too: UD-IQ4_XS decode +8-9 %, Q2_0 +14-19 %, IQ3_S +12-28 %, UD-Q4_K_XL +10-25 %. | CHANGELOG 2GPU 0.1.0 |
-| `STRATA_PW_RES_PATCH` (default on with two windows) | The route prior read a residency table that the pipelined loop did not keep current, and UD-Q4_K_XL ended short answers early (up to 18 of 48). Each stage now keeps a dirty list and patches its table on its own stream before every window. Both UD-Q4_K_XL presets went back to two windows: decode +25 % (229K) / +30 % (1M), greedy cut-offs 1 of 192. Nothing to set. | CHANGELOG 0.4.0 |
-| `STRATA_RP_SNAPSHOT=1` (UD-Q4_K_XL presets, 1x and 2x) | The route prior reads the expert residency taken at load instead of the live table, so expert selection does not depend on when expert swaps land. `=2` refreshes the snapshot at the start of each pipelined decode; unset = live table. Decode ~15-20 % slower on UD-Q4_K_XL; other quants do not set it. | CHANGELOG 0.4.1 |
-| `STRATA_GDN_TC=1` | Split tensor-core GDN (DeltaNet) recurrence in the prompt path: prefill +1-4 % on UD-IQ4_XS and UD-Q4_K_XL 229K, 1x and 2x. sm_86 uses the "split" shared-memory plan (97,808 B, under the 101,376 B per-block opt-in of sm_86 / sm_89 / sm_120); the full plan needs 124,944 B. The kernel needs sm_80+, at least 48 SMs and that shared memory; otherwise the engine silently keeps the older kernel. | CHANGELOG 0.4.0, src/prefill/gdn_tc.cuh, src/prefill/kernels.cu |
+| `--pipeline-windows 2` (2x) | Decode overlap across the two cards. With `SPEEDY_PIPELINE_PENALTIES=1` penalised requests run pipelined too: UD-IQ4_XS decode +8-9 %, Q2_0 +14-19 %, IQ3_S +12-28 %, UD-Q4_K_XL +10-25 %. | CHANGELOG 2GPU 0.1.0 |
+| `SPEEDY_PW_RES_PATCH` (default on with two windows) | The route prior read a residency table that the pipelined loop did not keep current, and UD-Q4_K_XL ended short answers early (up to 18 of 48). Each stage now keeps a dirty list and patches its table on its own stream before every window. Both UD-Q4_K_XL presets went back to two windows: decode +25 % (229K) / +30 % (1M), greedy cut-offs 1 of 192. Nothing to set. | CHANGELOG 0.4.0 |
+| `SPEEDY_RP_SNAPSHOT=1` (UD-Q4_K_XL presets, 1x and 2x) | The route prior reads the expert residency taken at load instead of the live table, so expert selection does not depend on when expert swaps land. `=2` refreshes the snapshot at the start of each pipelined decode; unset = live table. Decode ~15-20 % slower on UD-Q4_K_XL; other quants do not set it. | CHANGELOG 0.4.1 |
+| `SPEEDY_GDN_TC=1` | Split tensor-core GDN (DeltaNet) recurrence in the prompt path: prefill +1-4 % on UD-IQ4_XS and UD-Q4_K_XL 229K, 1x and 2x. sm_86 uses the "split" shared-memory plan (97,808 B, under the 101,376 B per-block opt-in of sm_86 / sm_89 / sm_120); the full plan needs 124,944 B. The kernel needs sm_80+, at least 48 SMs and that shared memory; otherwise the engine silently keeps the older kernel. | CHANGELOG 0.4.0, src/prefill/gdn_tc.cuh, src/prefill/kernels.cu |
 | `--prefill auto:16384` + `--kv-resident 24576` (2x UD only) | Caps the prompt chunk at 16384: prefill 55K +7 %, 110K +9.5 %, 185K +11 % (12288 and 20480 were slower). 24K resident K/V: decode +3.6 % (20K-110K), same VRAM peak. 3 A/B pairs + quality gate 8/8 + 4/4. **On one card both were slower** and were rejected, so the 1x presets keep `auto` / 20480. | CARD.md, CHANGELOG 0.4.0 |
 | Presence penalty 0 (UD presets) | 1.5 -> 0 in 0.4.0: needle and gate tests clean, no loops. Q2_0 and the IQ3_S 2x presets still use 1.5. | CHANGELOG 0.4.0 |
 | `--resident-budget-gib 80` (UD) | Decode +25 % over 60. | CHANGELOG 0.1.0, TUNING-HISTORY |
-| `STRATA_HC_Q8=1` | Hyper-connection projections in Q8: Q2_0 decode +5.5 %, IQ3_S prefill +3.7 % / decode +6.0 % (60K ABBA). | CHANGELOG Unreleased 2026-10-30 |
-| `STRATA_SELECT_TWO_PASS=1` | Two-pass TF32 QSA block select, same selection: UD-IQ4_XS prefill +0.2 / +1-2.5 / +1.6 % at 60/120/200K. | CHANGELOG |
-| `STRATA_PREFILL_CPU_SHARE=0` | GPU + PCIe beats a CPU share of prefill on this machine (IQ3_S keeps `auto`). | TUNING-HISTORY |
-| `STRATA_ROUTE_TAIL_SKIP=0` | The route-tail skip is lossy: off for quality. | TUNING-HISTORY |
-| `STRATA_PREFILL_STREAM_MIN=512` (2x UD-IQ4_XS) | Follow-up turns of 730 tokens 2.15 -> 1.86 s, 958 tokens 1.94 -> 1.77 s. | CHANGELOG 0.3.0 |
-| `STRATA_IDX_ELASTIC`, `STRATA_ROPE_HOST`, YaRN x4 (2x UD-IQ4_XS) | The indexer and host K/V copy grow with the request, so one preset covers 0 to 1M. Growth to 1M: 9/9 recall. With two windows a reply ends at prompt + 16384 tokens. | CHANGELOG 0.4.0 |
+| `SPEEDY_HC_Q8=1` | Hyper-connection projections in Q8: Q2_0 decode +5.5 %, IQ3_S prefill +3.7 % / decode +6.0 % (60K ABBA). | CHANGELOG Unreleased 2026-10-30 |
+| `SPEEDY_SELECT_TWO_PASS=1` | Two-pass TF32 QSA block select, same selection: UD-IQ4_XS prefill +0.2 / +1-2.5 / +1.6 % at 60/120/200K. | CHANGELOG |
+| `SPEEDY_PREFILL_CPU_SHARE=0` | GPU + PCIe beats a CPU share of prefill on this machine (IQ3_S keeps `auto`). | TUNING-HISTORY |
+| `SPEEDY_ROUTE_TAIL_SKIP=0` | The route-tail skip is lossy: off for quality. | TUNING-HISTORY |
+| `SPEEDY_PREFILL_STREAM_MIN=512` (2x UD-IQ4_XS) | Follow-up turns of 730 tokens 2.15 -> 1.86 s, 958 tokens 1.94 -> 1.77 s. | CHANGELOG 0.3.0 |
+| `SPEEDY_IDX_ELASTIC`, `SPEEDY_ROPE_HOST`, YaRN x4 (2x UD-IQ4_XS) | The indexer and host K/V copy grow with the request, so one preset covers 0 to 1M. Growth to 1M: 9/9 recall. With two windows a reply ends at prompt + 16384 tokens. | CHANGELOG 0.4.0 |
 | CPU vision reader | Setup and the app pick the CPU picture reader under 24 GB of VRAM and the GPU reader from 24 GB (`--vision cpu` / `--vision gpu`). The GPU encoder takes about 1.1 GiB of VRAM, which a 10 GB card needs for experts. In the maintainers' log the CPU reader read a 640x480 picture into 300 tokens in 0.60 s at 32 threads, and `--vision` adds only an M-RoPE table in VRAM (~12.6 MB per card at 1M context). The presets in this release carry no `vision` section; add one if you need pictures. | docs/NVFP4.md (Images), maintainers' measurement log |
 
 ## 4. Measured numbers
@@ -118,7 +118,7 @@ half spread (CARD.md).
 | UD-IQ4_XS | 1,808 | 1,792 |
 | UD-Q4_K_XL | 1,123 | 1,089 |
 
-Other 0.4.0 results: turn-2 time to first token 1.44 s -> 0.23-0.28 s median (Strata #5643); re-sending an 824K prompt
+Other 0.4.0 results: turn-2 time to first token 1.44 s -> 0.23-0.28 s median (Speedy #5643); re-sending an 824K prompt
 7 s instead of 329 s (one prompt-chunk size for both cards).
 
 ## 5. RAM
@@ -137,9 +137,9 @@ None of these were measured by the maintainers. Start from the 10 GB presets and
 
 | Card | Start from | What to change |
 |:---|:---|:---|
-| RTX 3090 / 3090 Ti 24 GB | `1x/` presets (or `2x/` for two cards) | `--expert-cache auto` grows on its own. Raise `--kv-resident` (try 24576, then 32768) and, on two cards, try `--prefill auto:16384` on every quant. `STRATA_ROUTE_PRIOR` defaults to 0 above 13 GiB. With 24 GB the GPU picture reader becomes the setup default. |
+| RTX 3090 / 3090 Ti 24 GB | `1x/` presets (or `2x/` for two cards) | `--expert-cache auto` grows on its own. Raise `--kv-resident` (try 24576, then 32768) and, on two cards, try `--prefill auto:16384` on every quant. `SPEEDY_ROUTE_PRIOR` defaults to 0 above 13 GiB. With 24 GB the GPU picture reader becomes the setup default. |
 | RTX 3080 Ti / 3080 12 GB / 3060 12 GB | `1x/` presets | Raise `--kv-resident` modestly. Keep the reserve rule: `--vram-reserve-mib` plus the engine's 256 MiB post-cache reserve should equal what passes a long needle (444 on 10 GB); verify with a 120K+ needle before lowering. These cards still count as small (≤ 13 GiB): route prior 1.5 by default. |
-| RTX 3060 12 GB, 3060 Ti, 3070 | as above | `STRATA_GDN_TC` needs at least 48 SMs; check `nvidia-smi -q` / `deviceQuery` for the SM count. On a card with fewer SMs it falls back to the older kernel (no error, no gain). `STRATA_EXCHANGE_ROTATE` never reached READY on an RTX 3060 (DETAILS.md). |
+| RTX 3060 12 GB, 3060 Ti, 3070 | as above | `SPEEDY_GDN_TC` needs at least 48 SMs; check `nvidia-smi -q` / `deviceQuery` for the SM count. On a card with fewer SMs it falls back to the older kernel (no error, no gain). `SPEEDY_EXCHANGE_ROTATE` never reached READY on an RTX 3060 (DETAILS.md). |
 | RTX 3050 / 8 GB cards | `_template` | 8 GB cards start; a card with 8 GB or less starts as "Off" in multi-GPU role selection. Not measured on this card family. |
 
 ### Mixing two different RTX 30 cards in a layer split (unmeasured)
@@ -160,9 +160,9 @@ None of this is measured on this card family. Report results (section 9).
 
 | Version | Rejected |
 |:---|:---|
-| 0.4.0 | CPU share of short prompt chunks, arena release, HANDOFF_PIPE, GDN_SPLIT, QFUSE, EXPDEC_R=2, CPU prefetch distance, q4_0 K/V for 1M, route prior weaker/off (fixes the cut-offs at -20/-38 % decode), 16K chunks / 24K resident on one card (slower), Strata #5595 |
-| 0.3.0 | `STRATA_MMQ_DIRECT` (neutral), #2427 and split QSA attention (tolerance gate), `EXP_MODE=8`, `HELP_FRAC 0.45`, `NT=256`, Talus union-KV, StrataFast-style prompt split |
-| 2GPU 0.1.0 | Expert helper / peer tier instead of the split, `STRATA_SPLIT_OWN=auto`, split K 24/28, GPU2 at 320 W (+1 %), `STRATA_SPLIT_COMMIT_ASYNC`, prefill handoff pieces, admission theta other than 0.2 |
+| 0.4.0 | CPU share of short prompt chunks, arena release, HANDOFF_PIPE, GDN_SPLIT, QFUSE, EXPDEC_R=2, CPU prefetch distance, q4_0 K/V for 1M, route prior weaker/off (fixes the cut-offs at -20/-38 % decode), 16K chunks / 24K resident on one card (slower), Speedy #5595 |
+| 0.3.0 | `SPEEDY_MMQ_DIRECT` (neutral), #2427 and split QSA attention (tolerance gate), `EXP_MODE=8`, `HELP_FRAC 0.45`, `NT=256`, Talus union-KV, StrataFast-style prompt split |
+| 2GPU 0.1.0 | Expert helper / peer tier instead of the split, `SPEEDY_SPLIT_OWN=auto`, split K 24/28, GPU2 at 320 W (+1 %), `SPEEDY_SPLIT_COMMIT_ASYNC`, prefill handoff pieces, admission theta other than 0.2 |
 | 0.1.0 and earlier | C3 pinned bounce buffer, J02 per-expert pool readiness (+0.8 %, noise), #2964 adaptive fetch, #4567 attention chunks, #3919 KV ring |
 | Platform / engine (TUNING-HISTORY) | `-march=znver3`+LTO, governor, GPU clock lock, hugetlbfs, mimalloc/jemalloc, SMT off, C2 off, vram-reserve < 700 (before the 256 MiB post-cache reserve), `--ple-io ram`; `native_mma` int8 decode, low-sync handoff, arena placement, SLRU flags, prefill head alias (-28 %), route prior / tail skip (lossy), spec 3/5/6, no MTP |
 
@@ -177,7 +177,7 @@ None of this is measured on this card family. Report results (section 9).
    Confirm compute capability 8.6, VRAM per card, total RAM, memory channels if known.
 2. **Pick a preset.** 10 GB cards: `configs/cards/rtx3080-10gb/1x/` or `2x/` as is. Other RTX 30 cards: the same presets,
    adjusted per section 6. Copy to `configs/mine/` and fill the placeholders (docs/CONFIG-PLACEHOLDERS.md).
-3. **Tune.** Where the Terminal is installed, run `strata tune auto <profile-or-config.json>` (quick: about 20 minutes;
+3. **Tune.** Where the Terminal is installed, run `speedy tune auto <profile-or-config.json>` (quick: about 20 minutes;
    `--mode thorough` up to 2 hours; `--use coding` also judges long prompts). It only keeps gains above noise and saves a
    preset; nothing changes if the current settings are already fastest. Do not use `--allow-small-differences` or
    `--allow-not-repeatable` without the user's consent.

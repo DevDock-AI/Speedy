@@ -1,4 +1,4 @@
-// Strata. gfx12 (RDNA4, R9700 = gfx1201) WMMA form of the trellis expert GEMV of the dsv41 CUDA lab (tools/dsv41_lab:
+// Speedy. gfx12 (RDNA4, R9700 = gfx1201) WMMA form of the trellis expert GEMV of the dsv41 CUDA lab (tools/dsv41_lab:
 // tqk_gemv3.cuh, wmma_emu.hpp = the specification, hip/tqk_gemv_wmma.hip.cpp = its first HIP form).  Layout "TQW" (see
 // wmma_emu.hpp::repack_tqw): a wave = T tiles of 16 rows, lane l = r + 16 kg owns row r and 16 consecutive steps of every
 // 128-weight block; activations are the B operand (NB <= 16 columns), split x = hi + lo in two fp16 for ~2^-22 accuracy.
@@ -8,7 +8,7 @@
 #include <hip/hip_runtime.h>
 #include <cstdint>
 
-namespace strata::ds4::tqw {
+namespace speedy::ds4::tqw {
 
 typedef _Float16 half8_t __attribute__((ext_vector_type(8)));
 typedef float float8_t __attribute__((ext_vector_type(8)));
@@ -135,4 +135,4 @@ __global__ void __launch_bounds__(128) gemv(const Job* jobs, const uint32_t* __r
             for (int i = 0; i < 8; ++i) job.y[(size_t) r * job.ldy + (tile0 + t) * 16 + 8 * kg + i] = tot[t][i];
 }
 
-}  // namespace strata::ds4::tqw
+}  // namespace speedy::ds4::tqw

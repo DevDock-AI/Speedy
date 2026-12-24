@@ -1,6 +1,6 @@
 // engine/src/inkling2/hip/ink_hip_r9700_state.hpp
 // Opt-in R9700 (gfx1201, 32 GB) runtime state container & helper kernels.
-// Allocated via std::unique_ptr<R9700State> ONLY when STRATA_INK_R9700=1 passes the real-card gate.
+// Allocated via std::unique_ptr<R9700State> ONLY when SPEEDY_INK_R9700=1 passes the real-card gate.
 // When OFF, r9700_ is nullptr -> ZERO allocations, ZERO extra streams/events, ZERO behavior change.
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
 #pragma once
@@ -25,11 +25,11 @@
 #include <dlfcn.h>
 #endif
 
-namespace strata::inkling2::hip::r9700 {
+namespace speedy::inkling2::hip::r9700 {
 
-using strata::hip_uma::GpuBuffer;
-using strata::hip_uma::alloc_gpu_buffer;
-using strata::hip_uma::free_gpu_buffer;
+using speedy::hip_uma::GpuBuffer;
+using speedy::hip_uma::alloc_gpu_buffer;
+using speedy::hip_uma::free_gpu_buffer;
 
 // =================================================================================================
 // 0. Opt-In Dynamic hipBLASLt FP8_E4M3 -> FP32 GEMM Runner (233 TFLOP/s on gfx1201 R9700!)
@@ -55,9 +55,9 @@ public:
 
     bool init(hipStream_t st) noexcept {
         release();
-        // Opt-in only (STRATA_INK_R9700_FP8_BLASLT=1): custom XOR-swizzled FP8 WMMA avoids cold heuristic TTFT
+        // Opt-in only (SPEEDY_INK_R9700_FP8_BLASLT=1): custom XOR-swizzled FP8 WMMA avoids cold heuristic TTFT
         // spikes and extra FP32 scale-epilogue DRAM traffic on R9700.
-        const char* env = std::getenv("STRATA_INK_R9700_FP8_BLASLT");
+        const char* env = std::getenv("SPEEDY_INK_R9700_FP8_BLASLT");
         if (!env || std::atoi(env) == 0) return false;
 #ifdef _WIN32
         lib_ = static_cast<void*>(LoadLibraryA("libhipblaslt.dll"));
@@ -251,7 +251,7 @@ __global__ void __launch_bounds__(256) k_r9700_sconv_save_prelast(
         const int t = B_minus_1 - 3 + lag;
         dst_snap[lag * C + c] = (t < 0)
             ? h_slot[(t + 3) * C + c]
-            : strata::inkling2::hip::f32_to_bf16(in_ptr[static_cast<size_t>(t) * C + c]);
+            : speedy::inkling2::hip::f32_to_bf16(in_ptr[static_cast<size_t>(t) * C + c]);
     }
 #else
     (void)in_ptr; (void)h_slot; (void)dst_snap; (void)B_minus_1; (void)C;
@@ -297,7 +297,7 @@ __global__ void __launch_bounds__(256) k_r9700_bspec_sconv_record(
     const int k = row - p * L;
     if (k < 4) {
         const size_t dst = ((static_cast<size_t>(p) * n_visits + visit) * 4 + k) * C + c;
-        rec_all[dst] = strata::inkling2::hip::f32_to_bf16(in_ptr[static_cast<size_t>(row) * C + c]);
+        rec_all[dst] = speedy::inkling2::hip::f32_to_bf16(in_ptr[static_cast<size_t>(row) * C + c]);
     }
 #else
     (void)in_ptr; (void)rec_all; (void)visit; (void)P; (void)n_visits; (void)L; (void)C;
@@ -615,4 +615,4 @@ struct R9700State {
     }
 };
 
-}  // namespace strata::inkling2::hip::r9700
+}  // namespace speedy::inkling2::hip::r9700

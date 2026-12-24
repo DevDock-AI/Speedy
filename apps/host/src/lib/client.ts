@@ -1,7 +1,7 @@
 import { userError } from './format';
-/** Thin HTTP client for the Strata host. Zero deps, works in browser and Electron renderer. */
+/** Thin HTTP client for the Speedy host. Zero deps, works in browser and Electron renderer. */
 
-const BASE = (globalThis as { __STRATA_HOST__?: string }).__STRATA_HOST__ ?? '';
+const BASE = (globalThis as { __SPEEDY_HOST__?: string }).__SPEEDY_HOST__ ?? '';
 
 export class ApiError extends Error {
   constructor(

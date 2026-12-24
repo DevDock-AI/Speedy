@@ -1,6 +1,6 @@
 // RDNA MMVQ numerical/column consistency screen and event-timed microbenchmark.
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/hip_compat/cuda_runtime.h"
+#include "speedy/kernels/native_mmvq.hpp"
+#include "speedy/hip_compat/cuda_runtime.h"
 #include "ggml.h"
 #include <vector>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <fstream>
-using namespace strata::kernels;
+using namespace speedy::kernels;
 void ck(cudaError_t x) { if(x!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(x)); }
 struct Dev {void* p; Dev(size_t n){ck(cudaMalloc(&p,n));} ~Dev(){cudaFree(p);} };
 int main(int argc, char** argv){try{

@@ -20,7 +20,7 @@
 #include "ink_cuda.cuh"
 #include <cuda_fp8.h>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 // ---- KV Cache Representation (Native GPU FP16, FP8 E4M3, K8V8 INT8, and K8V4 INT8/INT4!) ----
 enum class InkKvDtype : int {
@@ -114,7 +114,7 @@ __device__ __forceinline__ void ink_kv_load4(
 }
 
 // The value a KV read returns after ink_kv_store_128 stored `val` (same per-head scale, rounding and dequantize; upstream Strata PR #6960
-// part 1). A tree verify attends to its own tokens through these, so with STRATA_INK_M_INVARIANT=1 it sees what the M = 1 decode reads back
+// part 1). A tree verify attends to its own tokens through these, so with SPEEDY_INK_M_INVARIANT=1 it sees what the M = 1 decode reads back
 // from the cache (otherwise an FP8 / K8V8 / K8V4 cache is verified on unquantized K/V). All 128 threads of the head must call it.
 __device__ __forceinline__ float ink_kv_roundtrip_128(int kv_fmt, int tid, float val, bool is_k, float sh[4]) {
     if (kv_fmt == 0) return __half2float(__float2half_rn(fminf(fmaxf(val, -65504.0f), 65504.0f)));
@@ -236,7 +236,7 @@ __global__ void __launch_bounds__(128) k_ink_post_qkv_fused(
     bool is_global,
     int mode,                              // 0 = single-tok M=1, 1 = batched B=1..64, 2 = Tree-16 verify
     int M,
-    int m_inv = 0) {                       // STRATA_INK_M_INVARIANT=1: spelled-out ShortConv rounding + tree K/V rounded like the cache
+    int m_inv = 0) {                       // SPEEDY_INK_M_INVARIANT=1: spelled-out ShortConv rounding + tree K/V rounded like the cache
     INK_PDL_WAIT();   // PERF-STEP: first statement on every path (programmatic dependent launch)
     const int m = blockIdx.y;
     const int blk = blockIdx.x;
@@ -318,7 +318,7 @@ __global__ void __launch_bounds__(128) k_ink_post_qkv_fused(
 
         if (mode == 2) {
             // Round to FP16 when KV cache is FP16 so tree_k/tree_v are 100% bitwise identical to committed KV reads!
-            // STRATA_INK_M_INVARIANT=1: every cache format (FP8 / K8V8 / K8V4 too) is rounded as the cache stores it (PR #6960 part 1)
+            // SPEEDY_INK_M_INVARIANT=1: every cache format (FP8 / K8V8 / K8V4 too) is rounded as the cache stores it (PR #6960 part 1)
             const float kv_val = m_inv ? ink_kv_roundtrip_128(kv.kv_fmt, tid, val, is_k, sh)
                                        : ((kv.kv_fmt != 0) ? val : __half2float(__float2half_rn(fminf(fmaxf(val, -65504.0f), 65504.0f))));
             (is_k ? k_out : v_out)[(size_t)m * kInkKVDim + c] = kv_val;
@@ -563,7 +563,7 @@ __global__ void __launch_bounds__(128) k_ink_flash_gqa_splitk(
     float* __restrict__ part_o,           // [M, 24, n_splits, 128]
     int M,
     int n_splits = kInkAttnSplits,
-    int kr_beg = 0,                       // STRATA_INK_EP2_KV_SPLIT: only keys in [kr_beg, kr_end) (global visits; defaults = all keys)
+    int kr_beg = 0,                       // SPEEDY_INK_EP2_KV_SPLIT: only keys in [kr_beg, kr_end) (global visits; defaults = all keys)
     int kr_end = 0x7fffffff,
     int sink_on = 1) {                    // 0: this launch holds no split 0 of the row (the other card's range folds the sink)
     INK_PDL_WAIT();   // PERF-STEP: first statement on every path (programmatic dependent launch)
@@ -712,7 +712,7 @@ __global__ void __launch_bounds__(128) k_ink_flash_gqa_merge(
     out[obase] = val;
 }
 
-// STRATA_INK_EP2_KV_SPLIT: exact log-sum-exp merge of two partial sets (A = this card's key range, B = the second card's range, copied back)
+// SPEEDY_INK_EP2_KV_SPLIT: exact log-sum-exp merge of two partial sets (A = this card's key range, B = the second card's range, copied back)
 // + fused * sigmoid(gate_attn). Same arithmetic as k_ink_flash_gqa_merge over the concatenated splits. Grid: (24 heads, M), Block: 128.
 __global__ void __launch_bounds__(128) k_ink_flash_gqa_merge2(
     const float* __restrict__ pm_a, const float* __restrict__ pl_a, const float* __restrict__ po_a, int n_a,
@@ -1185,4 +1185,4 @@ __global__ void __launch_bounds__(128) k_ink_pf_accum_tile(
     }
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

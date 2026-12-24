@@ -1,7 +1,7 @@
 """#4051: an engine an earlier run left behind is waited for until it has given its memory back.
 
 The new engine's arena is as big as the old one's; started beside it, a 60 GiB PC went into memory reclaim for good.  The
-server ends the old engine before it starts the next (strata_control.procs) and now waits for it to be gone for as long as
+server ends the old engine before it starts the next (speedy_control.procs) and now waits for it to be gone for as long as
 a big engine needs; one that is still there after that is said in plain words, and the start goes on (nothing is refused).
 
     python -m unittest serve.test_leftover_engines -v
@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 from serve import server
-from strata_control import procs
+from speedy_control import procs
 
 
 class LeftoverEngines(unittest.TestCase):
@@ -21,7 +21,7 @@ class LeftoverEngines(unittest.TestCase):
         with mock.patch.object(procs, "end_leftovers", return_value=leftovers or {"stuck": []}) as ends, \
                 mock.patch.object(procs, "end_orphans", return_value=orphans or []) as orph, \
                 mock.patch.dict("os.environ", env or {}, clear=False), contextlib.redirect_stdout(out):
-            server.end_leftover_engines("/x/strata")
+            server.end_leftover_engines("/x/speedy")
         return out.getvalue(), ends, orph
 
     def test_the_wait_is_long_enough_for_a_big_engine(self):
@@ -42,14 +42,14 @@ class LeftoverEngines(unittest.TestCase):
         self.assertIn("wait until that process is gone", text)
 
     def test_keep_leftovers_leaves_them_alone(self):
-        _, ends, orph = self.run_it(env={"STRATA_KEEP_LEFTOVERS": "1"})
+        _, ends, orph = self.run_it(env={"SPEEDY_KEEP_LEFTOVERS": "1"})
         ends.assert_not_called()
         orph.assert_not_called()
 
     def test_a_failed_check_never_stops_a_start(self):
         out = io.StringIO()
         with mock.patch.object(procs, "end_leftovers", side_effect=RuntimeError("x")), contextlib.redirect_stdout(out):
-            server.end_leftover_engines("/x/strata")
+            server.end_leftover_engines("/x/speedy")
         self.assertIn("could not check", out.getvalue())
 
 

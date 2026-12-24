@@ -4,9 +4,9 @@ Speedy on **two GPUs**: GPU1 is the main card (RTX 3080 10 GB, 320 W), listed fi
 
 ## Extra in this edition
 - J01 fix (stale pinned_share in the split planner).
-- #4549 draft-head room and #4380 fused ring per device (on); #4534 slower-stage pricing (needs `--pipeline-windows 2`); #4522 stage trim (default OFF, `--trim-stage-weights` / `STRATA_STAGE_TRIM=1`); #3306 per-GPU prefill ceiling (`STRATA_PREFILL_MAX`, opt-in).
+- #4549 draft-head room and #4380 fused ring per device (on); #4534 slower-stage pricing (needs `--pipeline-windows 2`); #4522 stage trim (default OFF, `--trim-stage-weights` / `SPEEDY_STAGE_TRIM=1`); #3306 per-GPU prefill ceiling (`SPEEDY_PREFILL_MAX`, opt-in).
 - `configs/cards/rtx3080-10gb/2x/` holds the production presets: `strata-<quant>-2gpu-pw2.json` (229K) and `strata-<quant>-1m-2gpu.json` (1M tier). Devices are pinned by UUID with `CUDA_DEVICE_ORDER=PCI_BUS_ID`, with GPU1 listed first. Replace the `<GPU1_UUID>`/`<GPU2_UUID>` placeholders ([CONFIG-PLACEHOLDERS.md](CONFIG-PLACEHOLDERS.md)).
-- #3559 (stage-local HC_Q8 upload) gives UD-IQ4_XS and UD-Q4_K_XL +7-11 % expert slots per card. `STRATA_PREFILL_STREAM_MIN=512` on UD-IQ4_XS cuts short follow-up turns: 730 tokens 2.15 -> 1.86 s.
+- #3559 (stage-local HC_Q8 upload) gives UD-IQ4_XS and UD-Q4_K_XL +7-11 % expert slots per card. `SPEEDY_PREFILL_STREAM_MIN=512` on UD-IQ4_XS cuts short follow-up turns: 730 tokens 2.15 -> 1.86 s.
 - `tools/dual_ab.sh`: the ABBA harness used for every number below.
 
 ## Measured so far (Q2_0, medium reasoning)
@@ -31,13 +31,13 @@ Layer-major prefill on a split: it stays off at the default reserves (needs ~1.2
 ## Switches tested on the split (ABBA, 1 rep per tier)
 | Switch | Q2_0 | UD-IQ4_XS | Verdict |
 |---|---|---|---|
-| `STRATA_PREFILL_HELP=1` (not bit-identical; quality-gated) | warm 1.45–2.0 -> 1.42–1.45 s, decode 151–158 -> 153–164 | warm 2.05–2.08 -> 2.05–2.06 s, decode same | **adopted**  |
-| Helper `--remote-expert-opt` + `STRATA_DISJOINT_ADAPT=1` (instead of split) | prefill = single GPU (−40 % vs split), decode 149–166 vs 146–158 | decode 102–111 vs 117–136, prefill −50 % | rejected |
-| `STRATA_SPLIT_MTP_BATCH=1` | – | decode 60/120/200K 121–124/122–125/118–121 -> 128–134/126/130–131 (+6/+2/+9 %), tokens/window ~3.2 both, warm 2.0–2.4 -> 2.0 s | adopted on IQ4_XS |
+| `SPEEDY_PREFILL_HELP=1` (not bit-identical; quality-gated) | warm 1.45–2.0 -> 1.42–1.45 s, decode 151–158 -> 153–164 | warm 2.05–2.08 -> 2.05–2.06 s, decode same | **adopted**  |
+| Helper `--remote-expert-opt` + `SPEEDY_DISJOINT_ADAPT=1` (instead of split) | prefill = single GPU (−40 % vs split), decode 149–166 vs 146–158 | decode 102–111 vs 117–136, prefill −50 % | rejected |
+| `SPEEDY_SPLIT_MTP_BATCH=1` | – | decode 60/120/200K 121–124/122–125/118–121 -> 128–134/126/130–131 (+6/+2/+9 %), tokens/window ~3.2 both, warm 2.0–2.4 -> 2.0 s | adopted on IQ4_XS |
 | `--pipeline-windows 2` | – | decode 121–132 vs 121–132 | no gain |
 | Peer tier (host route) | = GPU1 only | – | rejected |
 
-Decode timeline (IQ4_XS split, 120K, `STRATA_DECODE_TIMING=1`): ~25 ms/window, 3.1–3.4 tokens/window. About 11 ms of that is GPU-reach wait (the stages run in series) and about 1 ms is CPU experts, so decode is bound by the stages, not the CPU.
+Decode timeline (IQ4_XS split, 120K, `SPEEDY_DECODE_TIMING=1`): ~25 ms/window, 3.1–3.4 tokens/window. About 11 ms of that is GPU-reach wait (the stages run in series) and about 1 ms is CPU experts, so decode is bound by the stages, not the CPU.
 
 ## All quants, final presets (split vs GPU1 only, prefill 60/120/200K)
 - Q2_0: +53 / +69 / +73 %

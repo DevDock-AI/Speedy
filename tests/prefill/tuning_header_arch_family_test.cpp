@@ -16,7 +16,7 @@
 
 namespace fs = std::filesystem;
 
-using strata::prefill::hipblaslt::TuningTable;
+using speedy::prefill::hipblaslt::TuningTable;
 
 namespace {
 
@@ -27,7 +27,7 @@ struct TempDir {
     fs::path path;
     TempDir() {
         path = fs::temp_directory_path() /
-               ("strata-tuning-header-" +
+               ("speedy-tuning-header-" +
                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(path);
     }

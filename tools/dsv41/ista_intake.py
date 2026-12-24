@@ -181,7 +181,7 @@ def tensor_names(setdir: pathlib.Path) -> list[str]:
 
 
 def pack_info(pack: pathlib.Path) -> str:
-    r = run(["bash", "-lc", ". /data/dsv41-port/env.sh; cd /data/dsv41-port && ./build/strata-dsv41 --pack-info --pack %s"
+    r = run(["bash", "-lc", ". /data/dsv41-port/env.sh; cd /data/dsv41-port && ./build/speedy-dsv41 --pack-info --pack %s"
              % pack])
     return (r.stdout or "") + (r.stderr or "")
 
@@ -199,7 +199,7 @@ def speed_smoke(pack: pathlib.Path, tag: str) -> list[str]:
     ids = (PORT / "prompts/sa_code.ids").read_text()[:300]
     for prompt, name in ((ids, "code"),):
         for dspark in ("off", "on"):
-            cmd = ("cd /data/dsv41-port && . ./env.sh && ./build/strata-dsv41 --pack %s --tp 1 --threads off --gpus 0 "
+            cmd = ("cd /data/dsv41-port && . ./env.sh && ./build/speedy-dsv41 --pack %s --tp 1 --threads off --gpus 0 "
                    "--max-context 2048 --vision off --dspark %s --expert-profile none --ids '%s' --n 32"
                    % (pack, dspark, prompt))
             t0 = time.time()

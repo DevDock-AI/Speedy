@@ -1,9 +1,9 @@
-// engine/src/inkling2/cuda/ink_cmp_screen_i8.cuh - opt-in sm_80 int8 vocabulary screen of DFlash 2 (STRATA_INK_CMP)
+// engine/src/inkling2/cuda/ink_cmp_screen_i8.cuh - opt-in sm_80 int8 vocabulary screen of DFlash 2 (SPEEDY_INK_CMP)
 //
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// STRATA_INK_CMP: int8 vocabulary screen of DFlash 2: C[r*vt+v] = sum_k W[v][k]*H[r][k], exact int32.
+// SPEEDY_INK_CMP: int8 vocabulary screen of DFlash 2: C[r*vt+v] = sum_k W[v][k]*H[r][k], exact int32.
 // Replaces cublasGemmEx(CUDA_R_8I), which reaches ~330 GB/s on a CMP 170HX (sm_80) at these shapes.
 // One warp = 16 vocabulary rows, mma.m16n8k32.s8; K permuted the same way for A and B
 // (each lane reads 16 contiguous bytes per row -> 64 contiguous bytes per row and per 64-wide K block).
@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <cuda_runtime.h>
 
-namespace strata::ink::cmpscr {
+namespace speedy::ink::cmpscr {
 
 __device__ __forceinline__ uint4 ldg_stream(const void* p) {
     uint4 r;
@@ -26,7 +26,7 @@ __device__ __forceinline__ void mma_s8(int (&c)[4], uint32_t a0, uint32_t a1, ui
 // KS warps share K for the same 16 rows; reduction in shared memory. CTA = 4 row groups x KS K slices.
 template <int NTN, int KS, int UN>
 __global__ void __launch_bounds__(32 * 4 * KS) k_screen_i8_ks(const int8_t* __restrict__ W, const int8_t* __restrict__ H, int32_t* __restrict__ C, int vt, int R, int K) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     __shared__ int red[4][KS][NTN * 4][32];
@@ -69,4 +69,4 @@ __global__ void __launch_bounds__(32 * 4 * KS) k_screen_i8_ks(const int8_t* __re
     }
 #endif
 }
-}  // namespace strata::ink::cmpscr
+}  // namespace speedy::ink::cmpscr

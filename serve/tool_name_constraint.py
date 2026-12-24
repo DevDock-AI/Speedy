@@ -8,7 +8,7 @@ tokens after a name opener are masked so only a declared name can follow.
 
 The engine streams token ids and has no detokenizer, so this module turns the declared names
 and the model's structural markers into ids.  The wire format (see
-`engine/include/strata/core/tool_name_constraint.hpp`) is:
+`engine/include/speedy/core/tool_name_constraint.hpp`) is:
 
     v2|<initial>|<think_open>|<think_close>|<call_open>|<call_close>|#<trigger>|<tail>|...[|#<trigger>|<tail>|...]
 
@@ -125,3 +125,10 @@ def build(tok, declared_names, thinking: bool) -> str | None:
              ",".join(map(str, call_open)),
              ",".join(map(str, call_close))]
     return "|".join(parts + groups)
+
+
+def for_pass(record: str, reasoning: bool) -> str:
+    """The record for a pass that goes on with a reply: whether the thinking is still open there.  Without it a reply
+    whose thinking the server closed itself (budget reached) had no name mask: the engine never sees that </think>."""
+    parts = record.split("|", 2)
+    return "|".join([parts[0], "1" if reasoning else "0", parts[2]]) if len(parts) == 3 else record

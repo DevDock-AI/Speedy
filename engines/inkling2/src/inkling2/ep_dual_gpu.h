@@ -1,5 +1,5 @@
 // engine/src/inkling2/ep_dual_gpu.h - Dual-GPU Expert Parallelism (--gpus 2 / --ep-split / IK2_EP_SPLIT)
-// + Unified Single-GPU / Hybrid Doorbell CUDA Backend for strata-inkling.
+// + Unified Single-GPU / Hybrid Doorbell CUDA Backend for speedy-inkling.
 //
 // MIT License
 // Copyright (c) 2026 Peasant Smith, OscarSheng, alesha-pro, cobra91 and the Project Maya contributors

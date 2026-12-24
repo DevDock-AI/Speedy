@@ -1,7 +1,7 @@
 """Starting and serving never acquire anything.
 
 The owner's rule: a user must never download random packages from the internet while starting or serving. Everything
-that installs, downloads or compiles lives behind an explicit command (SETUP, UPDATE, `strata install`). Three layers
+that installs, downloads or compiles lives behind an explicit command (SETUP, UPDATE, `speedy install`). Three layers
 are checked here:
 
 * the import graph of the start/serve entry points does not reach installer code;
@@ -25,8 +25,8 @@ from pathlib import Path
 from unittest import mock
 
 import setup
-from strata_cli import cli
-from strata_control import acquisition
+from speedy_cli import cli
+from speedy_control import acquisition
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[2]
 INSTALLER_MODULES = {"setup", "pip", "ensurepip", "venv", "huggingface_hub", "modelscope", "metal.setup_mac",
                      "sycl.setup_intel"}
 #: Files that may be loaded on the start/serve side besides the control, cli and serve packages.
-ALLOWED_TOOLS = {"tools.strata_tokenizer", "tools.gguf_reader"}   # read-only: a tokenizer and a GGUF header reader
+ALLOWED_TOOLS = {"tools.speedy_tokenizer", "tools.gguf_reader"}   # read-only: a tokenizer and a GGUF header reader
 
 #: argv words that mean "acquire": a subprocess whose literal argv contains one of these is an installer.
 INSTALL_WORDS = {"pip", "pip3", "git", "cmake", "ninja", "npm", "npx", "pnpm", "yarn", "winget", "apt-get", "apt",
@@ -44,19 +44,19 @@ INSTALL_WORDS = {"pip", "pip3", "git", "cmake", "ninja", "npm", "npx", "pnpm", "
 NETWORK_ALLOWED = {
     ("serve/server.py", "urlopen"): "an image_url a client sends in a chat request is fetched at request time",
     ("serve/mcp.py", "urlopen"): "the MCP servers the user configured, at request time",
-    ("strata_control/tune_api.py", "urlopen"): "the loopback engine/server of a tuning job the user started",
-    ("strata_control/tune_session.py", "urlopen"): "the loopback engine (127.0.0.1) the auto-tuner a user started measures",
-    ("strata_control/loopback.py", "urlopen"): "the one opener for this computer's own servers (no proxy); any other address is passed on unchanged",
-    ("strata_control/components.py", "urlopen"): "the component fetcher: only `strata install`/UPDATE call it",
-    ("strata_control/dsv41_engine.py", "urlopen"): "the DeepSeek engine's one 10-second 'is the feed reachable' check, called only by strata launch and "
+    ("speedy_control/tune_api.py", "urlopen"): "the loopback engine/server of a tuning job the user started",
+    ("speedy_control/tune_session.py", "urlopen"): "the loopback engine (127.0.0.1) the auto-tuner a user started measures",
+    ("speedy_control/loopback.py", "urlopen"): "the one opener for this computer's own servers (no proxy); any other address is passed on unchanged",
+    ("speedy_control/components.py", "urlopen"): "the component fetcher: only `speedy install`/UPDATE call it",
+    ("speedy_control/dsv41_engine.py", "urlopen"): "the DeepSeek engine's one 10-second 'is the feed reachable' check, called only by speedy launch and "
                                                   "setup (test_the_deepseek_engine_check_is_reached_only_from_launch_and_setup); never while serving",
 }
 #: Modules that import the installer on purpose, with the explicit command that reaches them.
 INSTALLER_IMPORT_ALLOWED = {
-    "strata_control/calibration.py": "`strata engine calibrate`: an explicit tuning command, imports setup lazily",
+    "speedy_control/calibration.py": "`speedy engine calibrate`: an explicit tuning command, imports setup lazily",
 }
 
-SERVING_DIRS = ("serve", "strata_cli", "strata_control")
+SERVING_DIRS = ("serve", "speedy_cli", "speedy_control")
 #: files in those folders that are commands a person runs on purpose, never imported by the server
 EXPLICIT_COMMANDS = {
     "serve/update.py": "speedy-update: moves the install to a new release when the user runs it (git, cmake, the release zip)",
@@ -69,7 +69,7 @@ def _sources():
             if p.name.startswith("test_") or p.name == "__init__.py" or p.relative_to(ROOT).as_posix() in EXPLICIT_COMMANDS:
                 continue
             yield p
-    yield ROOT / "strata.py"
+    yield ROOT / "speedy.py"
 
 
 class ImportGraphTests(unittest.TestCase):
@@ -77,9 +77,9 @@ class ImportGraphTests(unittest.TestCase):
         script = (
             "import sys, os, json\n"
             "sys.path.insert(0, os.getcwd())\n"
-            "import strata_cli.cli as c\n"
+            "import speedy_cli.cli as c\n"
             "import serve.server\n"
-            "from strata_control import runtime\n"
+            "from speedy_control import runtime\n"
             "c.parser()\n"
             "root = os.getcwd()\n"
             "mods = {n: os.path.relpath(m.__file__, root).replace(os.sep, '/') for n, m in list(sys.modules.items())\n"
@@ -92,10 +92,10 @@ class ImportGraphTests(unittest.TestCase):
         self.assertEqual(sorted(loaded & INSTALLER_MODULES), [])
         for name, rel in got["mods"].items():
             top = rel.split("/")[0]
-            self.assertIn(top, ("serve", "strata_cli", "strata_control"),
+            self.assertIn(top, ("serve", "speedy_cli", "speedy_control"),
                           f"{name} ({rel}) is loaded by starting/serving but is not part of it")
-        self.assertNotIn("strata_control.calibration", got["mods"])
-        self.assertNotIn("strata_control.components", got["mods"])
+        self.assertNotIn("speedy_control.calibration", got["mods"])
+        self.assertNotIn("speedy_control.components", got["mods"])
 
     def test_static_imports_of_the_installer_are_explicit_commands_only(self):
         found = {}
@@ -116,7 +116,7 @@ class ImportGraphTests(unittest.TestCase):
             self.assertIn(rel, INSTALLER_IMPORT_ALLOWED, f"{rel} imports installer code: {found[rel]}")
 
     def test_the_deepseek_engine_check_is_reached_only_from_launch_and_setup(self):
-        """strata_control/dsv41_engine.py (the engine's self-upgrade, 0.2.4.2) reaches the network; serving must never import it."""
+        """speedy_control/dsv41_engine.py (the engine's self-upgrade, 0.2.4.2) reaches the network; serving must never import it."""
         importers = set()
         for d in SERVING_DIRS:
             for p in sorted((ROOT / d).glob("*.py")):
@@ -127,13 +127,13 @@ class ImportGraphTests(unittest.TestCase):
                     names = [a.name for a in node.names] if isinstance(node, ast.Import) else                         [node.module] + [f"{node.module}.{a.name}" for a in node.names] if isinstance(node, ast.ImportFrom) and node.module else []
                     if any(n.endswith("dsv41_engine") for n in names):
                         importers.add(p.relative_to(ROOT).as_posix())
-        importers.update(p.relative_to(ROOT).as_posix() for p in (ROOT / "strata_cli" / "launch").glob("*.py")
+        importers.update(p.relative_to(ROOT).as_posix() for p in (ROOT / "speedy_cli" / "launch").glob("*.py")
                          if "dsv41_engine" in p.read_text(encoding="utf-8") and not p.name.startswith("test_"))
-        importers.discard("strata_cli/launch/runner.py")
+        importers.discard("speedy_cli/launch/runner.py")
         if "dsv41_engine" in (ROOT / "setup.py").read_text(encoding="utf-8"):
             importers.add("setup.py")
         importers.discard("setup.py")
-        self.assertEqual(sorted(importers), [], "only strata_cli/launch/runner.py and setup.py may use the DeepSeek engine check")
+        self.assertEqual(sorted(importers), [], "only speedy_cli/launch/runner.py and setup.py may use the DeepSeek engine check")
 
     def test_the_explicit_commands_are_never_imported_by_serving_code(self):
         for cmd in EXPLICIT_COMMANDS:
@@ -200,7 +200,7 @@ class StartNeverAcquiresTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name) / "Strata"
+        self.root = Path(self.tmp.name) / "Speedy"
         self.root.mkdir()
         self.data = Path(self.tmp.name) / "Strata-data"
         (self.data / "models").mkdir(parents=True)
@@ -209,7 +209,7 @@ class StartNeverAcquiresTests(unittest.TestCase):
         eng = self.root / "engine"
         eng.mkdir()
         (eng / setup.EXE).write_bytes(b"engine")
-        # an engine older than this Strata expects: a start used to download the new one
+        # an engine older than this Speedy expects: a start used to download the new one
         (eng / "BUILD.json").write_text(json.dumps({"version": "0.1.1", "source": "prebuilt", "backend": "cuda",
                                                     "archs": [86]}))
         self.cfg = self.root / "strata-q2_0.json"
@@ -261,7 +261,7 @@ class StartNeverAcquiresTests(unittest.TestCase):
         self.assertEqual(len(started), 1, text)                        # the server was started
         self.assertIn("server.py", " ".join(started[0]))
         self.assertEqual(self.env_of_start, "1")                         # the server is told, too
-        self.assertIn("is older than this Strata expects", text)
+        self.assertIn("is older than this Speedy expects", text)
         self.assertTrue("UPDATE" in text or "update.sh" in text, text)     # UPDATE.bat on Windows, ./update.sh elsewhere
 
     def test_a_start_moves_copies_and_creates_nothing(self):
@@ -304,7 +304,7 @@ class StartNeverAcquiresTests(unittest.TestCase):
             lambda: setup._urlopen(urllib.request.Request("https://example.invalid/")),
             lambda: setup.reachable("https://example.invalid/"),
             lambda: setup.get_prebuilt("https://example.invalid/", {"arch": "86"}, "none"),
-            lambda: setup.cmake_build(self.root, self.root / "b", "strata", [], None, ""),
+            lambda: setup.cmake_build(self.root, self.root / "b", "speedy", [], None, ""),
             lambda: setup.pip_cuda_libs(13),
         ]
         with mock.patch.object(urllib.request, "urlopen", rec.urlopen), \
@@ -340,13 +340,13 @@ class CliServeIsOfflineTests(unittest.TestCase):
             gguf.write_bytes(b"GGUF")
             tok = Path(d) / "t.json"
             tok.write_text("{}")
-            exe = Path(d) / "strata.exe"
+            exe = Path(d) / "speedy.exe"
             exe.write_bytes(b"x")
             cfg.write_text(json.dumps({"exe": str(exe), "args": ["--native", str(gguf)], "tokenizer": str(tok)}))
             out = io.StringIO()
             with mock.patch.object(urllib.request, "urlopen", rec.urlopen), \
                     mock.patch.object(subprocess, "run", rec.program), mock.patch.object(subprocess, "Popen", rec.program), \
-                    mock.patch.dict(os.environ, {"STRATA_PROFILE_DIR": str(Path(d) / "profiles")}), \
+                    mock.patch.dict(os.environ, {"SPEEDY_PROFILE_DIR": str(Path(d) / "profiles")}), \
                     contextlib.redirect_stdout(out):
                 code = cli.main(["serve", "--profile", str(cfg), "--plan", "--output", "json"])
         self.assertEqual(code, 0, out.getvalue())
@@ -359,12 +359,12 @@ class CliServeIsOfflineTests(unittest.TestCase):
             return stem in probes or (stem in ("powershell", "pwsh") and any("Get-CimInstance" in a for a in argv))
         self.assertEqual(rec.network, [])
         self.assertEqual([a for a in rec.programs if not read_only(a)], [])
-        self.assertNotIn("setup", sys.modules.get("strata_cli.cli").__dict__.get("__name__", ""))
+        self.assertNotIn("setup", sys.modules.get("speedy_cli.cli").__dict__.get("__name__", ""))
 
-    def test_strata_install_without_the_installer_is_a_typed_error(self):
+    def test_speedy_install_without_the_installer_is_a_typed_error(self):
         err = io.StringIO()
         with tempfile.TemporaryDirectory() as d, \
-                mock.patch.dict(os.environ, {"STRATA_INSTALL_DIR": d}), \
+                mock.patch.dict(os.environ, {"SPEEDY_INSTALL_DIR": d}), \
                 mock.patch.object(cli, "ROOT", Path(d)), contextlib.redirect_stderr(err):
             code = cli.main(["install"])
         self.assertEqual(code, 5)

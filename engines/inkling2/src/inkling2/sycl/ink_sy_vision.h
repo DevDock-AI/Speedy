@@ -1,4 +1,4 @@
-// ink_sy_vision.h - Native Intel Arc SYCL SG16 23-Layer BF16 ViT for Inkling-2-Mini-Vision.strata
+// ink_sy_vision.h - Native Intel Arc SYCL SG16 23-Layer BF16 ViT for Inkling-2-Mini-Vision.speedy
 // CRITICAL BATTLEMAGE B70 RULE: Strictly INK_REQD_SG16 (zero SG8!).
 // 100% MIT clean-room implementation.
 #pragma once
@@ -53,12 +53,12 @@ struct InkSyVision {
         if (!fp) { err = "cannot open vision shard: " + path; return false; }
         uint8_t frame[4096];
         if (std::fread(frame, 1, 4096, fp) != 4096) { std::fclose(fp); err = "short read vision header"; return false; }
-        strata::artifact::StrataHeader shdr;  // either header layout (4 KiB or 16 KiB aligned): strata_layout.hpp
-        if (!strata::artifact::strata_parse_header_frame(frame, 4096, strata::artifact::strata_file_size(fp), shdr, err)) {
+        speedy::artifact::SpeedyHeader shdr;  // either header layout (4 KiB or 16 KiB aligned): speedy_layout.hpp
+        if (!speedy::artifact::speedy_parse_header_frame(frame, 4096, speedy::artifact::speedy_file_size(fp), shdr, err)) {
             std::fclose(fp);
             return false;
         }
-        const strata::artifact::StrataSectionEntry* secs = shdr.sections;
+        const speedy::artifact::SpeedySectionEntry* secs = shdr.sections;
 
         std::string mjson;
         if (!read_section0_zstd(fp, secs[0].file_offset, secs[0].byte_length, mjson, err)) { std::fclose(fp); return false; }

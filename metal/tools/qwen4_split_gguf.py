@@ -1,8 +1,8 @@
-# From Strata (github.com/Niko1221/Strata, MIT), terminal/tools/qwen4_split_gguf.py at 7db5058; only the gguf import changed.
+# From Speedy (github.com/Niko1221/Strata, MIT), terminal/tools/qwen4_split_gguf.py at 7db5058; only the gguf import changed.
 """tools/qwen4_split_gguf.py - a trunk-view GGUF for Qwen4-35B-A3B, from the published Unsloth file.
 
 The published file is llama.cpp's layout: `block_count` 41 (40 trunk layers + the in-file MTP block `blk.40`) and
-merged tensors (`attn_qkv_gate`, `ssm_beta_alpha`, `hc_*_down_inject`).  Strata's qwen4exp layout wants the trunk
+merged tensors (`attn_qkv_gate`, `ssm_beta_alpha`, `hc_*_down_inject`).  Speedy's qwen4exp layout wants the trunk
 alone, with those tensors apart.  This tool writes one GGUF that is exactly that:
 
   * `qwen4exp.block_count` = trunk (block_count - nextn_predict_layers), and `nextn_predict_layers` is dropped;
@@ -44,9 +44,9 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-# gguf-py from STRATA_GGUF_PY (the llama.cpp checkout setup fetches), as metal/tools/qwen4_mtp_metal.py
-if os.environ.get("STRATA_GGUF_PY"):
-    sys.path.insert(0, os.environ["STRATA_GGUF_PY"])
+# gguf-py from SPEEDY_GGUF_PY (the llama.cpp checkout setup fetches), as metal/tools/qwen4_mtp_metal.py
+if os.environ.get("SPEEDY_GGUF_PY"):
+    sys.path.insert(0, os.environ["SPEEDY_GGUF_PY"])
 import gguf  # noqa: E402
 
 

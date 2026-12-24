@@ -99,7 +99,7 @@ class Sha256(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.f = Path(self.tmp.name) / "x-00002-of-00004.gguf"
-        self.f.write_bytes(b"strata" * 1000)
+        self.f.write_bytes(b"speedy" * 1000)
         self.sha = hashlib.sha256(self.f.read_bytes()).hexdigest()
 
     def tearDown(self):
@@ -585,8 +585,8 @@ class IQ4XS(Base):
         self.assertEqual(code, 1, out)
         self.assertNotIn("[ok] RAM", out)
         self.assertIn("[!]  RAM: 16 GB (less than", out)
-        self.assertIn("This PC cannot run Strata yet", out)
-        self.assertNotIn("This PC can run Strata", out)
+        self.assertIn("This PC cannot run Speedy yet", out)
+        self.assertNotIn("This PC can run Speedy", out)
 
     def test_engine_0138(self):
         code, out, cfg = self.main(["--context", "8192"], version="0.1.37", m=X)
@@ -679,7 +679,7 @@ class LayerSplit(unittest.TestCase):
     def start(self, ram, gpu=(0, 1), offered=None):
         from test_setup_risk import run
         with tempfile.TemporaryDirectory() as d:
-            exe = Path(d) / "strata.exe"
+            exe = Path(d) / "speedy.exe"
             exe.write_bytes(b"")
             p = Path(d) / "strata-unsloth-ud-q4_k_xl.json"
             before = {"exe": str(exe), "args": ["--pack", "p", "--resident-budget-gib", "40", "--kv", "int8"],

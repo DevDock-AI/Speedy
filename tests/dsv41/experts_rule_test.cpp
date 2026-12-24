@@ -1,15 +1,15 @@
-// Strata. The experts-per-word rule of the DeepSeek V4.1 engine (src/dsv41/ds4_experts_rule.hpp): 5 on a card with 16 GiB or less, 6
+// Speedy. The experts-per-word rule of the DeepSeek V4.1 engine (src/dsv41/ds4_experts_rule.hpp): 5 on a card with 16 GiB or less, 6
 // elsewhere, --experts overrides, DS4_TOPK over both.  No GPU needed.
 #include "ds4_experts_rule.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 
-using strata::ds4::experts_per_word;
-using strata::ds4::experts_test_override;
-using strata::ds4::copy_all_fits;
-using strata::ds4::attn_slab_rows;
-using strata::ds4::staging_ring_mb;
+using speedy::ds4::experts_per_word;
+using speedy::ds4::experts_test_override;
+using speedy::ds4::copy_all_fits;
+using speedy::ds4::attn_slab_rows;
+using speedy::ds4::staging_ring_mb;
 
 static int fails = 0;
 #define CHECK_EQ(a, b)                                                                              \
@@ -150,9 +150,9 @@ int main() {
         CHECK_EQ(staging_ring_mb(0.06, 10 * GB, 1, false, false), 640);
         CHECK_EQ(staging_ring_mb(0.30, 12 * GB, 1, true, false), 768);
     }
-    // prompt chunk: prefill_chunk_default(own_default, gpu_share, gguf_copy, file_experts, hip, min_vram, big=8192, multi_tp=false).  What `strata launch` runs on one card
+    // prompt chunk: prefill_chunk_default(own_default, gpu_share, gguf_copy, file_experts, hip, min_vram, big=8192, multi_tp=false).  What `speedy launch` runs on one card
     // passes neither --tp nor --threads, but the engine's default tp is 2, so own_default is false there; a launch with several cards passes --tp 1.
-    using strata::ds4::prefill_chunk_default;
+    using speedy::ds4::prefill_chunk_default;
     // RTX 5070 / RTX 3060 (12 GB), launch default: experts in place on a card under 16 GiB -> 4096 (their logs said 8192 before this rule)
     CHECK_EQ(prefill_chunk_default(false, 0.06, false, true, false, 12227ull << 20), 4096);
     CHECK_EQ(prefill_chunk_default(false, 0.06, false, true, false, 12 * GiB), 4096);
@@ -218,7 +218,7 @@ int main() {
     // ---- DS4_DEFAULTS=026: every rule gives v0.2.6's answer (the last argument v026 = true); an explicit variable / flag still wins; the six old
     // DS4_*=0 switches keep working with v026 = false
     {
-        using namespace strata::ds4;
+        using namespace speedy::ds4;
         const double GB = 1e9;
         CHECK_EQ(is_026_token("026"), 1);
         CHECK_EQ(is_026_token("0.2.6"), 1);
@@ -243,7 +243,7 @@ int main() {
         CHECK_EQ(attn_slab_base_mb(true, 0, false), 32);
         CHECK_EQ(attn_slab_base_mb(false, 0, false), 8);
         CHECK_EQ(attn_slab_base_mb(false, 0, true), 8);
-        CHECK_EQ(attn_slab_base_mb(true, 16, true), 16);                   // STRATA_DS4_A_MB wins
+        CHECK_EQ(attn_slab_base_mb(true, 16, true), 16);                   // SPEEDY_DS4_A_MB wins
         CHECK_EQ(attn_slab_rows(-1, 8192, 256, 1e18, 377000.0, 1.0, true), 256);      // spare room: the 0.2.6 slab
         CHECK_EQ(attn_slab_rows(-1, 1024, 256, -5.0e9, 377000.0, 0.77, true), 256);   // the 4 x R9700 whole-chunk slab: off
         CHECK_EQ(attn_slab_rows(1024, 1024, 256, -5.0e9, 377000.0, 0.77, true), 1024);   // DS4_ATTN_SLAB=1024 wins
@@ -276,7 +276,7 @@ int main() {
         CHECK_EQ(fast_attn_default(-1, false, false), 0);
         CHECK_EQ(fast_attn_default(1, false, true), 1);
         CHECK_EQ(fast_attn_default(0, true, false), 0);                               // the old DS4_FAST_ATTN=0
-        // the drafter's cumulative cut: 0 again; STRATA_DS4_DSPARK_CUM wins
+        // the drafter's cumulative cut: 0 again; SPEEDY_DS4_DSPARK_CUM wins
         CHECK_EQ((int) (dspark_cum_value(false, 0.0f, true, true) * 100), 0);
         CHECK_EQ((int) (dspark_cum_value(false, 0.0f, true, false) * 100), 50);
         CHECK_EQ((int) (dspark_cum_value(false, 0.0f, false, false) * 100), 0);

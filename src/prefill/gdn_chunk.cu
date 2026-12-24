@@ -1,4 +1,4 @@
-// src/prefill/gdn_chunk.cu - see include/strata/prefill/gdn_chunk.hpp for the math and the contract.
+// src/prefill/gdn_chunk.cu - see include/speedy/prefill/gdn_chunk.hpp for the math and the contract.
 //
 // Three kernels, the same three stages as llama.cpp-v100's gdn-chunk-sm70 (cumsum / kkt / fwd), hand-written
 // plain CUDA - FP32 throughout, no FP16 staging and no tensor cores yet (the TileLang m8n8k4 output of the
@@ -9,9 +9,9 @@
 // Per CTA: one (v head, 32-column slice) of the state, all chunks in order (the state slice lives in
 // registers - the chunk-serial scan of the reference's fwd kernel).  The per-chunk 64x64 matrices A and P are
 // computed once per (chunk, head) by the kkt kernel and read by the four column slices.
-#include "strata/prefill/gdn_chunk.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/prefill/gdn_chunk_layout.hpp"
+#include "speedy/prefill/gdn_chunk.hpp"
+#include "speedy/core/emulate.hpp"
+#include "speedy/prefill/gdn_chunk_layout.hpp"
 
 #include <cuda_runtime.h>
 #if !defined(__HIPCC__)
@@ -26,13 +26,13 @@
 #include <cstring>
 #include <vector>
 
-namespace strata::prefill {
+namespace speedy::prefill {
 namespace {
 
 constexpr int S = 128, HK = 16, HV = 48, C = 10240;  // the geometry of src/prefill/kernels.cu
 constexpr int CH = 64;                               // tokens per chunk (the reference's chunk)
-constexpr int KKT_SMEM_PADDED_BYTES = (int) strata::prefill::gdn_kkt_smem_bytes(S, strata::prefill::GdnKktLayout::Padded);
-constexpr int KKT_SMEM_SWIZZLED_BYTES = (int) strata::prefill::gdn_kkt_smem_bytes(S, strata::prefill::GdnKktLayout::Swizzled);
+constexpr int KKT_SMEM_PADDED_BYTES = (int) speedy::prefill::gdn_kkt_smem_bytes(S, speedy::prefill::GdnKktLayout::Padded);
+constexpr int KKT_SMEM_SWIZZLED_BYTES = (int) speedy::prefill::gdn_kkt_smem_bytes(S, speedy::prefill::GdnKktLayout::Swizzled);
 constexpr int NS = 32;                               // value columns per fwd CTA
 constexpr int NSE = S / NS;                          // 4 slices per head
 constexpr int SEG = 32;                              // chunks per pipeline segment (sizes the workspace)
@@ -85,10 +85,10 @@ __global__ void __launch_bounds__(128) gdn_chunk_kkt_kernel(float* __restrict__ 
     // rows).  Turing (sm_75) cannot take the padded tiles - 66,048 B, 512 B past its 64 KiB opt-in limit - so it
     // keeps S columns and XOR-permutes them by row instead; every other target keeps the padded layout.
     constexpr int SP = S + (SWIZZLED ? 0 : 1);
-    constexpr strata::prefill::GdnKktLayout KKT_LAYOUT = SWIZZLED ? strata::prefill::GdnKktLayout::Swizzled
-                                                                   : strata::prefill::GdnKktLayout::Padded;
+    constexpr speedy::prefill::GdnKktLayout KKT_LAYOUT = SWIZZLED ? speedy::prefill::GdnKktLayout::Swizzled
+                                                                   : speedy::prefill::GdnKktLayout::Padded;
     static_assert(S % 32 == 0, "KKT swizzle requires a whole number of 32-bank rows");
-#define KKT_AT(row, col) strata::prefill::gdn_kkt_index<KKT_LAYOUT>(row, col, S)
+#define KKT_AT(row, col) speedy::prefill::gdn_kkt_index<KKT_LAYOUT>(row, col, S)
     extern __shared__ float sh[];
     float* ks = sh;
     float* qs = sh + CH * SP;
@@ -518,7 +518,7 @@ int gdn_chunk_cc_of(int dev) {
             cudaGetLastError();
             return 0;
         }
-        cc[dev] = strata::cc_major_of(p.major) * 10 + strata::cc_minor_of(p.minor);   // STRATA_EMULATE_CC answers here too
+        cc[dev] = speedy::cc_major_of(p.major) * 10 + speedy::cc_minor_of(p.minor);   // SPEEDY_EMULATE_CC answers here too
     }
     return cc[dev];
 }
@@ -535,7 +535,7 @@ int gdn_chunk_cc() {
 }  // namespace
 
 bool gdn_chunk_available() {
-#if defined(__HIPCC__) || !defined(STRATA_EXPERIMENTAL_SM60)
+#if defined(__HIPCC__) || !defined(SPEEDY_EXPERIMENTAL_SM60)
     return false;  // the chunked path is compiled and dispatched only in the Volta experimental build
 #else
     return gdn_chunk_cc() == 70;
@@ -553,10 +553,10 @@ void gdn_chunk_recurrence(float* state, const float* h, const float* gate, const
     const int64_t T64 = T - T % CH;
     if (T64 <= 0) return;
     cudaStream_t cs = (cudaStream_t) stream;
-    // the wmma path is the default; STRATA_GDN_CHUNK=2 selects the FP32-only FMA scan (the parity test's
+    // the wmma path is the default; SPEEDY_GDN_CHUNK=2 selects the FP32-only FMA scan (the parity test's
     // oracle - same math, no FP16 staging) and anything below sm_70 has no wmma to use.  Read per call (the
     // tests flip it between launches).
-    const char* forced_v = std::getenv("STRATA_GDN_CHUNK");
+    const char* forced_v = std::getenv("SPEEDY_GDN_CHUNK");
     const int forced = forced_v && *forced_v ? std::atoi(forced_v) : -1;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) {
@@ -566,7 +566,7 @@ void gdn_chunk_recurrence(float* state, const float* h, const float* gate, const
 #if !defined(__HIPCC__)
     const int cc = gdn_chunk_cc_of(dev);
     const bool wmma_ok = cc == 70;
-    const bool kkt_swizzled = strata::prefill::gdn_kkt_cuda_layout(cc) == strata::prefill::GdnKktLayout::Swizzled;
+    const bool kkt_swizzled = speedy::prefill::gdn_kkt_cuda_layout(cc) == speedy::prefill::GdnKktLayout::Swizzled;
 #else
     const bool wmma_ok = false;
     const bool kkt_swizzled = false;   // HIP keeps its layout here
@@ -599,8 +599,8 @@ void gdn_chunk_recurrence(float* state, const float* h, const float* gate, const
     Ws& w = ws();
     const size_t chunks_total = (size_t) (T64 / CH);
     w.ensure(chunks_total < SEG ? (chunks_total ? chunks_total : 1) : SEG);
-    // STRATA_GDN_CHUNK_PROF=1: per-stage milliseconds over the whole call (a dev tool, not a hot path)
-    static const bool prof = std::getenv("STRATA_GDN_CHUNK_PROF") != nullptr;
+    // SPEEDY_GDN_CHUNK_PROF=1: per-stage milliseconds over the whole call (a dev tool, not a hot path)
+    static const bool prof = std::getenv("SPEEDY_GDN_CHUNK_PROF") != nullptr;
     cudaEvent_t pe0{}, pe1{};
     float ms[3] = {0, 0, 0};
     if (prof) cudaEventCreate(&pe0), cudaEventCreate(&pe1);
@@ -709,4 +709,4 @@ done:
     return rc;
 }
 
-}  // namespace strata::prefill
+}  // namespace speedy::prefill

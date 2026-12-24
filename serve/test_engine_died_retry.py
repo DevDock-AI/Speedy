@@ -1,4 +1,4 @@
-"""serve/test_engine_died_retry.py - STRATA_ENGINE_DIED_RETRY=1: an engine death before the answer runs the request again.
+"""serve/test_engine_died_retry.py - SPEEDY_ENGINE_DIED_RETRY=1: an engine death before the answer runs the request again.
 
     python -m unittest serve.test_engine_died_retry -v
 """
@@ -50,7 +50,7 @@ class Retry(unittest.TestCase):
             return r.status, r.read().decode()
 
     def test_on_one_death_is_retried(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_ENGINE_DIED_RETRY": "1"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_ENGINE_DIED_RETRY": "1"}):
             for path in ("/v1/chat/completions", "/v1/messages"):
                 with self.subTest(path=path):
                     base = self.start(1)
@@ -59,12 +59,12 @@ class Retry(unittest.TestCase):
                     self.assertEqual(self.engine.calls, 2)
 
     def test_on_two_deaths_still_503(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_ENGINE_DIED_RETRY": "1"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_ENGINE_DIED_RETRY": "1"}):
             code, _ = self.post(self.start(2))
             self.assertEqual(code, 503)
 
     def test_off_is_503(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_ENGINE_DIED_RETRY": "0"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_ENGINE_DIED_RETRY": "0"}):
             code, _ = self.post(self.start(1))
             self.assertEqual(code, 503)
             self.assertEqual(self.engine.calls, 1)

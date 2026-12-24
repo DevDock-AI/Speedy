@@ -1,4 +1,4 @@
-#include "strata/core/tool_name_constraint.hpp"
+#include "speedy/core/tool_name_constraint.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -21,12 +21,12 @@ static bool mask_allows(const std::vector<float>& m, const std::vector<int32_t>&
 // Drives the stateful constraint one token at a time (simulating the decode loop's committed
 // reply growing monotonically).
 struct Sim {
-    strata::core::ToolNameConstraint c;
+    speedy::core::ToolNameConstraint c;
     std::vector<int32_t> reply;
     int vocab;
     Sim(const char* cfg, int v) : vocab(v) {
         std::string e;
-        if (!strata::core::parse_tool_name_constraint(cfg, v, c, e)) {
+        if (!speedy::core::parse_tool_name_constraint(cfg, v, c, e)) {
             std::fprintf(stderr, "tool_name_constraint parse: %s\n", e.c_str());
             std::exit(1);
         }
@@ -51,14 +51,14 @@ int main() {
     const char* CFG2 = "v2|0|2|3|4|5|#1|10,100|11,100|#6,7|10,102|11,102";
 
     // ---- parse: valid and malformed ----
-    strata::core::ToolNameConstraint c0;
+    speedy::core::ToolNameConstraint c0;
     std::string e0;
-    check(strata::core::parse_tool_name_constraint(CFG, 103, c0, e0));
+    check(speedy::core::parse_tool_name_constraint(CFG, 103, c0, e0));
     check(c0.valid() && c0.forms.size() == 1 && c0.forms[0].trigger == std::vector<int32_t>{1} && c0.max_seq == 2 &&
           c0.initial_reasoning);
-    check(strata::core::parse_tool_name_constraint("v2|0|||4|5|#1|10,100", 103, c0, e0));   // no reasoning block
+    check(speedy::core::parse_tool_name_constraint("v2|0|||4|5|#1|10,100", 103, c0, e0));   // no reasoning block
     check(c0.valid() && !c0.initial_reasoning && c0.think_open.empty() && c0.think_close.empty());
-    check(strata::core::parse_tool_name_constraint(CFG2, 103, c0, e0));
+    check(speedy::core::parse_tool_name_constraint(CFG2, 103, c0, e0));
     check(c0.forms.size() == 2 && c0.forms[1].trigger == (std::vector<int32_t>{6, 7}));
     for (const char* bad : {"", "v2|1|2|3|4|5", "v2|1|2|3|4|5|#1", "v2|1|2|3|4|5|#1|", "v2|2|2|3|4|5|#1|10",
                             "v2|1|2|3|4|5|10", "v2|1|2|3|4|5|#|10", "v2|1|2|3|4|5|#1|10,", "v2|1|2|3|4|5|#1|x",
@@ -66,11 +66,11 @@ int main() {
                             "v2|1|2|3|4|5|#1|#6|10", "v2|1|2|3|4|5|#1|10|#6",
                             "1|1|2|3|4|5|10,100",                       // the v1 format: refused, not misread
                             "v3|1|2|3|4|5|#1|10"}) {
-        strata::core::ToolNameConstraint cb;
+        speedy::core::ToolNameConstraint cb;
         std::string eb;
-        check(!strata::core::parse_tool_name_constraint(bad, 103, cb, eb));
+        check(!speedy::core::parse_tool_name_constraint(bad, 103, cb, eb));
     }
-    check(!strata::core::parse_tool_name_constraint(CFG, 0, c0, e0));   // invalid vocab
+    check(!speedy::core::parse_tool_name_constraint(CFG, 0, c0, e0));   // invalid vocab
 
     // ---- reasoning blocks the trigger ----
     {
@@ -156,9 +156,9 @@ int main() {
     // A multi-token verify window feeds its drafts through a COPY of the scan state, so each row's mask is the
     // mask that row actually needs (row t constrains the token after window[t] = the next draft).
     {
-        strata::core::ToolNameConstraint c;
+        speedy::core::ToolNameConstraint c;
         std::string e;
-        check(strata::core::parse_tool_name_constraint(CFG, 103, c, e));
+        check(speedy::core::parse_tool_name_constraint(CFG, 103, c, e));
         std::vector<int32_t> consumed;
         auto step = [&](std::initializer_list<int32_t> ts) {
             for (int32_t t : ts) consumed.push_back(t);
@@ -183,9 +183,9 @@ int main() {
     }
     {
         // The trigger's own mask constrains the FIRST name token across a multi-token window.
-        strata::core::ToolNameConstraint c;
+        speedy::core::ToolNameConstraint c;
         std::string e;
-        check(strata::core::parse_tool_name_constraint(CFG, 103, c, e));
+        check(speedy::core::parse_tool_name_constraint(CFG, 103, c, e));
         std::vector<int32_t> consumed;
         auto step = [&](std::initializer_list<int32_t> ts) {
             for (int32_t t : ts) consumed.push_back(t);
@@ -205,9 +205,9 @@ int main() {
     }
     {
         // A drafted <invoke name="NAME"> inside one window: each row gets the invoke form's mask.
-        strata::core::ToolNameConstraint c;
+        speedy::core::ToolNameConstraint c;
         std::string e;
-        check(strata::core::parse_tool_name_constraint(CFG2, 103, c, e));
+        check(speedy::core::parse_tool_name_constraint(CFG2, 103, c, e));
         std::vector<int32_t> consumed = {4};
         auto hm = c.update(consumed.data(), 0, 4, 103);             // head <tool_call>
         check(hm.empty());
@@ -223,9 +223,9 @@ int main() {
     // ---- a --batch slot: ids hold the prompt and the tokens its windows fed (never the head x), each window calls update() +
     // window_masks() over ids[from..) with its own state; a rejected draft leaves the state at what was kept ----
     {
-        strata::core::ToolNameConstraint c;
+        speedy::core::ToolNameConstraint c;
         std::string e;
-        check(strata::core::parse_tool_name_constraint("v2|0|2|3|4|5|#1|10,100|11,100|12,101", 103, c, e));   // thinking off
+        check(speedy::core::parse_tool_name_constraint("v2|0|2|3|4|5|#1|10,100|11,100|12,101", 103, c, e));   // thinking off
         std::vector<int32_t> ids = {50, 51};                        // the prompt (thinking off here: no <think> token), the reply starts at 2
         const int64_t from = 2;
         auto window = [&](std::vector<int32_t> w) {                 // w[0] = the slot's x, the rest its drafts
@@ -260,9 +260,9 @@ int main() {
     }
     {
         // a slot that reads its prompt first (ids shorter than from): nothing is fed, nothing is masked
-        strata::core::ToolNameConstraint c;
+        speedy::core::ToolNameConstraint c;
         std::string e;
-        check(strata::core::parse_tool_name_constraint(CFG, 103, c, e));
+        check(speedy::core::parse_tool_name_constraint(CFG, 103, c, e));
         std::vector<int32_t> ids = {50};
         const int64_t from = std::min<int64_t>(5, (int64_t) ids.size());   // as batch_tnc clamps it
         auto head = c.update(ids.data() + from, (int64_t) ids.size() - from, 4, 103);

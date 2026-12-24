@@ -1,9 +1,9 @@
 /**
- * Telling the person that Strata needs them or has finished (#3586, #3477). Both are opt-in and off by default.
+ * Telling the person that Speedy needs them or has finished (#3586, #3477). Both are opt-in and off by default.
  *
- * - A short sound when an answer or task that took a while is finished, or when Strata is in the background (public/strata-done-sound.wav,
- *   made for Strata from sine waves, no sample).
- * - A desktop notification when Manual mode waits for an approval and Strata is in the background. The desktop app shows it through its own
+ * - A short sound when an answer or task that took a while is finished, or when Speedy is in the background (public/speedy-done-sound.wav,
+ *   made for Speedy from sine waves, no sample).
+ * - A desktop notification when Manual mode waits for an approval and Speedy is in the background. The desktop app shows it through its own
  *   shell (the host passes it on, so it also works while the window is hidden in the tray); a browser uses the page's notifications.
  */
 import { api } from './client';
@@ -11,7 +11,7 @@ import { tr } from './i18n';
 
 /** An answer that came back faster than this does not chime while the person is looking at the window. */
 export const QUICK_MS = 8000;
-const SOUND_URL = '/strata-done-sound.wav';
+const SOUND_URL = '/speedy-done-sound.wav';
 const MIN_GAP_MS = 2000;
 let lastPlayed = 0;
 
@@ -48,7 +48,7 @@ export interface Notice { title: string; body: string }
 
 /** The sentence of the approval notification, in the person's language. */
 export function approvalNotice(tool: string): Notice {
-  return { title: tr('Strata needs your answer'), body: tr('The assistant wants to use {0}. Open Strata to approve or deny.', [tool || tr('a tool')]) };
+  return { title: tr('Speedy needs your answer'), body: tr('The assistant wants to use {0}. Open Speedy to approve or deny.', [tool || tr('a tool')]) };
 }
 
 /** Shows a notification through the desktop shell when there is one, else through the page. Returns whether something was shown. */
@@ -64,7 +64,7 @@ export async function showNotice(notice: Notice, deps: { post?: (body: Notice) =
 function pageNotification(notice: Notice): boolean {
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
-    new Notification(notice.title, { body: notice.body, tag: 'strata-approval' });
+    new Notification(notice.title, { body: notice.body, tag: 'speedy-approval' });
     return true;
   } catch {
     return false;

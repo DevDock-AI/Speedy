@@ -1,4 +1,4 @@
-// engine/src/inkling2/metal/ink_metal_backend.mm - InkBackend plugin for Apple Silicon Metal (strata-inkling)
+// engine/src/inkling2/metal/ink_metal_backend.mm - InkBackend plugin for Apple Silicon Metal (speedy-inkling)
 // MIT License - Copyright (c) 2026 Strata contributors
 #include "../ink_backend.h"
 #include "../ink_vision.h"
@@ -180,11 +180,11 @@ public:
 
     bool dspark_ready() const override { return runner_.use_dflash2 || runner_.use_dspark; }
 
-    // The one drafter rule, principle 2 (strata/core/ink_draft_rule.hpp): on a Mac that pages its model a draft step reads more pages, so from 2048 tokens on the step is plain.
+    // The one drafter rule, principle 2 (speedy/core/ink_draft_rule.hpp): on a Mac that pages its model a draft step reads more pages, so from 2048 tokens on the step is plain.
     bool draft_plain_now(int ctx_pos) const override {
         if (!runner_.use_dflash2) return false;
         if (ctx_pos >= ink_metal::kMetalDflash2CtxCut) return true;
-        return strata::core::ink_draft_plain_step(runner_.draft_hybrid, ctx_pos, runner_.draft_user_on);
+        return speedy::core::ink_draft_plain_step(runner_.draft_hybrid, ctx_pos, runner_.draft_user_on);
     }
 
     // A long prompt never feeds the drafter (its steps are plain from kMetalDflash2CtxCut tokens on, and the prompt-speed cost of the ingest is skipped).
@@ -216,17 +216,17 @@ public:
             return false;
         }
         kv_dtype_ = opts.kv_dtype;
-        strata::ink::df2_model_path() = model.path;
-        strata::ink::df2_parallel() = std::max(1, std::min(64, opts.parallel));
+        speedy::ink::df2_model_path() = model.path;
+        speedy::ink::df2_parallel() = std::max(1, std::min(64, opts.parallel));
 
         const char* force_mf = std::getenv("INK_METAL_FORCE_MODEL_FILE");
-        if (model.kind == ModelSourceKind::Strata && !(force_mf && force_mf[0] == '1')) {
+        if (model.kind == ModelSourceKind::Speedy && !(force_mf && force_mf[0] == '1')) {
             if (!mod_.load(cx_, model.path, err)) return false;
         } else {
             if (!mod_.load_from_model_file(cx_, model, err)) return false;
         }
         const int par = std::max(1, std::min(64, opts.parallel));
-        // Probe M5 Max config early to size batch_cap for chunk=8192 when STRATA_INK_M5MAX=1
+        // Probe M5 Max config early to size batch_cap for chunk=8192 when SPEEDY_INK_M5MAX=1
         const auto m5_pre = ink_metal::M5MaxCfg::detect(cx_);
         int want_chunk = opts.chunk;
         if (m5_pre.active) {
@@ -238,9 +238,9 @@ public:
         // DFlash 2 on Metal (kMetalDflash2Available): loaded only where it is validated, see the gate in ink_metal_runner.h (16 KiB-aligned SQ-20 pack, Apple M5 Max, not in the exact mode).
         // With the switch false the drafter is never loaded and plain decode is the tip's.
         const bool enable_draft = opts.enable_dspark &&
-                                  ((ink_metal::kMetalDflash2Available && strata::ink::df2_requested()) || ink2::dormant_dspark_allowed());
-        {   // asked for by name: --draft on, or STRATA_INK_DRAFTER=dflash2
-            const char* de = std::getenv("STRATA_INK_DRAFTER");
+                                  ((ink_metal::kMetalDflash2Available && speedy::ink::df2_requested()) || ink2::dormant_dspark_allowed());
+        {   // asked for by name: --draft on, or SPEEDY_INK_DRAFTER=dflash2
+            const char* de = std::getenv("SPEEDY_INK_DRAFTER");
             const std::string dl = de ? std::string(de) : std::string();
             runner_.draft_user_on = opts.draft_forced || dl == "dflash2" || dl == "DFLASH2" || dl == "df2";
             if (runner_.draft_user_on && !ink_metal::kMetalDflash2Available)

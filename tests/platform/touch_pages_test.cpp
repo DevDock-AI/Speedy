@@ -1,12 +1,12 @@
 // tests/platform/touch_pages_test.cpp - touch_pages_parallel reads every page once, any thread count, unaligned starts.
-#include "strata/platform/touch.hpp"
+#include "speedy/platform/touch.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
 static int fails = 0;
 static void check(bool ok, const char* what) { if (!ok) { std::printf("FAIL %s\n", what); ++fails; } }
 int main() {
-    using strata::platform::touch_pages_parallel;
+    using speedy::platform::touch_pages_parallel;
     std::vector<uint8_t> buf((200ull << 20) + 12345, 1);
     const uint8_t* p = buf.data();
     const uint64_t n = buf.size();

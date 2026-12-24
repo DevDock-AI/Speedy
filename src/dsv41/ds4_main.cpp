@@ -1,23 +1,23 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/ds4/ds4_main.cpp - maya-ds4: DeepSeek-V4.1-Flash on Maya.
 //
 //   maya-ds4 --pack <model>/maya-ds4 --ids 0,128803,... --n 16          greedy tokens after the ids
 //   maya-ds4 --pack ... --ids ... --dump-logits out.f32                every position's logits (the oracle's check)
 //   maya-ds4 --pack ... --serve                                       Maya's engine protocol on stdin / stdout
 //
-// --serve speaks what serve/server.py's StrataEngine expects: INFO lines, then `READY <context> stop`; per request
+// --serve speaks what serve/server.py's SpeedyEngine expects: INFO lines, then `READY <context> stop`; per request
 // `GEN <max_new> [key=value ...] <id,id,...>` answered by `T <id>` lines and `DONE <generated> <prompt> <prompt ms>
 // <decode ms> <stop|length|cancel> 0 0 <reused> 0 0`; `STOP` ends a request early, `QUIT` the engine.  A prompt that
 // continues the state (the conversation so far) reuses it; one that only shares the last prompt's start goes back to
 // that prompt's end; anything else starts over.  `GENI <max_new> [keys] <file> <ids>` carries the prompt's pictures
 // (the file: see read_pics); the state is shared only where the same picture sits at the same place.  With
-// STRATA_DS4_SLOT_KEEP=1 the conversations are kept when another one takes the model (a slot each: the state, the
-// compressed KV included), and across runs in STRATA_DS4_SLOT_DIR - so a request that does not continue the state but
+// SPEEDY_DS4_SLOT_KEEP=1 the conversations are kept when another one takes the model (a slot each: the state, the
+// compressed KV included), and across runs in SPEEDY_DS4_SLOT_DIR - so a request that does not continue the state but
 // does continue a kept conversation reads only its new tokens.
 // `pin=N` on a GEN marks the first N prompt tokens as a start other requests share (a system prompt and its tools): the
 // read stops there for a checkpoint, so a request behind the same start - another agent - goes back to it instead of
-// reading it again (also without slots).  STRATA_DS4_REUSE=0 turns every reuse off (each request reads its whole prompt).
+// reading it again (also without slots).  SPEEDY_DS4_REUSE=0 turns every reuse off (each request reads its whole prompt).
 #if defined(__APPLE__)
 #include <execinfo.h>
 #include <csignal>
@@ -148,7 +148,7 @@ struct Lines {
 
 // The drafts between two stats: each draft position (1st, 2nd, ..) - how often it was verified with every draft
 // before it kept, and how often it was kept then
-std::string per_position(const strata::ds4::Stats& s0, const strata::ds4::Stats& s1) {
+std::string per_position(const speedy::ds4::Stats& s0, const speedy::ds4::Stats& s1) {
     std::string pp = "per position (kept / reached):";
     for (int i = 0; i < 8; ++i) {
         const long long r = s1.draft_reached[i] - s0.draft_reached[i], k = s1.draft_kept[i] - s0.draft_kept[i];
@@ -168,15 +168,15 @@ static int g_round_nd = 0;
 
 // The drafts' cut on the product of their confidences (DeepInfer's cumulative rule): a draft is verified while the chance
 // that it and every draft before it are kept stays at least this - a long window whose later drafts are likely lost is
-// not verified whole.  STRATA_DS4_DSPARK_CUM=F, a request's dspark_cum key; 0: off, only the floor on each draft's own
+// not verified whole.  SPEEDY_DS4_DSPARK_CUM=F, a request's dspark_cum key; 0: off, only the floor on each draft's own
 // confidence (dspark_conf).  0.5 is the default on gfx1200 / gfx1201 (RDNA4: R9700, RX 9000) only: measured on 4x R9700, DeepSeek 2.25 bpw,
 // six 128-token decodes an arm in one load - 71.7 -> 76.9 tok/s (medians), the same ids.  Project Maya ran 0.5 on a Radeon 8065S (Strix Halo,
 // gfx1151: +6.5% decode, the same tokens), but that is a single datapoint on a box the 0.2.7 defaults have not been tested on, so
-// Strix keeps 0 until it is; the CUDA measurements in 0.2.7 had it flat, so CUDA keeps 0.  STRATA_DS4_DSPARK_CUM overrides everywhere.
-float dspark_cum_default(const strata::ds4::Model& m) {
-    static const char* const e = std::getenv("STRATA_DS4_DSPARK_CUM");
-    return strata::ds4::dspark_cum_value(e != nullptr, e != nullptr ? (float) std::atof(e) : 0.0f, m.gpus_are_gfx12(),
-                                         strata::ds4::defaults_026());
+// Strix keeps 0 until it is; the CUDA measurements in 0.2.7 had it flat, so CUDA keeps 0.  SPEEDY_DS4_DSPARK_CUM overrides everywhere.
+float dspark_cum_default(const speedy::ds4::Model& m) {
+    static const char* const e = std::getenv("SPEEDY_DS4_DSPARK_CUM");
+    return speedy::ds4::dspark_cum_value(e != nullptr, e != nullptr ? (float) std::atof(e) : 0.0f, m.gpus_are_gfx12(),
+                                         speedy::ds4::defaults_026());
 }
 
 // One round of decoding after `tok` (the token at pos(), not fed yet): with the drafter, its drafts while their
@@ -195,27 +195,27 @@ struct RoundTimes {   // DS4_ROUND_TIMES: where a decode round's time goes (ms, 
             std::fprintf(stderr, "dispatches a round: draft %.0f, verify %.0f, plain step %.0f\n", spec_rounds ? (double) draft_d / (double) spec_rounds : 0.0, spec_rounds ? (double) verify_d / (double) spec_rounds : 0.0, steps ? (double) step_d / (double) steps : 0.0);
     }
 } g_rt;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
 extern "C" unsigned long long ds4_dispatch_seq();
 #endif
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
 extern "C" void ds4_timeline_gate(int);
 #endif
 static void tl_gate(bool open) {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     static const bool only_draft = std::getenv("DS4_TL_DRAFT") != nullptr;
     if (only_draft) ds4_timeline_gate(open ? 1 : 0);
 #endif
 }
 static unsigned long long rt_seq() {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     return ds4_dispatch_seq();
 #else
     return 0;
 #endif
 }
 static double rt_now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-bool round(strata::ds4::Model& m, int tok, int room, bool spec, float conf_min, float temperature, float top_p, int top_k,
+bool round(speedy::ds4::Model& m, int tok, int room, bool spec, float conf_min, float temperature, float top_p, int top_k,
            float min_p, unsigned long long seed, unsigned long long& counter, std::vector<int>& out, int& offered,
            int& accepted, std::string& err, float cum_min = -1.0f) {
     out.clear();
@@ -334,7 +334,7 @@ bool read_pics(const std::string& path, std::vector<Pic>& v, std::string& err) {
 // the encoded spans, the latest few (a conversation sends its pictures with every turn)
 struct SpanCache {
     std::deque<std::pair<uint64_t, std::shared_ptr<const std::vector<uint16_t>>>> q;
-    std::shared_ptr<const std::vector<uint16_t>> get(strata::ds4::Model& m, const Pic& p, std::string& err) {
+    std::shared_ptr<const std::vector<uint16_t>> get(speedy::ds4::Model& m, const Pic& p, std::string& err) {
         for (size_t i = 0; i < q.size(); ++i)
             if (q[i].first == p.hash) {
                 auto r = q[i].second;
@@ -385,7 +385,7 @@ bool parse_gen(const std::string& line, Req& r, bool geni) {
     return !r.ids.empty() && (!geni || !r.file.empty());
 }
 
-int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float conf_min, const std::string& pack) {
+int serve(speedy::ds4::Model& m, const std::string& eos_list, bool spec, float conf_min, const std::string& pack) {
     std::vector<int> eos = parse_ids(eos_list);
     for (const std::string& l : m.info_lines()) std::printf("%s\n", l.c_str());
     std::printf("READY %lld stop\n", (long long) m.max_context());
@@ -402,25 +402,25 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
     // (Model::slot_save: its window rings, the compressors' partial groups and every source's compressed KV and index
     // keys), then takes back the kept conversation this prompt does continue (slot_load) - chats, and an agent's side
     // requests, that interleave no longer re-read each other's prompts (70k and 185k tokens alternating: 75-200 s a
-    // switch at ~930 tok/s).  STRATA_DS4_SLOT_KEEP=1 turns them on and keeps them across runs, in STRATA_DS4_SLOT_DIR
+    // switch at ~930 tok/s).  SPEEDY_DS4_SLOT_KEEP=1 turns them on and keeps them across runs, in SPEEDY_DS4_SLOT_DIR
     // (default <pack>/slots): a slot is a .bin (the state) and a .meta (this model's identity, the conversation's
     // tokens and its size), both written under a temporary name first; a slot whose .meta is missing, foreign or does
-    // not match its file, or unused for STRATA_DS4_SLOT_DAYS (7) days, is removed at start.  STRATA_DS4_SLOT_CAP (4) is
+    // not match its file, or unused for SPEEDY_DS4_SLOT_DAYS (7) days, is removed at start.  SPEEDY_DS4_SLOT_CAP (4) is
     // the conversations kept in RAM; past it the least recently used is written to the folder and read back from there
     // (RAM first, the folder past the cap), and the engine's end writes the ones in RAM to the folder, so the next run
-    // reads on from them.  STRATA_DS4_SLOT_GB (16) caps the folder's .bin files: at start, and after every write, the
+    // reads on from them.  SPEEDY_DS4_SLOT_GB (16) caps the folder's .bin files: at start, and after every write, the
     // folder's least recently used conversation is removed while they are over it (never the one just written, so a
-    // conversation bigger than the cap stays).  STRATA_DS4_SLOT_MIN (1024) is the shortest conversation set aside (a
+    // conversation bigger than the cap stays).  SPEEDY_DS4_SLOT_MIN (1024) is the shortest conversation set aside (a
     // shorter one is read again in about the time its slot would take).  Text only: a conversation that holds pictures
     // is not set aside, and a prompt with pictures takes none back.
     const auto env_num = [](const char* k, double d) { const char* v = std::getenv(k); return v ? std::atof(v) : d; };
     const bool slot_keep =
-        std::getenv("STRATA_DS4_SLOT_KEEP") != nullptr && std::atoi(std::getenv("STRATA_DS4_SLOT_KEEP")) != 0;
-    const bool reuse = std::getenv("STRATA_DS4_REUSE") == nullptr || std::atoi(std::getenv("STRATA_DS4_REUSE")) != 0;
-    int slot_max = slot_keep ? std::max(0, (int) env_num("STRATA_DS4_SLOT_CAP", 4)) : 0;
-    const size_t slot_min = (size_t) std::max(1.0, env_num("STRATA_DS4_SLOT_MIN", 1024));
-    const double slot_days = env_num("STRATA_DS4_SLOT_DAYS", 7);
-    const uint64_t slot_budget = (uint64_t) (env_num("STRATA_DS4_SLOT_GB", 16) * 1073741824.0);
+        std::getenv("SPEEDY_DS4_SLOT_KEEP") != nullptr && std::atoi(std::getenv("SPEEDY_DS4_SLOT_KEEP")) != 0;
+    const bool reuse = std::getenv("SPEEDY_DS4_REUSE") == nullptr || std::atoi(std::getenv("SPEEDY_DS4_REUSE")) != 0;
+    int slot_max = slot_keep ? std::max(0, (int) env_num("SPEEDY_DS4_SLOT_CAP", 4)) : 0;
+    const size_t slot_min = (size_t) std::max(1.0, env_num("SPEEDY_DS4_SLOT_MIN", 1024));
+    const double slot_days = env_num("SPEEDY_DS4_SLOT_DAYS", 7);
+    const uint64_t slot_budget = (uint64_t) (env_num("SPEEDY_DS4_SLOT_GB", 16) * 1073741824.0);
     namespace fs = std::filesystem;
     std::filesystem::path slot_dir;
     struct Slot {
@@ -446,12 +446,12 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
     const auto meta_of = [](const std::string& bin) { return bin.substr(0, bin.size() - 4) + ".meta"; };
     const auto meta_write = [&](const std::string& path, const std::vector<int32_t>& toks, uint64_t bytes,
                                 const std::vector<int64_t>& cks) -> bool {
-        return strata::ds4::slotmeta::write(path, slot_identity, toks, bytes, cks);
+        return speedy::ds4::slotmeta::write(path, slot_identity, toks, bytes, cks);
     };
     // a .meta of this model -> its tokens and the slot's size (false: foreign, damaged or not this model's)
     const auto meta_read = [&](const std::string& path, std::vector<int32_t>& toks, uint64_t& bytes,
                                std::vector<int64_t>& cks) -> bool {
-        return strata::ds4::slotmeta::read(path, slot_identity, m.max_context(), toks, bytes, cks);
+        return speedy::ds4::slotmeta::read(path, slot_identity, m.max_context(), toks, bytes, cks);
     };
     const auto slot_age_days = [](const std::string& p) {
         std::error_code ec;
@@ -486,7 +486,7 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
         }
         return total;
     };
-    // the folder over STRATA_DS4_SLOT_GB: its least recently used conversation goes first, and never `keep` (the one just
+    // the folder over SPEEDY_DS4_SLOT_GB: its least recently used conversation goes first, and never `keep` (the one just
     // written), so a conversation bigger than the cap stays
     const auto slot_trim = [&](const std::string& keep) {
         const uint64_t before = slot_folder_bytes();
@@ -502,7 +502,7 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
         }
         if (dropped > 0) {
             char msg[256];
-            std::snprintf(msg, sizeof msg, "the folder held %s (over STRATA_DS4_SLOT_GB, %s): %zu least recently used "
+            std::snprintf(msg, sizeof msg, "the folder held %s (over SPEEDY_DS4_SLOT_GB, %s): %zu least recently used "
                           "conversation(s) removed, %s left", gb(before).c_str(), gb(slot_budget).c_str(), dropped,
                           gb(slot_folder_bytes()).c_str());
             note(msg);
@@ -591,10 +591,10 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
     const auto slot_take = [&](const std::vector<int>& prompt, size_t floor, bool& whole) -> size_t {
         whole = false;
         if (slot_max <= 0 || prompt.size() < 2) return 0;
-        std::vector<strata::ds4::slotmeta::Cand> cands;
+        std::vector<speedy::ds4::slotmeta::Cand> cands;
         for (const Slot& sl : slots) cands.push_back({&sl.tokens, &sl.cks});
         size_t len = 0;
-        const size_t best = strata::ds4::slotmeta::pick(cands, prompt, floor, &len);
+        const size_t best = speedy::ds4::slotmeta::pick(cands, prompt, floor, &len);
         if (best == SIZE_MAX) return 0;
         const size_t whole_len = slots[best].tokens.size();
         const auto t0 = std::chrono::steady_clock::now();
@@ -645,7 +645,7 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
         return len;
     };
     if (slot_max > 0) {
-        slot_dir = std::getenv("STRATA_DS4_SLOT_DIR") ? std::filesystem::path(std::getenv("STRATA_DS4_SLOT_DIR"))
+        slot_dir = std::getenv("SPEEDY_DS4_SLOT_DIR") ? std::filesystem::path(std::getenv("SPEEDY_DS4_SLOT_DIR"))
                                                       : std::filesystem::path(pack) / "slots";
         std::error_code ec;
         std::filesystem::create_directories(slot_dir, ec);
@@ -700,7 +700,7 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
                               " conversation(s) kept from earlier runs (" + gb(total) + ")";
             if (refused) msg += ", " + std::to_string(refused) + " not this model's or incomplete - removed";
             note(msg);
-            slot_trim("");   // (the folder over STRATA_DS4_SLOT_GB: the least recently used conversation goes first)
+            slot_trim("");   // (the folder over SPEEDY_DS4_SLOT_GB: the least recently used conversation goes first)
         }
     }
     if (slot_max > 0) {
@@ -744,7 +744,7 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
                 continue;
             }
         }
-        if (!reuse) {   // (STRATA_DS4_REUSE=0, for A/Bs and tests: every request is a fresh read of its whole prompt)
+        if (!reuse) {   // (SPEEDY_DS4_REUSE=0, for A/Bs and tests: every request is a fresh read of its whole prompt)
             m.reset();
             held.clear();
         }
@@ -799,7 +799,7 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
         bool ok = true;
         // the pictures whose spans the prompt reads (the rest the state holds): encoded (or the cache's), checked
         if (!pics.empty()) {
-            std::vector<strata::ds4::Image> imgs;
+            std::vector<speedy::ds4::Image> imgs;
             const double te = now_ms();
             int encoded = 0;
             for (Pic& q : pics) {
@@ -914,10 +914,10 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
         // STAT for the Monitor every 8 tokens and at the end, over this answer so far: the GLM engine's keys (speed, the
         // VRAM hit, promotions a token) and DeepSeek's own - experts a token on the CPU lane, MB a token the storage
         // read (Linux), the n-gram memory's (Engram) read time a token, the drafts' acceptance
-        const strata::ds4::Stats s_dec = m.stats();
+        const speedy::ds4::Stats s_dec = m.stats();
         const long long io_dec = io_read_bytes();
         auto stat_line = [&]() {
-            const strata::ds4::Stats& s = m.stats();
+            const speedy::ds4::Stats& s = m.stats();
             const double ms = now_ms() - t1;
             const double fed = (double) std::max<int64_t>(1, s.tokens - s_dec.tokens);
             const double ex = (double) (s.experts - s_dec.experts), cx = (double) (s.cpu_experts - s_dec.cpu_experts);
@@ -937,7 +937,7 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
                 std::snprintf(b, sizeof b, " drafts=%.3f", (double) d_acc / (double) d_off);
                 out += b;
             }
-            if (s.skipped > s_dec.skipped) {   // (STRATA_DS4_DISK_SKIP_W: experts left out a token)
+            if (s.skipped > s_dec.skipped) {   // (SPEEDY_DS4_DISK_SKIP_W: experts left out a token)
                 std::snprintf(b, sizeof b, " skipped=%.3f", (double) (s.skipped - s_dec.skipped) / fed);
                 out += b;
             }
@@ -997,6 +997,24 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
                      s.experts ? 100.0 * (double) s.cpu_experts / (double) s.experts : 0.0);
         if (d_off > 0) std::fprintf(stderr, "maya ds4 serve: drafts %lld of %lld kept; %s\n", d_acc, d_off,
                                     per_position(s_dec, s).c_str());
+        static const bool times = m.verbose() || std::getenv("DS4_TIMES") != nullptr;
+        if (times && produced > 1) {   // where the answer's time went
+            const double np = (double) std::max<int64_t>(1, s.drafts_rounds - s_dec.drafts_rounds), all = std::max(1.0, t2 - t1);
+            char b[2][200];
+            for (int i = 0; i < 2; ++i) {
+                const speedy::ds4::Stats::Lane &q = s.lane[i], &q0 = s_dec.lane[i];
+                const double ms = q.ms - q0.ms, by = (double) (q.bytes - q0.bytes), n = (double) (q.routed - q0.routed);
+                std::snprintf(b[i], sizeof b[i], "%.1f ms = %.1f%% of the time, %.1f GB at %.1f GB/s, %.1f%% of the picks", ms,
+                              100.0 * ms / all, by / 1e9, ms > 0 ? by / 1e6 / ms : 0.0,
+                              n > 0 ? 100.0 * (double) (q.picks - q0.picks) / n : 0.0);
+            }
+            std::fprintf(stderr,
+                         "ds4 decode: %lld tokens, %.0f rounds of %.1f ms (drafting %.1f, checking %.1f), %.2f rows a check; "
+                         "CPU lane, model: %s; drafter: %s; %lld swaps; Engram wait %.1f ms\n",
+                         produced, np, all / np, (s.draft_ms - s_dec.draft_ms) / np, (s.verify_ms - s_dec.verify_ms) / np,
+                         (double) (s.tokens - s_dec.tokens) / np, b[0], b[1],
+                         (long long) (s.swaps - s_dec.swaps), s.engram_ms - s_dec.engram_ms);
+        }
         m.save_profile();
     }
     // the engine ends (QUIT or the end of its input): the conversation in the model is set aside, and every one in
@@ -1029,10 +1047,10 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
 }
 
 
-// ---- Strata addition: teacher-forced scoring (the quality gate) -------------------------------------------------
+// ---- Speedy addition: teacher-forced scoring (the quality gate) -------------------------------------------------
 // --score IDS.json --score-out RUN.tsv: every segment of a tools/quant_quality.py ids file (name + ids) is read through
 // the model from a fresh state; per position the log-probability of the text's next token and the 64 most likely
-// tokens go out in the STRATA_LOGPOS row format that `quant_quality.py compare` reads (natural logs, full-vocabulary
+// tokens go out in the SPEEDY_LOGPOS row format that `quant_quality.py compare` reads (natural logs, full-vocabulary
 // log-softmax in double).  RUN.tsv.seg.json lists each segment's first line and size.
 struct ScoreSeg {
     std::string name;
@@ -1073,11 +1091,11 @@ bool read_score_ids(const std::string& path, std::vector<ScoreSeg>& segs, std::s
     return true;
 }
 
-int score(strata::ds4::Model& m, const std::string& ids_path, const std::string& out_path, int window, int eos) {
+int score(speedy::ds4::Model& m, const std::string& ids_path, const std::string& out_path, int window, int eos) {
     std::vector<ScoreSeg> segs;
     std::string err;
     if (!read_score_ids(ids_path, segs, err)) {
-        std::fprintf(stderr, "strata-dsv41: %s\n", err.c_str());
+        std::fprintf(stderr, "speedy-dsv41: %s\n", err.c_str());
         return 1;
     }
     // DS4_SCORE_PREFIX=N (a test of the long-prompt layer skip): the segments are joined into one stream, its first N
@@ -1093,7 +1111,7 @@ int score(strata::ds4::Model& m, const std::string& ids_path, const std::string&
     std::FILE* out = std::fopen(out_path.c_str(), "wb");
     std::FILE* sj = std::fopen((out_path + ".seg.json").c_str(), "wb");
     if (out == nullptr || sj == nullptr) {
-        std::fprintf(stderr, "strata-dsv41: cannot write %s\n", out_path.c_str());
+        std::fprintf(stderr, "speedy-dsv41: cannot write %s\n", out_path.c_str());
         return 1;
     }
     std::fprintf(sj, "{\"segments\": [");
@@ -1112,14 +1130,14 @@ int score(strata::ds4::Model& m, const std::string& ids_path, const std::string&
         if (prefix_n > 0 && (size_t) prefix_n + 1 < ids.size()) {
             a0 = (size_t) prefix_n;
             if (!m.feed(ids.data(), (int) a0, 1, err)) {
-                std::fprintf(stderr, "strata-dsv41: %s\n", err.c_str());
+                std::fprintf(stderr, "speedy-dsv41: %s\n", err.c_str());
                 return 1;
             }
         }
         for (size_t a = a0; a + 1 < ids.size();) {
             const int T = (int) std::min<size_t>((size_t) window, ids.size() - 1 - a);   // (positions a .. a+T-1 are scored)
             if (!m.feed(ids.data() + a, T, T, err) || !m.logits(lg) || lg.size() < (size_t) T * (size_t) V) {
-                std::fprintf(stderr, "strata-dsv41: %s\n", err.empty() ? "no logits" : err.c_str());
+                std::fprintf(stderr, "speedy-dsv41: %s\n", err.empty() ? "no logits" : err.c_str());
                 return 1;
             }
             for (int t = 0; t < T; ++t) {
@@ -1164,15 +1182,15 @@ int score(strata::ds4::Model& m, const std::string& ids_path, const std::string&
     std::fclose(out);
     return 0;
 }
-// ---- Strata H100 addition: profile run -------------------------------------------------------------------------
+// ---- Speedy H100 addition: profile run -------------------------------------------------------------------------
 // --profile-run IDS.json: every segment is fed through the model from a fresh state (no logits); the engine's expert
 // profile (--expert-profile FILE, counts a layer and expert) and DS4_TRACE collect the routing.  The profile is saved
 // every 10 segments.  --window sets the chunk (a chunked prompt path above 16).
-int profile_run(strata::ds4::Model& m, const std::string& ids_path, int window) {
+int profile_run(speedy::ds4::Model& m, const std::string& ids_path, int window) {
     std::vector<ScoreSeg> segs;
     std::string err;
     if (!read_score_ids(ids_path, segs, err)) {
-        std::fprintf(stderr, "strata-dsv41: %s\n", err.c_str());
+        std::fprintf(stderr, "speedy-dsv41: %s\n", err.c_str());
         return 1;
     }
     const double t0 = now_ms();
@@ -1183,7 +1201,7 @@ int profile_run(strata::ds4::Model& m, const std::string& ids_path, int window) 
         for (size_t a = 0; a < ids.size();) {
             const int T = (int) std::min<size_t>((size_t) window, ids.size() - a);
             if (!m.feed(ids.data() + a, T, 0, err)) {
-                std::fprintf(stderr, "strata-dsv41: %s\n", err.c_str());
+                std::fprintf(stderr, "speedy-dsv41: %s\n", err.c_str());
                 return 1;
             }
             a += (size_t) T;
@@ -1196,14 +1214,14 @@ int profile_run(strata::ds4::Model& m, const std::string& ids_path, int window) 
     m.save_profile();
     return 0;
 }
-// ---- Strata H100 addition: DSpark acceptance log ---------------------------------------------------------------
+// ---- Speedy H100 addition: DSpark acceptance log ---------------------------------------------------------------
 // --spec-eval IDS.json --n N: each segment is a prompt: fed from reset, then N greedy tokens decoded with the drafter, every
 // draft verified (--dspark-conf 0); DS4_ROUND_LOG=file gets a line a round (segment name, drafts, accepted, confidences).
-int spec_eval(strata::ds4::Model& m, const std::string& ids_path, int n, int window, float conf_min, bool spec) {
+int spec_eval(speedy::ds4::Model& m, const std::string& ids_path, int n, int window, float conf_min, bool spec) {
     std::vector<ScoreSeg> segs;
     std::string err;
     if (!read_score_ids(ids_path, segs, err)) {
-        std::fprintf(stderr, "strata-dsv41: %s\n", err.c_str());
+        std::fprintf(stderr, "speedy-dsv41: %s\n", err.c_str());
         return 1;
     }
     if (const char* f = std::getenv("DS4_ROUND_LOG")) g_round_log = std::fopen(f, "wb");
@@ -1216,7 +1234,7 @@ int spec_eval(strata::ds4::Model& m, const std::string& ids_path, int n, int win
             const int T = (int) std::min<size_t>((size_t) window, ids.size() - a);
             const bool last = a + (size_t) T == ids.size();
             if (!m.feed(ids.data() + a, T, last ? 1 : 0, err)) {
-                std::fprintf(stderr, "strata-dsv41: %s\n", err.c_str());
+                std::fprintf(stderr, "speedy-dsv41: %s\n", err.c_str());
                 return 1;
             }
             a += (size_t) T;
@@ -1230,7 +1248,7 @@ int spec_eval(strata::ds4::Model& m, const std::string& ids_path, int n, int win
         while (emitted < n && !stop) {
             int off = 0, acc = 0;
             if (!round(m, tok, n - emitted, spec, conf_min, 0.0f, 1.0f, 1, 0.0f, 1, counter, got, off, acc, err)) {
-                std::fprintf(stderr, "strata-dsv41: %s\n", err.c_str());
+                std::fprintf(stderr, "speedy-dsv41: %s\n", err.c_str());
                 return 1;
             }
             ++rounds;
@@ -1254,19 +1272,21 @@ int spec_eval(strata::ds4::Model& m, const std::string& ids_path, int n, int win
 #define DS4_BUILD_ID "unknown"
 #endif
 
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
 #include "sampler_stat.inc"
+#include "speedy/platform/oldnames.hpp"
 #endif
-// STRATA_ENTRY: the one-engine build (engines/one) links this program into the multi-engine `strata` under its own entry
-// name; the standalone strata-dsv41 keeps `main`.
-#if defined(STRATA_ENTRY)
-extern "C" int STRATA_ENTRY(int argc, char** argv);
-extern "C" int STRATA_ENTRY(int argc, char** argv) {
+// SPEEDY_ENTRY: the one-engine build (engines/one) links this program into the multi-engine `speedy` under its own entry
+// name; the standalone speedy-dsv41 keeps `main`.
+#if defined(SPEEDY_ENTRY)
+extern "C" int SPEEDY_ENTRY(int argc, char** argv);
+extern "C" int SPEEDY_ENTRY(int argc, char** argv) {
 #else
 int main(int argc, char** argv) {
+    speedy_adopt_old_names();
 #endif
-    strata::ds4::os::fine_timer();
-#if defined(STRATA_METAL)
+    speedy::ds4::os::fine_timer();
+#if defined(SPEEDY_METAL)
     if (argc > 1 && std::string(argv[1]) == "--sampler-test") return sampler_stat::run(argc - 1, argv + 1);   // (the sampler's statistics harness)
 #endif
 #if defined(__APPLE__)
@@ -1276,7 +1296,7 @@ int main(int argc, char** argv) {
         signal(SIGABRT, [](int) { void* fr[40]; const int n = backtrace(fr, 40); backtrace_symbols_fd(fr, n, 2); _exit(134); });
     }
 #endif
-    strata::ds4::Options o;
+    speedy::ds4::Options o;
     std::string ids_s, dump, eos = "1";
     int n = 0, window = 0;   // (0: the model's feed unit - a whole prompt on the chunked path; 16 for the scoring runs)
     bool spec = true;
@@ -1343,9 +1363,9 @@ int main(int argc, char** argv) {
         else if (a == "--seed") cli_seed = std::strtoull(val("--seed").c_str(), nullptr, 10);
         else if (a == "--verbose" || a == "-v") {
             o.verbose = true;
-            std::fprintf(stderr, "ds4: build %s (%s)\n", DS4_BUILD_ID, STRATA_VERSION);
+            std::fprintf(stderr, "ds4: build %s (%s)\n", DS4_BUILD_ID, SPEEDY_VERSION);
         } else if (a == "--version") {
-            std::printf("strata-dsv41 %s build %s\n", STRATA_VERSION, DS4_BUILD_ID);
+            std::printf("speedy-dsv41 %s build %s\n", SPEEDY_VERSION, DS4_BUILD_ID);
             return 0;
         }
         else if (a == "--ids") ids_s = val("--ids");
@@ -1373,7 +1393,7 @@ int main(int argc, char** argv) {
             usage();
             return 2;
         }
-        return strata::ds4::pack_info(o.pack, stdout);
+        return speedy::ds4::pack_info(o.pack, stdout);
     }
     if (o.pack.empty() || (!serve_mode && ids_s.empty() && enc_rgb.empty() && score_ids.empty() && prof_ids.empty() && spec_ids.empty())) {
         usage();
@@ -1382,7 +1402,7 @@ int main(int argc, char** argv) {
     if (o.profile.empty()) o.profile = o.pack + "/expert-profile.bin";   // "none": no profile
     if (o.profile == "none") o.profile.clear();
     o.vision_only = !enc_rgb.empty();
-    strata::ds4::Model m;
+    speedy::ds4::Model m;
     std::string err;
     if (!m.load(o, err)) {
         std::fprintf(stderr, "maya-ds4: %s\n", err.c_str());
@@ -1436,7 +1456,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "maya-ds4: %s\n", err.c_str());
             return 1;
         }
-        std::vector<strata::ds4::Image> imgs;
+        std::vector<speedy::ds4::Image> imgs;
         for (const Pic& q : pics) {
             auto rows = std::make_shared<std::vector<uint16_t>>();
             const double te = now_ms();
@@ -1471,10 +1491,10 @@ int main(int argc, char** argv) {
     const double t1 = now_ms();
     std::fprintf(stderr, "prompt: %zu tokens in %.0f ms (%.2f tok/s, windows of %d)\n", ids.size(), t1 - t0,
                  1000.0 * (double) ids.size() / (t1 - t0), window);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     if (ds4_dbg("DS4_SEQ_LOG")) std::fprintf(stderr, "dispatch seq after the prompt: %llu\n", ds4_dispatch_seq());
 #endif
-    const strata::ds4::Stats s0 = m.stats();
+    const speedy::ds4::Stats s0 = m.stats();
     if (s0.eg_rows > 0)
         std::fprintf(stderr, "prompt's Engram rows: %lld, %.1f%% without a read (repeats and the row cache), %lld read\n",
                      (long long) s0.eg_rows, 100.0 * (double) s0.eg_hits / (double) s0.eg_rows, (long long) s0.eg_reads);
@@ -1565,7 +1585,7 @@ int main(int argc, char** argv) {
     const long long io1 = io_read_bytes();
     if (io0 >= 0 && io1 >= 0)
         std::fprintf(stderr, "decode reads from the disk: %.1f MB a token\n", (double) (io1 - io0) / 1e6 / nt);
-    if (s.skipped > s0.skipped)   // STRATA_DS4_DISK_SKIP_W
+    if (s.skipped > s0.skipped)   // SPEEDY_DS4_DISK_SKIP_W
         std::fprintf(stderr, "decode left out %.1f experts a token not in RAM (%.1f%% of the routed)\n",
                      (double) (s.skipped - s0.skipped) / nt,
                      100.0 * (double) (s.skipped - s0.skipped) / std::max<double>(1.0, (double) (s.experts - s0.experts)));

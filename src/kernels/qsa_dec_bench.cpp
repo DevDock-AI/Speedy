@@ -1,8 +1,8 @@
 // decode-window QSA selection cost at a long context: block scores and top-k exactly as verify.cpp's
 // idx_select launches them (no active block count, capacity --max-context), timed separately.
 // Usage: qsa_dec_bench [ctx=262144] [rows=3] [reps=50] [capacity=262144]
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_select.hpp"
+#include "speedy/kernels/qsa.hpp"
+#include "speedy/kernels/qsa_select.hpp"
 
 #include <cuda_runtime.h>
 
@@ -11,7 +11,7 @@
 #include <random>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = speedy::kernels;
 
 static void ck(cudaError_t e, const char* w) {
     if (e != cudaSuccess) { std::fprintf(stderr, "%s: %s\n", w, cudaGetErrorString(e)); std::exit(2); }

@@ -19,7 +19,7 @@
 #include <cstdio>
 #include <vector>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 // Commit accepted path[0..n_acc-1] of 4 ShortConv streams across ALL 48 visits in ONE kernel launch!
 // Grid: (48 visits, 4 streams), Block: 256 threads
@@ -369,4 +369,4 @@ inline int ink_spec_step_beam_tree(
     return n_emit;
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

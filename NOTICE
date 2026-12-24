@@ -10,6 +10,7 @@ Speedy is a fork of Strata (https://github.com/Niko1221/Strata, MIT, (c) Niko122
 based on Strata v0.2.7.1 (upstream commit 46c152a1). All of Strata's files keep that copyright. Code under
 third_party/ keeps its own license files.
 Tool-call parser: missing </parameter> tolerance and schema-typed coercion of quoted values: ideas from Sneo (MIT, Oscar Santana, https://github.com/oscarsantanaarias/Sneo).
+Muse Glimmer 1.5, trees of drafts (src/fastcore/muse/tree.h): the idea and the way a tree grows from Sneo (MIT, Copyright (c) 2026 Oscar Santana, licenses/Sneo-MIT.txt); written anew for this engine's sampling rule.
 ds4 CPU pool: Windows EcoQoS (power throttling) opt-out for the pool threads: idea from llamAmpere v0.7.1 (MIT).
 
 -------------------------------------------------------------------------------------------------------------------
@@ -101,6 +102,18 @@ are marked "Speedy:" in those files.
 engines/glm53/third_party/ggml (ggml-common.h, a patch) is from llama.cpp / ggml (MIT, its LICENSE beside it).
 Project Maya's Qwen4 MoE engine (Maya Attribution License) is NOT included.
 
+The grammar library (src/grammar, include/strata/grammar, tests/grammar) is Copyright (c) 2026 Jesús Gulfo, MIT License; licence text in
+licenses/Gulfo-MIT.txt.
+
+-------------------------------------------------------------------------------------------------------------------
+Mistral 5 Nano engine (engines/mistral5)
+-------------------------------------------------------------------------------------------------------------------
+engines/mistral5 is Strata's native NemoChonk engine (engine/src/nemochonk) at commit 7c98495a3, MIT License,
+Copyright (c) 2026 Niko1221 and the Strata contributors (engines/mistral5/LICENSE, licenses/Strata-MIT.txt). The changes
+made in Speedy are listed in engines/mistral5/UPSTREAM.txt. engines/mistral5/third_party/stb (MIT or public domain) keeps
+its own LICENSE file. The model weights are not part of this repository; they come under Mistral's own licence
+("Mistral 5 Ecosystem Open-Weight License").
+
 -------------------------------------------------------------------------------------------------------------------
 Not bundled
 -------------------------------------------------------------------------------------------------------------------
@@ -111,8 +124,16 @@ Not bundled
   licenses.
 - Inkling 2 Mini weights and the DFlash 2 drafter weights are not part of this repository and keep their own
   licenses.
+- The drafter of Muse reads 12 of the 26 parts of the head and guesses the rest from a mean and 6 directions: the method and
+  its table (src/fastcore/muse/lean_head.h) are from Sneo (MIT, Copyright (c) 2026 Oscar Santana); license text in
+  licenses/Sneo-MIT.txt.
+- tools/dflash2/dflash2_ref.py (a test reference) is a port of z-lab/dflash's model.py
+  (https://github.com/z-lab/dflash, MIT).
+- RadixArk's DFlash 2 drafter for Qwen4-35B-A3B (https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2; design and weights
+  by RadixArk) is not part of this repository and keeps its own license; tools/dflash2_pack.py only repacks a copy the
+  user downloads.
 
-The Speedy logo (docs/assets/speedy-logo.webp, docs/assets/speedy-logo-small.png) and the older mascot and icon
+The Speedy logo (docs/assets/speedy-logo.webp, speedy-logo-xmas.webp, speedy-logo-small.png) and the older mascot and icon
 (docs/assets/logo.svg, docs/assets/icon.svg) are artwork made for this project.
 
 -------------------------------------------------------------------------------------------------------------------

@@ -62,7 +62,7 @@ def text_of(tok, n_tokens, seed):
 class Client:
     def __init__(self, url, log, effort="medium"):
         self.url, self.log, self.effort = url, log, effort
-        keyf = os.path.expanduser("~/.config/strata-llm/api_key")
+        keyf = os.path.expanduser("~/.config/speedy-llm/api_key")
         self.hdr = {"Content-Type": "application/json"}
         if os.path.exists(keyf):
             self.hdr["Authorization"] = "Bearer " + open(keyf).read().strip()

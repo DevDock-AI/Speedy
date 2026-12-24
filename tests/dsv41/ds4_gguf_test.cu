@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // tests/ds4_gguf_test.cu - maya-ds4's GGUF kernels (src/ds4/ds4_gguf.cu, ds4_gguf_cpu.cpp) against a plain
 // double-precision reference of random BF16 matrices and MXFP4 experts: the GEMVs (BF16 / MXFP4, 1..16 activations,
 // aligned or not), the token experts (gate / up / swiglu / down / combine, experts off the device, the CPU part, the
@@ -27,8 +27,8 @@
 #include <random>
 #include <vector>
 
-namespace gg = strata::ds4::gguf;
-namespace x3 = strata::dsv41k::exl3;
+namespace gg = speedy::ds4::gguf;
+namespace x3 = speedy::dsv41k::exl3;
 
 namespace {
 
@@ -1220,7 +1220,7 @@ void bench(cudaStream_t s) {
 // row against the BF16 row the same finish writes - a host decode of every value bit for bit - then the readers (the
 // window ring and its rollback, the sparse attention over the compressed KV, the indexer's scores) the same bits from
 // either, at full size (a 64K context's compressed rows)
-namespace dk = strata::ds4;
+namespace dk = speedy::ds4;
 
 float h_e2m1(uint32_t c) {
     static const float m[8] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f};
@@ -1551,7 +1551,7 @@ __global__ void q6k_rows_kernel(const uint8_t* rows, int hd, float* out) {   // 
     const int r = blockIdx.x;
     for (int e = threadIdx.x; e < hd; e += blockDim.x)
         out[(size_t) r * hd + e] =
-            strata::ds4::q6k_value(rows + (size_t) r * hd + (size_t) (e / 256) * strata::ds4::kQ6kBytes, e % 256);
+            speedy::ds4::q6k_value(rows + (size_t) r * hd + (size_t) (e / 256) * speedy::ds4::kQ6kBytes, e % 256);
 }
 void test_engram_q6k(cudaStream_t s) {
     const int n = 64, hd = 512, sb = hd / 256;   // rows of two superblocks, each row hd bytes apart (as the engine keeps)

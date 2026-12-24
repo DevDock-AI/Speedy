@@ -114,7 +114,7 @@ DeviceInfo device_info(int ordinal) {
     // The engine supports compute capability 6.0 and newer - the floor CMake and maya.py's MIN_CC hold (Pascal
     // experimental, Volta / V100, RTX 20 and newer; the QSA scorer's tf32 mma has a portable fp32-FMA fallback below
     // sm_80, the tensor-core prompt kernels refuse and fall back).  This said 7.5 after Volta and Pascal became
-    // supported, so strata-device (cuda_device_selftest) refused the V100s the engine runs on.  Compiling for a
+    // supported, so speedy-device (cuda_device_selftest) refused the V100s the engine runs on.  Compiling for a
     // supported arch is enforced by CMake; RUNNING on an older card is caught here, because a binary can be carried
     // to a machine with an older card and would otherwise silently take whatever path the driver chose.  The HIP
     // backend checks the compiled architecture list and requires wave32 (wave64 gfx908 runs through the

@@ -1,7 +1,7 @@
 # DeepSeek-V4.1-Flash on a Mac
 
-DeepSeek-V4.1-Flash runs on Apple Silicon Macs on its own Metal engine, `strata-dsv41`. It is a separate download from the
-Qwen engine: the app and `strata launch` fetch it the first time you pick DeepSeek. This page lists what it needs, what it did
+DeepSeek-V4.1-Flash runs on Apple Silicon Macs on its own Metal engine, `speedy-dsv41`. It is a separate download from the
+Qwen engine: the app and `speedy launch` fetch it the first time you pick DeepSeek. This page lists what it needs, what it did
 on the one Mac it was measured on, and what it cannot do yet.
 
 > **Short version:** a Mac with 64 GB of memory or more, macOS 15 or newer, and 260 to 280 GB of free disk on a fast drive.
@@ -24,8 +24,8 @@ In the app: Models, DeepSeek-V4.1-Flash, pick 2.00 bpw (the default) or 2.25 bpw
 In the Terminal:
 
 ```sh
-strata launch --family deepseek41 --model ist-das-2.00bpw --plan     # what it would do on this Mac
-strata launch --family deepseek41 --model ist-das-2.00bpw
+speedy launch --family deepseek41 --model ist-das-2.00bpw --plan     # what it would do on this Mac
+speedy launch --family deepseek41 --model ist-das-2.00bpw
 ```
 
 Setup downloads the set from Hugging Face (pinned revision, size and SHA-256 checked, resumable), builds the pack (a few MB),
@@ -89,10 +89,10 @@ bash packaging/mac/build_dsv41_engine.sh            # configure, build, stage, p
 ```
 
 It needs the Xcode Command Line Tools, cmake and ninja (a pip venv is enough), Apple's metal-cpp and the llama.cpp tree that
-setup pins (`METAL_CPP_DIR`, `STRATA_GGML_DIR`). The result is `pkg/engine/<version>-macos-arm64-metal/` with `strata-dsv41`,
+setup pins (`METAL_CPP_DIR`, `SPEEDY_GGML_DIR`). The result is `pkg/engine/<version>-macos-arm64-metal/` with `speedy-dsv41`,
 the Metal sources it compiles at start-up and `engine-component.json`. The package is unsigned; the feed key signs it
 (`packaging/UPDATES.md`). The Qwen Metal engine is not rebuilt by this: the DeepSeek runtime rules sit behind
-`STRATA_DS4_RUNTIME` and are compiled only into `strata_ds4`.
+`SPEEDY_DS4_RUNTIME` and are compiled only into `speedy_ds4`.
 
 Diagnostics, all off by default: `DS4_CPU_LOG=1` (per-token phase times), `DS4_PROF=1` (per-kernel GPU time),
 `DS4_GPU_TOTAL=1`, `DS4_ENC_TIMES=1`, `DS4_TLOG=1`, `DS4_TRACE_DISP=1`.

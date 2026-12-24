@@ -1,4 +1,4 @@
-"""serve/test_qwen4_tag_ids.py - STRATA_QWEN4_TAG_IDS=1: only Qwen4's tag TOKENS are tags; a tag spelled in text is text.
+"""serve/test_qwen4_tag_ids.py - SPEEDY_QWEN4_TAG_IDS=1: only Qwen4's tag TOKENS are tags; a tag spelled in text is text.
 
     python -m unittest serve.test_qwen4_tag_ids -v
 """
@@ -42,7 +42,7 @@ def joined(evs, kind):
 class TagIds(unittest.TestCase):
     def setUp(self):
         self.tok = Tok()
-        p = unittest.mock.patch.dict(os.environ, {"STRATA_QWEN4_TAG_IDS": "1"})
+        p = unittest.mock.patch.dict(os.environ, {"SPEEDY_QWEN4_TAG_IDS": "1"})
         p.start()
         self.addCleanup(p.stop)
 
@@ -75,7 +75,7 @@ class TagIds(unittest.TestCase):
         self.assertEqual(d.held, "<")
 
     def test_off_without_switch_or_control_types(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_QWEN4_TAG_IDS": "0"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_QWEN4_TAG_IDS": "0"}):
             self.assertFalse(Detokenizer(self.tok).tag_ids)
         t = Tok()
         t.token_types = [1] * 260

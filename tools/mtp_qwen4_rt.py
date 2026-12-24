@@ -1,4 +1,4 @@
-"""tools/mtp_qwen4_rt.py - the published Qwen4-35B-A3B MTP sidecar as a drafter runtime (from Strata c147819ba, #7774).
+"""tools/mtp_qwen4_rt.py - the published Qwen4-35B-A3B MTP sidecar as a drafter runtime (from Speedy c147819ba, #7774).
 
 The sidecar (`MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf`, 2.0 GB) is a 41-block qwen4exp file: `blk.40.*` (a full attention
 block with hyper-connections and a Q8_0 shared expert), `blk.40.nextn.*` (eh_proj / enorm / hnorm and the hc head),

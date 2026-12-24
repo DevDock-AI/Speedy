@@ -74,7 +74,7 @@ def main():
 #include "gguf_lite.h"
 #include "ref_quant.h"
 #include "engine/msl_libs.h"
-#include "strata/kernels/ngram.hpp"   // NG_HIST, in the geometry block
+#include "speedy/kernels/ngram.hpp"   // NG_HIST, in the geometry block
 #include "engine/q4_arch_switch.hpp"   // q4_arch_flag, read by pc_setup (Q4M_PF_SG)
 #include <mach/mach.h>
 #include <array>
@@ -85,7 +85,7 @@ def main():
 #include <set>
 #include <vector>
 
-namespace geo = strata_metal::geo;
+namespace geo = speedy_metal::geo;
 @GEOMETRY@
 @CONSTANTS@
 @BUFFERS@

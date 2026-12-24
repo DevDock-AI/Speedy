@@ -1,4 +1,4 @@
-# llama-swap in front of Strata (RTX 3080 20 GB + RTX 3080 10 GB): the request's "model" picks the quant; one loaded at a time.
+# llama-swap in front of Speedy (RTX 3080 20 GB + RTX 3080 10 GB): the request's "model" picks the quant; one loaded at a time.
 healthCheckTimeout: 600
 logLevel: info
 startPort: 18080

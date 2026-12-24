@@ -1,8 +1,8 @@
 /**
- * The App Host's bridge to Strata Control, the Python part of the product.
+ * The App Host's bridge to Speedy Control, the Python part of the product.
  *
  * In the installed app Control ships as a component next to the host (<install>/control): a pinned CPython with
- * hash-locked wheels, strata_control, strata_cli and the API server. The host never uses the user's Python, never runs
+ * hash-locked wheels, speedy_control, speedy_cli and the API server. The host never uses the user's Python, never runs
  * pip, git or a compiler, and never downloads anything to start a model: it asks Control, and Control starts the engine
  * under its owner runtime (loopback TCP + 256-bit token on Windows, a private socket elsewhere; a Job Object that ends
  * the server with its host; leases that stop a second owner).
@@ -23,15 +23,15 @@ export function bundledPython(dir, platform = process.platform) {
   return platform === 'win32' ? join(dir, 'python', 'python.exe') : join(dir, 'python', 'bin', 'python3');
 }
 
-/** The per-user component folder, the same rule as strata_control/engine_component.py components_dir(). */
+/** The per-user component folder, the same rule as speedy_control/engine_component.py components_dir(). */
 export function componentsDirectory({ env = process.env, platform = process.platform, home = homedir() } = {}) {
-  if (env.STRATA_COMPONENTS_DIR) return env.STRATA_COMPONENTS_DIR;
-  if (platform === 'win32') return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Strata', 'components');
-  return join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'strata', 'components');
+  if (env.SPEEDY_COMPONENTS_DIR) return env.SPEEDY_COMPONENTS_DIR;
+  if (platform === 'win32') return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Speedy', 'components');
+  return join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'speedy', 'components');
 }
 
 /**
- * A Control that the component updater installed (`strata update` writes `<components>/control/active.json` after the new
+ * A Control that the component updater installed (`speedy update` writes `<components>/control/active.json` after the new
  * bundle ran once). Null when there is none.
  */
 export function updatedControlDirectory({ env = process.env, platform = process.platform, components = null } = {}) {
@@ -50,7 +50,7 @@ function newer(a, b) {
 }
 
 /**
- * Is there a Control component to use? STRATA_CONTROL_DIR names one (the Tauri shell sets it to the bundled one), the
+ * Is there a Control component to use? SPEEDY_CONTROL_DIR names one (the Tauri shell sets it to the bundled one), the
  * `control` folder beside `host` is the installed app's, and `<components>/control/active.json` is one the component
  * updater installed. Each must be whole; the newest version wins, so an app update that ships a newer Control is never
  * held back by an older updated one, and an updated Control is never lost to an older bundled one. A tie goes to the first
@@ -58,15 +58,15 @@ function newer(a, b) {
  */
 export function findControl({ env = process.env, platform = process.platform, exists = existsSync, hostDir = resolve(HERE, '..'), components = null } = {}) {
   const updated = updatedControlDirectory({ env, platform, components });
-  const candidates = [{ dir: env.STRATA_CONTROL_DIR }, { dir: join(hostDir, '..', 'control') }, ...(updated ? [updated] : [])]
+  const candidates = [{ dir: env.SPEEDY_CONTROL_DIR }, { dir: join(hostDir, '..', 'control') }, ...(updated ? [updated] : [])]
     .filter(c => c.dir).map(c => ({ ...c, dir: resolve(c.dir) }));
   let best = null;
   for (const candidate of candidates) {
     const python = bundledPython(candidate.dir, platform);
-    if (!(exists(python) && exists(join(candidate.dir, 'strata.py')) && exists(join(candidate.dir, 'strata_control')))) continue;
+    if (!(exists(python) && exists(join(candidate.dir, 'speedy.py')) && exists(join(candidate.dir, 'speedy_control')))) continue;
     let bundle = null;
     try { bundle = JSON.parse(readFileSync(join(candidate.dir, 'BUNDLE.json'), 'utf8').replace(/^﻿/, '')); } catch { /* optional */ }
-    const found = { dir: candidate.dir, python, cli: join(candidate.dir, 'strata.py'), bundle, key: versionKey(bundle?.version ?? candidate.version) };
+    const found = { dir: candidate.dir, python, cli: join(candidate.dir, 'speedy.py'), bundle, key: versionKey(bundle?.version ?? candidate.version) };
     if (!best || newer(found.key, best.key)) best = found;
   }
   if (!best) return null;
@@ -76,39 +76,39 @@ export function findControl({ env = process.env, platform = process.platform, ex
 
 /**
  * The environment of the server the host starts from a source checkout (#3851): the key travels in the run configuration, so a
- * STRATA_API_KEY the host itself was started with is removed. Setting it to an empty string made serve/server.py stop with
+ * SPEEDY_API_KEY the host itself was started with is removed. Setting it to an empty string made serve/server.py stop with
  * "an API key was given but it is empty".
  */
 export function sourceServerEnvironment(env = process.env) {
   const next = { ...env, PYTHONUNBUFFERED: '1', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' };
-  delete next.STRATA_API_KEY;
+  delete next.SPEEDY_API_KEY;
   return next;
 }
 
 /** The environment Control runs in: nothing from the user's Python, and acquiring forbidden. */
 export function controlEnvironment(control, { env = process.env, components = componentsDirectory({ env }), acquire = false } = {}) {
   const next = { ...env };
-  for (const key of ['PYTHONHOME', 'PYTHONPATH', 'PYTHONSTARTUP', 'VIRTUAL_ENV', 'STRATA_PYTHON', 'STRATA_NATIVE_PYTHON', 'STRATA_API_KEY']) delete next[key];
+  for (const key of ['PYTHONHOME', 'PYTHONPATH', 'PYTHONSTARTUP', 'VIRTUAL_ENV', 'SPEEDY_PYTHON', 'SPEEDY_NATIVE_PYTHON', 'SPEEDY_API_KEY']) delete next[key];
   const result = {
     ...next,
     PYTHONNOUSERSITE: '1', PYTHONUTF8: '1', PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8',
-    STRATA_NO_ACQUIRE: '1', STRATA_COMPONENTS_DIR: components,
+    SPEEDY_NO_ACQUIRE: '1', SPEEDY_COMPONENTS_DIR: components,
     // The app's own settings file, beside its components: Control and the installer never read or write the file an older
-    // command-line Strata keeps in %APPDATA% / ~/.config (its list of Strata folders), so an old install is never adopted.
-    ...(components ? { STRATA_SETTINGS_FILE: env.STRATA_SETTINGS_FILE || join(dirname(components), 'app-settings.json') } : {}),
-    ...(control?.dir ? { STRATA_CONTROL_DIR: control.dir } : {}),
+    // command-line Speedy keeps in %APPDATA% / ~/.config (its list of Speedy folders), so an old install is never adopted.
+    ...(components ? { SPEEDY_SETTINGS_FILE: env.SPEEDY_SETTINGS_FILE || join(dirname(components), 'app-settings.json') } : {}),
+    ...(control?.dir ? { SPEEDY_CONTROL_DIR: control.dir } : {}),
   };
-  // Only the explicit update step (`strata update`) may acquire; every other Control process keeps the switch on.
-  if (acquire) delete result.STRATA_NO_ACQUIRE;
+  // Only the explicit update step (`speedy update`) may acquire; every other Control process keeps the switch on.
+  if (acquire) delete result.SPEEDY_NO_ACQUIRE;
   return result;
 }
 
 /**
- * The environment of the installer process (tools/strata_mcp.py): Control's, with acquiring still forbidden for the process
+ * The environment of the installer process (tools/speedy_mcp.py): Control's, with acquiring still forbidden for the process
  * itself. Only the install job it starts when the user asks to download a model lifts that for its own children.
  */
 export function installerEnvironment(control, { env = process.env, installDir, components = componentsDirectory({ env }) } = {}) {
-  return { ...controlEnvironment(control, { env, components }), STRATA_CONTROL_INSTALL: '1', ...(installDir ? { STRATA_INSTALL_DIR: installDir } : {}) };
+  return { ...controlEnvironment(control, { env, components }), SPEEDY_CONTROL_INSTALL: '1', ...(installDir ? { SPEEDY_INSTALL_DIR: installDir } : {}) };
 }
 
 export class ControlError extends Error {
@@ -136,7 +136,7 @@ export function runCli(control, args, { env = process.env, timeoutMs = 60_000, s
     const finish = (fn, value) => { if (done) return; done = true; clearTimeout(alarm); fn(value); };
     const alarm = setTimeout(() => {
       try { child.kill(); } catch { /* already gone */ }
-      finish(reject, new ControlError(`Strata Control did not answer within ${Math.round(timeoutMs / 1000)} s (${args.slice(0, 2).join(' ')}).`, { code: 'control_timeout' }));
+      finish(reject, new ControlError(`Speedy Control did not answer within ${Math.round(timeoutMs / 1000)} s (${args.slice(0, 2).join(' ')}).`, { code: 'control_timeout' }));
     }, timeoutMs);
     child.stdout.on('data', c => {
       out += c; if (out.length > 4_000_000) child.kill();
@@ -151,7 +151,7 @@ export function runCli(control, args, { env = process.env, timeoutMs = 60_000, s
       }
     });
     child.stderr.on('data', c => { err += c; if (err.length > 200_000) err = err.slice(-100_000); });
-    child.on('error', e => finish(reject, new ControlError(`Strata Control could not start: ${e.message}`, { code: 'control_missing' })));
+    child.on('error', e => finish(reject, new ControlError(`Speedy Control could not start: ${e.message}`, { code: 'control_missing' })));
     child.on('close', code => {
       let json = null;
       const text = out.trim();
@@ -178,14 +178,14 @@ export function createControl({ control = findControl(), env = process.env, run 
     version: control.bundle?.version ?? null,
     /**
      * The explicit update step. These are the only calls that let Control reach the network: `acquire` removes
-     * STRATA_NO_ACQUIRE for that one process. Starting, serving, listing and rolling back never do.
+     * SPEEDY_NO_ACQUIRE for that one process. Starting, serving, listing and rolling back never do.
      */
-    async updateCheck({ feed = env.STRATA_UPDATE_FEED ?? null, appVersion = env.STRATA_APP_VERSION ?? null } = {}) {
+    async updateCheck({ feed = env.SPEEDY_UPDATE_FEED ?? null, appVersion = env.SPEEDY_APP_VERSION ?? null } = {}) {
       const result = await call(['update', '--check', '--output', 'json', ...feedArgs(feed), ...(appVersion ? ['--app-version', appVersion] : [])], { timeoutMs: 90_000, acquire: true });
       if (result.json?.ok) return result.json;
       throw failure(result, 'The update check failed.');
     },
-    async update({ feed = env.STRATA_UPDATE_FEED ?? null, engine = true, control: withControl = true, appVersion = env.STRATA_APP_VERSION ?? null, force = false, onEvent = null, signal = null } = {}) {
+    async update({ feed = env.SPEEDY_UPDATE_FEED ?? null, engine = true, control: withControl = true, appVersion = env.SPEEDY_APP_VERSION ?? null, force = false, onEvent = null, signal = null } = {}) {
       const args = ['update', '--output', 'jsonl', ...feedArgs(feed), ...(engine ? [] : ['--no-engine']), ...(withControl ? [] : ['--no-control']),
         ...(appVersion ? ['--app-version', appVersion] : []), ...(force ? ['--force'] : [])];
       const result = await call(args, { timeoutMs: 3 * 3600_000, acquire: true, onLine: onEvent ?? (() => {}), signal });
@@ -220,7 +220,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       const result = await call(['models', 'import', path, '--plan', '--output', 'json'], { timeoutMs: 120_000 });
       if (result.json && result.code === 0) return result.json.plan ?? result.json;
       // A set that cannot be used is still a checked set: Control answers (exit 5, ok:false) with the plan and the reasons, and the page says them in
-      // words ("Strata can't run these files yet"). Only a check that could not run at all is a failure.
+      // words ("Speedy can't run these files yet"). Only a check that could not run at all is a failure.
       if (result.json?.plan && Array.isArray(result.json.plan.issues)) return result.json.plan;
       throw failure(result, 'The files could not be checked.');
     },
@@ -241,7 +241,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       const error = result.json?.error;
       throw Object.assign(new ControlError(error?.message ?? (result.stderr.split(/\r?\n/).filter(Boolean).pop() || 'The models could not be moved.'), { exitCode: result.code, output: result.json }), { code: error?.code ?? 'move_failed', details: error?.details ?? '' });
     },
-    /** A move of the models folder that the last run left unfinished (`strata models move --status`): null, or {state, from, to, bytes}. */
+    /** A move of the models folder that the last run left unfinished (`speedy models move --status`): null, or {state, from, to, bytes}. */
     async interruptedModelsMove(dataFolder) {
       const result = await call(['models', 'move', '--status', ...(dataFolder ? ['--from', dataFolder] : []), '--output', 'json'], { timeoutMs: 30_000 });
       if (result.json?.ok) return result.json.interrupted ?? null;
@@ -262,15 +262,15 @@ export function createControl({ control = findControl(), env = process.env, run 
       throw Object.assign(failure(result, 'The partial copies could not be removed.'), { code: result.json?.error?.code ?? 'leave_failed', details: result.json?.error?.details ?? '' });
     },
     /**
-     * The DFlash2 drafter for a model's run config and the drafting choice (`strata drafting plan`): { needed, gb, line, note, drafter }. Control decides
-     * (the table of strata_control/drafting.py); the app never reads it. Nothing is downloaded.
+     * The DFlash2 drafter for a model's run config and the drafting choice (`speedy drafting plan`): { needed, gb, line, note, drafter }. Control decides
+     * (the table of speedy_control/drafting.py); the app never reads it. Nothing is downloaded.
      */
     async draftingPlan({ configPath = null, mode = null, family = null, dataDir = null } = {}) {
       const result = await call(['drafting', 'plan', ...(configPath ? ['--config', configPath] : []), ...(mode ? ['--mode', mode] : []), ...(family ? ['--family', family] : []), ...(dataDir ? ['--data-dir', dataDir] : []), '--output', 'json'], { timeoutMs: 30_000 });
       if (result.json?.ok) return result.json;
       throw failure(result, 'The drafter could not be checked.');
     },
-    /** Fetch and pack the drafter when the choice would use it and it is not here (`strata drafting fetch --if-needed`); `onEvent` gets {step, done, total}. */
+    /** Fetch and pack the drafter when the choice would use it and it is not here (`speedy drafting fetch --if-needed`); `onEvent` gets {step, done, total}. */
     async draftingFetch({ configPath, mode = null, onEvent = null, signal = null } = {}) {
       const args = ['drafting', 'fetch', '--config', configPath, ...(mode ? ['--mode', mode] : []), '--if-needed', '--output', 'jsonl'];
       const result = await call(args, { timeoutMs: 3 * 3600_000, acquire: true, onLine: onEvent ?? (() => {}), signal });
@@ -293,7 +293,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       if (result.code !== 0 || !result.json?.ok) throw failure(result, 'The engine did not start.');
       return result.json;
     },
-    /** Give the user back Strata files in their own folders that a run as administrator locked (`strata repair-access`). Never throws. */
+    /** Give the user back Speedy files in their own folders that a run as administrator locked (`speedy repair-access`). Never throws. */
     async repairAccess() {
       try {
         const result = await call(['repair-access', '--output', 'json'], { timeoutMs: 60_000 });
@@ -302,7 +302,7 @@ export function createControl({ control = findControl(), env = process.env, run 
         return { ok: false, error: String(error?.message ?? error) };
       }
     },
-    /** End servers and engines Strata started whose owner is gone (each is re-checked by PID, start time and command line). */
+    /** End servers and engines Speedy started whose owner is gone (each is re-checked by PID, start time and command line). */
     async cleanup() {
       const result = await call(['runtime', 'cleanup', '--output', 'json'], { timeoutMs: 120_000 });
       return result.json ?? { ok: false, error: result.stderr };

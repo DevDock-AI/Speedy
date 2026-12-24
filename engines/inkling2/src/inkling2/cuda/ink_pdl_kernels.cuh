@@ -11,7 +11,7 @@
 #include "ink_attn_tc.cuh"
 #include "ink_topk.cuh"
 
-namespace strata::ink::pdl {
+namespace speedy::ink::pdl {
 
 #define ADD(...) add_named(#__VA_ARGS__, __VA_ARGS__)
 
@@ -137,4 +137,4 @@ inline void register_all() {
 
 #undef ADD
 
-}  // namespace strata::ink::pdl
+}  // namespace speedy::ink::pdl

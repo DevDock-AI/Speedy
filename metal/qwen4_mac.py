@@ -1,7 +1,7 @@
 """Qwen4-35B-A3B on a Mac (Metal): the setup steps `./setup.sh --family qwen4` runs (metal/setup_mac.py hands over here).
 
-The engine is Speedy's Metal engine built for the Qwen4-35B-A3B shape (-DSTRATA_SHAPE=qwen4_35b, build-metal-qwen4/strata;
-build-metal/strata stays Flash-Next).  Steps (each skipped when done):
+The engine is Speedy's Metal engine built for the Qwen4-35B-A3B shape (-DSPEEDY_SHAPE=qwen4_35b, build-metal-qwen4/speedy;
+build-metal/speedy stays Flash-Next).  Steps (each skipped when done):
   1. Unsloth's shard 1 + shard 2 (the per-layer embedding table) at tools/setup_qwen4.py's pinned revision, SHA-256 checked
   2. the trunk view of shard 1 (metal/tools/qwen4_split_gguf.py: the merged tensors apart, the MTP block out), its pack
      (tools/iq_pack.py --compat-bf16) and the expert profile
@@ -72,7 +72,7 @@ def prepare(quant: str, mdir: Path, gguf_dir: Path | None = None) -> dict:
     """Model files, trunk view, pack, profile and draft layer; returns their paths."""
     py = sys.executable
     llama = Q.get_llama_cpp(False)
-    env = {**os.environ, "STRATA_GGUF_PY": str(llama / "gguf-py")}
+    env = {**os.environ, "SPEEDY_GGUF_PY": str(llama / "gguf-py")}
     s1, s2 = mdir / Q.shard(quant, 1), mdir / Q.shard(quant, 2)
     if gguf_dir:
         s1, s2 = gguf_dir / Path(Q.shard(quant, 1)).name, gguf_dir / Path(Q.shard(quant, 2)).name
@@ -121,7 +121,7 @@ def prepare(quant: str, mdir: Path, gguf_dir: Path | None = None) -> dict:
     return {"shard1": s1, "ple": s2, "trunk": trunk, "pack": pack, "profile": prof, "mtp_rt": mtp}
 
 
-# STRATA_METAL_ARENA_GB under 48 GB of RAM: the engine's own plan counts mapped pages as held and left Q3 at 200K
+# SPEEDY_METAL_ARENA_GB under 48 GB of RAM: the engine's own plan counts mapped pages as held and left Q3 at 200K
 # context with a 12 GB arena (hit 0.79, 18 tok/s). Measured on the M2 Pro 32 GB, ctx 204800, no swapouts:
 # Q2 14 GB -> hit 1.00, 33.7 tok/s; Q3 16 GB -> hit 0.99, 37 tok/s (15 GB: 35.8; 17 GB: swapouts).
 ARENA_GB = {"Q2_K_XL": 14, "Q3_K_XL": 16}
@@ -131,7 +131,7 @@ SPEC = 2
 
 
 def engine_env(quant: str, ram_gb: float) -> dict:
-    return {"STRATA_METAL_ARENA_GB": str(ARENA_GB[quant])} if 30 <= ram_gb < 48 else {}
+    return {"SPEEDY_METAL_ARENA_GB": str(ARENA_GB[quant])} if 30 <= ram_gb < 48 else {}
 
 
 def serve_mtp_suffix() -> str:

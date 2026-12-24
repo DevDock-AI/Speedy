@@ -1,4 +1,4 @@
-// Strata. Parity + speed of the gfx12 WMMA trellis GEMV (src/dsv41/ds4_tqw.cuh) on a R9700 (gfx1201):
+// Speedy. Parity + speed of the gfx12 WMMA trellis GEMV (src/dsv41/ds4_tqw.cuh) on a R9700 (gfx1201):
 //   tqw_hip_test [--k 4,5,6,7] [--code 0|1] [--bench]
 // Parity: random legal streams (any bit pattern is one), host-decoded weights (tqenc::decode_blocks: the table codebook, or the
 // computed code when TQE_CODE=3single, with --code 1) against the kernel's y, relative to sum|w x| per output.
@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ds4::tqw;
+using namespace speedy::ds4::tqw;
 #define CK(x) do { hipError_t e_ = (x); if (e_ != hipSuccess) { std::printf("HIP error %s at %d\n", hipGetErrorString(e_), __LINE__); std::exit(2); } } while (0)
 
 template <typename T> static T* up(const std::vector<T>& v) { T* d; CK(hipMalloc(&d, v.size() * sizeof(T))); CK(hipMemcpy(d, v.data(), v.size() * sizeof(T), hipMemcpyHostToDevice)); return d; }

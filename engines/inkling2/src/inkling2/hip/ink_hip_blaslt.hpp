@@ -4,7 +4,7 @@
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
 #pragma once
 
-#include "strata/hip_uma_guard.hpp"
+#include "speedy/hip_uma_guard.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -20,7 +20,7 @@
 #include <dlfcn.h>
 #endif
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
 // ABI-exact minimal C definitions matching ROCm hipblaslt.h + hip/library_types.h + hipblas-common.h
 struct DynBlasLtAlgo {
@@ -50,16 +50,16 @@ public:
 
     ~HipBlasLtRunner() { release(); }
 
-    bool init(bool is_uma, strata::hip_uma::AmdGen gen) noexcept {
+    bool init(bool is_uma, speedy::hip_uma::AmdGen gen) noexcept {
         release();
-        if (gen == strata::hip_uma::AmdGen::Rdna2 || gen == strata::hip_uma::AmdGen::Unknown) {
+        if (gen == speedy::hip_uma::AmdGen::Rdna2 || gen == speedy::hip_uma::AmdGen::Unknown) {
             return false;
         }
         // Default ON for RDNA4 (gfx120x, tuned ROCm 7 Tensile BF16->FP32); default OFF for RDNA3/3.5
         // (native Wave32 k_bf16_wmma_bf16_64x128 + fdot2<8> beats Windows/ROCm gfx1151 Tensile by +26-42%).
-        // Override explicitly via STRATA_HIPBLASLT=1 or STRATA_HIPBLASLT=0.
-        bool enable = (gen == strata::hip_uma::AmdGen::Rdna4);
-        if (const char* env = std::getenv("STRATA_HIPBLASLT")) {
+        // Override explicitly via SPEEDY_HIPBLASLT=1 or SPEEDY_HIPBLASLT=0.
+        bool enable = (gen == speedy::hip_uma::AmdGen::Rdna4);
+        if (const char* env = std::getenv("SPEEDY_HIPBLASLT")) {
             enable = (std::atoi(env) != 0);
         }
         if (!enable) return false;
@@ -109,9 +109,9 @@ public:
             return false;
         }
         ws_bytes_ = 32ULL << 20;
-        if (strata::hip_uma::alloc_gpu_buffer(ws_, ws_bytes_, is_uma) != hipSuccess) {
+        if (speedy::hip_uma::alloc_gpu_buffer(ws_, ws_bytes_, is_uma) != hipSuccess) {
             ws_bytes_ = 8ULL << 20;
-            if (strata::hip_uma::alloc_gpu_buffer(ws_, ws_bytes_, is_uma) != hipSuccess) {
+            if (speedy::hip_uma::alloc_gpu_buffer(ws_, ws_bytes_, is_uma) != hipSuccess) {
                 ws_bytes_ = 0;
             }
         }
@@ -129,10 +129,10 @@ public:
     // instead of the user's first prompt TTFT, and pre-caches common trunk (M, N, K) shapes!
     void warmup(bool is_uma, hipStream_t stream) noexcept {
         if (!ready_) return;
-        strata::hip_uma::GpuBuffer da, db, dc;
-        if (strata::hip_uma::alloc_gpu_buffer(da, 64u * 64u * 2u, is_uma) == hipSuccess &&
-            strata::hip_uma::alloc_gpu_buffer(db, 64u * 64u * 2u, is_uma) == hipSuccess &&
-            strata::hip_uma::alloc_gpu_buffer(dc, 64u * 64u * 4u, is_uma) == hipSuccess) {
+        speedy::hip_uma::GpuBuffer da, db, dc;
+        if (speedy::hip_uma::alloc_gpu_buffer(da, 64u * 64u * 2u, is_uma) == hipSuccess &&
+            speedy::hip_uma::alloc_gpu_buffer(db, 64u * 64u * 2u, is_uma) == hipSuccess &&
+            speedy::hip_uma::alloc_gpu_buffer(dc, 64u * 64u * 4u, is_uma) == hipSuccess) {
             (void)hipMemsetAsync(da.dev_ptr, 0, da.bytes, stream);
             (void)hipMemsetAsync(db.dev_ptr, 0, db.bytes, stream);
             (void)gemm_bf16_f32(reinterpret_cast<const uint16_t*>(da.dev_ptr),
@@ -141,9 +141,9 @@ public:
                                 64, 64, 64, stream, 1.0f);
             (void)hipStreamSynchronize(stream);
         }
-        strata::hip_uma::free_gpu_buffer(da);
-        strata::hip_uma::free_gpu_buffer(db);
-        strata::hip_uma::free_gpu_buffer(dc);
+        speedy::hip_uma::free_gpu_buffer(da);
+        speedy::hip_uma::free_gpu_buffer(db);
+        speedy::hip_uma::free_gpu_buffer(dc);
     }
 
     // Row-major Y[M, N] = alpha * (X[M, K] @ W[N, K]^T) via column-major Y^T[N, M] = alpha * ((W^T)^T[N, K] @ X^T[K, M])
@@ -202,7 +202,7 @@ public:
         cache_.clear();
         if (pref_ && fn_pref_destroy_) { fn_pref_destroy_(pref_); pref_ = nullptr; }
         if (handle_ && fn_destroy_) { fn_destroy_(handle_); handle_ = nullptr; }
-        strata::hip_uma::free_gpu_buffer(ws_);
+        speedy::hip_uma::free_gpu_buffer(ws_);
         ws_bytes_ = 0;
         if (lib_) {
 #ifdef _WIN32
@@ -289,7 +289,7 @@ private:
     void* lib_ = nullptr;
     void* handle_ = nullptr;
     void* pref_ = nullptr;
-    strata::hip_uma::GpuBuffer ws_{};
+    speedy::hip_uma::GpuBuffer ws_{};
     size_t ws_bytes_ = 0;
     bool ready_ = false;
     std::unordered_map<PlanKey, CachedPlan, PlanKeyHash> cache_;
@@ -308,4 +308,4 @@ private:
     FnMatmul      fn_matmul_       = nullptr;
 };
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

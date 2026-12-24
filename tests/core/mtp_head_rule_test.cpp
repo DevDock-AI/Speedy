@@ -1,9 +1,9 @@
-// mtp_draft_head_row_cap (include/strata/core/mtp_head_rule.hpp): the draft head subset's row bytes (#5841).  No GPU.
+// mtp_draft_head_row_cap (include/speedy/core/mtp_head_rule.hpp): the draft head subset's row bytes (#5841).  No GPU.
 #include <cstdio>
 
-#include "strata/core/mtp_head_rule.hpp"
+#include "speedy/core/mtp_head_rule.hpp"
 
-using strata::core::mtp_draft_head_row_cap;
+using speedy::core::mtp_draft_head_row_cap;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 test('model deletion requires unloading, deletes files, and preserves installation on a file error', t => {
-  const directory=mkdtempSync(join(tmpdir(),'strata-storage-test-'));
+  const directory=mkdtempSync(join(tmpdir(),'speedy-storage-test-'));
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
   const result=spawnSync(process.execPath,['--input-type=module','-e',`
     import assert from 'node:assert/strict';
@@ -32,6 +32,6 @@ test('model deletion requires unloading, deletes files, and preserves installati
     const library=models.remove(id);
     assert.equal(fs.existsSync(file),false);assert.equal(fs.readFileSync(join(folder,'unrelated.txt'),'utf8'),'keep me');assert.equal(store.get().installed[id],undefined);
     assert.equal(library.variants.find(v=>v.id===id).state,'available');
-  `],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,STRATA_HOME:directory,STRATA_MODELS_DIR:join(directory,'models'),STRATA_REAL_ENGINE:'0'},encoding:'utf8'});
+  `],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,SPEEDY_HOME:directory,SPEEDY_MODELS_DIR:join(directory,'models'),SPEEDY_REAL_ENGINE:'0'},encoding:'utf8'});
   assert.equal(result.status,0,result.stderr||result.stdout);
 });

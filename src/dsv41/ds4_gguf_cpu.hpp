@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/ds4/ds4_gguf_cpu.hpp - a GGUF's MXFP4 experts on the CPU lane of maya-ds4 (the format: ds4_gguf.cuh).  The
 // weights are read where they lie (the GGUF file's mapping), each block decoded once for all the activations of a
 // call (mx_rows: int8 dots, the CPU's best vector tier at run time; a scalar loop otherwise).
@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <string>
 
-namespace strata::ds4::gguf {
+namespace speedy::ds4::gguf {
 
 constexpr int kMxCpuMaxN = 8;   // activations a call
 
@@ -18,7 +18,7 @@ constexpr int kMxCpuMaxN = 8;   // activations a call
 void mx_cpu_rows(const uint8_t* w, size_t rb, int k, int r0, int r1, const float* const* x, int n, float* const* y);
 
 /// A GGUF's low-bit experts (ds4_iq.cuh's types) on the CPU lane - ggml-cpu's arithmetic through the GLM CPU lane's
-/// native experts (strata::dsv41k::cpu::native_*: its AVX-512 / AVX2 multi-token rows where they are ggml's bit for bit,
+/// native experts (speedy::dsv41k::cpu::native_*: its AVX-512 / AVX2 multi-token rows where they are ggml's bit for bit,
 /// ggml's dots otherwise; ds4_iq_cpu.cpp): an activation quantized once to the weight type's vec_dot_type (Q8_K: an F32
 /// scale per 256 values - the device takes one per 32, so the two sides agree to that rounding), each row one dot.
 struct IqCpu {
@@ -36,7 +36,7 @@ void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, cons
                     float* const* ff, int r0, int r1, float limit);
 /// out[t][r] = down_r . hq[t] for rows [r0, r1).
 void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1);
-/// The trellis types (ds4_iq.cuh's is_tq; ds4_tq_cpu.cpp, Strata's tq_cpu kernels): the same four calls, reached from the
+/// The trellis types (ds4_iq.cuh's is_tq; ds4_tq_cpu.cpp, Speedy's tq_cpu kernels): the same four calls, reached from the
 /// iq_cpu_* ones above for those types (their activations: F32 scale a 32 values, then the int8 values).
 bool tq_cpu_type(int type);
 int tq_cpu_act();
@@ -55,7 +55,7 @@ bool gg_cpu_fmt(int tg, int td, int n_embd, int n_ff, IqCpu& f, std::string& err
 void gg_cpu_quant(int act, const float* x, int k, void* dst);
 void gg_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt, float* const* ff,
                     int r0, int r1, float limit);
-/// -1: from the environment (default: Strata's AVX2 i-quant rows, bit-identical to ggml-cpu's dot, from 2 tokens - 1 on IQ3_S, 3 on IQ1_M;
+/// -1: from the environment (default: Speedy's AVX2 i-quant rows, bit-identical to ggml-cpu's dot, from 2 tokens - 1 on IQ3_S, 3 on IQ1_M;
 /// DS4_GG_IQ256=0 never, =1 always), 0 ggml-cpu, 1 always (benches), 2 the default rule.
 void gg_cpu_set_iq256(int mode);
 void gg_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1);
@@ -98,4 +98,4 @@ bool iq_cpu_own_rows(int type);
 /// on the CPU lane as in VRAM (up to their order), whichever side the expert cache puts it on.
 void q8_round(const float* x, int k, float* out);
 
-}  // namespace strata::ds4::gguf
+}  // namespace speedy::ds4::gguf

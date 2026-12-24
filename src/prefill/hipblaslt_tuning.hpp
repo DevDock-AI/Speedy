@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace strata::prefill::hipblaslt {
+namespace speedy::prefill::hipblaslt {
 
 enum class InputType : uint8_t { f16, bf16 };
 
@@ -132,4 +132,4 @@ private:
     std::vector<TuningRow> rows_;
 };
 
-}  // namespace strata::prefill::hipblaslt
+}  // namespace speedy::prefill::hipblaslt

@@ -1,4 +1,4 @@
-# llama-swap in front of Strata: the request's "model" picks the quant; one loaded at a time, unloaded after 10 min idle (ttl 600), reloaded on next request.
+# llama-swap in front of Speedy: the request's "model" picks the quant; one loaded at a time, unloaded after 10 min idle (ttl 600), reloaded on next request.
 healthCheckTimeout: 600
 logLevel: info
 startPort: 18080

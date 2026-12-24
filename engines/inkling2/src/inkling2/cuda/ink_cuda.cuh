@@ -19,7 +19,7 @@
 
 // MERGED from kuraneko1/Strata (MIT, kuraneko1/_ryu15_): two-axis SM x VRAM
 // automatic profile selection. Credit: kuraneko1 (_ryu15_), kuraneko1/Strata (MIT).
-#include "strata/inkling2/profile_rules.hpp"
+#include "speedy/inkling2/profile_rules.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -29,16 +29,16 @@
 #include <chrono>
 #include <stdexcept>
 #include <string>
-#include "strata/core/device_error_exit.hpp"
-#include "strata/platform/cgroup_mem.hpp"
+#include "speedy/core/device_error_exit.hpp"
+#include "speedy/platform/cgroup_mem.hpp"
 
 #define INK_CK(call)                                                                                                  \
     do {                                                                                                              \
         cudaError_t _e = (call);                                                                                      \
         if (_e != cudaSuccess) {                                                                                      \
             char _what[256];                                                                                          \
-            std::snprintf(_what, sizeof(_what), "strata-inkling CUDA error %d at %s:%d", (int)_e, __FILE__, __LINE__);\
-            strata::core::exit_device_error(_what, cudaGetErrorString(_e));                                           \
+            std::snprintf(_what, sizeof(_what), "speedy-inkling CUDA error %d at %s:%d", (int)_e, __FILE__, __LINE__);\
+            speedy::core::exit_device_error(_what, cudaGetErrorString(_e));                                           \
         }                                                                                                             \
     } while (0)
 
@@ -47,17 +47,17 @@
         cublasStatus_t _s = (call);                                                                                   \
         if (_s != CUBLAS_STATUS_SUCCESS) {                                                                            \
             char _what[256];                                                                                          \
-            std::snprintf(_what, sizeof(_what), "strata-inkling cuBLAS error %d at %s:%d", (int)_s, __FILE__, __LINE__); \
-            strata::core::exit_device_error(_what, "cublas error");                                                   \
+            std::snprintf(_what, sizeof(_what), "speedy-inkling cuBLAS error %d at %s:%d", (int)_s, __FILE__, __LINE__); \
+            speedy::core::exit_device_error(_what, "cublas error");                                                   \
         }                                                                                                             \
     } while (0)
 
-namespace strata::ink {
+namespace speedy::ink {
 
-// STRATA_INK_CMP=1: opt-in sm_80 .. sm_89 kernels (upstream PR #7486, tuned on the CMP 170HX, gates widened here from 8.0 to 8.x) (tensor-core expert / projection / screen paths, register-resident small
+// SPEEDY_INK_CMP=1: opt-in sm_80 .. sm_89 kernels (upstream PR #7486, tuned on the CMP 170HX, gates widened here from 8.0 to 8.x) (tensor-core expert / projection / screen paths, register-resident small
 // kernels, GQA-shared prefill attention, DFlash 2 screen). Off by default: the default path is the release's.
 inline bool ink_cmp_on() {
-    static const bool v = [] { const char* e = std::getenv("STRATA_INK_CMP"); return e != nullptr && e[0] == '1'; }();
+    static const bool v = [] { const char* e = std::getenv("SPEEDY_INK_CMP"); return e != nullptr && e[0] == '1'; }();
     return v;
 }
 
@@ -81,13 +81,13 @@ inline void ink_alloc_failed(cudaError_t e, size_t bytes, const char* file, int 
     cudaGetLastError();
     cudaMemGetInfo(&vf, &vt);
     char _what[300];
-    std::snprintf(_what, sizeof(_what), "strata-inkling CUDA error %d at %s:%d (allocating %.0f MiB; %.0f of %.0f MiB free)",
+    std::snprintf(_what, sizeof(_what), "speedy-inkling CUDA error %d at %s:%d (allocating %.0f MiB; %.0f of %.0f MiB free)",
                   (int)e, file, line, (double)bytes / 1048576.0, (double)vf / 1048576.0, (double)vt / 1048576.0);
     if (ink_alloc_throws()) throw InkAllocFailure(_what);
     if (e == cudaErrorMemoryAllocation)
         std::fprintf(stderr, "[InkCUDA] The card has too little free memory for this model and these settings (%.0f of %.0f MiB free): close other programs that use the GPU, or use a smaller model or a smaller --max-context.\n",
                      (double)vf / 1048576.0, (double)vt / 1048576.0);
-    strata::core::exit_device_error(_what, cudaGetErrorString(e));
+    speedy::core::exit_device_error(_what, cudaGetErrorString(e));
 }
 
 template <typename T>
@@ -122,12 +122,12 @@ inline int current_sm_arch(int dev = 0) {
 // MERGED from kuraneko1/Strata (MIT): select the measured SM x VRAM profile for
 // this GPU. Returns a pure-C++ table entry (no CUDA dependency in its own TU);
 // unmeasured cards take the conservative Generic defaults. Explicit CLI flags /
-// env overrides still win at the caller, per Strata's measured-only rule.
-inline strata::inkling2::ArchProfile current_arch_profile(int dev = 0) {
+// env overrides still win at the caller, per Speedy's measured-only rule.
+inline speedy::inkling2::ArchProfile current_arch_profile(int dev = 0) {
     const int sm = current_sm_arch(dev);
-    if (sm <= 0) return strata::inkling2::select_arch_profile(0, 0);
+    if (sm <= 0) return speedy::inkling2::select_arch_profile(0, 0);
     const int major = sm / 10, minor = sm % 10;
-    return strata::inkling2::select_arch_profile(major, minor);
+    return speedy::inkling2::select_arch_profile(major, minor);
 }
 
 // Unified-Memory-safe VRAM query: on Linux integrated GPUs (e.g. DGX Spark GB10 sm_121 128 GB UMA),
@@ -157,8 +157,8 @@ inline cudaError_t ink_cuda_mem_info(size_t* vfree, size_t* vtot, int dev = -1) 
                 unsigned long long kb = 0;
                 if (std::sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
                     size_t avail = (size_t)kb * 1024ull;
-                    const auto cg = strata::platform::cgroup_mem::probe_cgroup_room((uint64_t)*vtot);
-                    if (cg.limited && cg.available_bytes != strata::platform::cgroup_mem::kUnlimited) {
+                    const auto cg = speedy::platform::cgroup_mem::probe_cgroup_room((uint64_t)*vtot);
+                    if (cg.limited && cg.available_bytes != speedy::platform::cgroup_mem::kUnlimited) {
                         avail = std::min<size_t>(avail, (size_t)cg.available_bytes);
                     }
                     if (avail > *vfree) *vfree = std::min(avail, *vtot);
@@ -316,7 +316,7 @@ __device__ __forceinline__ uint32_t f32x2_to_bf16x2(float a, float b) {
 // ShortConv4 sums with the rounding spelled out (upstream Strata PR #6960 part 4): the same expression in the M = 1, batched and tree
 // kernels can be contracted into FMAs differently by nvcc, so a tree verify and the decode part by 1 ulp. The order is the one nvcc gave
 // the M = 1 kernel for `h0*sw.x + h1*sw.y + h2*sw.z + cur*sw.w` (mul of the second product, then fma of the first, third and fourth).
-// Used only with STRATA_INK_M_INVARIANT=1 (the kernels keep their old expression otherwise).
+// Used only with SPEEDY_INK_M_INVARIANT=1 (the kernels keep their old expression otherwise).
 __device__ __forceinline__ float ink_sconv4_dot(float h0, float h1, float h2, float cur, float4 sw) {
     float a = __fmul_rn(h1, sw.y);
     a = __fmaf_rn(h0, sw.x, a);
@@ -400,8 +400,8 @@ __device__ __forceinline__ float2 e4m3x2_to_f32x2(uint16_t pair) {
 #endif
 }
 
-// STRATA_INK_CMP: the same values as e4m3x2_to_f32x2, with integer ops on sm_80 (no FP8 convert instruction there). Used only by kernels
-// that run on sm_80 when STRATA_INK_CMP=1 (the tensor-core prefill attention); every other arch, and every default path, uses the function above.
+// SPEEDY_INK_CMP: the same values as e4m3x2_to_f32x2, with integer ops on sm_80 (no FP8 convert instruction there). Used only by kernels
+// that run on sm_80 when SPEEDY_INK_CMP=1 (the tensor-core prefill attention); every other arch, and every default path, uses the function above.
 __device__ __forceinline__ float2 e4m3x2_to_f32x2_cmp(uint16_t pair) {
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800) && (__CUDA_ARCH__ < 890)
     // sm_80 (CMP 170HX / A100: no FP8 convert instruction): eeeemmm -> fp16 bits 7..13, sign -> bit 15, then x 2^8 (exact, subnormals included);
@@ -528,4 +528,4 @@ __device__ __forceinline__ void mma_m16n8k16_bf16(float (&c)[4], uint32_t a0, ui
 
 #endif  // __CUDACC__
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

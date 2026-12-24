@@ -9,7 +9,7 @@ Protocol (compatible with the maintainer's original speedbench.py, which it exte
 k x 1000 tokens (no cache reuse) asking for a long answer; each request's line
   "prompt N tokens = R reused + X read in Y ms (P tok/s), G generated in T ms (D tok/s)"
 is read from the engine log.  Additions:
-  --tokenizer  size the filler to exactly k x 1000 tokens with tools/strata_tokenizer.py (the old chars/29 guess
+  --tokenizer  size the filler to exactly k x 1000 tokens with tools/speedy_tokenizer.py (the old chars/29 guess
                is the fallback) and record the exact count;
   --warm       suffix mode: each rep sends the SAME long prefix twice with a different short question; the second
                request's prefill is the warm-turn (suffix) number, reported as "suffix_ms";
@@ -23,7 +23,7 @@ LINE = re.compile(r"prompt (\d+) tokens = (\d+) reused \+ (\d+) read in (\d+) ms
                   r"(\d+) generated in (\d+) ms \(([\d.]+) tok/s\)")
 # engine lines worth keeping in the provenance record (mechanism selected, fallbacks, chunking, pinning)
 MECH = re.compile(r"speedy:|prompt chunk|K-quant prompt|fused|FP16 path|fallback|falls back|pinned|pin by need|"
-                  r"expert cache|lendable|STRATA_[A-Z_]+|only \d+ MiB of VRAM free", re.I)
+                  r"expert cache|lendable|SPEEDY_[A-Z_]+|only \d+ MiB of VRAM free", re.I)
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 
@@ -38,7 +38,7 @@ def sha256(path):
 
 def load_tokenizer(tdir):
     sys.path.insert(0, str(ROOT / "tools"))
-    import strata_tokenizer as ST
+    import speedy_tokenizer as ST
     t = pathlib.Path(tdir)
     vocab = json.loads((t / "vocab.json").read_text(encoding="utf-8"))
     toks = [None] * len(vocab)
@@ -81,7 +81,7 @@ def main():
 
     tok = load_tokenizer(a.tokenizer) if a.tokenizer else None
     filler, filler_tokens = make_filler(a.k, tok)
-    keyf = os.path.expanduser("~/.config/strata-llm/api_key")
+    keyf = os.path.expanduser("~/.config/speedy-llm/api_key")
     hdr = {"Content-Type": "application/json"}
     if os.path.exists(keyf):
         hdr["Authorization"] = "Bearer " + open(keyf).read().strip()

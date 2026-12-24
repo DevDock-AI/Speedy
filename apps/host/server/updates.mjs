@@ -14,30 +14,30 @@ function compare(a, b) {
 }
 
 export async function checkUpdates({ appVersion, engineVersion }, fetcher = fetch) {
-  let strata;
+  let speedy;
   try {
     const response = await fetcher(RELEASES, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error(response.status === 403 || response.status === 429 ? 'The release service is busy. Try again later.' : 'Could not reach the Strata release feed. Try again.');
+    if (!response.ok) throw new Error(response.status === 403 || response.status === 429 ? 'The release service is busy. Try again later.' : 'Could not reach the Speedy release feed. Try again.');
     const releases = await response.json();
     if (!Array.isArray(releases)) throw new Error('The release service returned an invalid response.');
     const candidates = releases.filter(r => !r.draft && !r.prerelease && versionParts(r.tag_name));
     candidates.sort((a, b) => compare(versionParts(b.tag_name), versionParts(a.tag_name)));
     const latest = candidates[0];
     const installed = versionParts(appVersion);
-    if (!latest) strata = { status: 'no-releases', message: 'No stable Strata release is published in this feed yet.' };
-    else if (!installed) strata = { status: 'unavailable', message: 'This installation has no comparable version number.' };
+    if (!latest) speedy = { status: 'no-releases', message: 'No stable Speedy release is published in this feed yet.' };
+    else if (!installed) speedy = { status: 'unavailable', message: 'This installation has no comparable version number.' };
     else {
       const newer = compare(versionParts(latest.tag_name), installed) > 0;
       // Release content is untrusted. Only link back to the known repository.
       const releaseUrl = typeof latest.html_url === 'string' && latest.html_url.startsWith(RELEASE_PREFIX) ? latest.html_url : undefined;
-      strata = { status: newer ? 'available' : 'current', latestVersion: latest.tag_name, releaseUrl, message: newer ? `Strata ${latest.tag_name} is available.` : 'Strata is up to date.' };
+      speedy = { status: newer ? 'available' : 'current', latestVersion: latest.tag_name, releaseUrl, message: newer ? `Speedy ${latest.tag_name} is available.` : 'Speedy is up to date.' };
     }
   } catch (error) {
-    strata = { status: 'error', message: looksOffline(error) ? OFFLINE_MESSAGE : error.name === 'TimeoutError' ? 'The release check timed out. Try again.' : error.message ?? 'Could not check for updates.' };
+    speedy = { status: 'error', message: looksOffline(error) ? OFFLINE_MESSAGE : error.name === 'TimeoutError' ? 'The release check timed out. Try again.' : error.message ?? 'Could not check for updates.' };
   }
   return {
     checkedAt: new Date().toISOString(),
-    strata: { installedVersion: appVersion, ...strata, canInstall: false },
+    speedy: { installedVersion: appVersion, ...speedy, canInstall: false },
     // The existing binary downloader has no tested-release compatibility feed
     // or trustworthy installed build ID. Upstream's latest is not an update verdict.
     engine: { installedVersion: engineVersion, status: 'unavailable', canInstall: false, message: 'Engine update checks are not available in this build.' },
@@ -45,7 +45,7 @@ export async function checkUpdates({ appVersion, engineVersion }, fetcher = fetc
 }
 
 /**
- * The packaged app's update check: the signed feed, read by Control (`strata update --check`), plus the shell's own verdict
+ * The packaged app's update check: the signed feed, read by Control (`speedy update --check`), plus the shell's own verdict
  * on the app. Same result shape as `checkUpdates`, so the Settings screen needs no change. This is the only place the host
  * reaches the feed, and only when the user presses "Check for updates".
  */
@@ -55,9 +55,9 @@ export async function checkComponentUpdates({ control, appUpdater = null, appVer
   try {
     report = await control.updateCheck({ appVersion });
   } catch (error) {
-    const plain = plainUpdateError(error, 'Strata');
+    const plain = plainUpdateError(error, 'Speedy');
     const message = /update server|aren't available|No internet/.test(plain.headline) ? plain.message : `Couldn't check for updates. Try again in a moment.`;
-    return { checkedAt, strata: { installedVersion: appVersion ?? control.version ?? null, status: 'error', message, details: plain.details, canInstall: false }, engine: { installedVersion: null, status: 'error', message, details: plain.details, canInstall: false } };
+    return { checkedAt, speedy: { installedVersion: appVersion ?? control.version ?? null, status: 'error', message, details: plain.details, canInstall: false }, engine: { installedVersion: null, status: 'error', message, details: plain.details, canInstall: false } };
   }
   const mib = bytes => `${Math.round((bytes ?? 0) / 1_000_000)} MB`;      // decimal megabytes, like the Terminal and the release page
   const engine = report.engine ?? {};
@@ -87,13 +87,13 @@ export async function checkComponentUpdates({ control, appUpdater = null, appVer
     }
   }
   const controlNew = control_.status === 'available' ? control_.offered : null;
-  const strata = { installedVersion: appVersion ?? control_.installed ?? control.version ?? null, canInstall: !!((appNew && !appCannot) || controlNew) };
-  const appCheckLine = "Strata couldn't check for a new version of the app itself. Try again later.";
-  if (appNew || controlNew) Object.assign(strata, { status: 'available', latestVersion: appNew ?? controlNew, message: `A new version of Strata is available.${appNotes ? ` ${appNotes}` : ''}${appNew && appCannot ? ` ${appCannot}` : ''}${appCheckFailed ? ` ${appCheckLine}` : ''}` });
-  else if (appCheckFailed) Object.assign(strata, { status: 'error', message: appCheckLine });
-  else Object.assign(strata, { status: 'current', message: 'Strata is up to date.' });
-  if (appCheckFailed) strata.details = appCheckFailed;
-  return { checkedAt, feed: report.feed, strata, engine: engineView, serving: report.serving ?? [] };
+  const speedy = { installedVersion: appVersion ?? control_.installed ?? control.version ?? null, canInstall: !!((appNew && !appCannot) || controlNew) };
+  const appCheckLine = "Speedy couldn't check for a new version of the app itself. Try again later.";
+  if (appNew || controlNew) Object.assign(speedy, { status: 'available', latestVersion: appNew ?? controlNew, message: `A new version of Speedy is available.${appNotes ? ` ${appNotes}` : ''}${appNew && appCannot ? ` ${appCannot}` : ''}${appCheckFailed ? ` ${appCheckLine}` : ''}` });
+  else if (appCheckFailed) Object.assign(speedy, { status: 'error', message: appCheckLine });
+  else Object.assign(speedy, { status: 'current', message: 'Speedy is up to date.' });
+  if (appCheckFailed) speedy.details = appCheckFailed;
+  return { checkedAt, feed: report.feed, speedy, engine: engineView, serving: report.serving ?? [] };
 }
 
 /**
@@ -107,7 +107,7 @@ export async function engineFirstRun({ control, gpus = [] }) {
   try {
     report = await control.updateCheck({});
   } catch (error) {
-    const plain = plainUpdateError(error, 'Strata');
+    const plain = plainUpdateError(error, 'Speedy');
     return { status: looksOffline(error) || /update server|No internet/.test(plain.headline ?? '') ? 'offline' : 'error', gpus: cards, message: plain.message, details: plain.details };
   }
   const engine = report.engine ?? {};

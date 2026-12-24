@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROBE = r"""
 import json, subprocess, sys
 from pathlib import Path
-from strata_control import private_files, procs
+from speedy_control import private_files, procs
 
 assert private_files.adopt_user_defaults()
 child = subprocess.Popen(
@@ -39,7 +39,7 @@ class DefaultObjectAccess(unittest.TestCase):
     def test_adopting_user_defaults_preserves_child_identity(self):
         # Token defaults affect every subsequent object creation in this process.
         # Exercise them in a disposable helper, not in the test runner itself.
-        with tempfile.TemporaryDirectory(prefix="strata-default-access-") as folder:
+        with tempfile.TemporaryDirectory(prefix="speedy-default-access-") as folder:
             env = dict(os.environ, LOCALAPPDATA=folder, PYTHONPATH=str(ROOT))
             result = subprocess.run(
                 [sys.executable, "-c", PROBE], cwd=ROOT, env=env,

@@ -422,7 +422,7 @@ void Context::run(const Product& p, void* stream) {
 
 // (the rest of prefill.cpp's set: what the GLM engine does not use on Intel stays a no-op, as it was)
 void gather_native(const void*, const void*, size_t, const void*, size_t, void*, void*, void*) {}
-void gather_strata_q2(const uint8_t*, void*, void*, void*) {}
+void gather_speedy_q2(const uint8_t*, void*, void*, void*) {}
 void swiglu(const float*, float*, int64_t, int64_t, bool, void*) {}
 // the identity row map the products write through (dst row = ids[row])
 void iota(int32_t* dst, int64_t n, void* stream) {

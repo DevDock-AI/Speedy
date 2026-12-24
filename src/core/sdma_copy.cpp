@@ -1,5 +1,5 @@
-// see include/strata/core/sdma_copy.hpp
-#include "strata/core/sdma_copy.hpp"
+// see include/speedy/core/sdma_copy.hpp
+#include "speedy/core/sdma_copy.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -9,15 +9,15 @@
 #include <mutex>
 #include <vector>
 
-#if defined(STRATA_USE_HIP) && !defined(STRATA_NO_HSA)
+#if defined(SPEEDY_USE_HIP) && !defined(SPEEDY_NO_HSA)
 #include <hip/hip_runtime.h>
 #include <hsa/hsa.h>
 #include <hsa/hsa_ext_amd.h>
 #endif
 
-namespace strata::core {
+namespace speedy::core {
 
-#if defined(STRATA_USE_HIP) && !defined(STRATA_NO_HSA)
+#if defined(SPEEDY_USE_HIP) && !defined(SPEEDY_NO_HSA)
 namespace {
 struct AgentInfo { hsa_agent_t agent; uint32_t bdf = 0, domain = 0; bool gpu = false; };
 hsa_status_t collect(hsa_agent_t a, void* data) {
@@ -49,8 +49,8 @@ SdmaCopier* SdmaCopier::for_device(int dev, std::string& err) {
         err = why;
         return nullptr;
     };
-    static const bool off = [] { const char* v = std::getenv("STRATA_HSA_COPY"); return v != nullptr && v[0] == '0'; }();
-    if (off) return fail("STRATA_HSA_COPY=0");
+    static const bool off = [] { const char* v = std::getenv("SPEEDY_HSA_COPY"); return v != nullptr && v[0] == '0'; }();
+    if (off) return fail("SPEEDY_HSA_COPY=0");
     // the HIP runtime has HSA up already; this adds a reference (never shut down here)
     if (hsa_init() != HSA_STATUS_SUCCESS) return fail("hsa_init failed");
     std::vector<AgentInfo> agents;
@@ -67,7 +67,7 @@ SdmaCopier* SdmaCopier::for_device(int dev, std::string& err) {
         if (ai.gpu && ai.bdf == bdf && (ai.domain == dom || agents.size() < 2) && c->gpu_agent_ == 0) c->gpu_agent_ = ai.agent.handle;
     }
     if (c->gpu_agent_ == 0 || c->cpu_agent_ == 0) return fail(std::string("no HSA agent for ") + bus);
-    static const int eng = [] { const char* v = std::getenv("STRATA_REFILL_SDMA_ENGINE"); return v ? std::atoi(v) : -1; }();
+    static const int eng = [] { const char* v = std::getenv("SPEEDY_REFILL_SDMA_ENGINE"); return v ? std::atoi(v) : -1; }();
     c->engine_ = eng;
     SdmaCopier* r = c.get();
     made[dev] = std::move(c);
@@ -141,4 +141,4 @@ void SdmaCopier::wait(const Done&) const {}
 bool SdmaCopier::on_landed(Done&, void (*)(void*), void*) { return false; }
 #endif
 
-}  // namespace strata::core
+}  // namespace speedy::core

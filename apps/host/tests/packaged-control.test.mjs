@@ -1,4 +1,4 @@
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Speedy profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -13,60 +13,60 @@ import { createNativeControl } from '../server/native-control.mjs';
 const isWin = process.platform === 'win32';
 
 function fakeControlDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-control-dir-'));
+  const dir = mkdtempSync(join(tmpdir(), 'speedy-control-dir-'));
   mkdirSync(join(dir, 'python', ...(isWin ? [] : ['bin'])), { recursive: true });
-  mkdirSync(join(dir, 'strata_control'), { recursive: true });
+  mkdirSync(join(dir, 'speedy_control'), { recursive: true });
   mkdirSync(join(dir, 'serve'), { recursive: true });
   writeFileSync(bundledPython(dir), 'x');
-  writeFileSync(join(dir, 'strata.py'), '# cli');
+  writeFileSync(join(dir, 'speedy.py'), '# cli');
   writeFileSync(join(dir, 'serve', 'server.py'), 'port\nparallel\n/v1/responses');
   writeFileSync(join(dir, 'BUNDLE.json'), JSON.stringify({ version: '0.1.45', python: '3.12.15' }));
   return dir;
 }
 
-test('the Control component is found by STRATA_CONTROL_DIR or beside the host, and only if it is whole', () => {
+test('the Control component is found by SPEEDY_CONTROL_DIR or beside the host, and only if it is whole', () => {
   const dir = fakeControlDir();
-  // The explicit env has no STRATA_COMPONENTS_DIR, so findControl would look in the real per-user components folder and find an updated Control installed on this PC.
+  // The explicit env has no SPEEDY_COMPONENTS_DIR, so findControl would look in the real per-user components folder and find an updated Control installed on this PC.
   const none = join(dir, 'no-components');
   try {
-    const found = findControl({ env: { STRATA_CONTROL_DIR: dir }, hostDir: join(dir, 'nowhere'), components: none });
+    const found = findControl({ env: { SPEEDY_CONTROL_DIR: dir }, hostDir: join(dir, 'nowhere'), components: none });
     assert.equal(found.dir, dir);
     assert.equal(found.python, bundledPython(dir));
     assert.equal(found.bundle.python, '3.12.15');
     // beside the host: <install>/host + <install>/control
-    const install = mkdtempSync(join(tmpdir(), 'strata-install-'));
+    const install = mkdtempSync(join(tmpdir(), 'speedy-install-'));
     try {
       mkdirSync(join(install, 'host', 'server'), { recursive: true });
       assert.equal(findControl({ env: {}, hostDir: join(install, 'host'), components: none }), null, 'nothing beside the host yet');
       mkdirSync(join(install, 'control', 'python', ...(isWin ? [] : ['bin'])), { recursive: true });
-      mkdirSync(join(install, 'control', 'strata_control'));
+      mkdirSync(join(install, 'control', 'speedy_control'));
       writeFileSync(bundledPython(join(install, 'control')), 'x');
-      writeFileSync(join(install, 'control', 'strata.py'), '#');
+      writeFileSync(join(install, 'control', 'speedy.py'), '#');
       assert.equal(findControl({ env: {}, hostDir: join(install, 'host'), components: none }).dir, join(install, 'control'));
     } finally { rmSync(install, { recursive: true, force: true }); }
-    rmSync(join(dir, 'strata.py'));
-    assert.equal(findControl({ env: { STRATA_CONTROL_DIR: dir }, hostDir: join(dir, 'x'), components: none }), null, 'a half component is not used');
+    rmSync(join(dir, 'speedy.py'));
+    assert.equal(findControl({ env: { SPEEDY_CONTROL_DIR: dir }, hostDir: join(dir, 'x'), components: none }), null, 'a half component is not used');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("Control runs on its own interpreter with nothing from the user's Python and acquiring forbidden", () => {
-  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/strata.py' };
-  const env = controlEnvironment(control, { env: { PYTHONHOME: 'x', PYTHONPATH: 'y', VIRTUAL_ENV: 'z', STRATA_PYTHON: 'q', PATH: 'p', STRATA_API_KEY: 'secret' }, components: '/components' });
+  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/speedy.py' };
+  const env = controlEnvironment(control, { env: { PYTHONHOME: 'x', PYTHONPATH: 'y', VIRTUAL_ENV: 'z', SPEEDY_PYTHON: 'q', PATH: 'p', SPEEDY_API_KEY: 'secret' }, components: '/components' });
   assert.equal(env.PYTHONHOME, undefined);
   assert.equal(env.PYTHONPATH, undefined);
   assert.equal(env.VIRTUAL_ENV, undefined);
-  assert.equal(env.STRATA_PYTHON, undefined);
+  assert.equal(env.SPEEDY_PYTHON, undefined);
   assert.equal(env.PYTHONNOUSERSITE, '1');
-  assert.equal(env.STRATA_NO_ACQUIRE, '1');
-  assert.equal(env.STRATA_COMPONENTS_DIR, '/components');
-  assert.equal(env.STRATA_API_KEY, undefined, 'an inherited inference key never reaches the engine (the run config carries its own)');
+  assert.equal(env.SPEEDY_NO_ACQUIRE, '1');
+  assert.equal(env.SPEEDY_COMPONENTS_DIR, '/components');
+  assert.equal(env.SPEEDY_API_KEY, undefined, 'an inherited inference key never reaches the engine (the run config carries its own)');
   assert.equal(env.PATH, 'p');
   // the resolver prefers the bundled interpreter over py -3 / PATH / a venv
   const python = resolvePython({ repo: '/repo', control, env: {}, exists: () => true, starts: () => { throw new Error('must not probe'); }, useCache: false });
   assert.deepEqual([python.command, python.source], ['/c/python/python3', 'bundled']);
-  assert.equal(resolvePython({ control, env: { STRATA_PYTHON: '/mine' }, useCache: false }).command, '/mine', 'an explicit choice still wins');
-  assert.equal(componentsDirectory({ env: { STRATA_COMPONENTS_DIR: '/x' } }), '/x');
-  assert.match(componentsDirectory({ env: { LOCALAPPDATA: 'C:\\L' }, platform: 'win32', home: 'C:\\H' }), /Strata[\\/]components$/);
+  assert.equal(resolvePython({ control, env: { SPEEDY_PYTHON: '/mine' }, useCache: false }).command, '/mine', 'an explicit choice still wins');
+  assert.equal(componentsDirectory({ env: { SPEEDY_COMPONENTS_DIR: '/x' } }), '/x');
+  assert.match(componentsDirectory({ env: { LOCALAPPDATA: 'C:\\L' }, platform: 'win32', home: 'C:\\H' }), /Speedy[\\/]components$/);
 });
 
 test('runCli passes the arguments untouched (no shell) and reads JSON', async () => {
@@ -77,23 +77,23 @@ test('runCli passes the arguments untouched (no shell) and reads JSON', async ()
     queueMicrotask(() => { child.stdout.emit('data', '{"ok": true, "n": 1}\n'); child.emit('close', 0); });
     return child;
   };
-  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/strata.py' };
+  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/speedy.py' };
   const result = await runCli(control, ['models', 'list', '--installed', '--output', 'json'], { spawnProcess, env: {} });
   assert.deepEqual(result.json, { ok: true, n: 1 });
-  assert.deepEqual(seen[0].args, ['/c/strata.py', 'models', 'list', '--installed', '--output', 'json']);
+  assert.deepEqual(seen[0].args, ['/c/speedy.py', 'models', 'list', '--installed', '--output', 'json']);
   assert.equal(seen[0].options.shell, undefined);
   assert.equal(seen[0].options.windowsHide, true);
-  assert.equal(seen[0].options.env.STRATA_NO_ACQUIRE, '1');
+  assert.equal(seen[0].options.env.SPEEDY_NO_ACQUIRE, '1');
 });
 
 // ---------------------------------------------------------------------------------- native-control in packaged mode
 
 function packagedFixture({ engineUsable = true, updater = null, repair = false, ids = ['iq2_xs', 'iq3_s'] } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-packaged-test-'));
+  const root = mkdtempSync(join(tmpdir(), 'speedy-packaged-test-'));
   const install = join(root, 'install'), data = join(root, 'data');
   mkdirSync(install, { recursive: true });
-  const earlierInstallEnv = process.env.STRATA_INSTALL_DIR;
-  process.env.STRATA_INSTALL_DIR = install;      // the app's own install folder (the host always tells Control which one; it never falls back to an older CLI folder)
+  const earlierInstallEnv = process.env.SPEEDY_INSTALL_DIR;
+  process.env.SPEEDY_INSTALL_DIR = install;      // the app's own install folder (the host always tells Control which one; it never falls back to an older CLI folder)
   const configs = ids.map(id => {
     const path = join(install, `strata-${id}.json`);
     writeFileSync(path, JSON.stringify({ exe: 'component:strata-engine', tokenizer: join(install, 'tok'), args: ['--max-context', '32768'], model_name: `Qwen ${id}`, port: 8080 }));
@@ -110,7 +110,7 @@ function packagedFixture({ engineUsable = true, updater = null, repair = false, 
     async engine() {
       calls.push(['engine']);
       return engineUsable
-        ? { usable: true, backend: 'cuda', components_dir: 'E:\\c', engine: { version: '0.1.45', platform: 'windows-x86_64', backend: 'cuda', exe: 'E:\\engine\\strata.exe', root: 'E:\\engine' } }
+        ? { usable: true, backend: 'cuda', components_dir: 'E:\\c', engine: { version: '0.1.45', platform: 'windows-x86_64', backend: 'cuda', exe: 'E:\\engine\\speedy.exe', root: 'E:\\engine' } }
         : { usable: false, notice: 'No engine for this PC was found in E:\\c: the component folder holds no engine package. The app never downloads an engine while it starts or serves.', backend: 'cuda', engine: null, components_dir: 'E:\\c' };
     },
     async importPlan(path) { calls.push(['importPlan', path]); return { file_set_status: 'plausible', candidate_selection: { family: 'qwen', model: 'IQ3_S' }, file_count: 2, total_bytes: 1e9, issues: [] }; },
@@ -122,7 +122,7 @@ function packagedFixture({ engineUsable = true, updater = null, repair = false, 
   };
   const requests = [];
   const fetcher = async url => { calls.push(['fetch', url.replace(/:\d+/, ':PORT')]); return Response.json({ status: 'ok' }); };
-  // The only process the host may start is Control's installer (its bundled tools/strata_mcp.py on Control's Python); the fake
+  // The only process the host may start is Control's installer (its bundled tools/speedy_mcp.py on Control's Python); the fake
   // answers like it: the catalog, the hardware with the GPUs, and an install plan or job.
   const catalog = { families: [{ family: 'qwen', title: 'Qwen3.8-Flash-Next', about: 'x', images: true, experimental: false, sizes: [
     { id: 'q2_0', model: 'Q2_0', download_gb: 66.4, ram_needed_gb: 48, about: 'fast', on_this_pc: 'fits', installed: false, images: true, experimental: false },
@@ -132,7 +132,7 @@ function packagedFixture({ engineUsable = true, updater = null, repair = false, 
   let installJob = null;
   const spawnProcess = (command, args, options) => {
     spawned.push({ command, args, options });
-    if (!String(args[0]).endsWith('strata_mcp.py')) throw new Error('no process but the installer may be started by the host in packaged mode: ' + command + ' ' + args.join(' '));
+    if (!String(args[0]).endsWith('speedy_mcp.py')) throw new Error('no process but the installer may be started by the host in packaged mode: ' + command + ' ' + args.join(' '));
     const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.exitCode = null;
     child.kill = () => { child.exitCode = 0; queueMicrotask(() => child.emit('exit', 0)); return true; };
     child.stdin = { write(line) {
@@ -152,8 +152,8 @@ function packagedFixture({ engineUsable = true, updater = null, repair = false, 
     return child;
   };
   const native = createNativeControl({ control, directory: data, spawnProcess, fetcher, requests: () => requests });
-  const others = () => spawned.filter(s => !String(s.args[0]).endsWith('strata_mcp.py'));
-  return { native, calls, saved, spawned, others, rpc, failStart: (v, times = Infinity) => { startFailure = v; startFailureLeft = times; }, catalog, hardware, install, root, cleanup: () => { if (earlierInstallEnv === undefined) delete process.env.STRATA_INSTALL_DIR; else process.env.STRATA_INSTALL_DIR = earlierInstallEnv; rmSync(root, { recursive: true, force: true }); } };
+  const others = () => spawned.filter(s => !String(s.args[0]).endsWith('speedy_mcp.py'));
+  return { native, calls, saved, spawned, others, rpc, failStart: (v, times = Infinity) => { startFailure = v; startFailureLeft = times; }, catalog, hardware, install, root, cleanup: () => { if (earlierInstallEnv === undefined) delete process.env.SPEEDY_INSTALL_DIR; else process.env.SPEEDY_INSTALL_DIR = earlierInstallEnv; rmSync(root, { recursive: true, force: true }); } };
 }
 const finish = async (native, id) => { for (let i = 0; i < 400; i++) { const job = native.state().jobs.find(j => j.id === id); if (job.state !== 'running') return job; await new Promise(r => setTimeout(r, 10)); } throw new Error('job did not finish'); };
 
@@ -176,9 +176,9 @@ test('packaged: models come from Control, no python, git or engine process is st
     const installer = f.spawned[0];
     assert.equal(installer.command, join(f.root, 'control', 'python', 'python.exe'));
     assert.deepEqual(installer.args.slice(1), ['--root', f.install, '--src', join(f.root, 'control')]);
-    assert.equal(installer.options.env.STRATA_CONTROL_INSTALL, '1');
-    assert.equal(installer.options.env.STRATA_NO_ACQUIRE, '1', 'the installer process itself may not acquire; only its explicit install job does');
-    assert.equal(installer.options.env.STRATA_INSTALL_DIR, f.install);
+    assert.equal(installer.options.env.SPEEDY_CONTROL_INSTALL, '1');
+    assert.equal(installer.options.env.SPEEDY_NO_ACQUIRE, '1', 'the installer process itself may not acquire; only its explicit install job does');
+    assert.equal(installer.options.env.SPEEDY_INSTALL_DIR, f.install);
     assert.equal(installer.options.env.PYTHONNOUSERSITE, '1');
   } finally { await f.native.close(); f.cleanup(); }
 });
@@ -208,12 +208,12 @@ test('packaged: a model id with dots (DeepSeek) is listed, loaded from its run c
   const id = 'deepseek-v4.1-flash-ist-das-2.00bpw';
   const f = packagedFixture({ ids: [id] });
   try {
-    writeFileSync(join(f.install, `strata-${id}.json`), JSON.stringify({ exe: join(f.install, 'engine-dsv41', 'strata-dsv41'), arch: 'deepseek41', tokenizer: join(f.install, 'tok'), args: ['--pack', join(f.install, 'pack'), '--max-context', '8192', '--eos', '1'], model_name: 'deepseek-v4.1-flash', port: 8080, engine_ready_s: 3600 }));
+    writeFileSync(join(f.install, `strata-${id}.json`), JSON.stringify({ exe: join(f.install, 'engine-dsv41', 'speedy-dsv41'), arch: 'deepseek41', tokenizer: join(f.install, 'tok'), args: ['--pack', join(f.install, 'pack'), '--max-context', '8192', '--eos', '1'], model_name: 'deepseek-v4.1-flash', port: 8080, engine_ready_s: 3600 }));
     const state = await f.native.refresh(true);
     assert.deepEqual(state.installed.models.map(m => m.model), [id], 'listed (the install finished but the app used to show nothing)');
     assert.equal(state.installed.models[0].ready, true);
     const job = await finish(f.native, f.native.operation('load', { model: id }).id);
-    assert.equal(job.state, 'done', job.error);                    // used to end with "The model configuration is outside the Strata installation."
+    assert.equal(job.state, 'done', job.error);                    // used to end with "The model configuration is outside the Speedy installation."
     assert.deepEqual(f.calls.filter(c => ['saveProfile', 'start'].includes(c[0])).map(c => c.slice(0, 2)), [['saveProfile', 'app-1'], ['start', 'app-1']]);
     const flags = f.saved[0].args.filter(a => a.startsWith('--'));
     assert.deepEqual(flags, ['--pack', '--max-context', '--eos'], 'The own engine of DeepSeek gets none of the Flash-Next options (it ended with "unknown option --batch")');
@@ -233,7 +233,7 @@ test('packaged: the Speed choice of DeepSeek passes --experts 5 or 6 only when c
   const run = async (values, extraArgs = [], engine = '0.1.50-windows-x86_64-cuda-cuda13') => {
     const f = packagedFixture({ ids: [id] });
     try {
-      writeFileSync(join(f.install, `strata-${id}.json`), JSON.stringify({ exe: join(f.install, 'engine-dsv41', engine, 'strata-dsv41'), arch: 'deepseek41', tokenizer: join(f.install, 'tok'), args: ['--pack', join(f.install, 'pack'), '--max-context', '8192', ...extraArgs], model_name: 'deepseek-v4.1-flash', port: 8080 }));
+      writeFileSync(join(f.install, `strata-${id}.json`), JSON.stringify({ exe: join(f.install, 'engine-dsv41', engine, 'speedy-dsv41'), arch: 'deepseek41', tokenizer: join(f.install, 'tok'), args: ['--pack', join(f.install, 'pack'), '--max-context', '8192', ...extraArgs], model_name: 'deepseek-v4.1-flash', port: 8080 }));
       await f.native.refresh(true);
       const capability = f.native.settings(id).capabilities.dsExperts;
       const job = await finish(f.native, f.native.operation('load', { model: id, ...(values ? { values } : {}) }).id);
@@ -304,7 +304,7 @@ test('packaged: update, rollback and calibration are refused with the Terminal n
   const f = packagedFixture();
   try {
     await f.native.refresh(true);
-    for (const [kind, args] of [['update-engine', {}], ['update-strata', {}], ['rollback', {}], ['calibrate', { model: 'iq3_s' }]]) {
+    for (const [kind, args] of [['update-engine', {}], ['update-speedy', {}], ['rollback', {}], ['calibrate', { model: 'iq3_s' }]]) {
       const job = await finish(f.native, f.native.operation(kind, args).id);
       assert.equal(job.state, 'error', kind);
       assert.match(job.error, /Terminal|calibrates NVIDIA|No saved previous engine/, `${kind}: ${job.error}`);
@@ -329,17 +329,17 @@ test('packaged: the install folder can be chosen, and it is what Control is aske
 test('createControl asks the CLI for the engine, models and runtime and reads the notice of a missing engine', async () => {
   const seen = [];
   const control = createControl({
-    control: { dir: '/c', python: '/p', cli: '/c/strata.py', bundle: { version: '9' } },
+    control: { dir: '/c', python: '/p', cli: '/c/speedy.py', bundle: { version: '9' } },
     run: async args => { seen.push(args.join(' ')); return args[0] === 'components' ? { code: 5, json: { ok: false, usable: false, notice: 'No engine for this PC' }, text: '', stderr: '' } : { code: 0, json: { ok: true, profiles: [] }, text: '', stderr: '' }; },
   });
   assert.equal((await control.engine()).notice, 'No engine for this PC');
-  await control.installedModels({ installDir: 'D:\\Strata' });
+  await control.installedModels({ installDir: 'D:\\Speedy' });
   await control.saveProfile('app-1', 'C:\\x.json');
   await control.start('app-1');
   await control.stop('app-1');
   assert.deepEqual(seen, [
     'components engine --output json',
-    'models list --installed --install-dir D:\\Strata --output json',
+    'models list --installed --install-dir D:\\Speedy --output json',
     'profile list --output json',
     'profile create app-1 --from-config C:\\x.json --output json',
     `runtime start --profile app-1 --wait 300 --shutdown-timeout 15 --die-with-pid ${process.pid} --output json`,
@@ -376,13 +376,13 @@ test('packaged: a start that died because Windows ran out of locked memory is tr
   const f = packagedFixture();
   try {
     await f.native.refresh(true);
-    f.failStart({ message: 'server_exited', output: { log_tail: 'verify: mapped staging allocation failed [pinned-memory-exhausted] the OS gave no more page-locked memory; start again with STRATA_ARENA_PIN_GIB=26 (pin less of the expert arena)' } }, 1);
+    f.failStart({ message: 'server_exited', output: { log_tail: 'verify: mapped staging allocation failed [pinned-memory-exhausted] the OS gave no more page-locked memory; start again with SPEEDY_ARENA_PIN_GIB=26 (pin less of the expert arena)' } }, 1);
     const job = await finish(f.native, f.native.operation('load', { model: 'iq2_xs' }).id);
     assert.equal(job.state, 'done', job.error);
     assert.equal(f.calls.filter(c => c[0] === 'start').length, 2, 'one try and exactly one more');
     assert.match(job.result.summary, /ready, after a second try: Windows would not lock as much memory/);
     assert.match(job.details[0], /pinned-memory-exhausted/);
-    assert.match(job.details[1], /STRATA_ARENA_PIN_GIB=26/);
+    assert.match(job.details[1], /SPEEDY_ARENA_PIN_GIB=26/);
     const instance = f.native.state().instances[0];
     assert.equal(instance.status, 'ready');
     const saved = JSON.parse(readFileSync(join(f.install, 'strata-iq2_xs.json'), 'utf8'));
@@ -421,13 +421,13 @@ test('packaged: a run config that points into an old Control folder is repaired 
     mkdirSync(join(here, 'data'), { recursive: true });
     writeFileSync(join(here, 'data', 'expert-profile.bin'), 'profile');
     const path = join(f.install, 'strata-iq2_xs.json');
-    const old = 'C:/Users/Alex/AppData/Local/Temp/strata-life-install/control';
-    writeFileSync(path, JSON.stringify({ exe: 'component:strata-engine', cwd: old, args: ['--pack', 'D:/Strata/packs/x', '--expert-profile', old + '/data/expert-profile.bin', '--max-context', '32768'], model_name: 'x', port: 8080 }));
+    const old = 'C:/Users/Alex/AppData/Local/Temp/speedy-life-install/control';
+    writeFileSync(path, JSON.stringify({ exe: 'component:strata-engine', cwd: old, args: ['--pack', 'D:/Speedy/packs/x', '--expert-profile', old + '/data/expert-profile.bin', '--max-context', '32768'], model_name: 'x', port: 8080 }));
     await f.native.refresh(true);
     const repaired = JSON.parse(readFileSync(path, 'utf8'));
     assert.equal(repaired.cwd.toLowerCase(), here.toLowerCase());
     assert.equal(repaired.args[repaired.args.indexOf('--expert-profile') + 1].toLowerCase(), join(here, 'data', 'expert-profile.bin').toLowerCase());
-    assert.equal(repaired.args[1], 'D:/Strata/packs/x', 'paths outside Control are left alone');
+    assert.equal(repaired.args[1], 'D:/Speedy/packs/x', 'paths outside Control are left alone');
     assert.ok(existsSync(path + '.bak'), 'the old config is kept');
     // a config that is already right, or whose new target is not there, is not touched
     const before = readFileSync(path, 'utf8');
@@ -557,13 +557,13 @@ test('packaged: a profile an elevated run locked (PermissionError) is repaired o
 
 test('a GGUF folder Control refuses (exit 5, ok:false) still comes back as a checked plan with its reasons, so the page can say it in words', async () => {
   const plan = { file_set_status: 'invalid_or_incomplete', candidate_selection: null, issues: ['x.gguf: GGUF tensor or metadata count exceeds the inspection limit', 'unrecognized_or_unsupported_model_variant'] };
-  const control = createControl({ control: { dir: '/c', python: '/p', cli: '/c/strata.py', bundle: { version: '9' } }, run: async () => ({ code: 5, json: { ok: false, plan }, text: '', stderr: '' }) });
+  const control = createControl({ control: { dir: '/c', python: '/p', cli: '/c/speedy.py', bundle: { version: '9' } }, run: async () => ({ code: 5, json: { ok: false, plan }, text: '', stderr: '' }) });
   assert.deepEqual(await control.importPlan('/some/folder'), plan);
-  const broken = createControl({ control: { dir: '/c', python: '/p', cli: '/c/strata.py', bundle: { version: '9' } }, run: async () => ({ code: 1, json: null, text: '', stderr: 'boom' }) });
+  const broken = createControl({ control: { dir: '/c', python: '/p', cli: '/c/speedy.py', bundle: { version: '9' } }, run: async () => ({ code: 1, json: null, text: '', stderr: 'boom' }) });
   await assert.rejects(() => broken.importPlan('/some/folder'), /boom/);
 });
 
-test("preparing an adopted GGUF folder again never takes the folder's parent for the data folder (it is the person's, not Strata's)", async () => {
+test("preparing an adopted GGUF folder again never takes the folder's parent for the data folder (it is the person's, not Speedy's)", async () => {
   const f = packagedFixture();
   try {
     // The model is already adopted: its run config points at a GGUF in someone's own ".../models/IQ3_S" folder.
@@ -587,8 +587,8 @@ test('the app never adopts an older command-line install: Control is always told
     const asked = f.calls.filter(c => c[0] === 'installedModels').map(c => c[1]);
     assert.ok(asked.length > 0 && asked.every(dir => dir === f.install || (dir && dir.toLowerCase() === f.install.toLowerCase())), `Control was asked about ${JSON.stringify(asked)}`);
   } finally { f.cleanup(); }
-  const env = controlEnvironment({ dir: '/c' }, { env: { APPDATA: '/old/appdata' }, components: join(tmpdir(), 'Strata', 'components') });
-  assert.equal(env.STRATA_SETTINGS_FILE, join(tmpdir(), 'Strata', 'app-settings.json'));
+  const env = controlEnvironment({ dir: '/c' }, { env: { APPDATA: '/old/appdata' }, components: join(tmpdir(), 'Speedy', 'components') });
+  assert.equal(env.SPEEDY_SETTINGS_FILE, join(tmpdir(), 'Speedy', 'app-settings.json'));
 });
 
 test("onboarding 'use your own GGUF' (#3507, #3424): the models folder the person picked holds the GGUF files, so preparing them never takes it for the data folder", async () => {
@@ -602,7 +602,7 @@ test("onboarding 'use your own GGUF' (#3507, #3424): the models folder the perso
     const sent = f.rpc.at(-1).arguments;
     assert.equal(sent.gguf_dir, own);
     assert.notEqual(sent.data_dir, own, 'the folder of GGUF files is not the data folder: the packs would be downloaded into it');
-    // a folder of GGUF files named like a data folder's models/<tag> hands its Strata folder to the installer
+    // a folder of GGUF files named like a data folder's models/<tag> hands its Speedy folder to the installer
     assert.ok(sent.data_dir === undefined || sent.data_dir === join(f.root, 'Strata-data'), `data_dir was ${sent.data_dir}`);
   } finally { await f.native.close(); f.cleanup(); }
 });

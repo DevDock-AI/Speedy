@@ -4,7 +4,7 @@
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
 // STRICTLY OFF BY DEFAULT (AGENT-RULES-GPU.md):
-//   Activated ONLY per-GPU-device when STRATA_INK_RTX5060TI=1 (or granular STRATA_INK_5060TI_* switches).
+//   Activated ONLY per-GPU-device when SPEEDY_INK_RTX5060TI=1 (or granular SPEEDY_INK_5060TI_* switches).
 //   When OFF, the existing baseline paths in ink_runner.cuh / ink_hybrid.cuh / ink_dspark.cuh /
 //   ink_moe_fp4_sm120.cu / ink_cuda_backend.cu / ink_serve.h / ink_main.cpp execute 100% untouched.
 //
@@ -33,7 +33,7 @@
 #include <cstring>
 #include <vector>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 
 // ============================================================================
@@ -2711,7 +2711,7 @@ struct Ink5060TiMacroBufs {
         const int target_W = std::min(4224, std::max(1024, want_W));
         if (d_slab && cap_W >= target_W) return true;
         free_all();
-        const bool force_bf16 = (std::getenv("STRATA_INK_SM120_MACRO_BF16") ? ink_5060ti_env_flag("STRATA_INK_SM120_MACRO_BF16", false) : ink_5060ti_env_flag("STRATA_INK_5060TI_MACRO_BF16", false));
+        const bool force_bf16 = (std::getenv("SPEEDY_INK_SM120_MACRO_BF16") ? ink_5060ti_env_flag("SPEEDY_INK_SM120_MACRO_BF16", false) : ink_5060ti_env_flag("SPEEDY_INK_5060TI_MACRO_BF16", false));
         auto calc_bytes = [&](int W, bool q8) -> size_t {
             size_t off = 0;
             auto bump = [&](size_t b) { off += (b + 255ull) & ~255ull; };
@@ -3041,4 +3041,4 @@ __global__ void __launch_bounds__(128) k_ink_post_qkv_multichain(
     }
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

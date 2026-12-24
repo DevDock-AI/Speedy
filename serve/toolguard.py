@@ -1,18 +1,18 @@
 """Speedy tool-call guards (each set by an environment variable or the config's `env`).
 
-- Constrained tool-call opening (STRATA_TOOLCALL_CONSTRAIN, on since 0.5.3): what follows `<tool_call>` is
+- Constrained tool-call opening (SPEEDY_TOOLCALL_CONSTRAIN, on since 0.5.3): what follows `<tool_call>` is
   "\\n<function=NAME>\\n" with a declared NAME.  The model writes it; the server steps in only when no declared name can
   follow, and then finishes it under a mask in which the model's own ranking decides (constrain_opening).  Seen on
   UD-Q4_K_XL at 80-620K context: `<4>`, `<=edit>`, `<` and an undeclared name where `<function=NAME>` belongs.
-- Old thinking dropped at long context (STRATA_DROP_THINKING_ABOVE=N tokens): the thinking of older assistant turns is
-  left out of the prompt.  Which turns is fixed in blocks (STRATA_DROP_THINKING_STEP turns), so the prompt prefix only
+- Old thinking dropped at long context (SPEEDY_DROP_THINKING_ABOVE=N tokens): the thinking of older assistant turns is
+  left out of the prompt.  Which turns is fixed in blocks (SPEEDY_DROP_THINKING_STEP turns), so the prompt prefix only
   changes once per block and the conversation cache is not lost on every request.
-- Tool-loop nudge (STRATA_TOOL_LOOP_NUDGE, on unless 0): the 3rd identical call in a row (name and arguments) whose
+- Tool-loop nudge (SPEEDY_TOOL_LOOP_NUDGE, on unless 0): the 3rd identical call in a row (name and arguments) whose
   result is also the same gets one short note after its result, once per run (mark_loop_nudge).  The call itself is
   never blocked or changed.  UI input tools (press_key, click, type ...) repeat legitimately, so with this flag on the
   args-only repeat backstop also counts them only when their result is the same too.
-- Repeat warning (STRATA_REPEAT_WARN=1): an assistant tool call identical (name and arguments) to one of the previous
-  STRATA_REPEAT_WARN_WINDOW (3) calls gets a short note after its result.
+- Repeat warning (SPEEDY_REPEAT_WARN=1): an assistant tool call identical (name and arguments) to one of the previous
+  SPEEDY_REPEAT_WARN_WINDOW (3) calls gets a short note after its result.
 
 The functions here are pure (no engine, no tokenizer state of their own) so they are unit tested on the CPU.
 """
@@ -30,10 +30,10 @@ CONSTRAIN_MAX_STEPS = 48
 DROP_THINKING_STEP = 16
 REPEAT_WINDOW = 3
 REPEAT_NOTE = "You already made this exact call; its result is above. Do something different."
-# Loop breaker (Speedy 0.5.0: on by default, STRATA_LOOP_BREAKER=0 turns it off): the note names the next action, and
+# Loop breaker (Speedy 0.5.0: on by default, SPEEDY_LOOP_BREAKER=0 turns it off): the note names the next action, and
 # only a call that is the same call with the same result and no write in between counts (re-running tests after an edit
-# is not a loop).  "Light": no thinking floor by default (STRATA_LOOP_BREAKER_FLOOR=N adds one); the repeated tool name
-# is masked for one reply after the second loop turn in a row (STRATA_LOOP_BREAKER_MASK=0 turns that off).
+# is not a loop).  "Light": no thinking floor by default (SPEEDY_LOOP_BREAKER_FLOOR=N adds one); the repeated tool name
+# is masked for one reply after the second loop turn in a row (SPEEDY_LOOP_BREAKER_MASK=0 turns that off).
 # 0.5.3 adds edit cycles (mark_cycles below), whose mask holds for several replies.
 LOOP_NOTE = ("This call returned the same result as before; calling it again will not change it. If the task is done, "
              "write the final answer now. Otherwise take a different step.")
@@ -54,7 +54,7 @@ _VOLATILE = re.compile(r"\bcall_[0-9A-Za-z_]+|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]
                        r"\b\d+(?:\.\d+)?\s*(?:ns|us|µs|ms|s|sec|secs|seconds|m|min|minutes)\b", re.I)
 NEAR_STREAK = 3                # same tool name + same normalized result this many calls in a row: a loop (args may vary)
 NEAR_ARGS_RATIO = 0.85        # "near-identical" arguments (difflib ratio) for a near repeat whose result is not a failure
-# 0.5.4: polling (STRATA_LOOP_BREAKER_POLL_EXEMPT=0 turns it off): a shell call that only waits or looks (sleep N,
+# 0.5.4: polling (SPEEDY_LOOP_BREAKER_POLL_EXEMPT=0 turns it off): a shell call that only waits or looks (sleep N,
 # wait, tail of a file, git status, ps / pgrep / jobs / kill -0, "sleep N; <read-only command>") gets the loop note
 # but never starts or extends a mask streak, and is not "other work" for edit cycles.
 POLL_EXEMPT = True
@@ -65,7 +65,7 @@ _POLL_HEAD = re.compile(r"(?:sleep\s+\d+(?:\.\d+)?[smh]?|wait(?:\s+%?\d+)*|jobs(
                         r"git\s+status(?:\s+-[-\w]+)*|ps(?:\s+[-\w]+)*|pgrep(?:\s+-\w+)*(?:\s+\S+)?|"
                         r"tail(?:\s+(?:-n\s*\d+|-\d+|-[fF]|-n\s*\+\d+))*\s+[^\s;|&]+)")
 REPEAT_BACKSTOP = 3            # with the loop breaker on, a name+args repeat seen this many times still gets the repeat note
-# 0.5.3 edit cycles (STRATA_LOOP_BREAKER_CYCLE=0 turns them off): successful edits that go back and forth on one file
+# 0.5.3 edit cycles (SPEEDY_LOOP_BREAKER_CYCLE=0 turns them off): successful edits that go back and forth on one file
 # with no other work between them (TB2: PLAN.md checkboxes "[ ]" -> "[~]" -> "[x]" -> "[ ]" for 400-990 requests; every
 # edit succeeded and differed from the one before, so it was never "the same call + the same result").
 CYCLE_REVISITS = 2             # edits that restore text an earlier edit replaced: a cycle

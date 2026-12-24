@@ -1,11 +1,11 @@
-"""serve/lifeline.py: a process Strata starts ends when the process that started it ends, however that ends.
+"""serve/lifeline.py: a process Speedy starts ends when the process that started it ends, however that ends.
 
     python -m unittest serve.test_lifeline
 
 Each case runs a small "server" process (a fresh interpreter) that starts a sleeping child through
 `lifeline.popen`, then ends that server the hard way (kill -9 / TerminateProcess), and checks that the child
 is gone. The mechanism under test is Windows' job object, Linux's PR_SET_PDEATHSIG, or the portable watcher
-(forced with STRATA_LIFELINE=watcher so it is proven on every POSIX box, not only on macOS).
+(forced with SPEEDY_LIFELINE=watcher so it is proven on every POSIX box, not only on macOS).
 """
 import json
 import os
@@ -45,13 +45,13 @@ SERVER = textwrap.dedent("""
 
 
 def alive(pid: int) -> bool:
-    from strata_control import procs
+    from speedy_control import procs
     return procs.start_token(pid) is not None
 
 
 class Lifeline(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-lifeline-")
+        self.temp = tempfile.TemporaryDirectory(prefix="speedy-lifeline-")
         self.addCleanup(self.temp.cleanup)
         self.env = {**os.environ, "LOCALAPPDATA": self.temp.name, "XDG_STATE_HOME": self.temp.name,
                     "PYTHONPATH": str(ROOT)}
@@ -103,7 +103,7 @@ class Lifeline(unittest.TestCase):
 
     @unittest.skipUnless(POSIX, "the portable watcher is the POSIX path")
     def test_the_portable_watcher_ends_the_child_when_the_server_is_killed(self):
-        self.assertEqual(self._killed_parent_takes_the_child(STRATA_LIFELINE="watcher"), "watcher")
+        self.assertEqual(self._killed_parent_takes_the_child(SPEEDY_LIFELINE="watcher"), "watcher")
 
     @unittest.skipUnless(POSIX, "the portable watcher is the POSIX path")
     def test_the_watcher_token_does_not_change_with_the_child_state(self):
@@ -159,9 +159,9 @@ class Lifeline(unittest.TestCase):
         self.assertTrue(self.wait_gone(info["child"]), "end_children at exit must stop what is still running")
 
     def test_the_child_is_recorded_while_it_runs_and_forgotten_after(self):
-        from strata_control import procs
+        from speedy_control import procs
         proc, info = self.launch("sleep")
-        base = Path(self.temp.name) / "Strata" / "procs" if not POSIX else Path(self.temp.name) / "strata" / "procs"
+        base = Path(self.temp.name) / "Speedy" / "procs" if not POSIX else Path(self.temp.name) / "speedy" / "procs"
         record = base / f"{info['child']}.json"
         deadline = time.monotonic() + 5
         while not record.exists() and time.monotonic() < deadline:
@@ -188,10 +188,22 @@ STUBBORN = (
 class HardFallback(unittest.TestCase):
     """The clean stop has a deadline: an engine that ignores STOP, QUIT and SIGTERM is killed, and close() returns."""
 
+    def test_muse_gets_the_time_to_write_its_chats(self):
+        from unittest import mock
+        from serve import server
+        for exe, args, long in (("/x/speedy-muse", ["--conversation-disk", "/y"], True), ("C:\\x\\speedy-muse.exe" if os.name == "nt" else "/x/speedy-muse.exe", ["--conversation-disk", "/y"], True),
+                                ("/x/speedy-muse", [], False), ("/x/speedy", ["--conversation-disk", "/y"], False),
+                                ("/x/speedy", ["--engine", "muse", "--conversation-disk", "/y"], True), ("/x/speedy", ["--engine", "fastcore", "--conversation-disk", "/y"], False)):
+            wait = server.SpeedyEngine(exe, args, lazy=True)._files_wait_s()
+            self.assertEqual(wait, server.ENGINE_FILES_WAIT_S if long else 0, (exe, args))
+        for value, want in (("300", 300), ("", 120), ("soon", 120)):
+            with mock.patch.dict(os.environ, {"SPEEDY_ENGINE_FILES_WAIT_S": value}):
+                self.assertEqual(server.SpeedyEngine("/x/speedy-muse", ["--conversation-disk", "/y"], lazy=True)._files_wait_s(), want)
+
     def test_an_engine_that_ignores_everything_is_killed(self):
         from unittest import mock
         from serve import server
-        engine = server.StrataEngine("missing-executable", [], lazy=True)
+        engine = server.SpeedyEngine("missing-executable", [], lazy=True)
         engine.proc = subprocess.Popen([sys.executable, "-c", STUBBORN], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         engine.proc.stdout.readline()

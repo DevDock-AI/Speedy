@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 import setup
-from strata_control import discovery
+from speedy_control import discovery
 from tests.terminal.test_discovery import GuiLayout
 
 
@@ -77,7 +77,7 @@ class SharedModelsFolder(GuiLayout):
         mine, app = self.files()
         self.put(mine, self.base / "t", 9000)
         self.put(app, self.base / "a", 1000)
-        os.environ["STRATA_SETTINGS_FILE"] = str(app)
+        os.environ["SPEEDY_SETTINGS_FILE"] = str(app)
         self.assertIsNone(discovery.sync_data_dir())
         self.assertEqual(Path(self.read(app)["data_dir"]), self.base / "a")
 

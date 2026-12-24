@@ -20,8 +20,8 @@
 #include <vector>
 
 namespace {
-int N_EMBD = strata_metal::geo::N, N_FF = strata_metal::geo::NFF;   // the shape this build is compiled for (engine/geo.h); --embd / --ff change them (Q4-KQ: expert widths 512 and 1024)
-constexpr int TOPK = strata_metal::geo::TOPK;
+int N_EMBD = speedy_metal::geo::N, N_FF = speedy_metal::geo::NFF;   // the shape this build is compiled for (engine/geo.h); --embd / --ff change them (Q4-KQ: expert widths 512 and 1024)
+constexpr int TOPK = speedy_metal::geo::TOPK;
 struct MmPlanArgs { uint32_t n_ent, topk, n_expert, tm, n_blocks, gu_gx, dn_gx; };
 struct MmArgs { uint64_t gate_off, up_off, down_off, gu_stride, d_stride; uint32_t gu_row, d_row, n_embd, n_ff; };
 double median(std::vector<double> v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; }
@@ -63,8 +63,8 @@ int main(int argc, char** argv) {
     // actually dispatches.  It did not, and the engine's gate/up grid was the constant N_FF / 64 while the K-quants'
     // tile writes 16 columns per threadgroup: a parity run over the real pairing is what was missing (src/moe_tiles.h).
     if (v2 && !v3 && !tile_given) {
-        const strata::metal_engine::MoeTile gt = strata::metal_engine::gu2_tile(gu);
-        const strata::metal_engine::MoeTile dt = strata::metal_engine::dn2_tile(dn);
+        const speedy::metal_engine::MoeTile gt = speedy::metal_engine::gu2_tile(gu);
+        const speedy::metal_engine::MoeTile dt = speedy::metal_engine::dn2_tile(dn);
         int tm = 0, tn = 0, tk = 0, sg = 0, dtm = 0, dtn = 0, dtk = 0, dsg = 0;
         if (std::sscanf(gt.name, "_%d_%d_%d_%d", &tm, &tn, &tk, &sg) != 4 || tn != gt.tn ||
             std::sscanf(dt.name, "_%d_%d_%d_%d", &dtm, &dtn, &dtk, &dsg) != 4 || dtn != dt.tn) {
@@ -76,9 +76,9 @@ int main(int argc, char** argv) {
         if (DTN < 0) { DTN = dtn; DTK = dtk; DSG = dsg; }   // an explicit --dtile stays
     }
     mtl::Context cx;
-    // the host defines STRATA_KQ_DOWN only for a model whose downs are K-quant / IQ4_XS / IQ3_S (window.cpp kq_down_prelude)
+    // the host defines SPEEDY_KQ_DOWN only for a model whose downs are K-quant / IQ4_XS / IQ3_S (window.cpp kq_down_prelude)
     const bool kq_dn = dn == ref::Q2_K || dn == ref::Q3_K || dn == ref::Q4_K || dn == ref::Q5_K || dn == ref::Q6_K || dn == ref::IQ3_S || dn == ref::IQ4_XS;
-    const int lib = cx.compile({"quant.metal", "units.metal", "mma.metal", "moe_mm.metal"}, kq_dn ? "#define STRATA_KQ_DOWN 1\n" : "");
+    const int lib = cx.compile({"quant.metal", "units.metal", "mma.metal", "moe_mm.metal"}, kq_dn ? "#define SPEEDY_KQ_DOWN 1\n" : "");
     const int NE = bench ? 512 : 64, LAYERS = bench ? 4 : 1;
     const size_t gu_row = ref::row_bytes(gu, N_EMBD), d_row = ref::row_bytes(dn, N_FF);
     const size_t up_off = (size_t)N_FF * gu_row, down_off = 2 * up_off, blob = down_off + (size_t)N_EMBD * d_row;

@@ -8,7 +8,7 @@ import { copyTree } from '../server/copy-tree.mjs';
 
 // #8466: a recursive fs.cpSync of a path with a non-Latin character ends the Node 24.12 of the app with a native fast-fail on Windows (the host dies with no message when a skill
 // from a Chinese-named folder is added). copyTree does the same copy with readdir / mkdir / copyFile.
-const scratch = () => mkdtempSync(join(tmpdir(), 'strata-copytree-'));
+const scratch = () => mkdtempSync(join(tmpdir(), 'speedy-copytree-'));
 const put = (file, text) => { mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(file, text); };
 const CJK = String.fromCharCode(0x6328, 0x62F6);
 

@@ -2,13 +2,13 @@
 // RDNA 4 (gfx1201) Opt-In FlashAttention-2 with Fixed swa_ring_=1024 Intra-Chunk KV Reads,
 // Fused In-Tile d_rel=16 WMMA RelPos Bias (deletes 1.61 GiB sc_rel_bias_ & 309 GB DRAM @ 32K!),
 // and Exact On-GPU Top-128 Candidate Row Extraction (deletes 51 MB D2H logits at C64, 0.0000 KLD!).
-// Strictly opt-in under STRATA_INK_R9700=1; compiles cleanly on gfx1030..gfx1201 with zero warnings.
+// Strictly opt-in under SPEEDY_INK_R9700=1; compiles cleanly on gfx1030..gfx1201 with zero warnings.
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
 #pragma once
 
 #include "ink_hip_ops.hip.h"
 
-namespace strata::inkling2::hip::r9700 {
+namespace speedy::inkling2::hip::r9700 {
 
 // =================================================================================================
 // 1. One-Time RelPos Projection Transpose: [d_rel=16, rel_extent=1025] F32 -> [1025, 16] FP16 (32.8 KB/layer!)
@@ -762,4 +762,4 @@ __global__ void __launch_bounds__(256) k_r9700_logits_topk128(
 #endif
 }
 
-}  // namespace strata::inkling2::hip::r9700
+}  // namespace speedy::inkling2::hip::r9700

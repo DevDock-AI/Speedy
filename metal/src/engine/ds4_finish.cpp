@@ -8,7 +8,7 @@
 // returns false for those, so the engine reports the launch line instead of a step being skipped.
 #include "mtl_rt.h"
 
-#include <strata/gpu/runtime.hpp>
+#include <speedy/gpu/runtime.hpp>
 #include <cuda_runtime.h>
 
 #include <cstdio>
@@ -39,7 +39,7 @@ static size_t wrap_len(size_t base, size_t need) {
 
 #define DSV41_PROBE(fmt, ...) do { static bool once_ = false; if (!once_) { once_ = true; std::fprintf(stderr, "[probe] " fmt, __VA_ARGS__); } } while (0)
 
-namespace strata::dsv41::metal_host {
+namespace speedy::dsv41::metal_host {
 
 // mirrors metal/src/engine/msl/ds4_init.metal's Ds4Finish (Metal has no 'long long': 64-bit is 'long')
 struct GpuFinish {
@@ -64,7 +64,7 @@ bool ensure() {
         void* p = nullptr;
         const size_t tsz = std::getenv("DS4_MEM_GB") ? 64u << 20 : 4096u;
         if (cudaMalloc(&p, tsz) == cudaSuccess) {
-            void* v = strata::gpu::host_view(p);
+            void* v = speedy::gpu::host_view(p);
             if (v) {
                 ((float*) v)[0] = 42.0f;
                 float out = 0.0f;
@@ -87,7 +87,7 @@ bool ensure() {
         void* p = nullptr;
         const size_t tsz = std::getenv("DS4_MEM_GB") ? 64u << 20 : 4096u;
         if (cudaMalloc(&p, tsz) == cudaSuccess) {
-            void* v = strata::gpu::host_view(p);
+            void* v = speedy::gpu::host_view(p);
             float got[4] = {0, 0, 0, 0};
             {
                 mtl::Buffer b = g_cx->wrap((void*) (((uintptr_t) v) & ~(uintptr_t) 16383), 16384);
@@ -139,7 +139,7 @@ bool finish(float* x, int n_vec, int len, long long stride, const FinishIn& f) {
     // branch (quant without pdst) is the one still unwritten
     const bool pack = f.pdst != nullptr;
     if (!ensure()) return false;
-    void* hx = strata::gpu::host_view(x);
+    void* hx = speedy::gpu::host_view(x);
     if (!hx) { std::fprintf(stderr, "dsv41 metal: finish has no host view\n"); return false; }
     const size_t page = 16384;
     const size_t bytes = (size_t) (n_vec - 1) * (size_t) stride * sizeof(float) + (size_t) len * sizeof(float);
@@ -194,8 +194,8 @@ bool finish(float* x, int n_vec, int len, long long stride, const FinishIn& f) {
 // ds4_kernels.cu:1677 - hc_post_inplace: h[t][k][e] = post[t][k]*y[t][e] + sum_j comb[t][j][k]*h_old[t][j][e]
 bool hc_post(const float* y, float* h, const float* post, const float* comb, int dim, int hc, int T) {
     if (!ensure()) return false;
-    void* hy = strata::gpu::host_view((void*) y);
-    void* hh = strata::gpu::host_view(h);
+    void* hy = speedy::gpu::host_view((void*) y);
+    void* hh = speedy::gpu::host_view(h);
     if (!hy || !hh) { std::fprintf(stderr, "dsv41 metal: hc_post has no host view\n"); return false; }
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {   // the pages the buffer itself spans (see q8_quant_rows' note)
@@ -208,8 +208,8 @@ bool hc_post(const float* y, float* h, const float* post, const float* comb, int
     mtl::Buffer bh = wrap(hh, (size_t) T * hc * dim * 4 );
     if (!by.handle || !bh.handle) return false;
     // post is [T][8], comb is [T][64]: device operands like the others (reached through their host views)
-    void* hpost = strata::gpu::host_view((void*) post);
-    void* hcomb = strata::gpu::host_view((void*) comb);
+    void* hpost = speedy::gpu::host_view((void*) post);
+    void* hcomb = speedy::gpu::host_view((void*) comb);
     if (!hpost || !hcomb) { std::fprintf(stderr, "dsv41 metal: hc_post has no host view for post / comb\n"); return false; }
     mtl::Buffer bp = wrap(hpost, (size_t) T * 8 * 4);
     mtl::Buffer bc = wrap(hcomb, (size_t) T * 64 * 4);
@@ -245,8 +245,8 @@ bool hc_post(const float* y, float* h, const float* post, const float* comb, int
 // ds4_kernels.cu:1692 - hc_mix_scale: mixes[t][i] *= rsqrt(sum(h[t])^2 / hcdim + eps)
 bool hc_mix_scale(const float* h, int hcdim, int n_mix, int T, float eps, float* mixes) {
     if (!ensure()) return false;
-    void* hh = strata::gpu::host_view((void*) h);
-    void* hm = strata::gpu::host_view((void*) mixes);
+    void* hh = speedy::gpu::host_view((void*) h);
+    void* hm = speedy::gpu::host_view((void*) mixes);
     if (!hh || !hm) { std::fprintf(stderr, "dsv41 metal: hc_mix_scale has no host view\n"); return false; }
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {   // the pages the buffer itself spans (see q8_quant_rows' note)
@@ -280,9 +280,9 @@ bool hc_mix_scale(const float* h, int hcdim, int n_mix, int T, float eps, float*
 // ds4_kernels.cu:1901 - hc_mix: mixes[t][m] = (h[t] . fn[m]) * rsqrt(mean(h[t]^2) + eps)
 bool hc_mix(const float* h, const float* fn, int hcdim, int n_mix, int T, float eps, float* mixes) {
     if (!ensure()) return false;
-    void* hh = strata::gpu::host_view((void*) h);
-    void* hf = strata::gpu::host_view((void*) fn);
-    void* hm = strata::gpu::host_view((void*) mixes);
+    void* hh = speedy::gpu::host_view((void*) h);
+    void* hf = speedy::gpu::host_view((void*) fn);
+    void* hm = speedy::gpu::host_view((void*) mixes);
     if (!hh || !hf || !hm) { std::fprintf(stderr, "dsv41 metal: hc_mix has no host view\n"); return false; }
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {   // the pages the buffer itself spans (see q8_quant_rows' note)
@@ -316,10 +316,10 @@ bool hc_mix(const float* h, const float* fn, int hcdim, int n_mix, int T, float 
 bool hc_split(const float* mixes, const float* scale, const float* base, int hc, int iters, float hc_eps, int T,
               float* pre, float* post, float* comb) {
     if (!ensure()) return false;
-    void* hm = strata::gpu::host_view((void*) mixes);
-    void* hp = strata::gpu::host_view((void*) pre);
-    void* ho = strata::gpu::host_view((void*) post);
-    void* hc_ = strata::gpu::host_view((void*) comb);
+    void* hm = speedy::gpu::host_view((void*) mixes);
+    void* hp = speedy::gpu::host_view((void*) pre);
+    void* ho = speedy::gpu::host_view((void*) post);
+    void* hc_ = speedy::gpu::host_view((void*) comb);
     if (!hm || !hp || !ho || !hc_) { std::fprintf(stderr, "dsv41 metal: hc_split has no host view\n"); return false; }
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {   // the pages the buffer itself spans (see q8_quant_rows' note)
@@ -334,8 +334,8 @@ bool hc_split(const float* mixes, const float* scale, const float* base, int hc,
     mtl::Buffer bc = wrap(hc_, (size_t) T * 64 * 4 );
     if (!bm.handle || !bp.handle || !bo.handle || !bc.handle) return false;
     // scale and base come from the engine like every other operand: reach them through host_view, not as raw host pointers
-    void* hs = strata::gpu::host_view((void*) scale);
-    void* hb = strata::gpu::host_view((void*) base);
+    void* hs = speedy::gpu::host_view((void*) scale);
+    void* hb = speedy::gpu::host_view((void*) base);
     if (!hs || !hb) { std::fprintf(stderr, "dsv41 metal: hc_split scale/base have no host view\n"); return false; }
     const size_t nbase = (size_t) (2 * hc + hc * hc);
     mtl::Buffer bs = wrap(hs, 3 * sizeof(float));
@@ -372,14 +372,14 @@ bool hc_mix_split(const float* h, const float* fn, int hcdim, int n_mix, int T, 
                   const float* scale, const float* base, int hc, int iters, float hc_eps, float* pre, float* post,
                   float* comb) {
     if (!ensure()) return false;
-    void* hh = strata::gpu::host_view((void*) h);
-    void* hf = strata::gpu::host_view((void*) fn);
-    void* hm = strata::gpu::host_view((void*) mixes);
-    void* hs = strata::gpu::host_view((void*) scale);
-    void* hb = strata::gpu::host_view((void*) base);
-    void* hp = strata::gpu::host_view((void*) pre);
-    void* ho = strata::gpu::host_view((void*) post);
-    void* hc_ = strata::gpu::host_view((void*) comb);
+    void* hh = speedy::gpu::host_view((void*) h);
+    void* hf = speedy::gpu::host_view((void*) fn);
+    void* hm = speedy::gpu::host_view((void*) mixes);
+    void* hs = speedy::gpu::host_view((void*) scale);
+    void* hb = speedy::gpu::host_view((void*) base);
+    void* hp = speedy::gpu::host_view((void*) pre);
+    void* ho = speedy::gpu::host_view((void*) post);
+    void* hc_ = speedy::gpu::host_view((void*) comb);
     if (!hh || !hf || !hm || !hs || !hb || !hp || !ho || !hc_) {
         std::fprintf(stderr, "dsv41 metal: hc_mix_split has no host view\n");
         return false;
@@ -422,11 +422,11 @@ bool hc_mix_split(const float* h, const float* fn, int hcdim, int n_mix, int T, 
 // Three dispatches on one command buffer, so their order is the order of the calls (serial dispatch).
 bool moe_sort(const int* idx, int T, int k, const int* vs, int n_vs, int* bounds, int* row_tok, int* pos) {
     if (!ensure()) return false;
-    void* hi = strata::gpu::host_view((void*) idx);
-    void* hv = strata::gpu::host_view((void*) vs);
-    void* hb = strata::gpu::host_view((void*) bounds);
-    void* hr = strata::gpu::host_view((void*) row_tok);
-    void* hp = strata::gpu::host_view((void*) pos);
+    void* hi = speedy::gpu::host_view((void*) idx);
+    void* hv = speedy::gpu::host_view((void*) vs);
+    void* hb = speedy::gpu::host_view((void*) bounds);
+    void* hr = speedy::gpu::host_view((void*) row_tok);
+    void* hp = speedy::gpu::host_view((void*) pos);
     if (!hi || !hv || !hb || !hr || !hp) { std::fprintf(stderr, "dsv41 metal: moe_sort has no host view\n"); return false; }
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {   // the pages the buffer itself spans (see q8_quant_rows' note)
@@ -482,8 +482,8 @@ bool moe_sort(const int* idx, int T, int k, const int* vs, int n_vs, int* bounds
 bool engram_dequant_tok(const uint8_t* src, size_t per, int cols, int T, int hd, float* out, int fmt) {
     if (T <= 0) return true;
     if (!ensure()) return false;
-    void* hs = strata::gpu::host_view((void*) src);
-    void* ho = strata::gpu::host_view((void*) out);
+    void* hs = speedy::gpu::host_view((void*) src);
+    void* ho = speedy::gpu::host_view((void*) out);
     if (!hs || !ho) { std::fprintf(stderr, "dsv41 metal: engram_dequant_tok has no host view\n"); return false; }
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {   // the pages the buffer itself spans (see q8_quant_rows' note)
@@ -513,9 +513,9 @@ bool engram_dequant_tok(const uint8_t* src, size_t per, int cols, int T, int hd,
 // ds4_kernels.cu:341 - hc_pre_norm: a = sum_s mix[s]*h[s][e]; x = a * rsqrt(mean(a^2) + eps) (x w when given)
 bool hc_pre_norm(const float* h, const float* mix, const float* w, int dim, int hc, int T, float eps, float* x) {
     if (!ensure()) return false;
-    void* hh = strata::gpu::host_view((void*) h);
-    void* hm = strata::gpu::host_view((void*) mix);
-    void* hx = strata::gpu::host_view((void*) x);
+    void* hh = speedy::gpu::host_view((void*) h);
+    void* hm = speedy::gpu::host_view((void*) mix);
+    void* hx = speedy::gpu::host_view((void*) x);
     if (!hh || !hm || !hx) { std::fprintf(stderr, "dsv41 metal: hc_pre_norm has no host view\n"); return false; }
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {   // the pages the buffer itself spans (see q8_quant_rows' note)
@@ -531,7 +531,7 @@ bool hc_pre_norm(const float* h, const float* mix, const float* w, int dim, int 
     mtl::Buffer bw;
     size_t w_off = 0;
     if (w) {
-        void* hw = strata::gpu::host_view((void*) w);
+        void* hw = speedy::gpu::host_view((void*) w);
         if (!hw) { std::fprintf(stderr, "dsv41 metal: hc_pre_norm weight has no host view\n"); return false; }
         bw = wrap(hw, (size_t) dim * 4 );
         w_off = off(hw);
@@ -558,9 +558,9 @@ bool hc_pre_norm(const float* h, const float* mix, const float* w, int dim, int 
 bool q8_quant_rows(const float* x, size_t ldx, int rows, int k, int8_t* q, float* d) {
     if (rows <= 0 || k <= 0) return true;
     if (!ensure()) return false;
-    void* hx = strata::gpu::host_view((void*) x);
-    void* hq = strata::gpu::host_view((void*) q);
-    void* hd = strata::gpu::host_view((void*) d);
+    void* hx = speedy::gpu::host_view((void*) x);
+    void* hq = speedy::gpu::host_view((void*) q);
+    void* hd = speedy::gpu::host_view((void*) d);
     if (!hx || !hq || !hd) { std::fprintf(stderr, "dsv41 metal: q8_quant has no host view\n"); return false; }
     const size_t page = 16384;
     // The pages the buffer itself spans: [base, base + off + bytes).  A fixed slack (the +65536 the call sites used to
@@ -1069,8 +1069,8 @@ bool mx_combine(const void* plan_ptr, const void* plan_w, const void* part, cons
 bool ring_to_ext(const void* ring, void* ext, long long p0, int n, int d, size_t row_bytes) {
     if (n <= 0 || d <= 0) return true;
     if (!ensure()) return false;
-    void* hr = strata::gpu::host_view((void*) ring);
-    void* he = strata::gpu::host_view(ext);
+    void* hr = speedy::gpu::host_view((void*) ring);
+    void* he = speedy::gpu::host_view(ext);
     if (!hr || !he) { std::fprintf(stderr, "dsv41 metal: ring_to_ext has no host view\n"); return false; }
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {   // the pages the buffer itself spans (see q8_quant_rows' note)
@@ -1100,10 +1100,10 @@ bool ring_to_ext(const void* ring, void* ext, long long p0, int n, int d, size_t
 bool ext_to_ring(const void* ext, void* ring, long long p0, int n, int T, int d, size_t row_bytes, void* backup) {
     if (T <= 0 || n <= 0 || d <= 0) return true;
     if (!ensure()) return false;
-    void* he = strata::gpu::host_view((void*) ext);
-    void* hr = strata::gpu::host_view(ring);
+    void* he = speedy::gpu::host_view((void*) ext);
+    void* hr = speedy::gpu::host_view(ring);
     if (!he || !hr) { std::fprintf(stderr, "dsv41 metal: ext_to_ring has no host view\n"); return false; }
-    void* hb = backup ? strata::gpu::host_view(backup) : nullptr;
+    void* hb = backup ? speedy::gpu::host_view(backup) : nullptr;
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {   // the pages the buffer itself spans (see q8_quant_rows' note)
         const size_t base = (size_t) ((uintptr_t) host) & ~(size_t) (page - 1);
@@ -1446,7 +1446,7 @@ bool combine(const float* ed, const float* cpu, const float* sh, const void* c, 
 // On Apple silicon every device pointer is a CPU address (unified memory), so a pointer the gpu allocator does not know about
 // (the engine builds some of its small arrays itself) still wraps correctly: host_view when it has one, the pointer otherwise.
 static inline void* cpu_addr(void* p) {
-    void* h = strata::gpu::host_view(p);
+    void* h = speedy::gpu::host_view(p);
     return h ? h : p;
 }
 
@@ -2291,9 +2291,9 @@ mtl::Buffer scratch(mtl::Buffer& b, size_t bytes) {
 bool rows_f16(const float* x, int ldx, const int* idx, int nrows, int ncols, uint16_t* out) {
     if (nrows <= 0 || ncols <= 0) return true;
     if (!ensure()) return false;
-    void* hx = strata::gpu::host_view((void*) x);
-    void* ho = strata::gpu::host_view(out);
-    void* hi = idx ? strata::gpu::host_view((void*) idx) : nullptr;
+    void* hx = speedy::gpu::host_view((void*) x);
+    void* ho = speedy::gpu::host_view(out);
+    void* hi = idx ? speedy::gpu::host_view((void*) idx) : nullptr;
     if (!hx || !ho) return false;
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {
@@ -2327,8 +2327,8 @@ bool dequant_rows(int kind, const void* raw, size_t ld, int k, int n, uint16_t* 
     const char* fn = kind == 13 ? "ds4_dq_q5k" : kind == 8 ? "ds4_dq_q8" : kind == 0 ? "ds4_dq_bf16" : nullptr;
     if (!fn) return false;
     if ((kind == 13 && k % 256 != 0) || (kind == 8 && k % 32 != 0)) return false;
-    void* hw = strata::gpu::host_view((void*) raw);
-    void* ho = strata::gpu::host_view(out);
+    void* hw = speedy::gpu::host_view((void*) raw);
+    void* ho = speedy::gpu::host_view(out);
     if (!hw || !ho) return false;
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {
@@ -2378,9 +2378,9 @@ bool gemm_f16_nt(const uint16_t* W16, const uint16_t* X16, int ldx, float* Y, in
         return g_cx->wrap((void*) base, wrap_len(base, end - base));
     };
     auto off = [&](void* host) { return (size_t) ((uintptr_t) host - (((uintptr_t) host) & ~(uintptr_t) (page - 1))); };
-    void* hw = strata::gpu::host_view((void*) W16);
-    void* hx = strata::gpu::host_view((void*) X16);
-    void* hy = strata::gpu::host_view(Y);
+    void* hw = speedy::gpu::host_view((void*) W16);
+    void* hx = speedy::gpu::host_view((void*) X16);
+    void* hy = speedy::gpu::host_view(Y);
     if (!hw || !hx || !hy) return false;
     mtl::Buffer bw = wrap(hw, (size_t) N * K * 2);
     mtl::Buffer bx = wrap(hx, ((size_t) (rows - 1) * (size_t) ldx + (size_t) K) * 2);
@@ -2492,7 +2492,7 @@ static bool mm_set(bool gate_up, const uint8_t* wbase, size_t stride, const size
         return g_cx->wrap((void*) base, len);
     };
     auto off = [&](void* host) { return (size_t) ((uintptr_t) host - (((uintptr_t) host) & ~(uintptr_t) (page - 1))); };
-    void* hw = strata::gpu::host_view((void*) wbase);
+    void* hw = speedy::gpu::host_view((void*) wbase);
     if (!hw) return false;
     mtl::Buffer bw = wrap(hw, (size_t) n_exp * stride);
     mtl::Buffer bt = g_cx->alloc(tiles.size() * 4);
@@ -2528,9 +2528,9 @@ static bool mm_set(bool gate_up, const uint8_t* wbase, size_t stride, const size
             if (g_mm_xs.handle) g_cx->free(g_mm_xs);
             g_mm_xs = g_cx->alloc(xs_bytes + (xs_bytes >> 2));
         }
-        void* hx = strata::gpu::host_view((void*) xf);
-        void* hi = strata::gpu::host_view((void*) idx);
-        void* ho = strata::gpu::host_view(hout);
+        void* hx = speedy::gpu::host_view((void*) xf);
+        void* hi = speedy::gpu::host_view((void*) idx);
+        void* ho = speedy::gpu::host_view(hout);
         if (!hx || !hi || !ho) { g_cx->free(bt); return false; }
         // (the float rows: the whole token slab the engine's c.x holds; its extent is the allocation's)
         const size_t xrem = ds4_gpu_alloc_remaining(hx);
@@ -2563,8 +2563,8 @@ static bool mm_set(bool gate_up, const uint8_t* wbase, size_t stride, const size
         d.args = {mtl::Arg::B(bw, off(hw)), mtl::Arg::B(g_mm_xs), mtl::Arg::B(g_mm_hs), mtl::Arg::B(bt), mtl::Arg::V(a), mtl::Arg::V((unsigned) ntiles)};
         d.grid[0] = (uint32_t) (n_ff / COLS);
     } else {
-        void* hh = strata::gpu::host_view((void*) hin);
-        void* hy = strata::gpu::host_view(yout);
+        void* hh = speedy::gpu::host_view((void*) hin);
+        void* hy = speedy::gpu::host_view(yout);
         void* hy_real = nullptr;
         if (!hh || !hy) { g_cx->free(bt); return false; }
         const size_t hrem = ds4_gpu_alloc_remaining(hh);
@@ -2607,7 +2607,7 @@ static bool mm_set(bool gate_up, const uint8_t* wbase, size_t stride, const size
     g_cx->run({d});
     if (!std::getenv("DS4_MM_LEAK")) g_cx->free(bt);
     if (!gate_up) {   // the result into the engine's rows
-        void* hyr = strata::gpu::host_view(yout);
+        void* hyr = speedy::gpu::host_view(yout);
         const size_t n4 = (size_t) total_rows * (size_t) n_embd;
         const size_t base = (size_t) ((uintptr_t) hyr) & ~(size_t) (page - 1);
         mtl::Buffer bd = g_cx->wrap((void*) base, wrap_len(base, (size_t) (uintptr_t) hyr + n4 * 4 - base));
@@ -2634,7 +2634,7 @@ bool iq_set_dn(const uint8_t* wbase, size_t stride, const size_t* tr, const int*
 }
 
 // ---- copies, fills and event marks on the context's queue (see ds4_copy4 in ds4_init.metal) -------------------------------
-// strata::gpu routes cudaMemcpyAsync / cudaMemsetAsync here when both ends are its allocations; ds4_ctx_mark ends the batched
+// speedy::gpu routes cudaMemcpyAsync / cudaMemsetAsync here when both ends are its allocations; ds4_ctx_mark ends the batched
 // command buffer without waiting and returns a token the matching ds4_ctx_wait blocks on (cudaEventRecord / EventSynchronize).
 // DS4_COPY_LOG: how much host time the copies take (they wrap host memory into Metal buffers per call)
 namespace { struct CopyLog { unsigned long long n = 0, bytes = 0, us = 0;
@@ -2651,8 +2651,8 @@ extern "C" bool ds4_ctx_copy(void* dst, const void* src, size_t n) {
     const unsigned long long copy_t0 = copy_log ? copy_now_us() : 0;
     struct CopyDone { bool on; unsigned long long t0; size_t n; ~CopyDone() { if (on) { g_copy_us.n++; g_copy_us.bytes += n; g_copy_us.us += copy_now_us() - t0; } } } copy_done{copy_log, copy_t0, n};
     if (!ensure()) return false;
-    void* hd = strata::gpu::host_view(dst);
-    void* hs = strata::gpu::host_view((void*) src);
+    void* hd = speedy::gpu::host_view(dst);
+    void* hs = speedy::gpu::host_view((void*) src);
     if (!hd || !hs) return false;
     const size_t page = 16384;
     auto wrap = [&](void* host, size_t bytes) {
@@ -2680,7 +2680,7 @@ extern "C" bool ds4_ctx_copy(void* dst, const void* src, size_t n) {
 extern "C" bool ds4_ctx_fill(void* dst, int value, size_t n) {
     if (n == 0) return true;
     if (!ensure()) return false;
-    void* hd = strata::gpu::host_view(dst);
+    void* hd = speedy::gpu::host_view(dst);
     if (!hd) return false;
     const size_t page = 16384;
     const size_t base = (size_t) ((uintptr_t) hd) & ~(size_t) (page - 1);
@@ -2713,7 +2713,7 @@ extern "C" void ds4_metal_kick() {
 }
 
 extern "C" void ds4_metal_flush() {
-    // The engine's copies (the embedding rows, the streamed experts, the readbacks) are encoded on strata::gpu's default
+    // The engine's copies (the embedding rows, the streamed experts, the readbacks) are encoded on speedy::gpu's default
     // stream, its dispatched kernels on mtl_rt's deferred command buffer.  Two queues, so committing one alone leaves the
     // other's work unordered: a kernel could read a feed whose blit had not run yet (emb_rows is a zeroed buffer, so
     // embed wrote exactly 0.0 into h).  The stream's queue goes first - it only carries the feeds at a token boundary,
@@ -2738,4 +2738,4 @@ int shared_lib() {
     return g_lib;
 }
 
-}  // namespace strata::dsv41::metal_host
+}  // namespace speedy::dsv41::metal_host

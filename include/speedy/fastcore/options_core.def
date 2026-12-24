@@ -1,0 +1,8 @@
+// Switches of the step, the kernels and the exchange between cards (form: options.hpp)
+OPT_AUTO(int, biggest_prompt_batch, "SPEEDY_FC_PFB_BIG", "rows of the biggest prompt batch; not set: from the cards (choices::prompt_rows)")
+OPT(double, slow_link_gbps, "SPEEDY_FC_PFB_SLOW_GBPS", 8.0, "two cards behind a slower host link take their prompts in huge batches")
+OPT(int, same_bits_in_batches, "SPEEDY_FC_ATTN_CHUNK", 0, "1: a conversation gets the same bits alone and beside others, a few percent slower")
+OPT(int, exact_far_positions, "SPEEDY_FC_ROPE_ACC", 1, "contexts above the trained length compute their positions in double precision")
+OPT_AUTO(int, queries_on_every_card, "SPEEDY_FC_QX_LOCAL", "1: each card computes a prompt's queries for the other cards' heads too; not set: where cards cannot write to each other")
+OPT(int, split_shared_card, "SPEEDY_FC_GREEN_SPLIT", 1, "a card that is listed twice is divided between its two workers; 0: they share it and may block each other")
+OPT(int, shared_card_on_windows, "SPEEDY_FC_WIN_SHARED_CARD", 0, "1: try a card listed twice on Windows, where such workers stalled")

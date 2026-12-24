@@ -557,12 +557,12 @@ inline size_t expert_stride(size_t blob, int gu_type, int d_type) {
 int64_t zfs_arc_reclaimable();
 
 // --dump-routing (Glm5Model::set_routing_dump): whether a trace file is open, and one route appended to it as
-// Strata's trace record (int32 layer, int32 k, then k int32 expert ids and k float weights), under a lock - the
+// Speedy's trace record (int32 layer, int32 k, then k int32 expert ids and k float weights), under a lock - the
 // decode's CPU-lane threads (one per half) and the prompt path write to the same file
 bool route_dumping();
 void route_dump(int layer, int k, const int* ids, const float* w);
 
-// The expert usage file (opt-in, as Strata keeps nothing between starts but --expert-profile-save's profile):
+// The expert usage file (opt-in, as Speedy keeps nothing between starts but --expert-profile-save's profile):
 // MAYA_GLM_USAGE=<file>; unset or 0, none - the warm-up and the split search then go by the expert profile
 std::string usage_file();
 
@@ -1153,7 +1153,7 @@ struct Glm5Model::FastState {
     int disk_skip_from = 8;                // ... at route rank >= this (8: none)
     float disk_skip_w = 0.0f;              // ... or of a smaller weight share than this (0: none)
     // MAYA_GLM_MISS_SKIP_W / _FROM: a routed expert not in VRAM whose weight share is below miss_w is left out, on layers
-    // from miss_from on (0: none); a request's strata_tune miss_skip_w / miss_skip_from override them (< 0: these)
+    // from miss_from on (0: none); a request's speedy_tune miss_skip_w / miss_skip_from override them (< 0: these)
     float miss_w = 0.0f;
     int miss_from = 0;
     float miss_w_req = -1.0f;

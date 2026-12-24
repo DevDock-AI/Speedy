@@ -1,8 +1,8 @@
-// routed_stream_test: STRATA_PREFILL_ROUTED_STREAM's issuer walk and route gate (include/strata/prefill/routed_stream.hpp).
+// routed_stream_test: SPEEDY_PREFILL_ROUTED_STREAM's issuer walk and route gate (include/speedy/prefill/routed_stream.hpp).
 // CPU only.  A simulated chunk: an in-order link that lands one copy every few ticks, a consumer that walks the layers as
 // prefill.cpp's streamed walk does (publish a layer's routing, give back unrouted entries, read a routed entry's slot
 // once its copy has landed), and the issuer walk itself, each idle() of which advances the simulation by one tick.
-#include "strata/prefill/routed_stream.hpp"
+#include "speedy/prefill/routed_stream.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -12,7 +12,7 @@
 #include <thread>
 #include <vector>
 
-namespace rs = strata::prefill::routed_stream;
+namespace rs = speedy::prefill::routed_stream;
 
 static int g_fail = 0;
 static void expect(bool ok, const char* what) {

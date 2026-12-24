@@ -84,7 +84,7 @@ class CarryOver(unittest.TestCase):
             mm = Path(d) / "mmproj-Q8_0.gguf"
             mm.write_bytes(b"")
             old = {"exe": "e", "args": ["--kv", "int8", "--threads", "8"], "sampling": {"temperature": 0.7},
-                   "env": {"STRATA_RESIDENT_PIN": "0", "MY_VAR": "1"},
+                   "env": {"SPEEDY_RESIDENT_PIN": "0", "MY_VAR": "1"},
                    "vision": {"exe": "v", "mmproj": str(mm), "gpu": False, "max_tokens": 300, "min_tokens": 64}}
             p.write_text(json.dumps(old), encoding="utf-8")
             new = {"exe": "e2", "args": ["--kv", "int8"],
@@ -210,7 +210,7 @@ class NoBrowser(unittest.TestCase):
 
     def start_cmd(self, cfg, keep=None):
         with tempfile.TemporaryDirectory() as d:
-            exe = Path(d) / "strata.exe"
+            exe = Path(d) / "speedy.exe"
             exe.write_bytes(b"")
             p = Path(d) / "strata-q2_0.json"
             p.write_text(json.dumps({"exe": str(exe), "args": ["--kv", "int8"], "gpu": 0, "gpus_asked": True, **cfg}))

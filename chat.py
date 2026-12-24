@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A tiny terminal chat for a running Strata server (start it with run-<model>.bat / run-<model>.sh first).
+"""A tiny terminal chat for a running Speedy server (start it with run-<model>.bat / run-<model>.sh first).
 
     python chat.py [--port 8080] [--think none|low|medium|high]
 
@@ -8,6 +8,12 @@ with images), /think <none|low|medium|high> sets how long the model thinks first
 /quit leaves.  Standard library only.
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.append(str(_Path(__file__).resolve().parents[0]))
+from speedy_control import oldnames as speedy_oldnames  # noqa: E402,F401  (first: settings under the earlier name are read as SPEEDY_ ones)
 
 import argparse
 import base64
@@ -22,7 +28,7 @@ from highlight import StreamHighlighter
 
 
 def stream(url, messages, think, max_tokens):
-    body = {"model": "strata", "messages": messages, "stream": True, "max_tokens": max_tokens,
+    body = {"model": "speedy", "messages": messages, "stream": True, "max_tokens": max_tokens,
             "reasoning_effort": think}
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=3600) as r:
@@ -48,7 +54,7 @@ def main() -> int:
     hl = StreamHighlighter(color=sys.stdout.isatty())
     messages, pending = [], []
     think = "none" if a.no_think else a.think
-    print(f"Strata chat ({url}).  /image <path> = attach a picture, /think none|low|medium|high (now: {think}), "
+    print(f"Speedy chat ({url}).  /image <path> = attach a picture, /think none|low|medium|high (now: {think}), "
           f"/reset = new conversation, /quit = leave.")
     while True:
         try:
