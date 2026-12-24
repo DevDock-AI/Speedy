@@ -286,6 +286,7 @@ double disk_free(const std::string& path) {
 }
 int disk_spins(const std::string& path) {
     wchar_t root[1024], vol[64];
+    if (GetFileAttributesW(path_of(path).c_str()) == INVALID_FILE_ATTRIBUTES) return -1;  // (the drive of a missing folder would answer)
     if (!GetVolumePathNameW(path_of(path).c_str(), root, 1024) || !GetVolumeNameForVolumeMountPointW(root, vol, 64)) return -1;
     std::wstring v = vol;  // (\\?\Volume{...}\: without the last backslash it names the volume, not its root folder)
     if (!v.empty() && v.back() == L'\\') v.pop_back();
