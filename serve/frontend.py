@@ -21,6 +21,7 @@ import logging
 import os
 import re
 import threading
+import unicodedata
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -1688,6 +1689,10 @@ def coerce_value(value: str, declared, notes: list | None = None):
     if declared == "string":
         return value
     s = value.strip()
+    if _declares(declared, "null") and s.lower() in ("null", "none") and (s == "null" or not _declares(declared, "string")):
+        return None                      # the schema allows it (a required one must not be left out)
+    if isinstance(declared, list) and set(declared) == {"string", "null"}:
+        return value                     # text, or nothing: quotes, digits and brackets are the text's own
     if not _declares(declared, "string") and (not s or s.lower() in ("null", "none")):
         return _SKIP
     try:
@@ -1732,6 +1737,10 @@ def _declared_type(prop):
         return None
     t = prop.get("type")
     enum = prop.get("enum")
+    if isinstance(t, list) and len(t) == 1:
+        t = t[0]
+    if prop.get("nullable") is True and isinstance(t, str) and t != "null":      # OpenAPI's way to write [t, "null"]
+        t = [t, "null"]
     if t is None and os.environ.get("SPEEDY_TOOL_UNION_TYPES", "1") == "1":
         # anyOf/oneOf of typed branches (e.g. [{"type": "string"}, {"type": "object"}]): the list of their types, so a
         # value is read by every type the union allows (upstream #1194 class: mixed text/JSON parameters)
@@ -1747,8 +1756,8 @@ def _declared_type(prop):
                         if k not in kinds:
                             kinds.append(k)
                 return kinds[0] if len(kinds) == 1 else kinds
-    if t is None and isinstance(enum, list) and enum and all(isinstance(v, str) for v in enum):
-        return "string"
+    if t is None and isinstance(enum, list) and any(isinstance(v, str) for v in enum) and all(v is None or isinstance(v, str) for v in enum):
+        return ["string", "null"] if None in enum else "string"
     return t
 
 
@@ -1941,7 +1950,7 @@ def parse_tool_call(body: str, schema: dict | None = None, notes: list | None = 
                 notes.append(f"a parameter opener without its '>' was read ({key})")
             continue
         declared = _declared_type(props.get(pname))
-        end = param_end(rest, final=True, name=pname.strip(), allow_reopen=(declared == "string" or declared is None))
+        end = param_end(rest, final=True, name=pname.strip(), allow_reopen=(_declares(declared, "string") or declared is None))
         value = rest[:end] if end >= 0 else rest
         rest = rest[end + len(PARAM_END):] if end >= 0 else ""
         cut = _cut_at_next_param(value, pname.strip(), props, args)
@@ -1967,12 +1976,17 @@ def parse_tool_call(body: str, schema: dict | None = None, notes: list | None = 
 RCALL_MAX = 32768        # the most of a `<tool_call>` inside the reasoning that is held while waiting for its end (#804)
 
 
+def visible_name(name: str) -> str:
+    """A tool's name without the characters nobody sees (zero-width spaces and joiners, direction marks, control characters)."""
+    return name if name.isascii() and name.isprintable() else "".join(c for c in name if unicodedata.category(c) not in ("Cf", "Cc"))
+
+
 class _Aliases(dict):
     """OutputParser's alias map: an exact alias first, then a case-insensitive match of exactly one declared tool (see `folded`)."""
     folded: dict = {}
 
     def _fold(self, key):
-        return self.folded.get(key.casefold()) if isinstance(key, str) else None
+        return self.folded.get(visible_name(key).casefold()) if isinstance(key, str) else None
 
     def get(self, key, default=None):
         if dict.__contains__(self, key):
@@ -2006,12 +2020,12 @@ class OutputParser:
         self.schemas = {t.get("name"): t for t in tools or []}
         # #4663: the request defers tools (Anthropic's tool search, see anthropic_tools): the client holds back more tools
         # than it declares, so a call for an undeclared name is a call too - Claude Code runs it, where text ended the turn.
+        # The server also sets it for every request that declares tools, unless "undeclared_tool_calls" is "text".
         self.deferred = deferred
-        # #804/#3075: in the answer too, a call counts only for a tool the request declared.  With tools declared a
-        # call for another name stays text (the Responses spelling `namespace__tool` of a `namespace.tool` counts as
-        # that tool); `declared_only` extends the rule to a request that declared none (Chat Completions, Anthropic:
-        # the client has no tool to run).  The Responses route leaves it off: a Codex compaction request keeps its
-        # conversation's tools in the prompt only, and its calls come back as before.
+        # #804/#3075: in the answer too, a call counts only for a tool the request declared.  With tools declared (and not
+        # `deferred`) a call for another name stays text (the Responses spelling `namespace__tool` of a `namespace.tool` counts as
+        # that tool); `declared_only` extends the rule to a request that declared none (the client has no tool to run);
+        # every route sets it.
         self.declared_only = declared_only
         # A declared namespace.member tool is also accepted as namespace__member (PR #3556),
         # namespace=member (Qwen writes the <function= tag's equals sign into the name),
@@ -2062,11 +2076,13 @@ class OutputParser:
                                  if len(names) == 1 and alias not in self.schemas})
         # A declared tool written in another case (`Bash` for OpenCode's `bash`) is that tool, when exactly one declared name (or one
         # alias above) matches case-insensitively; an exact name or alias always wins, two that fit leave the text as it was.
+        # So is one that differs in characters nobody sees (visible_name), on either side.
         folded = {}
         for key, target in [*((n, n) for n in self.schemas if isinstance(n, str)), *self.aliases.items()]:
-            folded.setdefault(key.casefold(), set()).add(target)
+            folded.setdefault(visible_name(key).casefold(), set()).add(target)
         self.aliases.folded = {k: next(iter(v)) for k, v in folded.items() if len(v) == 1}
         self.unread = 0              # #3441: `<tool_call>` blocks that opened like a call and were returned as text
+        self.undeclared: list[str] = []     # the names of the calls that went out although the request did not declare them
         self.unread_names: list[str] = []   # the names (first few) of those that named a tool the request did not declare
         self.lost: list[dict] = []   # calls announced while written ("tool_start") that the output ended inside (_lost_call)
         # stream_tools: a tool call is also reported while it is being written - "tool_start" (its name and id) as
@@ -2128,7 +2144,11 @@ class OutputParser:
         none declared, only where `declared_only` is off."""
         if not self.schemas:
             return not self.declared_only
-        return name in self.schemas or name in self.aliases or self.deferred
+        return self._declares_tool(name) or self.deferred and bool(visible_name(name).strip())
+
+    def _declares_tool(self, name: str) -> bool:
+        """`name` is a tool the request declared, or a spelling of one."""
+        return name in self.schemas or name in self.aliases
 
     def _json_call(self, body: str) -> ToolCall | None:
         """recover: a `{"name": ..., "arguments": ...}` body inside the wrapper -> its call (json_tool_call)."""
@@ -2140,7 +2160,9 @@ class OutputParser:
         m = _LOOSE_OPEN.match(after)
         if m:
             name = m.group(1)
-            return (name, m.end()) if self._callable(name) else None
+            # a bare `<NAME>` may be any tag of prose or markup: only a declared name makes it a call
+            spelled = "=" in m.group(0) or ":" in m.group(0)
+            return (name, m.end()) if self._declares_tool(name) or spelled and self._callable(name) else None
         if ">" in after or "\n" in after or not after.startswith("<"):
             return None
         if _LOOSE_PART.match(after):
@@ -2602,7 +2624,7 @@ class OutputParser:
                 return out
             elif self.ss == "raw":
                 end = param_end(rest, self._final, name=self.spname,
-                                allow_reopen=(self.sdeclared.get(self.sraw_pname) is None))
+                                allow_reopen=(self.sdeclared.get(self.sraw_pname) is None or _declares(self.sdeclared[self.sraw_pname], "string")))
                 if end < 0:
                     return out
                 value = rest[:end]
@@ -2783,6 +2805,9 @@ class OutputParser:
             if ev.kind in ("tool_start", "tool_call") and ev.call is not None and ev.call.id not in self.issued:
                 ev.call.id = self.new_id()
                 self.issued.add(ev.call.id)
+                if ev.call.name not in self.schemas:            # (a declared name goes back exactly as the client wrote it)
+                    ev.call.name = visible_name(ev.call.name)
+                    self.undeclared.append(ev.call.name[:80])
         return events
 
     def feed(self, delta: str) -> list[Event]:
@@ -3456,7 +3481,7 @@ class InklingOutputParser(OutputParser):
             return evs
         name = self._resolve(meta.get("name"))
         header = self._resolve(meta.get("header"))
-        if not self._declared(name) and header and self._declared(header):
+        if header and not self._declares_tool(name) and self._declares_tool(header):
             name = header                          # the JSON "name" drifted, the channel header names a declared tool
         if not self._declared(name):
             self._reject(name, args, meta.get("raw"), "undeclared", "native")

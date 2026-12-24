@@ -574,9 +574,9 @@ class ToolRoundTrip(Server):
             code, r = self.post({"model": "m", "input": "go", "tools": tools, "stream": stream})
             self.assertEqual(code, 200, r)
             output = r[-1]["response"]["output"] if stream else r["output"]
-            # not an alias of either: with tools declared (the 0.2.2 rule, #3075) a call for an undeclared name stays text
-            self.assertFalse([item for item in output if item.get("type") == "function_call"], output)
-            self.assertIn("a__b__c", json.dumps(output))
+            # not an alias of either: the call of a name nobody declared, as the model wrote it
+            call, = [item for item in output if item.get("type") == "function_call"]
+            self.assertEqual((call["name"], call.get("namespace")), ("a__b__c", None))
 
         # A declared exact name wins over alias spellings and keeps its string schema.
         tools.append({"type": "function", "name": "a__b__c", "parameters": {
@@ -721,9 +721,9 @@ class CodexCompactionOverHttp(Server):
         self.parser_tools = []
         run = self.svc.run
 
-        def recorded(ids, thinking, tools, *rest):
+        def recorded(ids, thinking, tools, *rest, **kw):
             self.parser_tools.append(tools)
-            return run(ids, thinking, tools, *rest)
+            return run(ids, thinking, tools, *rest, **kw)
         self.svc.run = recorded
 
     def compaction(self, meta, output="before", between=None, **extra):
@@ -751,10 +751,11 @@ class CodexCompactionOverHttp(Server):
         self.assertIn("multi_agent_v1.spawn_agent", prompt[:prompt.index("<|im_end|>")])
         self.assertEqual(self.parser_tools[-1], None)    # the parser gets the request's tools: none
         self.assertEqual(r["tools"], [])
-        # the calls come back as for any request without tools: no namespace, no custom tool
-        outputs = [(o["type"], o["name"], o.get("namespace")) for o in r["output"]]
-        self.assertEqual(outputs, [("function_call", "multi_agent_v1.spawn_agent", None),
-                                   ("function_call", "apply_patch", None)])
+        # the calls stay text, as for any request without tools
+        outputs = [(o["type"], o["content"][0]["text"]) for o in r["output"] if o["type"] != "reasoning"]
+        self.assertEqual([t for t, _ in outputs], ["message"])
+        self.assertIn("<function=multi_agent_v1.spawn_agent>", outputs[0][1])
+        self.assertIn("<function=apply_patch>", outputs[0][1])
         # the same request without Codex's metadata (upstream's behaviour): the same answer, but its prompt starts
         # differently, so the engine reads it from the start
         plain, code, r2 = self.compaction({})
@@ -762,7 +763,7 @@ class CodexCompactionOverHttp(Server):
         self.assertFalse(plain.startswith(self.first_prompt))
         self.assertNotIn("multi_agent_v1.spawn_agent", plain[:plain.index("<|im_end|>")])
         self.assertEqual(self.parser_tools[-1], None)
-        self.assertEqual([(o["type"], o["name"], o.get("namespace")) for o in r2["output"]], outputs)
+        self.assertEqual([(o["type"], o["content"][0]["text"]) for o in r2["output"] if o["type"] != "reasoning"], outputs)
 
     def test_a_compaction_too_long_with_the_kept_tools_is_rendered_as_sent(self):
         long = "before\n" * 300                         # a long tool output: the turn fits, its compaction barely

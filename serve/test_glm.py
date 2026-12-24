@@ -154,8 +154,9 @@ class Translator(unittest.TestCase):
     def test_missing_closers(self):
         self.assertEqual(self.all("<tool_call>f<arg_key>x</arg_key><arg_value>1</tool_call>"),
                          "<tool_call>\n<function=f>\n<parameter=x>\n1\n</parameter>\n</function>\n</tool_call>\n")
-        self.assertEqual(self.all("<tool_call>f<arg_key>x</arg_key><arg_value>1"),
+        self.assertEqual(self.all("<tool_call>f<arg_key>x</arg_key><arg_value>1</arg_value>"),
                          "<tool_call>\n<function=f>\n<parameter=x>\n1\n</parameter>\n</function>\n</tool_call>\n")
+        self.assertEqual(self.all("<tool_call>f<arg_key>x</arg_key><arg_value>1"), "<tool_call>\n<function=f>\n<parameter=x>\n1")   # may be half a value
 
     def test_no_argument_call(self):
         self.assertEqual(self.all("<tool_call>ping</tool_call>"),
@@ -325,6 +326,29 @@ class Wire(unittest.TestCase):
         self.assertEqual(e.model_path, "/p/glm")
         e = server.SpeedyEngine("speedy", ["--native", "/p/q", "--serve"], lazy=True)
         self.assertFalse(e.glm_engine)
+
+
+class CutCalls(unittest.TestCase):
+    TOOLS = [{"name": "write", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}}]
+    WANT = {"path": "a.py", "content": "line one\nline two"}
+
+    def test_half_a_call_is_never_handed_out(self):
+        """A reply that ends anywhere inside a call: no call with a part of its arguments, however it ended."""
+        text = "Plan.</think>Ok.\n" + call("write", *self.WANT.items())
+        first = text.index("<tool_call>") + len("<tool_call>write") + 1
+        for stream in (False, True):
+            for step in (1, 7, len(text)):
+                for end in range(first, len(text) + 1):
+                    for reason in ("length", "cancelled", "stop"):
+                        p = GlmOutputParser(thinking=True, tools=self.TOOLS, stream_tools=stream)
+                        ev = [e for i in range(0, end, step) for e in p.feed(text[i:min(i + step, end)])] + p.finish(reason)
+                        got = [e.call.arguments for e in ev if e.kind == "tool_call"]
+                        if end == len(text):
+                            self.assertEqual(got, [self.WANT], (stream, step, reason))
+                        elif reason != "stop":
+                            self.assertEqual(got, [], (stream, step, end, reason))
+                        else:      # the model ended the reply between two arguments or left the closing tag out
+                            self.assertIn(got, ([], [{"path": "a.py"}], [self.WANT]), (stream, step, end))
 
 
 class Pictures(unittest.TestCase):

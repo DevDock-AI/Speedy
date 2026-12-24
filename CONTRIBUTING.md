@@ -53,6 +53,10 @@ ctest --test-dir build -j 1 --output-on-failure      # serial: GPU parity tests 
 On Windows, use the same CMake lines from an **x64 Native Tools Command Prompt** (VS 2022 Build Tools + CUDA 13.x).
 See [docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md#from-source-windows). Stop any running server before the GPU tests.
 
+Without a card: `tools/ci/suites.sh` runs the server, setup, terminal and app suites side by side (what it needs is at its top). A change to
+`serve/` that must not change an answer is checked against recorded ones, `python -m unittest serve.test_recorded`; when the change is meant,
+`python -m serve.test_recorded --record` writes them again, and the PR shows what clients will see.
+
 ## Release checklist: GPU test gate (required before tagging)
 
 CI runs only the CPU tests. GPU-only tests (parity, prefill, MMQ) run nowhere unless someone runs them, so a release

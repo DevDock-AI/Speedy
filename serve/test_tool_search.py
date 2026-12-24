@@ -123,6 +123,7 @@ class Route(unittest.TestCase):
         self.assertNotIn("DeferredToolPlaceholder", self.tok.decode(self.engine.last_prompt))
 
     def test_without_tool_search_the_rule_holds(self):
+        self.svc.undeclared_tool_calls = "text"
         b = self.post({"model": "m", "max_tokens": 512, "tools": [SEARCH],
                        "messages": [{"role": "user", "content": "search"}]})
         self.assertEqual(b["stop_reason"], "end_turn")
