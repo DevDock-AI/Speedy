@@ -85,6 +85,7 @@ jobs:
     steps:
       - run: apt-get update && apt-get install -y git python3 python3-pip
       - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: PYTHON=python3 tools/ci/release_python_tests.sh
         shell: bash
       - run: python3 tools/ci/release_preflight.py
