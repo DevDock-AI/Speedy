@@ -98,6 +98,12 @@ void CardCore::step_commands(const StepShape& s) {
     if (lk_on_ && (s.drafts < 0 || s.drafter == StepShape::kLayerBesideBlock)) step_lookup(s.lookup);
 }
 
+#if CUDART_VERSION < 13000  // CUDA 12 has these functions with edge data under a name of their own
+#define cudaStreamGetCaptureInfo cudaStreamGetCaptureInfo_v3
+#define cudaGraphAddNode cudaGraphAddNode_v2
+#define cudaStreamUpdateCaptureDependencies cudaStreamUpdateCaptureDependencies_v2
+#endif
+
 // Commands that run only if the cards say so. While a graph is recorded they become the body of a conditional node, whose
 // switch `decide` sets; without a graph the host `ask`s. All cards see the same values, so either all of them run the
 // commands, exchanges included, or none.

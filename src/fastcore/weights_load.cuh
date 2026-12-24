@@ -229,7 +229,7 @@ void CardCore::load(const SafeTensors& st, const HostTables& ht, const SafeTenso
         if (li == PLE_LAYER) {
             const std::string pl = pre + "ple.";
             if (st.has(pl + "key_proj.weight")) {  // BF16 key / value (A-NF4): INT8 g128 at load (quantize_w8)
-                for (auto [n, r] : {std::pair<const char*, int>{"key_proj.weight", RW}, {"value_proj.weight", H}}) {  // 
+                for (auto [n, r] : {std::pair<const char*, int>{"key_proj.weight", RW}, std::pair<const char*, int>{"value_proj.weight", H}}) {  // 
                     const TensorInfo& t = st.get(pl + n);
                     CHECK(t.dtype == "BF16" && t.shape.size() == 2 && t.shape[0] == r && t.shape[1] == H,
                           "fastcore: %s%s: BF16 [%d x %d] expected", pl.c_str(), n, r, H);
