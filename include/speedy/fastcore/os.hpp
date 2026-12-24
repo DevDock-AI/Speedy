@@ -49,7 +49,7 @@ bool file_flush(int fd, bool dates = true);                            // on the
 bool file_flush(FILE* f);
 bool file_resize(int fd, int64_t bytes);
 int file_reserve(int fd, int64_t bytes);                               // 0, or an errno value (ENOSPC: the disk is full)
-bool file_lock(int fd, bool wait);                                     // one holder; gone when its process ends
+bool file_lock(int fd, bool wait);                                     // one holder, which may ask again (one unlock ends it); gone when its process ends
 void file_unlock(int fd);
 void file_forget(int fd, int64_t at = 0, int64_t n = 0);               // its pages need not stay in memory (n = 0: to the end)
 int64_t file_in_memory(int fd, const void* mapped, size_t n);          // its bytes in the page cache, -1: unknown

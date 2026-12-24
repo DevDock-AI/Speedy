@@ -27,6 +27,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <mutex>
+#include <set>
 #ifdef _MSC_VER
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "psapi.lib")
@@ -93,7 +95,23 @@ int file_open(const std::string& path, unsigned how) {
     if (fd < 0) CloseHandle(h);
     return fd;
 }
-int file_close(int fd) { return _close(fd); }
+// The descriptors that hold a lock. LockFileEx refuses a second lock also to the handle that has the first one, where flock
+// grants it (os.hpp: file_lock). Never destroyed: files are still closed while the process ends
+struct Held {
+    std::mutex mu;
+    std::set<int> fds;
+    bool has(int fd) { std::lock_guard<std::mutex> l(mu); return fds.count(fd) != 0; }
+    void add(int fd) { std::lock_guard<std::mutex> l(mu); fds.insert(fd); }
+    void drop(int fd) { std::lock_guard<std::mutex> l(mu); fds.erase(fd); }
+};
+static Held& held() {
+    static Held& h = *new Held;
+    return h;
+}
+int file_close(int fd) {
+    held().drop(fd);  // (before the number can be given out again)
+    return _close(fd);
+}
 int file_dup(int fd) { return _dup(fd); }
 
 static int64_t at_offset(int fd, void* p, size_t n, int64_t at, bool write) {
@@ -148,6 +166,7 @@ static OVERLAPPED lock_place() {
     return o;
 }
 bool file_lock(int fd, bool wait) {
+    if (held().has(fd)) return true;
     OVERLAPPED o = lock_place();
     o.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     DWORD n = 0;
@@ -156,9 +175,11 @@ bool file_lock(int fd, bool wait) {
     const DWORD e = r ? 0 : GetLastError();
     if (o.hEvent) CloseHandle(o.hEvent);
     if (!r) errno = reason(e);
+    else held().add(fd);
     return r != 0;
 }
 void file_unlock(int fd) {
+    held().drop(fd);
     OVERLAPPED o = lock_place();
     (void)UnlockFileEx(handle(fd), 0, 1, 0, &o);
 }

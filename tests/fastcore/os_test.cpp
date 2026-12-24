@@ -53,7 +53,13 @@ int main(int argc, char** argv) {
     fd = file_open(g, kRead | kWrite); IS(file_lock(fd, false)); IS(file_write_at(fd, "1234\n", 5, 0) == 5);
     { const char* av[] = {self.c_str(), "--lock", g.c_str(), nullptr}; IS(output_of(av, 20).find("refused") == 0);
       const int r = file_open(g, kRead); char t[5]; IS(file_read_at(r, t, 5, 0) == 5 && !std::memcmp(t, "1234\n", 5)); file_close(r);
-      file_unlock(fd); IS(output_of(av, 20).find("got") == 0); }
+      // the holder asks again (gpu_guard.h does): granted, waiting or not; others stay out, and one unlock ends it
+      IS(file_lock(fd, false)); IS(file_lock(fd, true)); IS(output_of(av, 20).find("refused") == 0);
+      const int o = file_open(g, kRead | kWrite); IS(o >= 0 && !file_lock(o, false) && errno == EWOULDBLOCK); file_close(o);
+      file_unlock(fd); IS(output_of(av, 20).find("got") == 0);
+      // closed without an unlock: free, and the same number opened again holds nothing by itself
+      IS(file_lock(fd, false)); file_close(fd); IS(output_of(av, 20).find("got") == 0);
+      fd = file_open(g, kRead | kWrite); IS(output_of(av, 20).find("got") == 0); IS(file_lock(fd, false)); IS(output_of(av, 20).find("refused") == 0); }
     file_close(fd);
     // replaced and removed while a reader holds the old one
     fd = file_open(f, kRead); IS(file_replace(g, f)); IS(file_read_at(fd, b, 4096, 4096) == 4096 && !std::memcmp(b, a + 4096, 4096)); IS(!file_readable(g));
