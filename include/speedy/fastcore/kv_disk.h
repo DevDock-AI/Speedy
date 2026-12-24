@@ -32,25 +32,41 @@ constexpr char kMagic[8] = {'Q', 'F', 'K', 'V', '0', '0', '0', '2'};
 constexpr uint32_t kMaxHeader = 1u << 28;
 constexpr size_t kChunk = (size_t)64 << 20;
 
-// four 64-bit lanes, a multiply and a rotate per word (several GB/s on one core): finds torn and flipped data, not an attacker
+// four 64-bit lanes, a multiply and a rotate per word (several GB/s on one core): finds torn and flipped data, not an attacker.
+// In parts: every one but the last has a multiple of 32 bytes; n: the bytes of all
+class Hash {
+public:
+    explicit Hash(uint64_t n) : n_(n) {}
+    void add(const void* data, size_t n) {
+        const char* p = (const char*)data;
+        size_t i = 0;
+        for (; i + 32 <= n; i += 32)
+            for (int k = 0; k < 4; k++) {
+                uint64_t w;
+                memcpy(&w, p + i + 8 * k, 8);
+                h_[k] = rot(h_[k] + w * P2, 31) * P1;
+            }
+        memcpy(tail_, p + i, nt_ = n - i);
+    }
+    uint64_t value() const {
+        uint64_t t = n_;
+        for (int k = 0; k < 4; k++) t = rot(t ^ h_[k], 27) * P1 + P2;
+        for (size_t i = 0; i < nt_; i++) t = rot(t ^ (uint64_t)tail_[i] * P1, 11) * P2;
+        t ^= t >> 29;
+        t *= P2;
+        return t ^ (t >> 32);
+    }
+private:
+    static constexpr uint64_t P1 = 0x9E3779B185EBCA87ull, P2 = 0xC2B2AE3D27D4EB4Full;
+    static uint64_t rot(uint64_t x, int r) { return (x << r) | (x >> (64 - r)); }
+    uint64_t h_[4] = {P1 + P2, P2, 0, 0 - P1}, n_;
+    uint8_t tail_[32];
+    size_t nt_ = 0;
+};
 inline uint64_t hash_bytes(const void* data, size_t n) {
-    constexpr uint64_t P1 = 0x9E3779B185EBCA87ull, P2 = 0xC2B2AE3D27D4EB4Full;
-    auto rot = [](uint64_t x, int r) { return (x << r) | (x >> (64 - r)); };
-    uint64_t h[4] = {P1 + P2, P2, 0, 0 - P1};
-    const char* p = (const char*)data;
-    size_t i = 0;
-    for (; i + 32 <= n; i += 32)
-        for (int k = 0; k < 4; k++) {
-            uint64_t w;
-            memcpy(&w, p + i + 8 * k, 8);
-            h[k] = rot(h[k] + w * P2, 31) * P1;
-        }
-    uint64_t t = (uint64_t)n;
-    for (int k = 0; k < 4; k++) t = rot(t ^ h[k], 27) * P1 + P2;
-    for (; i < n; i++) t = rot(t ^ (uint64_t)(uint8_t)p[i] * P1, 11) * P2;
-    t ^= t >> 29;
-    t *= P2;
-    return t ^ (t >> 32);
+    Hash h(n);
+    if (n) h.add(data, n);
+    return h.value();
 }
 
 // A steering key that means the same after a restart. The engine's key holds the vector's index in the loaded list, which changes
@@ -275,7 +291,44 @@ struct Done {
     int err = 0;
     double ms = 0;
 };
-// The whole write: hashes, <path>.part, sync, rename. A cancel between chunks stops it. false: nothing stays behind
+// The file around its data: header, body(put), sync, rename; what put() writes is counted against the disk's free space. A
+// cancel between chunks stops it. false: nothing stays behind. late: the hashes are known only after the data, so the header
+// is written again before the sync (the same length)
+template <class Body>
+bool write_around(const std::string& path, Meta& m, uint64_t keep_free, bool late, const std::atomic<bool>* cancel, int& err, Body body) {
+    std::vector<char> h = encode_header(m);
+    const std::string tmp = path + ".part";
+    uint64_t left = h.size() + data_bytes(m), since = 0;  // still to write; written since the last look at the disk
+    auto room = [&] { if (disk_space(path, false) >= left + keep_free) return true; err = ENOSPC; return false; };
+    if (!room()) return false;
+    const int fd = fc_os::file_open(tmp, fc_os::kWrite | fc_os::kCreate | fc_os::kEmpty);
+    if (fd < 0) { err = errno; return false; }
+    bool ok = write_all(fd, h.data(), h.size(), cancel);
+    if (ok) ok = body([&](const char* p, uint64_t n) {
+        for (uint64_t o = 0; o < n;) {
+            const uint64_t k = std::min<uint64_t>(n - o, 256ull << 20);
+            if (since + k > (256ull << 20)) {
+                if (!room()) return false;
+                since = 0;
+            }
+            if (!write_all(fd, p + o, k, cancel)) return false;
+            o += k, since += k, left -= k;
+        }
+        return true;
+    });
+    if (ok && late) {
+        h = encode_header(m);
+        ok = fc_os::file_write_at(fd, h.data(), h.size(), 0) == (int64_t)h.size();
+    }
+    if (ok) ok = fc_os::file_flush(fd, false);
+    if (!ok && !err) err = errno;
+    if (ok) fc_os::file_forget(fd);  // no gigabytes of page cache in front of the n-gram table (disk mode)
+    if (fc_os::file_close(fd) != 0 && ok) { err = errno; ok = false; }
+    if (ok && !fc_os::file_replace(tmp, path)) { err = errno; ok = false; }
+    if (!ok) fc_os::file_remove(tmp);
+    return ok;
+}
+// a job whose bytes lie in host memory
 inline bool write_file(Job& j, const std::atomic<bool>* cancel, int& err) {
     Meta& m = j.m;
     for (size_t i = 0; i < m.blobs.size(); i++) {
@@ -285,32 +338,67 @@ inline bool write_file(Job& j, const std::atomic<bool>* cancel, int& err) {
             m.blobs[i].hash[r] = hash_bytes(j.ptr[i][r], m.blobs[i].size[r]);
         }
     }
-    const std::vector<char> h = encode_header(m);
-    const std::string tmp = j.path + ".part";
-    uint64_t left = h.size() + data_bytes(m), since = 0;  // still to write; written since the last look at the disk
-    auto room = [&] { if (disk_space(j.path, false) >= left + j.keep_free) return true; err = ENOSPC; return false; };
-    if (!room()) return false;
-    const int fd = fc_os::file_open(tmp, fc_os::kWrite | fc_os::kCreate | fc_os::kEmpty);
-    if (fd < 0) { err = errno; return false; }
-    bool ok = write_all(fd, h.data(), h.size(), cancel);
-    for (size_t i = 0; ok && i < m.blobs.size(); i++)
-        for (int r = 0; ok && r < m.ng; r++)
-            for (uint64_t o = 0, n = m.blobs[i].size[r]; ok && o < n;) {
-                const uint64_t k = std::min<uint64_t>(n - o, 256ull << 20);
-                if (since + k > (256ull << 20)) {
-                    if (!(ok = room())) break;
-                    since = 0;
-                }
-                ok = write_all(fd, j.ptr[i][r] + o, k, cancel);
-                o += k, since += k, left -= k;
+    return write_around(j.path, m, j.keep_free, false, cancel, err, [&](auto put) {
+        for (size_t i = 0; i < m.blobs.size(); i++)
+            for (int r = 0; r < m.ng; r++)
+                if (!put(j.ptr[i][r], m.blobs[i].size[r])) return false;
+        return true;
+    });
+}
+
+// ---- without a copy in host memory: straight between the file and where the bytes lie, through one buffer (a multiple of 32
+// bytes). For machines whose memory has no room for the archive. The files are the same.
+// The pieces of one blob on one card, in the file's order. use: the first bytes of it that a read puts back
+struct Place { char* p; uint64_t n, use; };
+struct Buffer { char* p; size_t n; };
+// spots[blob][card]; get(card, from, to, n) copies n bytes of a piece into the buffer
+template <class Get>
+bool write_direct(const std::string& path, Meta& m, const std::vector<std::vector<std::vector<Place>>>& spots, uint64_t keep_free, Buffer b, Get get, int& err) {
+    for (auto& x : m.blobs) x.hash.assign(m.ng, 0);
+    return write_around(path, m, keep_free, true, nullptr, err, [&](auto put) {
+        for (size_t i = 0; i < m.blobs.size(); i++)
+            for (int r = 0; r < m.ng; r++) {
+                Hash h(m.blobs[i].size[r]);
+                uint64_t all = 0;
+                size_t full = 0;
+                auto out = [&] { h.add(b.p, full); all += full; const bool ok = put(b.p, full); full = 0; return ok; };
+                for (const Place& q : spots[i][r])
+                    for (uint64_t o = 0; o < q.n;) {
+                        const size_t k = (size_t)std::min<uint64_t>(q.n - o, b.n - full);
+                        get(r, q.p + o, b.p + full, k);
+                        o += k, full += k;
+                        if (full == b.n && !out()) return false;
+                    }
+                if (full && !out()) return false;
+                if (all != m.blobs[i].size[r]) { err = EINVAL; return false; }
+                m.blobs[i].hash[r] = h.value();
             }
-    if (ok) ok = fc_os::file_flush(fd, false);
-    if (!ok && !err) err = errno;
-    if (ok) fc_os::file_forget(fd);  // no gigabytes of page cache in front of the n-gram table (disk mode)
-    if (fc_os::file_close(fd) != 0 && ok) { err = errno; ok = false; }
-    if (ok && !fc_os::file_replace(tmp, j.path)) { err = errno; ok = false; }
-    if (!ok) fc_os::file_remove(tmp);
-    return ok;
+        return true;
+    });
+}
+// one card's bytes of blob i into its places; put(card, to, from, n). false: a read error, or (damaged) the bytes are not the
+// ones written: what was put is not to be used
+template <class Put>
+bool read_direct(int fd, const Meta& m, size_t i, int r, const std::vector<Place>& places, Buffer b, Put put, bool& damaged) {
+    const uint64_t n = m.blobs[i].size[r], at = blob_off(m, i, r);
+    Hash h(n);
+    size_t q = 0;
+    uint64_t in = 0;  // into places[q]
+    for (uint64_t o = 0; o < n;) {
+        const size_t k = (size_t)std::min<uint64_t>(n - o, b.n);
+        if (!read_all(fd, b.p, k, at + o)) return false;
+        h.add(b.p, k);
+        for (size_t d = 0; d < k;) {
+            while (q < places.size() && in == places[q].n) q++, in = 0;
+            if (q == places.size()) { damaged = true; return false; }
+            const size_t c = (size_t)std::min<uint64_t>(k - d, places[q].n - in);
+            if (in < places[q].use) put(r, places[q].p + in, b.p + d, (size_t)std::min<uint64_t>(c, places[q].use - in));
+            d += c, in += c;
+        }
+        o += k;
+    }
+    damaged = h.value() != m.blobs[i].hash[r];
+    return !damaged;
 }
 
 // One background thread; the caller's thread pushes jobs and collects results, the writer touches nothing else.
@@ -337,6 +425,13 @@ public:
     }
     size_t queued() const { std::lock_guard<std::mutex> l(mu_); return q_.size() + (busy_ ? 1 : 0); }
     long long running_key() const { std::lock_guard<std::mutex> l(mu_); return busy_ ? cur_key_ : 0; }  // (0: idle; tests)
+    // this file is queued or being written
+    bool has(const std::string& path) const {
+        std::lock_guard<std::mutex> l(mu_);
+        for (auto& x : q_)
+            if (x.j.path == path) return true;
+        return busy_ && cur_path_ == path;
+    }
     // the path being written for conversation `key` (empty: none running for it)
     std::string running_path(long long key) const {
         std::lock_guard<std::mutex> l(mu_);

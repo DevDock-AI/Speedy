@@ -372,7 +372,11 @@ void fc_mem_guard(void* p) {  // (also the idle reclaim: the next request decode
 }
 int fc_archive_more(void* p, long long budget) {
     FE* e = (FE*)p;
-    if (!e->budget || !e->pfs.empty()) return 1;
+    if (!e->pfs.empty()) return 1;
+    if (e->dk && e->disk_each_reply)
+        for (int s = 0; s < (int)e->sl.size(); s++)
+            if (e->disk_save_direct(s)) return 0;
+    if (!e->budget) return 1;
     e->mem_guard();
     // the machine is below its margin: no optional copies, they would fill what the guard is freeing. 2: not now, the
     // server asks again after a second

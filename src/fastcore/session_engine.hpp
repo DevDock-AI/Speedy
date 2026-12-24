@@ -390,12 +390,34 @@ struct FE {
     bool disk_make_room(uint64_t need);
     static uint64_t disk_signal(const Conv& c);
     bool disk_job(const Conv& c, kvd::Job& j);
+    std::string disk_name(const std::vector<int>& toks, const std::string& steer) const;
+    uint64_t disk_need(const kvd::Meta& m) const;
+    bool disk_room_for(const Conv& c, int n, uint64_t need);
     void disk_queue(Conv& c, bool force, bool eager = false);
+    void disk_written(kvd::Done& d);
     void disk_collect();
     void disk_forget(const std::string& path);
     // the longest start a file offers for this prompt: its end (the whole conversation continues), else the last state in the match.
     struct DkPlan { DkEnt* e = nullptr; int L = 0; bool whole = false; };
     DkPlan disk_choose(const int* ids, int n);
+    uint64_t disk_parts(const DkPlan& pl, std::vector<size_t>& use);
+    // without a copy in host memory (session_disk.hpp): the file that the start under way reads into its slot
+    struct DkDirect {
+        std::string path;
+        kvd::Meta m;
+        int L = 0, fd = -1;
+        bool whole = false;
+        std::vector<size_t> use;  // the pieces it needs
+        DkDirect() = default;
+        DkDirect(const DkDirect&) = delete;
+        ~DkDirect() { if (fd >= 0) fc_os::file_close(fd); }
+    };
+    std::unique_ptr<DkDirect> disk_from;
+    struct DiskBuffer;
+    void disk_piece(int r, char* to, const char* from, size_t n, bool to_host);
+    bool no_copy_fits(int s);
+    bool disk_save_direct(int s);
+    bool disk_load_direct(int y);
     bool disk_read_start(const DkPlan& pl);
     void disk_read_done();
     int disk_prepare(const int* ids, int n);
