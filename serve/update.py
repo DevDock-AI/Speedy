@@ -324,6 +324,9 @@ def update_zip(latest: dict, yes: bool, root=ROOT, opener=None, family=None) -> 
                 if m.startswith(("/", "\\")) or ".." in Path(m).parts:
                     raise SystemExit(f"Unsafe path in the zip: {m}")
             zf.extractall(tmp / "unpacked")
+        for f in (tmp / "unpacked").iterdir():                # Python's zipfile drops the "may be run" bit
+            if f.is_file() and not f.suffix:
+                f.chmod(0o755)
         os.replace(tmp / "unpacked", dest)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

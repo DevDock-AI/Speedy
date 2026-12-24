@@ -28,6 +28,8 @@
 - Setup no longer counts an old display card (GTX 10 or older) beside a usable one: it picked the wrong program, or none.
 - Mistral, Muse and GLM setup say when the NVIDIA driver is too old (580 is needed) before anything is downloaded.
 - Setup sees the RAM limit of a container.
+- `speedy-update` of a zip install on Linux marks the new engine as a program. The updater of 0.7.4 and earlier did not: after updating with it, run
+  `chmod +x engine-v*/strata*` once.
 
 **New**
 - **The packaged Terminal installs Qwen4 and Mistral 5 Nano too** (`strata install -- --family qwen4`), into your own folder.

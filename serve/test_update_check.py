@@ -196,6 +196,9 @@ class Updater(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual((self.root / "engine-v0.4.8" / "speedy").read_text(), "ENGINE")
         self.assertEqual((self.root / "engine" / "speedy").read_text(), "OLD")
+        if os.name != "nt":
+            self.assertTrue(os.access(self.root / "engine-v0.4.8" / "speedy", os.X_OK))       # it can be started
+            self.assertFalse(os.access(self.root / "engine-v0.4.8" / "BUILD.json", os.X_OK))
         self.assertEqual(upd.update_zip(latest, True, self.root, Opener({})), 1)   # never overwrites
 
     def test_zip_sha256sums_mismatch_refused(self):
