@@ -84,7 +84,9 @@ template <class Chats> struct Contract {
         const size_t N = 60, LONG = (size_t) Chats::CHAT * 3 / 4;
         fake.no_start = true;
         chk(!Chats::open(S, false), "an engine that cannot start is no engine, and the process lives");
-        fake.no_start = false;
+        fake.no_start = false, fake.cards_busy = true;
+        chk(!Chats::open(S, false), "nor does one start on cards that another engine has");
+        fake.cards_busy = false;
         std::vector<Text> alone, whole;
         if (!open(S, false)) return;
         // ---- start

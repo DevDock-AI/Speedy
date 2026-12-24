@@ -1,11 +1,19 @@
 // The functions the server calls, over the unit's table kUnit (unit.hpp). Included once by a unit, behind the table.
 #pragma once
+#include <string>
+
 #include "unit.hpp"
+
+std::string unit_cards(const char* devices);     // cards.cpp: "" when the unit may start on them, else why not
 
 static_assert(kUnit.whole(), "the unit lacks a function that every one needs (unit.hpp, the first group)");
 
 extern "C" {
-void* fc_create(const char* model_dir, const char* devices, int max_t, const char* split) { return kUnit.create(model_dir, devices, max_t, split); }
+void* fc_create(const char* model_dir, const char* devices, int max_t, const char* split) {
+    const std::string busy = unit_cards(devices);
+    if (!busy.empty()) { std::fprintf(stderr, "[fastcore] %s\n", busy.c_str()); return nullptr; }
+    return kUnit.create(model_dir, devices, max_t, split);
+}
 void fc_destroy(void* e) { return kUnit.destroy(e); }
 int fc_max_context(void* e) { return kUnit.max_context(e); }
 int fc_vocab(void* e) { return kUnit.vocab(e); }

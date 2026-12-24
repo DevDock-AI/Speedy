@@ -140,3 +140,4 @@ std::unique_ptr<Engine> open(const Config& c) {
     return f;
 }
 }  // namespace muse
+FAKE_CARDS

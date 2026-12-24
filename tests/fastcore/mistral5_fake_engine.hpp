@@ -75,3 +75,4 @@ bool Engine::alive(int) const { return true; }
 std::string Engine::vram() const { return ""; }
 }  // namespace m5
 bool m5_vision_open(const std::string&, int, std::string&) { return false; }
+FAKE_CARDS
