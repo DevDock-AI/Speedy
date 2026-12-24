@@ -129,11 +129,20 @@ struct FakeVision final : Vision {             // a row: 1, its number, zeros
 }  // namespace
 std::unique_ptr<Vision> open_vision(const std::string&, int) { return std::make_unique<FakeVision>(); }
 std::vector<Card> cards(const std::string&) { return {{0, "a test's card", 20}, {1, "a test's card", 10}}; }
-std::unique_ptr<Engine> open(const Config& c) {
+// MUSE_FAKE_FREE="20.22,9.56": GB the engine can take of its cards
+static void room_of_the_cards(Setting& s) {
+    const char* v = std::getenv("MUSE_FAKE_FREE");
+    double a = 20.22, b = 9.56;
+    if (v && *v) std::sscanf(v, "%lf,%lf", &a, &b);
+    s.usable[0] = (long long) (a * 1e9 + 0.5), s.usable[1] = (long long) (b * 1e9 + 0.5);
+}
+std::unique_ptr<Engine> open(const Config& asked) {
+    Config c = asked;
+    room_of_the_cards(c.set);
     if (fake.no_start) throw std::runtime_error("no card in this test");
     Room r[2];
     int pages = 0;
-    if (const std::string e = fit_error(c.set, r, &pages); !e.empty()) throw std::runtime_error(e);
+    if (const std::string e = fit_error(c.set, r, &pages); !e.empty()) throw NoRoom(e, c.set);
     std::fprintf(stderr, "%s", room_table(r).c_str());
     auto f = std::make_unique<FakeEngine>(pages, c.set.seats);
     f->trees = c.trees;

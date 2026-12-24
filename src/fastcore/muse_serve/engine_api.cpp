@@ -14,6 +14,7 @@
 #include "../muse/engine.h"
 #include "../muse/drafting.h"
 #include "../muse/layout.h"
+#include "../muse/pair_plan.h"
 #include "../muse/tree.h"
 #include "../muse/vision.h"
 #include "../unit/unit.hpp"
@@ -229,13 +230,22 @@ void* fc_create(const char* model, const char* devices, int max_t, const char*) 
     auto c = std::make_unique<Core>();
     Config g;
     g.model = model, g.drafter = g_muse.drafter, g.devices = devices ? devices : "", g_muse.model = g.model, g_muse.card = std::atoi(g.devices.c_str());
-    g.set.seats = g_muse.seats, g.set.chat = std::min(g_muse.chat, max_t), g.set.pool = g_muse.pool, g.set.split.kv_b = g_muse.kv_b ? 1 : 0, g.set.drafts = !g.drafter.empty() && g_muse.drafts > 0, g.trees = g_muse.trees = g_muse.trees && g.set.drafts;
+    g.set.seats = g_muse.seats, g.set.chat = std::min(g_muse.chat, max_t), g.set.pool = g_muse.pool, g.set.drafts = !g.drafter.empty() && g_muse.drafts > 0, g.trees = g_muse.trees = g_muse.trees && g.set.drafts;
     if (!g.set.drafts) g_muse.drafts = 0;
-    if (g.set.chat > 262144 && g.set.split.kv_b) g.set.split.head_a += 128 * WGRP;      // one long chat: 32,768 more rows of the head on the first card leave the second one 0.14 GB more
-    try { c->e = muse::open(g); } catch (const std::exception& x) {
-        if (g_muse.kv_b >= 0) throw;
-        std::fprintf(stderr, "[fastcore] Muse: no K/V head on the second card (%s): the first one takes both\n", x.what());
-        g.set.split.kv_b = 0, c->e = muse::open(g);
+    // the cuts of the model in their order (../muse/pair_plan.h); the engine measures and refuses before it loads
+    const std::vector<Split> usual = usual_splits(g_muse.kv_b, g.set.chat);
+    for (size_t i = 0; !c->e; ++i) {
+        g.set.split = usual[i];
+        try { c->e = muse::open(g); } catch (const NoRoom& x) {
+            if (i + 1 < usual.size()) { std::fprintf(stderr, "[fastcore] Muse: no K/V head on the second card (%s): the first one takes both\n", x.what()); continue; }
+            if (!uneven_split(x.set, g_muse.kv_b, &g.set.split)) throw;
+            std::fprintf(stderr, "[fastcore] Muse: %s; the MLPs are cut unevenly instead: %d %% on the first card, %d K/V head%s on the second (never timed on such a pair)\n", x.what(),
+                         (int) (g.set.split.ff_a * 100.0 / FF + 0.5), g.set.split.kv_b, g.set.split.kv_b == 1 ? "" : "s");
+            c->e = muse::open(g);
+        } catch (const std::exception& x) {
+            if (i + 1 >= usual.size()) throw;
+            std::fprintf(stderr, "[fastcore] Muse: no K/V head on the second card (%s): the first one takes both\n", x.what());
+        }
     }
     c->set = g.set;
     if (g.trees) c->rule.mode = TREES;

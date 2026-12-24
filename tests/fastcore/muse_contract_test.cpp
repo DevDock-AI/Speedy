@@ -32,6 +32,17 @@ int main() {
     put("MUSE_FAKE_REPLIES", lines);
     int rc = Contract<Chats>{}.result("Muse, lines of drafts");
     trees = true, rc |= Contract<Chats>{}.result("Muse, trees of drafts");
+    {   // two cards of 12 GB: the usual cuts have no room, an uneven one has; two of 8 GB: none has
+        MuseSetup set;
+        set.drafter = "x";
+        g_muse = set, put("MUSE_FAKE_FREE", "12.4,12.4");
+        void* e = fc_create("x", "0,1", 200000, "");
+        g_muse = set, put("MUSE_FAKE_FREE", "8.2,8.2");
+        void* no = fc_create("x", "0,1", 200000, "");
+        put("MUSE_FAKE_FREE", "");
+        if (!e || no) std::printf("FAILED: a start on two cards of 12 GB, a refusal on two of 8 GB\n"), rc = 1;
+        if (e) fc_destroy(e);
+    }
     std::error_code none;
     std::filesystem::remove(lines, none), std::filesystem::remove(Contract<Chats>::file("texts"), none);
     return rc;

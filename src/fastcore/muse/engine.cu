@@ -272,7 +272,7 @@ struct Cards final : Probe {
         cfg.set.draft_work = 0;                // (in work already)
         cfg.set.drafts = drafts;
         Room r[2];
-        if (const std::string e = fit_error(cfg.set, r, &npages); !e.empty()) throw std::runtime_error(e);
+        if (const std::string e = fit_error(cfg.set, r, &npages); !e.empty()) throw NoRoom(e, cfg.set);
         std::fprintf(stderr, "%s", room_table(r).c_str());
         {
             Files f(cfg.model, drafts ? cfg.drafter : "");

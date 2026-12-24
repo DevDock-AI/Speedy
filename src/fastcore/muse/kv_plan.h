@@ -25,7 +25,7 @@ struct Setting {
     int seats = 4, chat = 200000;              // chats that write at once; the longest one
     long long pool = 1000000;                  // tokens of all chats together, the waiting ones included; -1: what fits
     bool drafts = true;
-    long long usable[2] = {20220000000ll, 9560000000ll};   // free memory of the cards less what the driver takes at the start; measured at the load
+    long long usable[2] = {0, 0};               // bytes of each card the engine can take: measured at the load, by a plan from what the PC has (pair_plan.h)
     // work buffers: A 1.0 GB with a prompt piece of 2,048 rows, B 0.3 GB, the drafter's 0.16 GB. Estimates, to be measured on the cards
     long long work[2] = {1000000000ll, 300000000ll}, draft_work = 160000000ll, spare = 500000000ll;   // spare: stays free on each card
 };
@@ -74,6 +74,10 @@ inline std::string fit_error(const Setting& s, Room (&r)[2], int* pages = nullpt
     if (pages) *pages = want;
     return "";
 }
+struct NoRoom : std::runtime_error {             // the engine's refusal at the start, before anything is loaded: with the setting as it was measured on the cards
+    Setting set;
+    NoRoom(const std::string& why, const Setting& s) : std::runtime_error(why), set(s) {}
+};
 inline std::string room_table(const Room (&r)[2]) {
     std::string t = "card  weights  drafter  buffers  rings  chats  free (GB)\n";
     char b[160];
