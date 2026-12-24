@@ -26,11 +26,11 @@
 
 #include "../mistral5/engine.h"
 #include "../mistral5/img_place.h"
+#include "../unit/unit.hpp"
 #include "setup.hpp"
 #include "speedy/fastcore/draft_counts.hpp"
 #include "speedy/fastcore/host_mem.h"
 #include "speedy/fastcore/os.hpp"
-#include "speedy/fastcore/session_tmp.h"
 
 M5Setup g_m5;
 
@@ -739,7 +739,7 @@ Seat* S(void* e, int s) { return s >= 0 && s < (int) C(e)->seat.size() ? &C(e)->
 int say(char* b, int n, const std::string& s) { if (n > 0) std::snprintf(b, (size_t) n, "%s", s.c_str()); return 1; }
 }  // namespace
 
-extern "C" {
+namespace unit {                               // the names of session_tmp.h; ../unit/calls.hpp gives them to the server
 void* fc_create(const char* model, const char*, int max_t, const char*) try {
     auto c = std::make_unique<Core>();
     m5::Config& g = c->cfg;
@@ -777,19 +777,11 @@ void* fc_create(const char* model, const char*, int max_t, const char*) try {
     std::fprintf(stderr, "[fastcore] the fast Mistral 5 engine does not start: %s\n", x.what());
     return nullptr;
 }
-void fc_log_drain() { std::fflush(stderr); }
 int fc_max_context(void* e) { return C(e)->cfg.ctx; }
 int fc_vocab(void*) { return m5::VOCAB; }
 int fc_num_slots(void* e) { return (int) C(e)->seat.size(); }
 long long fc_pool_tokens(void* e) { return C(e)->total_tokens; }
 void fc_set_keep(void* e, int keep) { C(e)->keep_next = keep != 0; }
-void fc_set_prio(void*, int, int) {}
-void fc_set_concurrent(void*, int) {}
-void fc_set_lookahead(void*, int) {}
-void fc_lookup_corpus(void*, const int*, int) {}
-void fc_expert_cache_stats(void*, long long* o) { std::fill(o, o + 11, 0ll); }
-void fc_drafter_steps(void*, long long* o) { std::fill(o, o + 4, 0ll); }
-int fc_prefill_piped(void*, int) { return 0; }
 
 int fc_start_begin(void* e, const int* ids, int n, int, unsigned long long, int hint, const void* img, int img_rows, const int*, int) try {
     return C(e)->start(ids, n, hint, img, img_rows);
@@ -870,7 +862,6 @@ unsigned* fc_mask_buffer(void* e, int s) { return S(e, s)->mask.data(); }
 int* fc_spec_io(void* e, int s) { return S(e, s)->io; }
 void fc_constrain(void* e, int s, int on) { if (Seat* q = S(e, s)) q->con = on != 0; }
 int fc_cut_after(void* e, int s, int tok) { if (Seat* q = S(e, s)) q->cut = tok; return 1; }
-void fc_logits_capture(void*, int, int) {}     // (every step's are at hand)
 int fc_logits_read(void* e, int s, int row, float* out) try {
     static std::vector<float> z;
     const float f = C(e)->e->logits(S(e, s)->row0 + row, z);
@@ -899,7 +890,6 @@ void fc_mem_guard(void* e) {                   // another program needs the memo
     if (old) { std::fprintf(stderr, "[fastcore] host memory is short: a conversation of %zu tokens leaves it\n", old->ids.size()); c.forget(old); fc_os::heap_trim(); }
 }
 void fc_persist(void* e) { try { C(e)->persist(); } catch (const std::exception& x) { std::fprintf(stderr, "[fastcore] disk cache: %s\n", x.what()); } }
-int fc_chats_on_disk_only(void*) { return 0; }
 int fc_disk_flush(void* e, double s) { return C(e)->flush(s); }
 int fc_session_save(void* e, const char* path, long long* bytes, char* why, int nwhy) try {
     Core& c = *C(e);
@@ -924,4 +914,14 @@ int fc_session_restore(void* e, const char* path, long long* bytes, char* why, i
     return (int) x->ids.size();
 } catch (const std::exception& x) { say(why, nwhy, x.what()); return -2; }
 void fc_vram_hold(void* e, long long, long long* o) { o[0] = std::min(C(e)->e->free_bytes(0), C(e)->e->free_bytes(1)); o[1] = o[2] = 0; }
-}
+}  // namespace unit
+constexpr speedy::fastcore::Unit kUnit{
+    .create = unit::fc_create, .max_context = unit::fc_max_context, .vocab = unit::fc_vocab, .num_slots = unit::fc_num_slots, .pool_tokens = unit::fc_pool_tokens,
+    .start_begin = unit::fc_start_begin, .prefill_pos = unit::fc_prefill_pos, .prefill_more_slot = unit::fc_prefill_more_slot, .start_finish_slot = unit::fc_start_finish_slot,
+    .slot_fault = unit::fc_slot_fault, .set_sampling = unit::fc_set_sampling, .spec_step = unit::fc_spec_step, .step_batch = unit::fc_step_batch, .resume = unit::fc_resume,
+    .release = unit::fc_release, .mask_buffer = unit::fc_mask_buffer, .spec_io = unit::fc_spec_io, .constrain = unit::fc_constrain, .cut_after = unit::fc_cut_after,
+    .set_rules = unit::fc_set_rules, .set_limit = unit::fc_set_limit, .set_keep = unit::fc_set_keep, .archive_more = unit::fc_archive_more, .mem_guard = unit::fc_mem_guard,
+    .persist = unit::fc_persist, .disk_flush = unit::fc_disk_flush, .session_save = unit::fc_session_save, .session_restore = unit::fc_session_restore, .vram_hold = unit::fc_vram_hold,
+    .logits_read = unit::fc_logits_read, .draft_stats = unit::fc_draft_stats, .draft_counts = unit::fc_draft_counts
+};
+#include "../unit/calls.hpp"

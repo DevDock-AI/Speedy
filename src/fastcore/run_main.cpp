@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "speedy/fastcore/gpu_guard.h"
+#include "speedy/fastcore/gpu_lock.h"
 #include "speedy/fastcore/core.hpp"
 #include "speedy/fastcore/stages.h"
 #include "speedy/fastcore/card_probe.h"
@@ -126,8 +127,8 @@ int run_main(int argc, char** argv) {
         for (int i = 0; i < std::min(n, 3); i++) devs_s += (i ? "," : "") + std::to_string(i);
     }
     for (auto& x : split(devs_s, ',')) devs.push_back(std::stoi(x));
-    {  // one fastcore process per GPU (gpu_guard.h)
-        const std::string busy = fc_gpu_guard::acquire(devs);
+    {  // one fastcore process per GPU (gpu_lock.h)
+        const std::string busy = fc_gpu_guard::take(devs);
         if (!busy.empty()) { fprintf(stderr, "fastcore: %s\n", busy.c_str()); return 3; }
     }
     for (auto& x : split(ids_s, ',')) prompt.push_back(std::stoi(x));

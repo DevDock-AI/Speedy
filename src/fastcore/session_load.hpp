@@ -463,8 +463,8 @@ void* fc_create(const char* model_dir, const char* devices, int max_t, const cha
         const cudaError_t ce = cudaGetDeviceCount(&nd);
         if (ce != cudaSuccess) { fc_diag::explain_start_failure("cudaGetDeviceCount", ce); delete e; return nullptr; }
     }
-    {  // one fastcore process per GPU (gpu_guard.h)
-        const std::string busy = fc_gpu_guard::acquire(e->devs);
+    {  // one fastcore process per GPU (gpu_lock.h)
+        const std::string busy = fc_gpu_guard::take(e->devs);
         if (!busy.empty()) { fprintf(stderr, "fastcore: %s\n", busy.c_str()); delete e; return nullptr; }
     }
     // (KV in host memory needs tp. With 4 cards the automatic choice is refused here, before anything is built, when the

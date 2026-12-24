@@ -8,7 +8,6 @@
 // A copy's static objects and kernel registrations run only when it is picked: kernels of the other model would be loaded
 // onto the cards too (final_link.py --lazy-init; the linker gives the bounds)
 using Init = void (*)(int, char**, char**);
-extern "C" char** environ;
 #define COPY(tag)                                                                                 \
     extern "C" int speedy_entry_##tag(int argc, char** argv);                                     \
     extern "C" Init __start_speedy_lazy_init_##tag[] __attribute__((weak, visibility("hidden"))); \

@@ -7,6 +7,7 @@
 
 #include "engine.h"
 #include "muse_fake_cards.h"
+#include "unit_fake.h"
 #include "vision.h"
 
 long long muse_fake_begins = 0;                // muse_full_pool_test.cpp
@@ -49,6 +50,7 @@ struct FakeEngine : FakeCards<Engine> {
         if (texts.is_open()) { texts << st[(size_t) s].h; for (int x : t) texts << ' ' << x; texts << std::endl; }
     }
     void read(int s, const int* ids, int n, const uint16_t* pictures) override {
+        if (fake.prompt_breaks) fake.prompt_breaks = false, throw std::runtime_error("the prompt broke");
         if (n > PIECE) throw std::runtime_error("a piece is too long");
         for (int i = 0; i < n; i++) if (ids[i] >= PICTURE) {      // the row must be this place's: FakeVision
             if (!pictures) throw std::runtime_error("a picture without its rows");
@@ -106,6 +108,7 @@ struct FakeEngine : FakeCards<Engine> {
                 const int x = next(t);
                 o.drafts.push_back(1 + k), o.parent.push_back(on), o.drafts.push_back(x), o.parent.push_back(on), on = (int) o.drafts.size(), o.plain.push_back(x), o.hope += .8f, t.push_back(x);
             } else for (int k = 0; k < j.next; k++) o.drafts.push_back((t.size() % 7) ? next(t) : 1), t.push_back(o.drafts.back());
+            if (fake.bad_seat == j.seat) fake.bad_seat = -1, o.bad = true;
             o.pass = j.next > 0;
             if (j.rep) for (int x : o.toks) j.rep->saw(x);
             out.push_back(o);
@@ -127,6 +130,7 @@ struct FakeVision final : Vision {             // a row: 1, its number, zeros
 std::unique_ptr<Vision> open_vision(const std::string&, int) { return std::make_unique<FakeVision>(); }
 std::vector<Card> cards(const std::string&) { return {{0, "a test's card", 20}, {1, "a test's card", 10}}; }
 std::unique_ptr<Engine> open(const Config& c) {
+    if (fake.no_start) throw std::runtime_error("no card in this test");
     Room r[2];
     int pages = 0;
     if (const std::string e = fit_error(c.set, r, &pages); !e.empty()) throw std::runtime_error(e);
@@ -136,3 +140,4 @@ std::unique_ptr<Engine> open(const Config& c) {
     return f;
 }
 }  // namespace muse
+FAKE_CARDS

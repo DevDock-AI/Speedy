@@ -60,8 +60,10 @@
 #include "speedy/fastcore/host_budget.h"
 [[noreturn]] void fc_wd_host_timeout(const char* what);  // kernels/watchdog.cu: report + exit 75
 #include "speedy/fastcore/gpu_guard.h"
+#include "speedy/fastcore/gpu_lock.h"
 #include "speedy/fastcore/host_pressure.h"
 #include "speedy/fastcore/gpu_diag.h"
+#include "speedy/fastcore/session_tmp.h"      // (their declarations: one that differs from what the server calls does not compile)
 
 using namespace speedy::fastcore;
 
