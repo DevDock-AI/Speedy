@@ -72,6 +72,13 @@ Tests run serially on purpose: in parallel, GPU tests run out of VRAM and fail f
 first. `--arch`, `--shape qwen4_35b` and `--build-dir` change the build; `--cpu-only` only checks the script and is
 not a valid gate.
 
+## Publishing a release
+
+`tools/ci/release.py X.Y.Z --work DIR ...` goes from the finished branch to the published release, one step at a time. Without `--go` it is a dry
+run: it checks the tree, the texts, the workflow file and what GitHub holds, and prints what each step would do. `--long` adds CI's Linux jobs in
+containers (the steps are read from `ci.yml`), the suites, the finished zips, and an install and update trial from them. `--go STEP` writes that one step
+to GitHub, and only if everything before it is in order. `--help` lists the steps and options.
+
 ## Adding a GPU card
 
 Tuned presets for a card you own are welcome even if they change nothing in the engine. Follow
