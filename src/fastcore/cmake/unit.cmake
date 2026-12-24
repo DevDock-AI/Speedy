@@ -1,0 +1,28 @@
+# For every program of the new engine, included before project(): the card types, and what the Windows compiler needs.
+option(SPEEDY_PORTABLE "build for other PCs: static MSVC runtime (the new engine asks for no CPU features)" OFF)
+if(WIN32 AND SPEEDY_PORTABLE)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+endif()
+if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+  set(CMAKE_CUDA_ARCHITECTURES 86 CACHE STRING "")
+endif()
+set(_fc_cmake ${CMAKE_CURRENT_LIST_DIR})
+
+# standard preprocessor and __cplusplus, UTF-8 sources, large objects; CUDA files hand the same to the host compiler
+function(fc_windows_compile target)
+  if(NOT MSVC)
+    return()
+  endif()
+  foreach(_f /bigobj /EHsc /utf-8 /Zc:__cplusplus /Zc:preprocessor)
+    target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${_f}> $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=${_f}>)
+  endforeach()
+  target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
+endfunction()
+# a program: the system's libraries, and paths with any letters
+function(fc_windows_program target)
+  if(NOT MSVC)
+    return()
+  endif()
+  target_link_libraries(${target} PRIVATE dxgi psapi shell32 winmm)
+  target_sources(${target} PRIVATE ${_fc_cmake}/speedy-utf8.manifest)
+endfunction()
