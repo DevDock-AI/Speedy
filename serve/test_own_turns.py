@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 import reread_check as RC  # noqa: E402
+from serve import frontend  # noqa: E402
 from serve.server import ByteTokenizer  # noqa: E402
 
 TOOLS = [{"type": "function", "function": {"name": "read", "description": "d", "parameters": {
@@ -55,6 +56,7 @@ class OwnTurns(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
+        self.addCleanup(frontend.use_family, None)           # one for the whole process: the next test file starts with the default again
 
     def play(self, family, replies, change=lambda m: m, last="And now?", first="What is it?", forget=0):
         """A chat of these replies, each sent back as `change` leaves it: (rows of reread_check, the prompts' texts)."""
