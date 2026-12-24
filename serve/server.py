@@ -1231,6 +1231,21 @@ class _RequestOwned:
         self._store(obj)[self.name] = value
 
 
+def runnable(exe: str) -> str:
+    """The path as it is.  speedy-update up to 0.7.4 unpacked a zip's Linux programs without the "may be run" bit, and the start then
+    failed with "Permission denied": a program (ELF) that lacks it gets it here.  Not ours to change: the start says why."""
+    if os.name != "nt" and os.path.isfile(exe) and not os.access(exe, os.X_OK):
+        try:
+            with open(exe, "rb") as f:
+                program = f.read(4) == b"\x7fELF"
+            if program:
+                os.chmod(exe, os.stat(exe).st_mode | 0o111)
+                print(f"[speedy] {exe} was not marked as a program (an older updater unpacked it): done now", flush=True)
+        except OSError:
+            pass
+    return exe
+
+
 class SpeedyEngine:
     """The resident engine: `speedy --serve` reads `GEN <max_new> <ids>` lines and streams `T <id>` lines, then
     `DONE ...`.  Requests are serialized by the service's FIFO, so one pipe is enough.
@@ -3314,7 +3329,7 @@ class Vision:
     @staticmethod
     def reader_args(cfg: dict) -> list:
         absolute = lambda p: os.path.abspath(p) if os.path.dirname(str(p)) else p   # the encoder runs in its own dir (#480)  # noqa: E731
-        args = [absolute(cfg["exe"]), "--mmproj", absolute(cfg["mmproj"]), "--model", absolute(cfg["model"])]
+        args = [runnable(absolute(cfg["exe"])), "--mmproj", absolute(cfg["mmproj"]), "--model", absolute(cfg["model"])]
         if cfg.get("gpu"):
             args.append("--gpu")
         if cfg.get("threads"):
@@ -12316,6 +12331,7 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
             exe = _component_exe(cfg["exe"], cfg)
         else:
             exe = cfg["exe"] if os.path.isabs(cfg["exe"]) else os.path.abspath(os.path.join(cfg.get("cwd") or ".", cfg["exe"]))
+            runnable(exe)
         try:
             silence = engine_silence_s(cfg)             # #481: checked before the (minutes-long) start
             apply_ready_timeout(cfg)

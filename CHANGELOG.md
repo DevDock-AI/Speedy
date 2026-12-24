@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## Speedy 0.8.0: a new engine for Qwen4, and two new models (2026-12-24)
 
 **Faster**
 - **Qwen4-35B-A3B on a new engine core, for RTX 30, 40 and 50 cards (Linux):** about 300 tok/s instead of 227 on 40 replayed coding-agent
   requests (UD-Q4_K_XL, RTX 3080 20 GB + 10 GB). On rented cards, one coding chat: 694 tok/s on one RTX 5090
-  (466 with the earlier engine), 340 on one RTX 4090 (231), 455 on two RTX PRO 4000 Blackwell (291). Prose on the RTX 4090 was 8% slower (172, not 188).
+  (466 with the earlier engine), 342 on one RTX 4090 (267; 340 against 231 on another rented PC), 455 on two RTX PRO 4000 Blackwell (291). Prose on the RTX 4090 was slower (170 against 213, and 172 against 188).
   Setup tests it on your PC against the earlier engine (about 3 minutes) and
   keeps the earlier one where the new core does not start, answers wrong or is slower. One card under 24 GB keeps the earlier engine without a test (it was faster there on agent chats). RTX 20 cards cannot run it and keep the earlier engine. An installed Qwen4 stays as it is:
   `./setup.sh --core new` adds the new core, `--core old` goes back. ([Two engines](docs/QWEN4.md#two-engines))
@@ -28,8 +28,8 @@
 - Setup no longer counts an old display card (GTX 10 or older) beside a usable one: it picked the wrong program, or none.
 - Mistral, Muse and GLM setup say when the NVIDIA driver is too old (580 is needed) before anything is downloaded.
 - Setup sees the RAM limit of a container.
-- `speedy-update` of a zip install on Linux marks the new engine as a program. The updater of 0.7.4 and earlier did not: after updating with it, run
-  `chmod +x engine-v*/strata*` once.
+- `speedy-update` of a zip install on Linux marks the new engine as a program. The updater of 0.7.4 and earlier did not, and
+  the new engine then failed with "Permission denied": the server of this release repairs that at its start.
 
 **New**
 - **The packaged Terminal installs Qwen4 and Mistral 5 Nano too** (`strata install -- --family qwen4`), into your own folder.
