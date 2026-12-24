@@ -1,4 +1,5 @@
 #pragma once
+#include "speedy/fastcore/host_rule.h"
 #include "speedy/fastcore/os.hpp"
 // Host memory guard of the KV archives (both engines): the archive never takes the host below
 // MemAvailable - margin, so a large archive budget (FC_KV_ARCHIVE_GB / SPEEDY_FC_KV_ARCHIVE_GB = 128 on a
@@ -10,7 +11,7 @@
 // archive slab lowers MemAvailable by 4 GB when it is faulted in, before it is registered); a pinned slab
 // with free ranges in it is memory the archive owns but does not use, so the archive may grow by
 //   (its free pinned bytes) + max(0, MemAvailable - margin).
-// margin = max(8 GB, 5 % of MemTotal), FC_MEM_MARGIN_GB overrides it.
+// margin = max(8 GB, 5 % of MemTotal), less on a Windows PC below 64 GB (host_rule.h); FC_MEM_MARGIN_GB overrides it.
 // FC_MEMAVAIL_GB (tests): pretend the host had this much MemAvailable at startup; the archive pools'
 // own bytes (charged()) come off it as they are allocated. FC_MEMAVAIL_GB=@<file>: the same with the startup
 // value read from the file (GB, re-read every 100 ms): another process growing, for the pressure path.
@@ -202,9 +203,15 @@ inline size_t margin() {
         if (gb >= 0) return (size_t)(gb * 1e9);
         const CgroupMem c = override_env() ? CgroupMem{} : cgroup_mem();  // (a cgroup limit: 5 % of it, as the plan's margin)
         const double t = c.limit > 0 ? std::min((double)total(), c.limit) : (double)total();
-        return std::max<size_t>((size_t)8e9, (size_t)(t / 20));
+        return (size_t)fc_hostrule::margin(t, fc_os::windows_rules());
     }();
     return m;
+}
+
+// Windows: why MemAvailable is lower than the free RAM, when `want` bytes do not fit for it ("": it is not, or another system)
+inline std::string page_file_hint(size_t want) {
+    const uint64_t commit = fc_os::meminfo_kb("CommitLeft") << 10;
+    return commit && !override_env() ? fc_hostrule::page_file_hint((double)(fc_os::meminfo_kb("MemFree") << 10), (double)commit, (double)margin(), (double)want) : "";
 }
 
 // what a pin may take now: MemAvailable, capped by this process's cgroup limit (past it the cgroup's OOM killer ends the load)

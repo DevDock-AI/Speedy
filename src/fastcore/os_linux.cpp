@@ -210,6 +210,7 @@ void* zeros_reserve(size_t n) {
     void* p = ::mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     return p == MAP_FAILED ? nullptr : p;
 }
+bool zeros_use(void*, size_t) { return true; }  // (the first touch does it)
 void zeros_again(void* p, size_t n) { (void)::madvise(p, n, MADV_DONTNEED); }
 void zeros_release(void* p, size_t n) { (void)::munmap(p, n); }
 const void* map_read(int fd, size_t n) {

@@ -16,6 +16,7 @@
 #include "speedy/fastcore/choices.hpp"
 #include "speedy/fastcore/disk_tier.h"
 #include "speedy/fastcore/host_budget.h"
+#include "speedy/fastcore/host_rule.h"
 #include "speedy/fastcore/kernels/comm_rule.h"
 #include "speedy/fastcore/pp_plan.h"
 
@@ -279,6 +280,20 @@ void exchange_table() {
             out("\n");
         }
 }
+
+// what stays free, and what the archive gets of it, by the machine's memory and by what Windows still lets a program take
+void margin_table() {
+    out("# host memory: the margin, Linux and Windows\n");
+    for (double ram : {16.0, 24.0, 32.0, 48.0, 64.0, 128.0, 256.0}) {
+        const double total = ram * GiB * 0.98, ram_free = total * 0.6, l = fc_hostrule::margin(total, false), w = fc_hostrule::margin(total, true);
+        out("ram %.0f: margin %.0f windows %.0f\n", ram, l, w);
+        for (double left : {0.15, 0.4, 1.2}) {  // of the machine's memory: a small page file, none, one that Windows manages
+            const double use = (double)fc_hostrule::usable((uint64_t)ram_free, (uint64_t)(total * left));
+            out("  free %.0f commit left %.0f: usable %.0f, archive may take %.0f, windows %.0f; %s\n", ram_free, total * left, use, std::max(0.0, use - l),
+                std::max(0.0, use - w), fc_hostrule::page_file_hint(ram_free, total * left, w, 2e9).c_str());
+        }
+    }
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -286,6 +301,7 @@ int main(int argc, char** argv) {
     mode_table();
     memory_table();
     exchange_table();
+    margin_table();
     if (argc < 2) return fputs(text.c_str(), stdout) < 0;
     const bool record = argc > 2 && !strcmp(argv[2], "--record");
     std::ofstream rec;

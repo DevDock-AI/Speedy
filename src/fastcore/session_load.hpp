@@ -762,6 +762,8 @@ void* fc_create(const char* model_dir, const char* devices, int max_t, const cha
         e->table_locked = e->hb.ngram_pinned;
         if (in.kv_want > 0) set_kv_ram_plan((long long)(e->hb.kv / kv_ram_tok_bytes() + 0.5));
         for (auto& w : e->hb.warn) fprintf(stderr, "[fastcore] host RAM plan: warning: %s\n", w.c_str());
+        if (const std::string h = fc_hostmem::page_file_hint((size_t)(e->hb.pinned + e->hb.archive + e->hb.prefix)); !h.empty())
+            fprintf(stderr, "[fastcore] host RAM plan: warning: %s\n", h.c_str());
         {  // expert tiers: the RAM tier the host can pin for the cold experts (disk_tier.h), before the load
             fc_disktier::In& t = e->dt_in;
             t.total = in.total;

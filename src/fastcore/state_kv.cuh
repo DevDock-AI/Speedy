@@ -55,8 +55,9 @@ void CardCore::kvh_pin(int r0, int r1, size_t from) {  // slab by slab (a releas
     for (int a0 = r0; a0 < r1; a0 += kvh_slab_, from = 0)
         for (size_t i = from; i < kvh_arr_.size(); i++) {
             const HArr& a = kvh_arr_[i];
-            CUDA_CHECK(cudaHostRegister(a.p + (size_t)a0 * a.row, (size_t)(std::min(r1, a0 + kvh_slab_) - a0) * a.row,
-                                        cudaHostRegisterMapped | cudaHostRegisterPortable));
+            const size_t n = (size_t)(std::min(r1, a0 + kvh_slab_) - a0) * a.row;
+            CHECK(fc_os::zeros_use(a.p + (size_t)a0 * a.row, n), "fastcore: KV in RAM: no host memory for %.2f GB more", n / 1e9);
+            CUDA_CHECK(cudaHostRegister(a.p + (size_t)a0 * a.row, n, cudaHostRegisterMapped | cudaHostRegisterPortable));
         }
 }
 
@@ -120,6 +121,7 @@ void CardCore::kv_host_ensure(int periods, bool may_release) {
                 fc_drv::Reg g(&kvh_cancel_);
                 if (!g.ok()) break;
                 const HArr& a = kvh_arr_[i];
+                if (!fc_os::zeros_use(a.p + (size_t)r0 * a.row, (size_t)(r1 - r0) * a.row)) break;  // (no memory: only pinned ahead)
                 CUDA_CHECK(cudaHostRegister(a.p + (size_t)r0 * a.row, (size_t)(r1 - r0) * a.row, cudaHostRegisterMapped | cudaHostRegisterPortable));
             }
             kvh_bg_part_ = i;

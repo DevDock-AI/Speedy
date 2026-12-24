@@ -84,8 +84,9 @@ void mem_drop(void* p, size_t n);            // before mem_free: give the pages 
 void mem_on_nodes(void* p, size_t n, const std::vector<int>& nodes);  // before the first touch: one node preferred, several in turn
 std::vector<int> mem_nodes();
 void heap_trim();
-void* zeros_reserve(size_t n);               // address space that reads as zeros and costs memory once touched; nullptr: none
-void zeros_again(void* p, size_t n);         // a part of it is zeros again, its memory given back
+void* zeros_reserve(size_t n);               // address space only, it costs no memory; nullptr: none
+bool zeros_use(void* p, size_t n);           // before a part is touched (again): it reads as zeros, or keeps what it holds; false: no memory
+void zeros_again(void* p, size_t n);         // a part's memory is given back; zeros after the next zeros_use
 void zeros_release(void* p, size_t n);
 const void* map_read(int fd, size_t n);      // a whole file, read only; nullptr
 void map_release(const void* p, size_t n);
@@ -93,7 +94,7 @@ enum class Ahead { Random, Soon, Now };      // a mapped range: no read-ahead / 
 void map_ahead(const void* p, size_t n, Ahead a);
 void map_forget(const void* p, size_t n, bool from_cache = false);  // a mapped range leaves this process (and the page cache, where allowed)
 bool map_in_memory(const void* p, size_t n, std::vector<unsigned char>& scratch);  // false: not all of it, or unknown
-uint64_t meminfo_kb(const char* key);        // MemTotal, MemAvailable, MemFree, Cached, SwapTotal, SwapFree
+uint64_t meminfo_kb(const char* key);        // MemTotal, MemAvailable, MemFree, Cached, SwapTotal, SwapFree; Windows: CommitLeft (else 0)
 std::string memory_report();                 // one line for a failed pinning, "" where nothing is known
 // what a card may map of the host's memory, bytes; 0: no limit known. luid: the 8 bytes cudaDeviceProp names so
 double card_host_budget(const char* luid);

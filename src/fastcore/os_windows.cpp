@@ -17,6 +17,7 @@
 #include <winioctl.h>
 #include <tlhelp32.h>
 
+#include "speedy/fastcore/host_rule.h"
 #include "speedy/fastcore/os.hpp"
 
 #include <fcntl.h>
@@ -343,9 +344,16 @@ void mem_drop(void*, size_t) {}             // (mem_free gives it all back)
 void mem_on_nodes(void*, size_t, const std::vector<int>&) {}
 std::vector<int> mem_nodes() { return {0}; }  // (the system places pages by the thread that touches them first)
 void heap_trim() { (void)_heapmin(); }
-void* zeros_reserve(size_t n) { return VirtualAlloc(nullptr, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); }  // (counts against the commit limit at once)
+// (committed memory counts against the commit limit whether it is touched or not: only the parts in use are)
+void* zeros_reserve(size_t n) { return VirtualAlloc(nullptr, n, MEM_RESERVE, PAGE_READWRITE); }
+bool zeros_use(void* p, size_t n) { return !n || ok(VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE) != nullptr); }
 void zeros_again(void* p, size_t n) {
-    if (!VirtualFree(p, n, MEM_DECOMMIT) || !VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE)) memset(p, 0, n);
+    // whole pages go back; the rest of a page at either end may belong to a neighbour that is in use
+    const uintptr_t pg = mem_page(), a = (uintptr_t)p, z = a + n, a1 = (a + pg - 1) / pg * pg, z1 = z / pg * pg;
+    if (a1 >= z1) { memset(p, 0, n); return; }
+    memset(p, 0, a1 - a);
+    memset((void*)z1, 0, z - z1);
+    if (!VirtualFree((void*)a1, z1 - a1, MEM_DECOMMIT)) memset((void*)a1, 0, z1 - a1);
 }
 void zeros_release(void* p, size_t) { (void)VirtualFree(p, 0, MEM_RELEASE); }
 const void* map_read(int fd, size_t n) {
@@ -378,7 +386,8 @@ uint64_t meminfo_kb(const char* key) {
     const auto is = [&](const char* k) { return strcmp(key, k) == 0; };
     if (is("MemTotal")) return m.ullTotalPhys >> 10;
     // (also bounded by what may still be committed: allocations fail there although pages are free)
-    if (is("MemAvailable")) return std::min(m.ullAvailPhys, m.ullAvailPageFile) >> 10;
+    if (is("MemAvailable")) return fc_hostrule::usable(m.ullAvailPhys, m.ullAvailPageFile) >> 10;
+    if (is("CommitLeft")) return m.ullAvailPageFile >> 10;
     if (is("MemFree")) return m.ullAvailPhys >> 10;
     if (is("Cached")) return (uint64_t)p.SystemCache * page >> 10;
     if (is("SwapTotal") || is("SwapFree")) return swap_all >> 10;
