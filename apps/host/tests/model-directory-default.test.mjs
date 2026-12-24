@@ -43,7 +43,7 @@ test('legacy model libraries resolve to a guarded native data root without movin
    const store=await import('./server/store.mjs');const models=realpathSync(join(store.HOME,'models'));
    assert.equal(store.MODELS_DIR,models);
    const data=store.nativeDataDirectory(models);
-   assert.match(basename(data),/^speedy/i,'a new native data root must satisfy the installer guard');
+   assert.match(basename(data),/^strata-data$/i,'a new native data root must satisfy the installer guard');
    assert.equal(realpathSync(join(data,'models')),models,'native setup must write to the existing library');
    const weight=join(models,'IQ3_XXS','model.gguf'),nativeWeight=join(data,'models','IQ3_XXS','model.gguf');
    assert.deepEqual(readFileSync(nativeWeight),Buffer.from([71,71,85,70,0,255,128,1]),'native setup sees the original weight bytes');

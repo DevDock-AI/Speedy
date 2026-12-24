@@ -33,7 +33,6 @@ KEEP_PATHS = [
     ("bench/results/*", "measured results of the past, with the scripts and logs as they ran"),
     ("bench/prompts/*", "the standard benchmark's prompts: hashed byte for byte"),
     ("apps/host/tests/fixtures/*", "recorded web pages of other sites"),
-    ("apps/host/src/locales/*", "translated sentences: checked by hand, not by a script"),
 ]
 
 # -- 2. pieces of text that stay, wherever they are (masked before the rename, put back after) ---------------------------
@@ -61,7 +60,7 @@ KEEP_TEXT = [
     (r"localStorage\.\w+\(\s*['\"`]%s\." % OLD, "the browser's saved chats and settings"),
     (r"[\"']%s_version[\"']" % OLD, "key in saved files"),
     (r"(?i:x-%s-[a-z-]+)" % OLD, "HTTP header names scripts may send"),
-    (r"(?<![A-Za-z_])(?<!self)(?<!result)(?<!catalog)(?<!cat)(?<!data)(?<!providers)(?<!nothing)(?<!fine)(?<!Window)(?<!Browser)"
+    (r"(?<![A-Za-z_])(?<!\.\.)(?<!self)(?<!result)(?<!catalog)(?<!cat)(?<!data)(?<!providers)(?<!nothing)(?<!fine)(?<!Window)(?<!Browser)"
      r"(?<!Control)(?<!window)\.%s(?=[\"'`\s:;]|\)|$|, |\. )(?!\()" % OLD, "the .%s model file extension (Inkling files on disk)" % OLD),
     (r"\*\.%s\b|\w+\.%s\"" % (OLD, OLD), "the model file extension"),
     (r"%s\\\\?x00|'S', 'T', 'R', 'A', 'T', 'A'" % OLD.upper(), "magic bytes of the model file"),

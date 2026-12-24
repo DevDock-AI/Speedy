@@ -37,7 +37,7 @@ export async function checkUpdates({ appVersion, engineVersion }, fetcher = fetc
   }
   return {
     checkedAt: new Date().toISOString(),
-    speedy: { installedVersion: appVersion, ...strata, canInstall: false },
+    speedy: { installedVersion: appVersion, ...speedy, canInstall: false },
     // The existing binary downloader has no tested-release compatibility feed
     // or trustworthy installed build ID. Upstream's latest is not an update verdict.
     engine: { installedVersion: engineVersion, status: 'unavailable', canInstall: false, message: 'Engine update checks are not available in this build.' },
