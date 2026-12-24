@@ -208,6 +208,32 @@ class SetupAgain(Install):
         self.assertEqual(list(self.engine.parent.glob("*.zip")), [])
 
 
+    def test_an_engine_under_the_earlier_name_is_updated(self):
+        old = {}
+        for part, new in (("engine", self.engine), ("vision", self.reader)):
+            old[part] = sq.old_part_exe(part)
+            if old[part] == new:
+                self.skipTest("this tree still has the earlier name")
+            new.rename(old[part])
+        cfg = json.loads(self.cfg.read_text())
+        cfg["exe"], cfg["vision"]["exe"] = str(old["engine"]), str(old["vision"])
+        self.cfg.write_text(json.dumps(cfg))
+        self.assertEqual(sq.used_parts(), ({"engine", "vision"}, []))
+        self.assertTrue(sq.needs_update())
+        self.net = False                                   # a failure: what was there still works
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(sq.update_engine(), 1)
+        self.assertEqual(old["engine"].read_text(), "old engine")
+        self.net = True
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(sq.update_engine(), 0)
+        self.assertFalse(sq.needs_update())
+        for part, new in (("engine", self.engine), ("vision", self.reader)):
+            self.assertNotIn("old", new.read_text())
+            self.assertEqual(sq.speedy_oldnames.exe(str(old[part])), str(new))   # what the server starts for that config
+            self.assertIn("old", old[part].read_text())                          # the way back
+
+
 class SetupUpdate(Install):
     def test_qwen4_only(self):
         before = self.cfg.read_bytes()

@@ -10,13 +10,13 @@
   keeps the earlier one where the new core does not start, answers wrong or is slower. One card under 24 GB keeps the earlier engine without a test (it was faster there on agent chats). RTX 20 cards cannot run it and keep the earlier engine. An installed Qwen4 stays as it is:
   `./setup.sh --core new` adds the new core, `--core old` goes back. ([Two engines](docs/QWEN4.md#two-engines))
   - Four chats at once of up to 256K tokens each, on two cards: `./setup.sh --family qwen4 --chats 4`.
-  - Up to 32 short chats at once (`--batch 32`): 16 coding chats wrote 1,804 tok/s together on one RTX 5090 (one run, 8K tokens a chat).
+  - Up to 32 short chats at once (`--batch 32` in the config's `args`): 16 coding chats wrote 1,804 tok/s together on one RTX 5090 (one run, 8K tokens a chat).
   - One card too small for all experts: `./setup.sh --fast-4bit` is faster (275 instead of 166 tok/s on one RTX 3080 20 GB) and less exact on
     long texts.
 - **Qwen3.8-Flash-Next UD-Q4_K_XL on the new core too (Linux, two cards of 20 GB and 10 GB or more, about 96 GB of RAM):** 21.9% faster than 0.7.4 on
   average (RTX 3080 20 GB + 10 GB). Setup tests it against the earlier engine on your PC and keeps the better one; `--core old` goes back.
   Other sizes and card setups stay on the earlier engine ([docs/UNSLOTH_Q4.md](docs/UNSLOTH_Q4.md#the-new-engine-core-linux-two-cards)).
-- **DeepSeek-V4.1-Flash writes 20-28% faster behind prompts of 2K to 58K tokens** (30 to 36 tok/s, RTX 3080 20 GB + 10 GB), about 5% in short
+- **DeepSeek-V4.1-Flash writes 20-28% faster behind prompts of 2K to 58K tokens** (same compiler for both; the ready-made engine writes 29 to 34 tok/s, RTX 3080 20 GB + 10 GB), about 5% in short
   chats (23-26 tok/s right after the start, then 29-33): the experts in graphics memory now follow the answer. The price is a slightly higher loss (0.003 on 20 test texts, 0.008 on three others); `DS4_TIER=0` turns it off
   ([docs/DEEPSEEK41.md](docs/DEEPSEEK41.md)).
 

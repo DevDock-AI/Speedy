@@ -656,6 +656,26 @@ def part_exe(part: str) -> Path:
             else home() / "build-vision-qwen4" / "bin" / ("speedy-vision" + EXE))
 
 
+def old_part_exe(part: str) -> Path:
+    """The same file under the name an earlier version gave it."""
+    exe = part_exe(part)
+    return exe.with_name(speedy_oldnames.old_name(exe.name)) if speedy_oldnames else exe
+
+
+def adopt_old_part(part: str) -> None:
+    """An engine installed under the earlier name also gets the new one, so it is updated like any other.  The old file
+    stays: the way back to the version before still finds it, and the server takes the new name beside it."""
+    exe, old = part_exe(part), old_part_exe(part)
+    if exe.exists() or not old.is_file():
+        return
+    tmp = exe.with_name(exe.name + ".adopt")
+    try:
+        shutil.copy2(old, tmp)
+        os.replace(tmp, exe)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+
+
 def part_build_dir(part: str) -> Path:
     return home() / ("build-qwen4" if part == "engine" else "build-vision-qwen4")
 
@@ -734,6 +754,8 @@ def refresh(part: str, dry: bool, build: bool = False, llama: Path | None = None
     if part_current(part):
         say(f"  have the {name} of v{version}")
         return True
+    if not dry:
+        adopt_old_part(part)
     if not exe.exists():
         if part == "vision" or build or not prebuilt(cuda_arch(), dry):
             compile_part(part, dry, llama)
@@ -771,6 +793,7 @@ def used_parts() -> tuple:
         n = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
         return os.path.normcase(n[:-4] if n.lower().endswith(".exe") else n)
     ours = {key(part_exe(p)): p for p in PARTS}
+    ours.update({key(old_part_exe(p)): p for p in PARTS})   # a config of an earlier version names the file it had
     used, own = set(), []
     for f in sorted((home() / "configs" / "mine").glob("strata-*.json")):
         try:

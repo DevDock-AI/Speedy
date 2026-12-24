@@ -5473,7 +5473,7 @@ class SilentEngine(unittest.TestCase):
                     self.assertIn("not a lack of memory", note)
                     self.assertNotIn("running out of RAM", note)
                     self.assertNotIn("dmesg", note)
-                    self.assertIn("github.com/Niko1221/Strata/issues", note)
+                    self.assertIn("github.com/DevDock-AI/Speedy/issues", note)
             # a Windows crash code also says where the system keeps the proof
             engine.proc.poll.return_value = 0xC0000005
             self.assertIn("Event Viewer", engine.death_note() if sys.platform == "win32" else self._on_windows(engine))

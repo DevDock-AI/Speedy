@@ -31,7 +31,7 @@ Runs on gaming cards or a Mac and plugs into the coding agent you already use. F
 - 👥 **Many chats at once:** 16 coding chats write **1,804 tok/s** together on one RTX 5090; four long chats of up to 256K tokens each on two cards.
 - 🧠 **Two new models:** Muse Glimmer 1.5 (**1,410 tok/s** with 32 chats on two RTX PRO 4000 Blackwell, one chat of up to 1M tokens) and
   Mistral 5 Nano (about **213 tok/s**). Both experimental, Linux only.
-- 🚀 **Qwen3.8-Flash-Next is 22% faster, DeepSeek-V4.1-Flash 20-28%** behind longer prompts, on RTX 3080 20 GB + 10 GB.
+- 🚀 **Qwen3.8-Flash-Next (UD-Q4_K_XL) is 22% faster, DeepSeek-V4.1-Flash 20-28%** behind longer prompts, on RTX 3080 20 GB + 10 GB.
 - 🛡️ **Setup proves it on your PC:** it runs the new core against the earlier engine for about three minutes and keeps the better one.
 
 <sub>Updating is `./speedy-update`; an installed Qwen4 keeps its engine until you run `./setup.sh --core new` (`--core old` goes back).
@@ -63,7 +63,7 @@ Reading a prompt: about 25,950 tok/s on the RTX 5090, about 12,700 on an RTX 409
 
 <sub>**How we measured, and what is not better.** The RTX 4090, 5090, PRO 4000 and PRO 6000 were rented: one to three runs each, writing code on short test texts,
 reading at 32K tokens. RTX 3080 20 GB + 10 GB is our own PC: 40 recorded coding-agent requests for Qwen4, coding-agent turns with longer edits
-for Muse, a 106K-token prompt for Mistral. The many-chat numbers are short chats: room for 8K tokens each (16K on the RTX PRO 6000 and for Muse).
+for Muse, a 106K-token prompt for Mistral. The many-chat numbers are short chats: room for 8K tokens each (16K on the RTX PRO 6000; Muse 16K, and up to 200K for the eight chats).
 Prose on the RTX 4090 was slower than before: 170 against 213 tok/s on one rented PC, 172 against 188 on another. Two GeForce RTX 40 or 50 cards in one PC are not tested.
 Speed depends on the text, the file size and the length of the chat. Methods: <a href="docs/QWEN4.md#two-engines">Qwen4</a>,
 <a href="docs/MUSE.md">Muse</a>, <a href="docs/MISTRAL5.md">Mistral</a>.</sub>
@@ -77,7 +77,7 @@ Speed depends on the text, the file size and the length of the chat. Methods: <a
 | **Qwen3.8-Flash-Next** (125B) | RTX 3080 20 GB + 10 GB | **187-218** | ~3,000 |
 | **Inkling 2 Mini** | RTX 3080 20 GB + 10 GB | **132-221** | |
 | **Muse Glimmer 1.5** (30B, experimental) | RTX 3080 20 GB + 10 GB | **185-250** | ~2,130 |
-| **DeepSeek-V4.1-Flash** (experimental) | RTX 3080 20 GB + 10 GB | **~32** | |
+| **DeepSeek-V4.1-Flash** (experimental) | RTX 3080 20 GB + 10 GB | **~30** | |
 | **Mistral 5 Nano** (95B, experimental) | RTX 3080 20 GB + 10 GB, ~45 GB of RAM | **~213** | ~3,970 |
 | **GLM-5.3-Flash** (experimental) | RTX 3080 20 GB + 10 GB, ~82 GB of RAM | **~30** | ~1,000 |
 
@@ -146,7 +146,7 @@ Qwen4 runs on any RTX 20 to 50 card with about 32 GB of free RAM.
 | **DeepSeek-V4.1-Flash** | very large: a 239-274 GB download | `./setup.sh --family deepseek41` ([guide](docs/DEEPSEEK41.md)) |
 | **Inkling 2 Mini** | many requests at once | manual ([guide](docs/INKLING.md)) |
 | **Mistral 5 Nano** | 95B with pictures on 64 GB of RAM; Linux, [own licence](docs/MISTRAL5.md) | `./setup.sh --family mistral5`, experimental ([guide](docs/MISTRAL5.md)) |
-| **Muse Glimmer 1.5** | 30B with pictures, up to eight long chats (32 short ones) at once or one chat of up to 1M tokens; Linux, two cards (measured on 20 GB + 10 GB; 16 + 8 or 12 + 12 GB is the least) | `./setup.sh --family muse`, experimental ([guide](docs/MUSE.md)) |
+| **Muse Glimmer 1.5** | 30B with pictures, up to eight long chats (32 short ones) at once or one chat of up to 1M tokens; Linux, two cards (measured on 20 GB + 10 GB; 16 + 8 or 12 + 12 GB should be enough, not tried) | `./setup.sh --family muse`, experimental ([guide](docs/MUSE.md)) |
 | **GLM-5.3-Flash** | trying something new; Linux, ~128 GB of RAM | `tools/setup_glm53.py`, experimental ([guide](docs/GLM53.md)) |
 
 ## Why Speedy

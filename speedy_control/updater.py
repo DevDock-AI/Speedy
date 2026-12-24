@@ -888,7 +888,7 @@ def _test_start_failure(component: ec.EngineComponent, started: dict, ctx: Conte
         if phase == "ready_file_not_matched":
             return TestStartFailed(component.version, f"it reported that it was ready, but Speedy could not match it to the engine process it "
                                    f"started", busy=False,
-                                   hint="This looks like a problem in Strata, not in your engine or card. Nothing was changed; report it with the log." + kept)
+                                   hint="This looks like a problem in Speedy, not in your engine or card. Nothing was changed; report it with the log." + kept)
         return TestStartFailed(component.version, f"it was still loading the model after {minutes} minutes", busy=True,
                                hint="Nothing was changed. A slow disk or a card that other programs are using can do this: close them and run "
                                     "`speedy update` again." + kept)
