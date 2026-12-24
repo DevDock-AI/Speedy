@@ -77,7 +77,7 @@ Speed depends on the text, the file size and the length of the chat. Methods: <a
 | **Qwen3.8-Flash-Next** (125B) | RTX 3080 20 GB + 10 GB | **187-218** | ~3,000 |
 | **Inkling 2 Mini** | RTX 3080 20 GB + 10 GB | **132-221** | |
 | **Muse Glimmer 1.5** (30B, experimental) | RTX 3080 20 GB + 10 GB | **185-250** | ~2,130 |
-| **DeepSeek-V4.1-Flash** (experimental) | RTX 3080 20 GB + 10 GB | **~35** | |
+| **DeepSeek-V4.1-Flash** (experimental) | RTX 3080 20 GB + 10 GB | **~32** | |
 | **Mistral 5 Nano** (95B, experimental) | RTX 3080 20 GB + 10 GB, ~45 GB of RAM | **~213** | ~3,970 |
 | **GLM-5.3-Flash** (experimental) | RTX 3080 20 GB + 10 GB, ~82 GB of RAM | **~30** | ~1,000 |
 

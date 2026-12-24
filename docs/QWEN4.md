@@ -70,7 +70,7 @@ in long coding chats (table below). `--core new` or `--fast-4bit` asks for the n
 |:---|---:|---:|
 | one RTX 5090 (two runs) | **694 / 667 / 453** | 466 / 444 / 357 |
 | one RTX 4090 (two runs) | **340 / 314** / 172 | 231 / 232 / **188** |
-| one RTX 4090 in another PC, 8 PCIe lanes (three runs) | **342 / 292** / 170 | 267 / 261 / **213** |
+| one RTX 4090 in another PC (three runs) | **342 / 292** / 170 | 267 / 261 / **213** |
 | two RTX PRO 4000 Blackwell (one run) | **455 / 468 / 311** | 291 / 262 / 192 |
 | one RTX PRO 6000 Blackwell (one run) | 688 / 547 / 404 | not measured |
 

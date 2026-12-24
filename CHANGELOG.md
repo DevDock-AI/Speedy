@@ -16,7 +16,7 @@
 - **Qwen3.8-Flash-Next UD-Q4_K_XL on the new core too (Linux, two cards of 20 GB and 10 GB or more, about 96 GB of RAM):** 21.9% faster than 0.7.4 on
   average (RTX 3080 20 GB + 10 GB). Setup tests it against the earlier engine on your PC and keeps the better one; `--core old` goes back.
   Other sizes and card setups stay on the earlier engine ([docs/UNSLOTH_Q4.md](docs/UNSLOTH_Q4.md#the-new-engine-core-linux-two-cards)).
-- **DeepSeek-V4.1-Flash writes 20-28% faster behind prompts of 2K to 58K tokens** (about 35 tok/s, RTX 3080 20 GB + 10 GB), about 5% in short
+- **DeepSeek-V4.1-Flash writes 20-28% faster behind prompts of 2K to 58K tokens** (30 to 36 tok/s, RTX 3080 20 GB + 10 GB), about 5% in short
   chats (23-26 tok/s right after the start, then 29-33): the experts in graphics memory now follow the answer. The price is a slightly higher loss (0.003 on 20 test texts, 0.008 on three others); `DS4_TIER=0` turns it off
   ([docs/DEEPSEEK41.md](docs/DEEPSEEK41.md)).
 
