@@ -17,3 +17,4 @@ tools.test_setup_muse
 tools.test_preset_speed
 tools.test_private_scan
 tools.test_hw_check
+tools.test_engine_border
