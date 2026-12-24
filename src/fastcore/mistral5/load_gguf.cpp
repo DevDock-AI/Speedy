@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 
-#include "speedy/artifact/gguf_reader.hpp"
+#include "speedy/fastcore/gguf_reader.hpp"
 
 namespace m5 {
 namespace {

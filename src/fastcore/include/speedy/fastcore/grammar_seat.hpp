@@ -1,7 +1,7 @@
 #pragma once
 // fast core: one reply whose answer must follow a JSON schema.  The thinking is free; from its closing token on every step
 // gets a mask of the tokens the grammar allows, one per row (the pending token's, then one after each draft).
-// Host only, no engine call: src/grammar does the work, tests/fastcore/grammar_seat_test.cpp checks it.
+// Host only, no engine call: grammar/ does the work, tests/fastcore/grammar_seat_test.cpp checks it.
 #include <algorithm>
 #include <chrono>
 #include <cstdint>

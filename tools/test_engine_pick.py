@@ -101,12 +101,12 @@ class Table(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("g++"), "no C++ compiler")
     def test_the_same_sizes_as_the_program(self):
-        """The bytes a card needs beside the experts, against include/speedy/fastcore/pp_plan.h."""
+        """The bytes a card needs beside the experts, against src/fastcore/include/speedy/fastcore/pp_plan.h."""
         with tempfile.TemporaryDirectory() as t:
             src = Path(t, "p.cpp")
             src.write_text('#define FC_MODEL Qwen4_35B\n#include "speedy/fastcore/pp_plan.h"\n#include <cstdio>\nint main() { for (int n : {1, 2, 3}) '
                            'for (long long c : {1048576LL, 262144LL, 131072LL}) printf("%.0f\\n", fc_stages::tp_fixed_real(n, 1, c)); }\n')
-            subprocess.run(["g++", "-std=c++20", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src' / 'fastcore'}", str(src), "-o", t + "/p"], check=True)
+            subprocess.run(["g++", "-std=c++20", f"-I{ROOT / 'src' / 'fastcore' / 'include'}", f"-I{ROOT / 'src' / 'fastcore'}", str(src), "-o", t + "/p"], check=True)
             real = [float(x) for x in subprocess.run([t + "/p"], capture_output=True, text=True, check=True).stdout.split()]
         ours = [E._fixed(n, c) for n in (1, 2, 3) for c in (1048576, 262144, 131072)]
         for a, b in zip(ours, real, strict=True):

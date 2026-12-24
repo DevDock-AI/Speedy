@@ -148,7 +148,7 @@ if(NOT _rev)
   set(_rev unknown)
 endif()
 add_library(speedy_one_main OBJECT ${_root}/src/program/one_main.cpp)
-target_include_directories(speedy_one_main PRIVATE ${_root}/include)
+target_include_directories(speedy_one_main PRIVATE ${_root}/src/fastcore/include)
 target_compile_definitions(speedy_one_main PRIVATE SPEEDY_ONE_REVISION="${_rev}" $<$<NOT:$<BOOL:${_new_parts}>>:SPEEDY_ONE_NO_NEW_PARTS>)
 
 find_program(SPEEDY_OBJCOPY NAMES objcopy REQUIRED)

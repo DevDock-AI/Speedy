@@ -25,9 +25,9 @@ jobs:
       - name: Tests without a card
         shell: cmd
         run: |
-          cl /nologo /std:c++20 /EHsc /O2 /utf-8 /Zc:__cplusplus /Zc:preprocessor /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Iinclude tests\fastcore\os_test.cpp src\fastcore\os_windows.cpp /Fe:fastcore_os_test.exe /link /MANIFEST:EMBED /MANIFESTINPUT:cmake\speedy-utf8.manifest || exit /b 1
+          cl /nologo /std:c++20 /EHsc /O2 /utf-8 /Zc:__cplusplus /Zc:preprocessor /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Isrc\fastcore\include tests\fastcore\os_test.cpp src\fastcore\os_windows.cpp /Fe:fastcore_os_test.exe /link /MANIFEST:EMBED /MANIFESTINPUT:src\fastcore\cmake\speedy-utf8.manifest || exit /b 1
           fastcore_os_test.exe . || exit /b 1
-          cl /nologo /std:c++20 /EHsc /O2 /utf-8 /Zc:__cplusplus /Zc:preprocessor /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Iinclude src\core\fastcore_disk_test.cpp src\fastcore\os_windows.cpp /Fe:fastcore_disk_test.exe /link /MANIFEST:EMBED /MANIFESTINPUT:cmake\speedy-utf8.manifest || exit /b 1
+          cl /nologo /std:c++20 /EHsc /O2 /utf-8 /Zc:__cplusplus /Zc:preprocessor /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Isrc\fastcore\include src\core\fastcore_disk_test.cpp src\fastcore\os_windows.cpp /Fe:fastcore_disk_test.exe /link /MANIFEST:EMBED /MANIFESTINPUT:src\fastcore\cmake\speedy-utf8.manifest || exit /b 1
           fastcore_disk_test.exe || exit /b 1
       - uses: Jimver/cuda-toolkit@v0.2.36
         with:

@@ -11,7 +11,7 @@
 // Dependency-free on purpose: the kernels include it.
 #pragma once
 
-#include "speedy/artifact/model_family.hpp"
+#include "speedy/fastcore/model_family.hpp"
 
 #include <cstdint>
 #include <string_view>

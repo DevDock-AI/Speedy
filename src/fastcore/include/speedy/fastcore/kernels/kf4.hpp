@@ -1,4 +1,4 @@
-// include/speedy/kernels/fastcore_kf4.hpp - the fast core's expert format: 4-bit codes on the 16-level "kf" grid, one fp16 scale
+// speedy/fastcore/kernels/kf4.hpp - the fast core's expert format: 4-bit codes on the 16-level "kf" grid, one fp16 scale
 // per 128 weights, stored in the order the tensor cores read (host + device code, the same bits on both).
 
 #pragma once

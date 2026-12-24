@@ -1,4 +1,4 @@
-// The named draft counts of DONE and BDONE (include/speedy/fastcore/draft_counts.hpp).
+// The named draft counts of DONE and BDONE (src/fastcore/include/speedy/fastcore/draft_counts.hpp).
 #include <cstdio>
 #include "speedy/fastcore/draft_counts.hpp"
 

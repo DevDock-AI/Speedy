@@ -1,7 +1,7 @@
 """The engine writes a json_schema / json_object answer under the schema's grammar: its side of the wire.
 
 An engine that reports `grammar=1` masks, from the end of the thinking on, every token that would leave the schema
-(include/speedy/fastcore/grammar_seat.hpp).  It has no tokenizer, so the server hands it the tokens' bytes in a file at its
+(src/fastcore/include/speedy/fastcore/grammar_seat.hpp).  It has no tokenizer, so the server hands it the tokens' bytes in a file at its
 start (SPEEDY_FC_VOCAB_BYTES; an engine that does not know the variable ignores it).  A request then carries
 
     grammar=<the JSON schema, base64url>  grammar_think=<id of </think>, when the pass starts inside the thinking>

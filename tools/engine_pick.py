@@ -14,7 +14,7 @@ MIN_CARD_GIB = 7.4                         # an 8 GB card as nvidia-smi counts i
 MAX_CARDS = 3                              # four and more would run layer by layer, a way this server was never tested with
 BIG_GIB, SECOND_GIB = 19.5, 9.5            # a 20 GB card, a 10 GB card: the PC the presets were measured on
 CONTEXTS = (1048576, 524288, 262144, 131072)
-# bytes, include/speedy/fastcore/pp_plan.h (tp_fixed_real, fitted to measured loads; tools/test_engine_pick.py compares the two)
+# bytes, src/fastcore/include/speedy/fastcore/pp_plan.h (tp_fixed_real, fitted to measured loads; tools/test_engine_pick.py compares the two)
 EXPERTS = {6: 40 * 256 * 4 * 602112, 4: 16.6e9}   # all experts with 6 bits (the default) and with 4 (--fast-4bit)
 CARD_FIXED, CARD_SHARED, CARD_TOKEN = 4.4e9, 2.2e9, 1.1 * 10 * (1040 + 64)
 CARD_TAKEN = 0.02 * 2 ** 30, 350e6         # what is not free on an empty card: a part of each GiB, and the driver's own

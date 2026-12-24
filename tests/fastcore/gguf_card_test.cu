@@ -15,7 +15,7 @@
 #include "speedy/fastcore/common.h"
 #include "speedy/fastcore/ngram_fmt.h"
 #include "speedy/fastcore/weights_gguf.h"
-#include "speedy/kernels/fastcore_kf4.hpp"
+#include "speedy/fastcore/kernels/kf4.hpp"
 
 [[noreturn]] void fc_fatal_check() { exit(1); }
 [[noreturn]] void fc_fatal_cuda(int e, const char* f, int l) { printf("cuda error %d at %s:%d\n", e, f, l); exit(1); }

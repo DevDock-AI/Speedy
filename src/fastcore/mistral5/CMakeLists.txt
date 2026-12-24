@@ -1,4 +1,4 @@
-# Mistral 5 Nano on two cards of any size: a unit of the fast core with kernels of its own (the shared parts come from include/speedy/fastcore).
+# Mistral 5 Nano on two cards of any size: a unit of the fast core with kernels of its own (the shared parts come from ../include).
 # A part of the one-engine speedy (engines/one), or alone:
 #   cmake -S src/fastcore/mistral5 -B build-m5 -G Ninja -DCMAKE_CUDA_ARCHITECTURES=86  ->  build-m5/speedy-fastcore-mistral5
 cmake_minimum_required(VERSION 3.24)
@@ -18,13 +18,13 @@ endif()
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 find_package(CUDAToolkit REQUIRED)
 find_package(Threads REQUIRED)
-get_filename_component(_root ${CMAKE_CURRENT_SOURCE_DIR}/../../.. ABSOLUTE)
+get_filename_component(_fc ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
 option(M5_PROF "stage times of every launch (--profile; slower)" OFF)
 # no fast math: exp and division are IEEE, as the bounds of the head screen and the drafts' "same text" rule need
-add_executable(speedy-fastcore-mistral5 engine.cu exchange_comm.cpp load_gguf.cpp main.cpp ${_root}/src/fastcore/safetensors.cpp ${_root}/src/fastcore/os_linux.cpp ${_root}/src/fastcore/os_windows.cpp)
+add_executable(speedy-fastcore-mistral5 engine.cu exchange_comm.cpp load_gguf.cpp main.cpp ${_fc}/safetensors.cpp ${_fc}/os_linux.cpp ${_fc}/os_windows.cpp)
 set_source_files_properties(engine.cu PROPERTIES COMPILE_OPTIONS "-lineinfo")
 target_compile_definitions(speedy-fastcore-mistral5 PRIVATE M5_NG=2 $<$<BOOL:${M5_PROF}>:M5_PROF>)
-target_include_directories(speedy-fastcore-mistral5 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${_root}/include)
+target_include_directories(speedy-fastcore-mistral5 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${_fc}/include)
 target_link_libraries(speedy-fastcore-mistral5 PRIVATE CUDA::cudart CUDA::cuda_driver Threads::Threads ${CMAKE_DL_LIBS})
 if(MSVC)
   foreach(_f /bigobj /EHsc /utf-8 /Zc:__cplusplus /Zc:preprocessor)
@@ -32,8 +32,10 @@ if(MSVC)
   endforeach()
   target_compile_definitions(speedy-fastcore-mistral5 PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
   target_link_libraries(speedy-fastcore-mistral5 PRIVATE dxgi psapi shell32 winmm)
-  target_sources(speedy-fastcore-mistral5 PRIVATE ${_root}/cmake/speedy-utf8.manifest)
+  target_sources(speedy-fastcore-mistral5 PRIVATE ${_fc}/cmake/speedy-utf8.manifest)
   return()
 endif()
-include(${_root}/cmake/one_engine_part.cmake)
-speedy_one_part(speedy-fastcore-mistral5)
+if(SPEEDY_ONE_PART)   # engines/one links it with the other engines: that build's own tools, which are not in this folder
+  include(${CMAKE_CURRENT_SOURCE_DIR}/../../../cmake/one_engine_part.cmake)
+  speedy_one_part(speedy-fastcore-mistral5)
+endif()

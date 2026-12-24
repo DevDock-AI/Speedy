@@ -22,11 +22,11 @@
 #include "speedy/fastcore/session_tmp.h"
 #include "speedy/fastcore/os.hpp"
 #include "speedy/fastcore/draft_counts.hpp"
-#include "speedy/core/tool_name_constraint.hpp"
+#include "speedy/fastcore/tool_name_constraint.hpp"
 #include "speedy/fastcore/grammar_seat.hpp"
 #include "speedy/fastcore/request.hpp"
 #include "speedy/fastcore/shape.hpp"
-#include "speedy/kernels/sampler.hpp"
+#include "speedy/fastcore/sampler.hpp"
 
 extern "C" {   // exported by the engine, not in its header
 void fc_log_drain();

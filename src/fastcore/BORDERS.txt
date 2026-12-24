@@ -19,3 +19,8 @@ session   session_tmp.cpp (the calls the server makes) with its parts, included 
           session_pipeline, session_load, session_start, session_prompt, session_step, session_batch, session_release, session_masks,
           session_files, session_exchange_timing (.hpp each)
 to leave  session_tmp.* + serve_loop_tmp.cpp (only until our own conversation code drives CardCore, M3)
+
+The folder builds alone (tools/ci/engine_border.py keeps it so).  Taken along when it was cut out, not split between the owners above:
+include/speedy/grammar + grammar/ (the JSON grammar), kernels/kf4.hpp and engine_pick.hpp (moved here); gguf_reader, gguf_split, model_family,
+geometry, logit_bias, tool_name_constraint, sampler, oldnames (.hpp) and mistral5_serve/picture_reader (copies: the earlier engine has its own,
+a repair there is made here too as long as it exists).

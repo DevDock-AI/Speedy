@@ -3,7 +3,7 @@
 #include <cstring>
 
 #include "speedy/fastcore/pick_model.hpp"
-#include "speedy/platform/oldnames.hpp"
+#include "speedy/fastcore/oldnames.hpp"
 
 // A copy's static objects and kernel registrations run only when it is picked: kernels of the other model would be loaded
 // onto the cards too (final_link.py --lazy-init; the linker gives the bounds)

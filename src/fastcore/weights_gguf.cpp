@@ -15,8 +15,8 @@
 #include <stdexcept>
 #include <thread>
 
-#include "speedy/artifact/gguf_reader.hpp"
-#include "speedy/kernels/fastcore_kf4.hpp"
+#include "speedy/fastcore/gguf_reader.hpp"
+#include "speedy/fastcore/kernels/kf4.hpp"
 
 namespace {
 namespace kf = speedy::kernels::fc::kf4;

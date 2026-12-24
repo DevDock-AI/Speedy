@@ -8,7 +8,7 @@
 #include <string>
 
 #include "speedy/fastcore/shape.hpp"
-#include "speedy/program/engine_pick.hpp"
+#include "speedy/fastcore/engine_pick.hpp"
 
 namespace speedy::fastcore {
 

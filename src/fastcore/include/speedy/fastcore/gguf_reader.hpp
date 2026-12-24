@@ -33,9 +33,9 @@
 #include <stdexcept>
 #include <algorithm>
 
-#include "speedy/artifact/gguf_split.hpp"
-#include "speedy/core/geometry.hpp"
-#include "speedy/artifact/model_family.hpp"
+#include "speedy/fastcore/gguf_split.hpp"
+#include "speedy/fastcore/geometry.hpp"
+#include "speedy/fastcore/model_family.hpp"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN

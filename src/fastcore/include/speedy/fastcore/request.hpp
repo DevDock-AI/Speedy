@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "speedy/core/logit_bias.hpp"
+#include "speedy/fastcore/logit_bias.hpp"
 #include "speedy/fastcore/logit_rule.h"
 
 namespace speedy::fastcore {

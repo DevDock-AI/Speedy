@@ -2,7 +2,7 @@
 // build (flash_next, also the qwen35moe family), the Qwen4-35B-A3B build (qwen4_35b), Inkling 2 Mini (inkling) and
 // DeepSeek-V4.1-Flash (dsv41) and GLM-5.3-Flash (glm53, Project Maya's GLM engine: engines/glm53) and Mistral 5 Nano (mistral5: engines/mistral5) -
 // each linked in as a part compiled exactly like its own executable (cmake/one_engine_part.cmake).  This main only
-// chooses the part, from the model file's header (include/speedy/program/engine_pick.hpp), before any engine state or
+// chooses the part, from the model file's header (src/fastcore/include/speedy/fastcore/engine_pick.hpp), before any engine state or
 // GPU call exists, and hands it the unchanged command line.
 //
 //   speedy-inkling ...          (a link or copy named speedy-inkling*) -> inkling, as the serve layer expects
@@ -13,7 +13,7 @@
 //   otherwise                   -> the part for the --native / --model file (else a DeepSeek-V4.1 --pack directory); no model -> flash_next (the default
 //                                  engine, as the plain `speedy` was: --help, --version, --families stay its own)
 #include "speedy/fastcore/pick_model.hpp"
-#include "speedy/program/engine_pick.hpp"
+#include "speedy/fastcore/engine_pick.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -65,7 +65,7 @@ static void run_lazy_init(SpeedyInitFn* f, SpeedyInitFn* end, int argc, char** a
 #define SPEEDY_ONE_REVISION "unknown"
 #endif
 
-#include "speedy/platform/oldnames.hpp"
+#include "speedy/fastcore/oldnames.hpp"
 
 using speedy::program::EnginePart;
 

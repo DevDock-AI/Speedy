@@ -1,7 +1,7 @@
 // tests/fastcore/gguf_blocks_test.cpp - the fast core's reader of GGUF expert blocks against Speedy's dequantizers, every type it takes, on
 // random blocks: every value the same bits.
 #include "speedy/artifact/dequant.hpp"
-#include "speedy/kernels/fastcore_kf4.hpp"
+#include "speedy/fastcore/kernels/kf4.hpp"
 #include <cstdio>
 #include <cstring>
 #include <random>
