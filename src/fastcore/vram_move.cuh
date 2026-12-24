@@ -929,6 +929,13 @@ void CardCore::load_deferred_groups() {
                                                                                  (long long)GRP_BYTES / 2));
         pfs_resv_ = ring * (long long)GRP_BYTES;
     }
+    // SPEEDY_FC_EC_OPEN: part of the fixed groups gets a host copy, their room becomes replaceable slots (expert_open.h)
+    long long nopen = 0;
+    const double open_share = options().open_share;
+    if (open_share > 0 && p_.ngpu == 1 && !p_.pp() && !dt_ && !lend_arr_ && card_workers_ == 1 && env_int("SPEEDY_FC_EC", 1) != 0) {
+        nopen = fc_open::groups(open_share, nres, (long long)gs.size() - nres, (double)GRP_BYTES, disk_tier_config().open_room);
+        nres -= nopen;
+    }
     const size_t ncold = gs.size() - nres;
     std::map<int, std::vector<char>> isc;
     for (auto& d : ec_defer_l_) isc[d.li].assign((NE + 1) * NGRP, 0);
@@ -950,7 +957,20 @@ void CardCore::load_deferred_groups() {
     // measured it); a normal small-card start keeps only a SPEEDY_FC_EC_MARGIN_MB above 256: fc_stages::small_ring_keep)
     const long long ring_keep = fc_stages::small_ring_keep(g_small_card(), pfs_mb > 0 && (!dt_ || dstage), dt_, squeezed, nres0, ring,
                                                           (long long)(margin_mb * 1048576.0), (long long)((lm.user_mb - 256.0) * 1048576.0));
+    for (long long left = nopen, piece = std::max<long long>(1, (256LL << 20) / (long long)GRP_BYTES); left > 0;) {
+        const int m = (int)std::min(piece, left);
+        char* q = (char*)dalloc_try((size_t)m * GRP_BYTES);
+        if (!q) break;  // (the rest is read from host memory)
+        open_pieces_.push_back({q, m});
+        left -= m;
+    }
     if (pfs_cap_ > 0) pfs_alloc_fit(pfs_cap_, pfs_cap0_, ring_keep);
+    if (open_share > 0) {
+        long long got = 0;
+        for (auto& pc : open_pieces_) got += pc.second;
+        fprintf(stderr, "[fastcore] GPU%d expert room opened: %lld of %lld fixed groups are replaceable now (%.2f GB more host memory, "
+                "room for %.1f GB of experts there)\n", dev_, got, nres + nopen, nopen * (double)GRP_BYTES / 1e9, disk_tier_config().open_room / 1e9);
+    }
     fprintf(stderr, "[fastcore] GPU%d group load: gather %.1f s, buffer wait %.1f s, copy + repack launches %.1f s\n", dev_, g_tg, g_tw, g_tl);
     fprintf(stderr, "[fastcore] GPU%d expert budget: %.2f GiB free -> %lld of %zu routed groups on the device, %zu host-backed (%.2f GB)\n",
             dev_, fr / 1073741824.0, nres, gs.size(), ncold, ncold * (double)GRP_BYTES / 1e9);

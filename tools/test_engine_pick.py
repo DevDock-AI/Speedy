@@ -99,6 +99,22 @@ class Table(unittest.TestCase):
         self.assertFalse(E.likely_slower([(19.6, 8.6)], bits=4))
         self.assertEqual(E.fast_4bit_hint(BOTH), "")
 
+    def test_expert_bits(self):
+        allowed = tuple((upto, bits, True) for upto, bits, _ in E.BITS_BY_SIZE)
+        one_row = tuple((upto, bits, ok or upto == 21) for upto, bits, ok in E.BITS_BY_SIZE)
+        for pc in PCS:
+            cards = [(v * 0.98, 8.9) for v in pc]
+            self.assertEqual(E.expert_bits(cards), 6, pc)                                  # the tests have allowed nothing yet
+            small = len(pc) == 1 and pc[0] < 24
+            self.assertEqual(E.expert_bits(cards, table=allowed), 4 if small else 6, pc)
+            self.assertEqual(E.expert_bits(cards, table=one_row), 4 if pc == [20] else 6, pc)
+            for asked in (4, 6):
+                self.assertEqual(E.expert_bits(cards, asked), asked, pc)
+                self.assertEqual(E.expert_bits(cards, asked, allowed), asked, pc)
+        self.assertEqual(E.expert_bits([(20.0, 8.6)], table=allowed), 4)                   # its full size too
+        self.assertEqual(E.expert_bits([(2.0, 6.1), (19.6, 8.6)], table=allowed), 4)       # the old display card does not count
+        self.assertEqual(E.expert_bits([], table=allowed), 6)
+
     @unittest.skipUnless(shutil.which("g++"), "no C++ compiler")
     def test_the_same_sizes_as_the_program(self):
         """The bytes a card needs beside the experts, against src/fastcore/include/speedy/fastcore/pp_plan.h."""

@@ -32,6 +32,7 @@
 #include "speedy/fastcore/card.hpp"
 #include "speedy/fastcore/card_share.hpp"
 #include "speedy/fastcore/common.h"
+#include "speedy/fastcore/expert_open.h"
 #include "speedy/fastcore/kernels/comm.cuh"
 #include "speedy/fastcore/kernels/gemv.cuh"
 #include "speedy/fastcore/kernels/ops.cuh"
@@ -177,6 +178,7 @@ inline std::atomic<bool>& g_small_abort() { static std::atomic<bool> v{false}; r
 struct DiskTierCfg {
     std::string model_dir;
     double plan_tier = -1, plan_floor = 0;
+    double open_room = 0;  // host memory for the experts when fixed ones get a copy there too (expert_open.h room)
 };
 DiskTierCfg& disk_tier_config();
 // SPEEDY_FC_DISK_XSTAGE (default 1): disk-mode prefill stages exactly the touched host-backed groups into a staging ring
@@ -1471,6 +1473,8 @@ private:
     // the fx slots' 256 MB pieces (ec_add_free): slots [s0, s0 + n) of ec_slots_, held or given back
     struct FxPiece { char* base; int n; int s0; bool held; };
     std::vector<FxPiece> fx_pieces_;
+    std::vector<std::pair<char*, int>> open_pieces_;  // SPEEDY_FC_EC_OPEN: card memory and groups, slots since ec_init
+    fc_open::InUse ec_use_;              // and what must stay for the running step (empty: setting off)
     size_t fx_off_bytes_ = 0;            // bytes of fx pieces given back under VRAM pressure (counted like host-backed chunks)
     size_t ec_fx_shed(size_t need);      // fx pieces freed (their groups read from host again) until `need` bytes; bytes freed
     size_t ec_fx_regrow(size_t max_bytes);  // one given-back fx piece allocated again (empty slots, admissions refill); bytes
