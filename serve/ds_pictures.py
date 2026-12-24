@@ -23,6 +23,23 @@ MERGE = 3
 MAX_TOKENS = 1024
 MIN_PIXELS = 0
 OFF_WORDS = ("off", "no", "false", "0")
+FORMATS = "JPEG, PNG, WebP, GIF or BMP"
+
+
+def picture_format(data: bytes) -> str:
+    """The picture's format by its first bytes, as Pillow names it.  Anything else is a ValueError (a 400): Pillow has dozens of
+    other readers, for formats no chat client sends, and a request must not choose among them."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "JPEG"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "PNG"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "WEBP"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "GIF"
+    if data[:2] == b"BM":
+        return "BMP"
+    raise ValueError(f"this image format is not supported: send {FORMATS}")
 
 
 def pack_keys(pack_dir) -> dict:
@@ -133,12 +150,13 @@ class DsPictures:
     @staticmethod
     def decode(data: bytes):
         """-> a Pillow RGB image (upright by its EXIF tag; transparency over white)."""
+        kind = picture_format(data)
         try:
             from PIL import Image, ImageOps
         except ImportError:
             raise ValueError("this model reads pictures with Pillow, which is not installed here (python -m pip install pillow)") from None
         try:
-            im = Image.open(io.BytesIO(data))
+            im = Image.open(io.BytesIO(data), formats=[kind])
             im.load()
             im = ImageOps.exif_transpose(im)
         except Exception as e:  # noqa: BLE001 - any decoder failure is the picture's

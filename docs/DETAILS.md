@@ -1421,8 +1421,8 @@ r = client.chat.completions.create(model="speedy", messages=[{"role": "user", "c
 print(r.choices[0].message.content)
 ```
 
-Anthropic API: an `image` block with a `base64` (or `url`) source. JPEG, PNG, BMP, GIF, WebP, TIFF and AVIF work (the last
-ones are converted to PNG first). Chat apps with image upload work the same way.
+Anthropic API: an `image` block with a `base64` (or `url`) source. JPEG, PNG, BMP, GIF and WebP work (WebP is
+converted to PNG first); other formats are answered with a 400 that says so. Chat apps with image upload work the same way.
 
 **How it works inside.** The encoder turns the picture into rows of the width of the model's word embeddings. Speedy puts them
 where the prompt has `<|image_pad|>` tokens and gives each its 2-D position (row and column; interleaved M-RoPE). Answers
@@ -1736,7 +1736,7 @@ Setup, speeds, pictures, answers as JSON and chats in a file: [MUSE.md](MUSE.md)
 | Slower than the tables | A monitor plugged into the GPU and other GPU programs take VRAM from the expert cache. RAM below its rated speed (enable EXPO or XMP in the BIOS) slows the CPU half. |
 | `this server was started without the vision encoder` | The model was set up for text only: run setup again with `--vision gpu` or `--vision cpu`. |
 | Setup puts the model on an old drive after you moved or reinstalled Speedy | Setup remembers the data folder in its settings file (`%APPDATA%\Speedy\settings.json` on Windows, `~/.config/speedy/settings.json` on Linux; the `data_dir` entry). Choose another place with `--data-dir DIR` (model files, packs, MTP layer) or `--models-dir DIR` (the GGUF files only), or delete the `data_dir` line. `--gguf-dir DIR` uses GGUF files you already have without copying. |
-| A picture is refused or `cannot read the image` | The file is not a picture Pillow can open (JPEG, PNG, WebP, GIF, BMP, TIFF, AVIF work). |
+| A picture is refused or `cannot read the image` | Only JPEG, PNG, WebP, GIF and BMP are read. Save a TIFF, AVIF, HEIC or SVG as PNG first; a file of the right type that is refused is damaged. |
 | Pictures are slow (3-30 s) | The encoder runs on the CPU, the default under 24 GB of graphics memory. Run setup again with `--vision gpu` (needs ~1.4 GB of VRAM, taken from the expert cache). |
 | Output much slower than the tables, only with a large `--context`, and the start shows a small `... MiB of VRAM free with everything loaded` | The expert cache does not fit the card at that context. Use `--expert-cache auto`, a smaller number, or a larger `--vram-reserve-mib`. See [The expert cache size is a budget](#the-expert-cache-size-is-a-budget). |
 | A request ends with `no progress for ... s ... (issue #29)`, with a stall report under it | A request that stops moving ends with an error after 2 minutes, and the next request starts the engine again. `SPEEDY_WATCHDOG_S` sets the time in seconds (`0` turns it off). Open an issue with the line, the stall report and, on Windows, the `speedy-stall-<pid>.dmp` file. |

@@ -12,8 +12,8 @@ Tools from MCP servers (serve/mcp.py, `"mcp_servers"` in the config or --mcp-con
 ask for them with `"speedy_mcp": true` - the web app does; other clients see exactly the API they always saw.
 Images (optional, when the config has a "vision" entry): OpenAI image_url parts and Anthropic image blocks (base64
 data, http(s) URLs or local file paths) go through `speedy-vision` (the model's mmproj file) and reach the engine as
-embeddings (`GENI`).  JPEG/PNG/BMP/GIF go straight in; WebP, TIFF, AVIF, ... (agents like omp send WebP) are
-converted to PNG first with Pillow.
+embeddings (`GENI`).  JPEG/PNG/BMP/GIF go straight in; WebP (agents like omp send it) is
+converted to PNG first with Pillow; other formats are refused (serve/ds_pictures.py picture_format).
 A request whose prompt alone does not fit the engine's context is REJECTED with 400, never truncated.  When the prompt
 fits but prompt plus max tokens does not (Claude Code asks for 32000, the Harness for 16384), max tokens is shortened to
 the room left (less CTX_SLACK) and the thinking budget follows it; `--no-fit-max-tokens` / `"fit_max_tokens": false`
@@ -79,7 +79,7 @@ from speedy_control import vision_reader  # noqa: E402
 from serve import mistral5  # noqa: E402
 from serve import muse  # noqa: E402
 from serve.read_order import Read, ReadOrder  # noqa: E402
-from serve.ds_pictures import DsPictures  # noqa: E402
+from serve.ds_pictures import DsPictures, picture_format  # noqa: E402
 from serve import inkling_kind  # noqa: E402
 from serve import glm  # noqa: E402
 from serve import inkling_dialect  # noqa: E402
@@ -3479,18 +3479,18 @@ class Vision:
         try:
             import io
             from PIL import Image
-            with Image.open(io.BytesIO(data)) as im:
+            with Image.open(io.BytesIO(data), formats=["JPEG"]) as im:
                 return im.getexif().get(0x0112, 1) not in (None, 0, 1)
         except Exception:  # noqa: BLE001 - any failure leaves the image as it was sent
             return False
 
     @staticmethod
     def normalize(data: bytes) -> bytes:
-        """The formats speedy-vision's decoder (stb_image) reads pass through; anything else is converted to PNG.
+        """The formats speedy-vision's decoder (stb_image) reads pass through; a WebP is converted to PNG, other
+        formats are refused (picture_format).
         A JPEG with an EXIF Orientation other than 1 is turned upright first (needs Pillow)."""
-        jpeg = data[:3] == b"\xff\xd8\xff"
-        if (jpeg and not Vision._exif_rotated(data)) or data[:8] == b"\x89PNG\r\n\x1a\n" or data[:2] == b"BM" or \
-                data[:6] in (b"GIF87a", b"GIF89a"):
+        kind = picture_format(data)
+        if kind != "WEBP" and not (kind == "JPEG" and Vision._exif_rotated(data)):
             return data
         try:
             import io
@@ -3499,7 +3499,7 @@ class Vision:
             raise ValueError("this image format needs Pillow (python -m pip install pillow); JPEG, PNG, BMP and "
                              "GIF work without it") from None
         try:
-            im = Image.open(io.BytesIO(data))
+            im = Image.open(io.BytesIO(data), formats=[kind])
             im.load()
             from PIL import ImageOps
             im = ImageOps.exif_transpose(im)             # the camera's orientation tag, applied (#1229)
