@@ -307,30 +307,16 @@ std::string fit_error(const Config& c) {
     if (c.ctx > SEL_NB * 4096) { snprintf(b, sizeof b, "a context of %d tokens is too long: %d at most", c.ctx, SEL_NB * 4096); return b; }
 #if M5_NG == 2
     if (c.cold >= 0 || c.pool < 0 || c.kv_ram) return "";
-    // GiB of a card without the routed experts and the K/V rows, 8,192 rows of prefill (measured: contexts of 8K to 1M), the least that is worth it for experts, KiB per position of the caches
-    const double BASE[2] = {c.mtp ? 4.97 : 3.76, c.mtp ? 4.28 : 3.67}, LEAST[2] = {1.5, 0.7}, TOK = 3.39, spare = env_double("M5_COLD_SPARE_GB", COLD_SPARE_GB) + (c.rows > 8 ? 0.35 : 0.);
-    const double tokens = c.pool > 0 ? (double)c.pool * KVPG : (double)c.ctx * c.seqs;
-    double most = 1e18, inv = 0;
-    int tight = 0;
-    size_t f[2] = {}, t = 0;
+    m5pair::Room r;                    // (the arithmetic: pair_plan.h)
+    r.ctx = c.ctx, r.seqs = c.seqs, r.rows = c.rows, r.mtp = c.mtp, r.pool_tokens = c.pool > 0 ? (long long)c.pool * KVPG : 0, r.spare = env_double("M5_COLD_SPARE_GB", COLD_SPARE_GB);
+    static_assert(NEXP == 512 && SEL_NB * 4096 == m5pair::MOST_TOKENS && COLD_SPARE_GB == m5pair::SPARE);
     for (int g = 0; g < 2; g++) {
+        size_t f = 0, t = 0;
         CU(cudaSetDevice(g));
-        CU(cudaMemGetInfo(&f[g], &t));
-        const double room = f[g] / 1073741824. - BASE[g] - LEAST[g] - spare;
-        inv += std::max(0., room + LEAST[g] - tokens * TOK / 1048576.) * 1073741824.;
-        if (room * 1048576. / TOK < most) most = room * 1048576. / TOK, tight = g;
+        CU(cudaMemGetInfo(&f, &t));
+        r.free[g] = (double)f;
     }
-    if (tokens > most) {
-        const long long fit = std::clamp((long long)(most / (c.pool > 0 ? 1 : c.seqs)) / 4096 * 4096, 0ll, SEL_NB * 4096ll);
-        if (c.pool > 0 || c.seqs == 1) snprintf(b, sizeof b, "a context of %.0f tokens does not fit: card %d has %.1f GiB free; about %lld tokens fit", tokens, tight, f[tight] / 1073741824., fit);
-        else snprintf(b, sizeof b, "%d conversations of %d tokens each do not fit: card %d has %.1f GiB free; about %lld tokens each fit", c.seqs, c.ctx, tight, f[tight] / 1073741824., fit);
-        return b;
-    }
-    const double all = 28. * NEXP * 4096 * 816, need = all - inv + 6e9, have = (double)fc_hostmem::headroom(true);   // beside the experts: the token table and 4 GB that stay free
-    if (have < need) {
-        snprintf(b, sizeof b, "not enough host RAM: %.0f GB are free and %.0f GB are needed for the experts that do not fit on the cards", have / 1e9, need / 1e9);
-        return b;
-    }
+    return m5pair::no_room(r, [] { return (double)fc_hostmem::headroom(true); });
 #endif
     return "";
 }

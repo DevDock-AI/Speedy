@@ -5,6 +5,7 @@
 #include "sample_rule.h"
 #include "kv_split.h"
 #include "kv_plan.h"
+#include "pair_plan.h"
 #include "moe_heat.h"
 #include "load_pins.h"
 #include "load_gguf.h"

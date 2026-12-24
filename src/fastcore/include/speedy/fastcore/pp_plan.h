@@ -685,8 +685,10 @@ inline bool small_card(int n, double vram_total) {
 }
 // (review M2) what the small-mode plan keeps free on top of tp_fixed_real: WDDM (allocation granularity, the desktop's
 // usage moving between the free-memory read and the load) 0.4 GB; Linux 0 (the calibration's own 0.5 GB margin)
+// (small_windows: this system's rules; a plan for another PC sets it for its duration, qwen_plan.h)
+inline bool& small_windows() { static bool on = fc_os::windows_rules(); return on; }
 inline double small_os_margin() {
-    return fc_os::windows_rules() ? 0.4e9 : 0.0;
+    return small_windows() ? 0.4e9 : 0.0;
 }
 // (n: the TP ranks, one per card; n = 2 plans each card's share, tp_fixed_real's 2-card calibration)
 inline double small_fixed(int S, long long c, int n = 1) { return tp_fixed_real(n, S, c) + small_os_margin(); }

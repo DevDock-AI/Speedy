@@ -47,6 +47,7 @@
 #include "speedy/fastcore/json.h"
 #include "speedy/fastcore/side_files.h"
 #include "speedy/fastcore/core.hpp"
+#include "speedy/fastcore/context_plan.h"
 #include "speedy/fastcore/pp_plan.h"
 #include "speedy/fastcore/choices.hpp"
 #include "speedy/fastcore/stages.h"

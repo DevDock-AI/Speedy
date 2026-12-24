@@ -32,6 +32,11 @@ struct Pc {
     double commit_left = -1;                     // Windows: what programs may still ask for (RAM + page file); -1: no such limit
     double ram_limit = 0, ram_limit_used = 0;    // of a container or service; 0: none
     double disk_free = -1;                       // where the model or the stored chats lie; -1: not known
+    // bytes programs can still get: within the commit limit and a container's
+    double ram_usable() const {
+        const double v = commit_left >= 0 ? std::min(ram_free, commit_left) : ram_free;
+        return ram_limit > 0 ? std::min(v, std::max(0.0, ram_limit - ram_limit_used)) : v;
+    }
     bool windows() const { return system == "windows"; }
     std::vector<Card> visible() const {
         std::vector<Card> v;

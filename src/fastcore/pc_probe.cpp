@@ -103,7 +103,7 @@ Pc read(const std::string& disk) {
         }
     }
     p.ram_total = (double)fc_hostmem::total(), p.ram_free = (double)fc_os::meminfo_kb("MemAvailable") * 1024;
-    if (const double c = (double)fc_os::meminfo_kb("CommitLeft") * 1024; c > 0) p.commit_left = c;
+    if (const double c = (double)fc_os::meminfo_kb("CommitLeft") * 1024; c > 0) p.commit_left = c, p.ram_free = (double)fc_os::meminfo_kb("MemFree") * 1024;
     const fc_hostmem::CgroupMem g = fc_hostmem::cgroup_mem();
     p.ram_limit = g.limit, p.ram_limit_used = g.anon;
     if (!disk.empty()) p.disk_free = fc_os::disk_free(disk);

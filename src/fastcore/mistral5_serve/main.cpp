@@ -7,6 +7,7 @@
 #define FC_MODEL Qwen4_35B                     // (sizes the shared loop asks for and this model does not use)
 #define FC_PICTURES "mistral5_serve/pictures.hpp"
 #include "other_engine_line.h"
+#include "mistral5/pair_plan.h"
 #define FC_INFO " model=mistral5 shortest_first=1"
 #include "../serve_loop_tmp.cpp"
 
@@ -115,14 +116,12 @@ int SPEEDY_ENTRY(int argc, char** argv) {
         std::snprintf(t, sizeof t, "GPU-%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], x[9], x[10], x[11], x[12], x[13], x[14], x[15]);
         k.push_back({c, (double) b / 1073741824., t});
     }
-    std::stable_sort(k.begin(), k.end(), [](const Card& a, const Card& b) { return a.gb > b.gb + 0.5; });
-    if (k.size() < 2) return other("it needs two cards", argv);
-    k.resize(2);
-    char t[256];
-    // measured on 20 + 10 GB: 12.5 GiB of dense weights and buffers and 15 KB a token; 44.6 GiB of routed experts, of which host memory holds what the cards have no room for
-    const double vram = k[0].gb + k[1].gb - 2.0, ram = 44.6 + 12.5 + s.ctx * 15e3 / 1073741824. - vram, have = (double) fc_os::meminfo_kb("MemAvailable") / 1048576.;
-    if (k[1].gb < 7.5) { std::snprintf(t, sizeof t, "the smaller card has %.1f GiB, the fast engine needs 8", k[1].gb); return other(t, argv); }
-    if (have > 0 && have < std::max(ram, 0.0) + 6) { std::snprintf(t, sizeof t, "%.0f GiB of host memory are free, the fast engine needs %.0f", have, std::max(ram, 0.0) + 6); return other(t, argv); }
+    std::vector<double> gib;
+    for (const Card& c : k) gib.push_back(c.gb);
+    const std::vector<int> two = m5pair::pick(gib);
+    if (two.size() < 2) return other("it needs two cards", argv);
+    k = {k[(size_t) two[0]], k[(size_t) two[1]]};
+    if (const std::string no = m5pair::too_small(k[0].gb, k[1].gb, s.ctx, (double) fc_os::meminfo_kb("MemAvailable") / 1048576.); !no.empty()) return other(no, argv);
     if ((k[0].id != 0 || k[1].id != 1) && !set) {
 #ifndef _WIN32
         fc_os::env_put("SPEEDY_M5_CARDS_SET", "1");
