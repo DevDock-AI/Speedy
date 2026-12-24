@@ -24,4 +24,5 @@ OPT(int, drop_files_after_load, "SPEEDY_FC_WEIGHTS_COLD", 1, "and that of all we
 OPT(Text, cold_experts_file, "SPEEDY_FC_COLD", nullptr, "file that says which experts are used rarely; not set: cold_experts.json of the model")
 OPT(Text, expert_use_file, "SPEEDY_FC_EC_PRIOR", nullptr, "file with how often each expert is used; not set: expert_prior.bin of the model")
 OPT_AUTO(int, small_cards, "SPEEDY_FC_SMALL_VRAM", "0: cards with little memory get the settings of big ones")
+OPT(double, open_share, "SPEEDY_FC_EC_OPEN", 0.0, "one card without room for every expert: share, 0 to 1, of the fixed experts whose room follows the conversation instead; needs host memory for their copies")
 OPT(int, small_cards_split, "SPEEDY_FC_SMALL_SPLIT", 1, "two unequal small cards divide the experts by their room")

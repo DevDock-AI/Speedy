@@ -11,7 +11,7 @@ lead      include/speedy/fastcore/core.hpp (Layer, Plan, jobs, CardCore), core.c
 prompt    prompt.cuh, prompt_cold.cuh, prompt_kernels.cuh, kernels_prompt.cuh, kernels/dn_chunk.cu
 drafters  dflash2.cuh, step_head.cuh, step_mtp.cuh, step_ple.cuh, step_inputs.cuh, kernels_embed.cuh, kernels_ple.cuh,
           kernels_lookup.cuh, kernels/head4r.cu, kernels/sample.cu, ngram_*.h
-weights   load_tensors.cuh, weights_load.cuh, vram_move.cuh, cold.cuh, safetensors.*, include/speedy/fastcore/pp_plan.h, card_probe.cu, host_*.h
+weights   load_tensors.cuh, weights_load.cuh, vram_move.cuh, cold.cuh, safetensors.*, include/speedy/fastcore/pp_plan.h, expert_open.h, card_probe.cu, host_*.h
 stays     disk.cuh + disk_tier*.h (PCs with little memory), stages.* + stage_hop.cuh (more or uneven cards, the pair of prompt
           workers), batch.cuh (the pipeline writes through it)
 session   session_tmp.cpp (the calls the server makes) with its parts, included once and in its order: session_host_memory, session_types,

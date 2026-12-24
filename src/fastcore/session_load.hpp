@@ -795,6 +795,8 @@ void* fc_create(const char* model_dir, const char* devices, int max_t, const cha
             tu.cold = 1e15;          // the real count is known only after the expert budget)
             disk_tier_config().plan_tier = fc_disktier::plan(tu).tier;
             disk_tier_config().plan_floor = t.floor;
+            disk_tier_config().open_room = fc_open::room(disk_tier_config().plan_tier, o.hb_rule, hb::eff_avail(in) - in.margin_now,
+                                                         e->hb.ngram_pinned ? in.ngram : 0.0, e->hb.kv);
         }
     }
     // The n-gram table is copied into page-locked memory in the background while the workers load; the cards read it
