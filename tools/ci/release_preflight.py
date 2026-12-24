@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -96,6 +97,8 @@ def main() -> int:
                 for kind in pr.KINDS_OF_OS[osname]:
                     out = Path(tmp) / f"{osname}-{fam}-{kind}"
                     out.mkdir()
+                    for f in ("LICENSE", "NOTICE"):        # the texts come from the tested tree: the scripts' own checkout has none
+                        shutil.copy(ROOT / f, out)
                     cmd = [sys.executable, str(HERE / "package_release.py"), "--kind", kind, "--os", osname,
                            "--fam", fam, "--tag", tag, "--llama", sq.QWEN4_LLAMA_CPP_COMMIT, "--stub", "--root", str(out), "--out", str(out)]
                     r = subprocess.run(cmd, capture_output=True, text=True)

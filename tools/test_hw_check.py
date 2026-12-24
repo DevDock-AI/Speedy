@@ -3,6 +3,7 @@ python -m unittest tools.test_hw_check"""
 import base64
 import io
 import json
+import os
 import sys
 import tempfile
 import time
@@ -16,6 +17,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools")]
 import hw_check as H  # noqa: E402
+
+if os.name == "nt":
+    raise unittest.SkipTest("the check is for Linux")
 
 ANSWERS = {"17 * 23": "391", "planet": "Jupiter", "stone": "enots", "len(": "3", "Australia": "Canberra", "train": "155", "Sort": "1, 4, 9, 11",
            "SQL": "DISTINCT", "spare key": "In the green teapot."}

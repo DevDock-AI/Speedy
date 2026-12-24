@@ -296,6 +296,9 @@ def main(argv=None) -> int:
     ap.add_argument("--reuse-from", action="append", default=[], type=Path, metavar="DIR", help="a folder with model files already downloaded")
     ap.add_argument("--hours", type=float, help="no longer than this in all (default 3, with --quick 1)")
     a = ap.parse_args(argv)
+    if os.name == "nt":
+        print("this check is for Linux; on Windows START-HERE.bat sets Speedy up")
+        return 1
     try:
         return check(a)
     finally:
