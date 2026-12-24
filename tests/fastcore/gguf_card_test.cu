@@ -78,7 +78,7 @@ static int experts(const SafeTensors& st) {
         for (int e : {0, 97, NE - 1}) for (int g = 0; g < INTER / GRP; g++, n++) {
             x.gather(e, g, o.data());
             ck(cudaMemcpy(raw, o.data(), x.group_bytes(), cudaMemcpyHostToDevice));
-            x.make_record(raw, g, (uint32_t*)d, (uint16_t*)(d + gq * 4), (uint32_t*)(d + gq * 4 + gs * 2), (uint16_t*)(d + gq * 4 + gs * 2 + dq * 4), 0);
+            x.make_record(raw, g, (uint32_t*)d, (uint16_t*)(d + gq * 4), (uint32_t*)(d + gq * 4 + gs * 2), (uint16_t*)(d + gq * 4 + gs * 2 + dq * 4), nullptr, 0);
             ck(cudaMemcpy(c.data(), d, B, cudaMemcpyDeviceToHost));
             memset(h.data(), 0, B);
             uint32_t *hq = (uint32_t*)h.data(), *hd = (uint32_t*)(h.data() + gq * 4 + gs * 2);
