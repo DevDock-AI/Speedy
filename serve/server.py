@@ -5056,7 +5056,7 @@ class Service:
         self.repeat_stop_tokens = REPEAT_STOP_TOKENS     # #606: one token this many times in a row ends a reply (0: off)
         self.anthropic_think_unasked = True               # #278: "anthropic_thinking": "on_request" -> False
         self.canonical_tools = False                      # config "canonical_tools": true: tools sorted by name, keys sorted, for rendering only
-        self.undeclared_tool_calls = "text"               # #4622: config "undeclared_tool_calls": "call" hands a call of an undeclared name to the client
+        self.undeclared_tool_calls = "call"               # a call of a name the request did not declare goes to the client (config "undeclared_tool_calls": "text": it stays text)
         self.tool_name_constraint = False                 # Speedy #5969: config "tool_name_constraint": true masks tool names to the declared ones (serve/tool_name_constraint.py)
         self.tool_call_recovery = True                    # default on (0.2.8): tool calls in forms next to the template's; config "tool_call_recovery": false turns it off
         self.images = None                                # serve/images.py's ImageGen when the config has "images"
@@ -7350,7 +7350,9 @@ class Service:
         history_tools = None if no_calls else with_history_tools(tools, sampling)
         parser = self.parser_cls(thinking=thinking, tools=history_tools, stream_tools=True,
                                  recover=self.tool_call_recovery and not no_calls, declared_only=declared_only or no_calls,
-                                 deferred=not no_calls and (deferred or self.undeclared_tool_calls == "call"))   # #4622: opt-in, as for a deferred tool
+                                 deferred=not no_calls and (deferred or self.undeclared_tool_calls == "call"
+                                                                    and not (sampling or {}).get("_undeclared_text")
+                                                                    and not (force and self.inkling)))     # (its own retry gets the call that was asked for)
         if self.draft_stats is not None:
             setattr(cancel, "_speedy_parser", parser)       # its counts of calls that could not be read (_put_draft_stats)
         # Inkling: its channel tags are fed as tags (a control token), never read out of text the model wrote
@@ -7367,7 +7369,7 @@ class Service:
         # request declared (as the parser sees them) may follow <function= or <invoke name=" inside a <tool_call>.
         # Off when tools are deferred (the declared set is incomplete) or none are declared, and skipped (not
         # refused: it only narrows names) on an engine that does not report the v2 capability.  Speedy: unlike upstream
-        # it also applies with undeclared_tool_calls "call" (our presets set it): the key is an explicit opt-in, and a
+        # it also applies with undeclared_tool_calls "call" (the default): the key is an explicit opt-in, and a
         # name the request (or its history) declared is all the model can then write.
         if (self.tool_name_constraint and history_tools and not deferred and not grammar and self.family not in (mistral5.FAMILY, muse.FAMILY) and tnc_api.engine_supports(self.engine)):
             tnc = tnc_api.build(self.tok, [t.get("name") for t in history_tools if isinstance(t, dict)], thinking)
@@ -8426,6 +8428,9 @@ class Service:
         if getattr(parser, "notes", None):
             self.totals["tool_args_repaired"] = self.totals.get("tool_args_repaired", 0) + len(parser.notes)
             print(f"[speedy] {len(parser.notes)} tool call argument(s) repaired: {'; '.join(sorted(set(parser.notes)))}", flush=True)
+        if getattr(parser, "undeclared", None):
+            print(f"[speedy] call(s) of tools the request did not declare, sent to the client: {', '.join(parser.undeclared[:5])} "
+                  "(\"undeclared_tool_calls\": \"text\" keeps them as text)", flush=True)
         rejected = []
         if parser.unread:
             named = getattr(parser, "unread_names", None)
@@ -8584,6 +8589,9 @@ def run_with_mcp(svc: Service, hub, messages, tools, kw, ids, thinking, max_new,
     max_rounds = int(hub.settings["max_rounds"])
     total, rounds, done = 0, 0, None
     finalizing = False
+    if all(t.get("name") in mcp_names for t in tools or []):
+        # the request brought no tools of its own (the web app): nobody there answers a call of an unknown name
+        sampling = {**(sampling or {}), "_undeclared_text": True}
     messages = list(messages)
     while True:
         text, reasoning, calls, own_calls = [], [], [], 0
@@ -10531,7 +10539,7 @@ def make_handler(svc: Service):
                 yield from asm.start()
                 done = None
                 quiet = time.perf_counter()
-                run = svc.run(ids, thinking, tools, max_new, req, cancel) if validator is None or tools else \
+                run = svc.run(ids, thinking, tools, max_new, req, cancel, declared_only=True) if validator is None or tools else \
                     svc.run_format(req, responses_api.text_format(req), validator, *again, ids, thinking, max_new, cancel)
                 for kind, x in run:
                     if kind == "ping":
@@ -11946,12 +11954,13 @@ def canonical_tools_setting(cfg: dict) -> bool:
 
 
 def undeclared_tool_calls_setting(cfg: dict) -> str:
-    """#4622: the config's "undeclared_tool_calls": "text" (the default, when the config does not name it) keeps a well-formed call of a tool the request
-    did not declare as the text the model wrote, with speedy_rejected_tool_calls beside it; "call" returns it as a tool call, for a client that has
-    its own policy for unknown names (it answers the model with the tool names it has).  Anything else stops the start."""
+    """The config's "undeclared_tool_calls": "call" (the default) returns a well-formed call of a tool the request did not declare as a tool
+    call: the client answers the model with the tool names it has and the model goes on, where raw text ends an agent's turn.  "text" keeps it
+    as the text the model wrote, with speedy_rejected_tool_calls beside it (the default before, #3075/#4622).  A request that
+    declares no tools, or says tool_choice "none", never gets a call either way.  Anything else stops the start."""
     mode = cfg.get("undeclared_tool_calls")
     if mode is None:                                  # the environment names it too (SPEEDY_UNDECLARED_TOOL_CALLS); the config wins
-        mode = os.environ.get("SPEEDY_UNDECLARED_TOOL_CALLS") or "text"
+        mode = os.environ.get("SPEEDY_UNDECLARED_TOOL_CALLS") or "call"
     if mode not in ("text", "call"):
         raise SystemExit(f"[speedy] config \"undeclared_tool_calls\" must be \"text\" or \"call\", not {mode!r}")
     return mode

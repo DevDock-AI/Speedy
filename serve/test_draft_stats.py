@@ -206,6 +206,7 @@ class Routes(Base):
                 yield from ("</think>\n\n" + self.text).encode()
                 yield 257
         self.start(Calls)
+        self.svc.undeclared_tool_calls = "text"
         path = "/v1/chat/completions"
         tools = [{"type": "function", "function": {"name": "find", "parameters": {"type": "object", "properties": {"q": {"type": "string"}}}}}]
         for name in ("find", "nothing_of_that_name"):

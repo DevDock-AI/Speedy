@@ -327,11 +327,13 @@ class MuseOutputParser(OutputParser):
         return self._say(text[:at])
 
     def _settle(self, natural: bool) -> list[Event]:
-        """The message ends: held text is a call when nothing follows it, it is whole, every name is declared and no code block is open."""
+        """The message ends: held text is a call when nothing follows it, it is whole, every name may be called and no code is open."""
         body, self.held = self.held, ""
         if not body:
             return []
-        if natural and self.shown.count("```") % 2 == 0 and _BLOCKS.fullmatch(body):
+        self._reset_track()
+        self._track(self.shown)
+        if natural and not self._in_code() and _BLOCKS.fullmatch(body):
             calls, whole = read_calls(body)
             if whole and all(self._named(name) for name, _ in calls):
                 self.notes.append("a call inside the message to the user, taken as a call")
@@ -341,14 +343,16 @@ class MuseOutputParser(OutputParser):
 
     # ---- calls
     def _named(self, name: str) -> str | None:
-        for n in (name, self.to):
+        """The tool a call means: the declared one that its name or the message's recipient names, else (undeclared names are calls too)
+        the name as written; None: no call."""
+        names = []
+        for n in (name, "" if self.to in ("user", "commentary", "self") else self.to):
             n = n if n in self.schemas else self.aliases.get(n, n)
             space, _, last = n.partition(".")
             if n not in self.schemas and space == last:      # "read.read": the model's way to write a tool that is alone in its namespace
                 n = last
-            if n and self._callable(n):
-                return n
-        return None
+            names.append(n)
+        return next((n for n in names if n and self._declares_tool(n)), None) or next((n for n in names if n and self._callable(n)), None)
 
     def _call(self, natural: bool) -> list[Event]:
         """The message to a tool is complete (natural) or the reply ended inside it."""
@@ -363,7 +367,7 @@ class MuseOutputParser(OutputParser):
         out = []
         for name, params in calls:
             known = self._named(name)
-            if known is None:                    # a tool nobody declared is not run
+            if known is None:                    # a tool nobody declared is not run ("undeclared_tool_calls": "text")
                 if len(self.unread_names) < 5:
                     self.unread_names.append((name or to)[:80])
                 self.unread += 1

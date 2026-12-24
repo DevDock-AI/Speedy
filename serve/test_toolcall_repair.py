@@ -195,6 +195,7 @@ class Repair(unittest.TestCase):
 
     def test_failure_log_undeclared_name(self):
         self.start(THINK + CLEAN.replace("=list>", "=nosuch>"), FIXED, tries=0)
+        self.svc.undeclared_tool_calls = "text"
         self.post(False)
         (r,) = self.failures()
         self.assertEqual(r["outcome"], "off")

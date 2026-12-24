@@ -2,7 +2,7 @@
 
 Seen in a real gate: OpenCode declared `bash`; the model wrote `<function=Bash>`.  The block went back as text with finish "stop" and the
 agent's turn ended.  The name now resolves exact first, then case-insensitively against the declared tools (and their aliases); an unknown
-name stays text under the default "undeclared_tool_calls": "text", and a name two declared tools fit is not guessed.
+name stays text with "undeclared_tool_calls": "text", and a name two declared tools fit is not guessed.
 
     python -m unittest serve.test_tool_name_case -v
 """

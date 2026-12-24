@@ -336,6 +336,19 @@ class ToolLoop(unittest.TestCase):
             self.post(req)
             self.assertNotIn("fake__echo", self.engine.prompt_text(-1))
 
+    def test_an_unknown_tool_beside_mcp_tools(self):
+        """The web page declares no tools of its own, so nobody there answers a call of an unknown name: it is shown as text.  A client
+        that brought tools gets the call."""
+        own = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object", "properties": {}}}}]
+        for extra, finish in (({}, "stop"), ({"tools": own}, "tool_calls")):
+            self.start(call_script("no_such_tool", q="x"), "</think>\n\nnever")
+            code, text = self.post({"speedy_mcp": True, **extra})
+            cs = self.chunks(text)
+            calls = [tc for c in cs for tc in c["choices"][0]["delta"].get("tool_calls") or []]
+            self.assertEqual((cs[-1]["choices"][0]["finish_reason"], bool(calls)), (finish, bool(extra)))
+            self.assertEqual("no_such_tool" in "".join(c["choices"][0]["delta"].get("content") or "" for c in cs), not extra)
+            self.assertNotIn('"call"', Path(self.log.name).read_text())    # nothing ran
+
     def test_own_tools_still_go_to_the_client(self):
         own = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object", "properties": {
             "q": {"type": "string"}}}}}]

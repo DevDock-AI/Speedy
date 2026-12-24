@@ -271,7 +271,7 @@ class Served(unittest.TestCase):
         for off in ("0", "off", "false"):
             self.start(NativeEngine(MergedTokenizer(), reply("execute")), SPEEDY_TOOLCALL_CONSTRAIN=off)
             c = self.post()
-            self.assertEqual(c["names"], [])
+            self.assertEqual(c["names"], ["execute"])                   # as the model wrote it
             self.assertEqual(len(self.engine.calls), 1)
 
     def test_streaming_shows_the_name_once(self):

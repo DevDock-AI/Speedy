@@ -2006,12 +2006,12 @@ class OutputParser:
         self.schemas = {t.get("name"): t for t in tools or []}
         # #4663: the request defers tools (Anthropic's tool search, see anthropic_tools): the client holds back more tools
         # than it declares, so a call for an undeclared name is a call too - Claude Code runs it, where text ended the turn.
+        # The server also sets it for every request that declares tools, unless "undeclared_tool_calls" is "text".
         self.deferred = deferred
-        # #804/#3075: in the answer too, a call counts only for a tool the request declared.  With tools declared a
-        # call for another name stays text (the Responses spelling `namespace__tool` of a `namespace.tool` counts as
-        # that tool); `declared_only` extends the rule to a request that declared none (Chat Completions, Anthropic:
-        # the client has no tool to run).  The Responses route leaves it off: a Codex compaction request keeps its
-        # conversation's tools in the prompt only, and its calls come back as before.
+        # #804/#3075: in the answer too, a call counts only for a tool the request declared.  With tools declared (and not
+        # `deferred`) a call for another name stays text (the Responses spelling `namespace__tool` of a `namespace.tool` counts as
+        # that tool); `declared_only` extends the rule to a request that declared none (the client has no tool to run);
+        # every route sets it.
         self.declared_only = declared_only
         # A declared namespace.member tool is also accepted as namespace__member (PR #3556),
         # namespace=member (Qwen writes the <function= tag's equals sign into the name),
@@ -2067,6 +2067,7 @@ class OutputParser:
             folded.setdefault(key.casefold(), set()).add(target)
         self.aliases.folded = {k: next(iter(v)) for k, v in folded.items() if len(v) == 1}
         self.unread = 0              # #3441: `<tool_call>` blocks that opened like a call and were returned as text
+        self.undeclared: list[str] = []     # the names of the calls that went out although the request did not declare them
         self.unread_names: list[str] = []   # the names (first few) of those that named a tool the request did not declare
         self.lost: list[dict] = []   # calls announced while written ("tool_start") that the output ended inside (_lost_call)
         # stream_tools: a tool call is also reported while it is being written - "tool_start" (its name and id) as
@@ -2128,7 +2129,11 @@ class OutputParser:
         none declared, only where `declared_only` is off."""
         if not self.schemas:
             return not self.declared_only
-        return name in self.schemas or name in self.aliases or self.deferred
+        return self._declares_tool(name) or self.deferred
+
+    def _declares_tool(self, name: str) -> bool:
+        """`name` is a tool the request declared, or a spelling of one."""
+        return name in self.schemas or name in self.aliases
 
     def _json_call(self, body: str) -> ToolCall | None:
         """recover: a `{"name": ..., "arguments": ...}` body inside the wrapper -> its call (json_tool_call)."""
@@ -2140,7 +2145,9 @@ class OutputParser:
         m = _LOOSE_OPEN.match(after)
         if m:
             name = m.group(1)
-            return (name, m.end()) if self._callable(name) else None
+            # a bare `<NAME>` may be any tag of prose or markup: only a declared name makes it a call
+            spelled = "=" in m.group(0) or ":" in m.group(0)
+            return (name, m.end()) if self._declares_tool(name) or spelled and self._callable(name) else None
         if ">" in after or "\n" in after or not after.startswith("<"):
             return None
         if _LOOSE_PART.match(after):
@@ -2783,6 +2790,8 @@ class OutputParser:
             if ev.kind in ("tool_start", "tool_call") and ev.call is not None and ev.call.id not in self.issued:
                 ev.call.id = self.new_id()
                 self.issued.add(ev.call.id)
+                if ev.call.name not in self.schemas:
+                    self.undeclared.append(ev.call.name[:80])
         return events
 
     def feed(self, delta: str) -> list[Event]:
@@ -3456,7 +3465,7 @@ class InklingOutputParser(OutputParser):
             return evs
         name = self._resolve(meta.get("name"))
         header = self._resolve(meta.get("header"))
-        if not self._declared(name) and header and self._declared(header):
+        if header and not self._declares_tool(name) and self._declares_tool(header):
             name = header                          # the JSON "name" drifted, the channel header names a declared tool
         if not self._declared(name):
             self._reject(name, args, meta.get("raw"), "undeclared", "native")
