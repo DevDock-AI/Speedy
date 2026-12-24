@@ -77,6 +77,7 @@ int fc_archive_more(void* e, long long budget);  // copies idle slots to the arc
 void fc_mem_guard(void* e);                      // gives host memory back when the machine runs short: call it about once a second
 void fc_persist(void* e);
 int fc_disk_flush(void* e, double seconds);      // waits for the queued disk files; 1: all written
+int fc_chats_on_disk_only(void* e);              // 1: no host memory is set aside for copies of conversations, the disk cache holds them all
 int fc_session_save(void* e, const char* path, long long* bytes, char* why, int nwhy);
 int fc_session_restore(void* e, const char* path, long long* bytes, char* why, int nwhy);
 void fc_vram_hold(void* e, long long bytes, long long* out);

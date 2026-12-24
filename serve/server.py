@@ -9835,7 +9835,9 @@ def make_handler(svc: Service):
                 self.end_headers()
                 self.wfile.write(body)
             elif path in ("/health", "/api/health"):
-                self._json(200, {"status": "ok", "max_context": svc.reported_ctx(), "model": svc.model,
+                # said only when it is so: finished chats have no copy in host memory (archive 0 GB), the disk cache holds them
+                disk = {"chats_on_disk_only": True} if (getattr(svc.engine, "info", None) or {}).get("chats_on_disk_only") else {}
+                self._json(200, {"status": "ok", "max_context": svc.reported_ctx(), "model": svc.model, **disk,
                                  "images": svc.vision is not None, "api_key": bool(svc.api_key),
                                  "image_generation": svc.images is not None,
                                  "loaded": svc.loaded(), "service": "strata", "speedy": speedy_version_info(svc)})

@@ -297,7 +297,7 @@ struct BatchServer : Server {
 
     int run() {
         std::thread([this] { in.run(); }).detach();
-        putf("INFO engine=fastcore logit_bias=1 tool_name_constraint=2 think_cap=1 slot_rules=1 grammar=%d batch_slots=%d" FC_INFO "\n", book.ready() ? 1 : 0, o.batch);
+        putf("INFO engine=fastcore logit_bias=1 tool_name_constraint=2 think_cap=1 slot_rules=1 grammar=%d batch_slots=%d%s" FC_INFO "\n", book.ready() ? 1 : 0, o.batch, fc_chats_on_disk_only(e) ? " chats_on_disk_only=1" : "");
         putf("READY %d stop\n", ctx);
         std::string l;
         while (!in.quit) {

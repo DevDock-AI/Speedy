@@ -3831,6 +3831,18 @@ class UsageAndStatus(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/health", timeout=10) as r:
             self.assertIsNone(r.headers.get("Access-Control-Allow-Origin"))
 
+    def test_health_says_when_chats_are_kept_on_disk_alone(self):
+        def health():
+            with urllib.request.urlopen(self.base + "/health", timeout=10) as r:
+                return json.loads(r.read())
+        self.assertNotIn("chats_on_disk_only", health())
+        had = getattr(self.svc.engine, "info", None)
+        self.svc.engine.info = {"chats_on_disk_only": 1}
+        try:
+            self.assertIs(health()["chats_on_disk_only"], True)
+        finally:
+            self.svc.engine.info = had
+
     def test_cors_for_the_configured_origins_on_the_api_only(self):
         self.svc.cors_origins = ["https://chat.example.com"]
         try:

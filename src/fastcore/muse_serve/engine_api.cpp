@@ -328,6 +328,7 @@ int fc_logits_read(void* e, int k, int row, float* out) { return guarded(e, -1, 
 int fc_archive_more(void* e, long long budget) { return guarded(e, -1, 1, [&] { return (int) C(e)->s->archive(budget); }); }
 void fc_mem_guard(void* e) { if (fc_hostmem::available() < (4ull << 30) && C(e)->s->shrink()) std::fprintf(stderr, "[fastcore] host memory is short: a waiting chat left it\n"), fc_os::heap_trim(); }
 void fc_persist(void* e) { guarded(e, -1, 0, [&] { return C(e)->s->persist(); }); }      // (the server calls it when nothing runs)
+int fc_chats_on_disk_only(void*) { return 0; }
 int fc_disk_flush(void*, double) { return 1; }
 int fc_session_save(void* e, const char* path, long long* bytes, char* why, int n) {
     std::string w = "the engine cannot go on";

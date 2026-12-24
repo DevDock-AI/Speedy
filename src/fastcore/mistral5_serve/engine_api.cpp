@@ -899,6 +899,7 @@ void fc_mem_guard(void* e) {                   // another program needs the memo
     if (old) { std::fprintf(stderr, "[fastcore] host memory is short: a conversation of %zu tokens leaves it\n", old->ids.size()); c.forget(old); fc_os::heap_trim(); }
 }
 void fc_persist(void* e) { try { C(e)->persist(); } catch (const std::exception& x) { std::fprintf(stderr, "[fastcore] disk cache: %s\n", x.what()); } }
+int fc_chats_on_disk_only(void*) { return 0; }
 int fc_disk_flush(void* e, double s) { return C(e)->flush(s); }
 int fc_session_save(void* e, const char* path, long long* bytes, char* why, int nwhy) try {
     Core& c = *C(e);

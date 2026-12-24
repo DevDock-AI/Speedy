@@ -455,7 +455,7 @@ struct Server {
 
     int run() {
         std::thread([this] { in.run(); }).detach();
-        putf("INFO engine=fastcore logit_bias=1 tool_name_constraint=2 think_cap=1 grammar=%d" FC_INFO "\n", book.ready() ? 1 : 0);
+        putf("INFO engine=fastcore logit_bias=1 tool_name_constraint=2 think_cap=1 grammar=%d%s" FC_INFO "\n", book.ready() ? 1 : 0, fc_chats_on_disk_only(e) ? " chats_on_disk_only=1" : "");
         putf("READY %d stop\n", ctx);
         bool archived = false, filed = true, later = false;   // later: host memory is short, the copy is asked for again once a second
         Clock::time_point idle = Clock::now();
