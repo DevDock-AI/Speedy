@@ -131,7 +131,7 @@ jobs:
     name: One engine binary (Linux, CUDA compile-only)
     runs-on: ubuntu-24.04
     container: nvidia/cuda:12.8.1-devel-ubuntu24.04
-    timeout-minutes: 60
+    timeout-minutes: 180  # ten parts, one after the other, on four cores
     steps:
       - uses: actions/checkout@v4
       - run: apt-get update && apt-get install -y cmake ninja-build git python3

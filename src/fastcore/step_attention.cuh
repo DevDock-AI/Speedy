@@ -439,7 +439,8 @@ void CardCore::xpull(Xchg& x, int kind, int mr, size_t rowb, size_t per) {
     // kind 2 (indexer keys): flags only. Each row block of k_idx_select reads its peers' rows once (no redundant
     // host reads to save), but every block polled the host flag words: one serialized PCIe read per block and peer
     // (~0.64 ms per 512-row chunk, 3 cards without P2P); the rows stay in the host-mapped slot
-    if (static const bool io = env_int("FC_HOST_XPULL_IDX", 1); kind == 2 && !io) return;
+    static const bool io = env_int("FC_HOST_XPULL_IDX", 1);  // (nvcc 12.8 crashes on a static inside the if)
+    if (kind == 2 && !io) return;
     float* const d = hv ? (kind == 0 ? xqrecvdH_ : kind == 1 ? xrecvdH_ : nullptr)
                         : (kind == 0 ? xqrecvd_ : kind == 1 ? xrecvd_ : nullptr);
     unsigned* const f = hv ? (kind == 0 ? xqflagdH_ : kind == 1 ? xflagdH_ : xiflagdH_)

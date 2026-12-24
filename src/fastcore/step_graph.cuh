@@ -99,8 +99,11 @@ void CardCore::step_commands(const StepShape& s) {
 }
 
 #if CUDART_VERSION < 13000  // CUDA 12 has these functions with edge data under a name of their own
+#undef cudaStreamGetCaptureInfo
 #define cudaStreamGetCaptureInfo cudaStreamGetCaptureInfo_v3
+#undef cudaGraphAddNode
 #define cudaGraphAddNode cudaGraphAddNode_v2
+#undef cudaStreamUpdateCaptureDependencies
 #define cudaStreamUpdateCaptureDependencies cudaStreamUpdateCaptureDependencies_v2
 #endif
 
