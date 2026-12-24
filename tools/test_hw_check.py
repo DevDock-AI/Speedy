@@ -18,9 +18,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools")]
 import hw_check as H  # noqa: E402
 
-if os.name == "nt":
-    raise unittest.SkipTest("the check is for Linux")
-
 ANSWERS = {"17 * 23": "391", "planet": "Jupiter", "stone": "enots", "len(": "3", "Australia": "Canberra", "train": "155", "Sort": "1, 4, 9, 11",
            "SQL": "DISTINCT", "spare key": "In the green teapot."}
 
@@ -33,6 +30,7 @@ def post(port, body, seconds=0):
     return {"choices": [{"message": m}], "timings": {"predicted_n": 500, "predicted_ms": 2000.0, "prompt_n": 8000, "prompt_per_second": 4000.0}}
 
 
+@unittest.skipIf(os.name == "nt", "the check is for Linux")
 class HwCheck(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory()
