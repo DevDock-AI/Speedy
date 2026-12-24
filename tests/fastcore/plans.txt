@@ -1,0 +1,2219 @@
+# Written by tests/fastcore/plans_test.cpp (cmake --build BUILD --target record_plans): what each engine plans for a PC. GB of the cards, GiB of RAM.
+
+[Qwen4-35B-A3B: what setup installs, Linux]
+8 GB, RAM 16: old engine, the new core needs about 33 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+8 GB, RAM 32: old engine, the new core needs about 33 GiB of RAM with these cards (here 31 GiB): it keeps the experts that do not fit on them there
+8 GB, RAM 64-128: old engine, cards 0, 128K
+10 GB, RAM 16: old engine, the new core needs about 31 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+10 GB, RAM 32: old engine, the new core needs about 31 GiB of RAM with these cards (here 31 GiB): it keeps the experts that do not fit on them there
+10 GB, RAM 64-128: old engine, cards 0, 128K
+12 GB, RAM 16: old engine, the new core needs about 29 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+12 GB, RAM 32-128: old engine, cards 0, 128K
+16 GB, RAM 16: old engine, the new core needs about 27 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+16 GB, RAM 32-128: old engine, cards 0, 256K
+20 GB, RAM 16: old engine, the new core needs about 23 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+20 GB, RAM 32-128: old engine, cards 0, 256K
+24 GB, RAM 16: old engine, the new core needs about 19 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+24 GB, RAM 32-128: new engine, cards 0, 256K
+32 GB, RAM 16-128: new engine, cards 0, 256K
+48 GB, RAM 16-128: new engine, cards 0, 1M
+96 GB, RAM 16-128: new engine, cards 0, 1M
+8+8 GB, RAM 16: old engine, the new core needs about 31 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+8+8 GB, RAM 32: old engine, the new core needs about 31 GiB of RAM with these cards (here 31 GiB): it keeps the experts that do not fit on them there
+8+8 GB, RAM 64-128: new engine, cards 0 1, 256K
+10+10 GB, RAM 16: old engine, the new core needs about 27 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+10+10 GB, RAM 32-128: new engine, cards 0 1, 256K
+12+12 GB, RAM 16: old engine, the new core needs about 24 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+12+12 GB, RAM 32-128: new engine, cards 0 1, 256K
+16+16 GB, RAM 16: old engine, the new core needs about 16 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+16+16 GB, RAM 32-128: new engine, cards 0 1, 256K
+20+20 GB, RAM 16-128: new engine, cards 0 1, 512K
+24+24 GB, RAM 16-128: new engine, cards 0 1, 1M
+32+32 GB, RAM 16-128: new engine, cards 0 1, 1M
+48+48 GB, RAM 16-128: new engine, cards 0 1, 1M
+96+96 GB, RAM 16-128: new engine, cards 0 1, 1M
+10+8 GB, RAM 16: old engine, the new core needs about 29 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+10+8 GB, RAM 32-128: new engine, cards 0 1, 256K
+12+8 GB, RAM 16: old engine, the new core needs about 27 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+12+8 GB, RAM 32-128: new engine, cards 0 1, 256K
+12+10 GB, RAM 16: old engine, the new core needs about 26 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+12+10 GB, RAM 32-128: new engine, cards 0 1, 256K
+16+8 GB, RAM 16: old engine, the new core needs about 24 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+16+8 GB, RAM 32-128: new engine, cards 0 1, 256K
+16+10 GB, RAM 16: old engine, the new core needs about 22 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+16+10 GB, RAM 32-128: new engine, cards 0 1, 256K
+16+12 GB, RAM 16: old engine, the new core needs about 20 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+16+12 GB, RAM 32-128: new engine, cards 0 1, 256K
+20+8 GB, RAM 16: old engine, the new core needs about 20 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+20+8 GB, RAM 32-128: new engine, cards 0 1, 256K
+20+10 GB, RAM 16: old engine, the new core needs about 25 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+20+10 GB, RAM 32-128: new engine, cards 0 1, 1M
+20+12 GB, RAM 16: old engine, the new core needs about 25 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+20+12 GB, RAM 32-128: new engine, cards 0 1, 1M
+20+16 GB, RAM 16-128: new engine, cards 0 1, 256K, split 0.60 0.40
+24+8 GB, RAM 16: old engine, the new core needs about 16 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+24+8 GB, RAM 32-128: new engine, cards 0 1, 256K
+24+10 GB, RAM 16: old engine, the new core needs about 21 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+24+10 GB, RAM 32-128: new engine, cards 0 1, 1M
+24+12 GB, RAM 16: old engine, the new core needs about 21 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+24+12 GB, RAM 32-128: new engine, cards 0 1, 1M
+24+16 GB, RAM 16-128: new engine, cards 0 1, 512K, split 0.70 0.30
+24+20 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.60 0.40
+32+8 GB, RAM 16: old engine, the new core needs about 16 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+32+8 GB, RAM 32-128: new engine, cards 0 1, 256K
+32+10 GB, RAM 16: old engine, the new core needs about 17 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+32+10 GB, RAM 32-128: new engine, cards 0 1, 1M
+32+12 GB, RAM 16: old engine, the new core needs about 17 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+32+12 GB, RAM 32-128: new engine, cards 0 1, 1M
+32+16 GB, RAM 16-128: new engine, cards 0 1, 512K, split 0.70 0.30
+32+20 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.70 0.30
+32+24 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.60 0.40
+48+8 GB, RAM 16: old engine, the new core needs about 16 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+48+8 GB, RAM 32-128: new engine, cards 0 1, 256K
+48+10 GB, RAM 16: old engine, the new core needs about 17 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+48+10 GB, RAM 32-128: new engine, cards 0 1, 1M
+48+12 GB, RAM 16: old engine, the new core needs about 17 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+48+12 GB, RAM 32-128: new engine, cards 0 1, 1M
+48+16 GB, RAM 16-128: new engine, cards 0 1, 512K, split 0.70 0.30
+48+20 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.70 0.30
+48+24 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.70 0.30
+48+32 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.65 0.35
+96+8 GB, RAM 16: old engine, the new core needs about 16 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+96+8 GB, RAM 32-128: new engine, cards 0 1, 256K
+96+10 GB, RAM 16: old engine, the new core needs about 17 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+96+10 GB, RAM 32-128: new engine, cards 0 1, 1M
+96+12 GB, RAM 16: old engine, the new core needs about 17 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+96+12 GB, RAM 32-128: new engine, cards 0 1, 1M
+96+16 GB, RAM 16-128: new engine, cards 0 1, 512K, split 0.70 0.30
+96+20 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.70 0.30
+96+24 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.70 0.30
+96+32 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.70 0.30
+96+48 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.70 0.30
+10+20 GB, RAM 16: old engine, the new core needs about 25 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+10+20 GB, RAM 32-128: new engine, cards 1 0, 1M
+8+8+8 GB, RAM 16: old engine, the new core needs about 28 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+8+8+8 GB, RAM 32-128: new engine, cards 0 1 2, 256K
+10+10+10 GB, RAM 16: old engine, the new core needs about 22 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+10+10+10 GB, RAM 32-128: new engine, cards 0 1 2, 256K
+12+12+12 GB, RAM 16: old engine, the new core needs about 16 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+12+12+12 GB, RAM 32-128: new engine, cards 0 1 2, 256K
+16+16+16 GB, RAM 16-128: new engine, cards 0 1 2, 1M
+20+20+20 GB, RAM 16-128: new engine, cards 0 1, 512K
+24+24+24 GB, RAM 16-128: new engine, cards 0 1, 1M
+32+32+32 GB, RAM 16-128: new engine, cards 0 1, 1M
+48+48+48 GB, RAM 16-128: new engine, cards 0 1, 1M
+96+96+96 GB, RAM 16-128: new engine, cards 0 1, 1M
+20+10+10 GB, RAM 16: old engine, the new core needs about 25 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+20+10+10 GB, RAM 32-128: new engine, cards 0 1, 1M
+24+24+12 GB, RAM 16-128: new engine, cards 0 1, 1M
+24+12+12 GB, RAM 16: old engine, the new core needs about 21 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+24+12+12 GB, RAM 32-128: new engine, cards 0 1, 1M
+24+16+8 GB, RAM 16-128: new engine, cards 0 1, 512K, split 0.70 0.30
+32+24+10 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.60 0.40
+96+24+24 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.70 0.30
+8+8+8+8 GB, RAM 16: old engine, the new core needs about 28 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+8+8+8+8 GB, RAM 32-128: new engine, cards 0 1 2, 256K
+10+10+10+10 GB, RAM 16: old engine, the new core needs about 22 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+10+10+10+10 GB, RAM 32-128: new engine, cards 0 1 2, 256K
+12+12+12+12 GB, RAM 16: old engine, the new core needs about 16 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+12+12+12+12 GB, RAM 32-128: new engine, cards 0 1 2, 256K
+16+16+16+16 GB, RAM 16-128: new engine, cards 0 1 2, 1M
+20+20+20+20 GB, RAM 16-128: new engine, cards 0 1, 512K
+24+24+24+24 GB, RAM 16-128: new engine, cards 0 1, 1M
+32+32+32+32 GB, RAM 16-128: new engine, cards 0 1, 1M
+48+48+48+48 GB, RAM 16-128: new engine, cards 0 1, 1M
+96+96+96+96 GB, RAM 16-128: new engine, cards 0 1, 1M
+24+24+12+12 GB, RAM 16-128: new engine, cards 0 1, 1M
+20+10+10+10 GB, RAM 16: old engine, the new core needs about 25 GiB of RAM with these cards (here 16 GiB): it keeps the experts that do not fit on them there
+20+10+10+10 GB, RAM 32-128: new engine, cards 0 1, 1M
+96+48+24+24 GB, RAM 16-128: new engine, cards 0 1, 1M, split 0.70 0.30
+
+[Qwen4-35B-A3B: what the engine does with all cards, Linux]
+8 GB, RAM 16: tp 120K, 4 chats on first use, small, mtp, in RAM 3 GB, on disk 9081, table on disk, kept 0+0 GB
+8 GB, RAM 32: tp 120K, 4 chats on first use, small, mtp, in RAM 16 GB, on disk 3788, table on disk, kept 0+0 GB
+8 GB, RAM 64: tp 120K, 4 chats on first use, small, mtp, in RAM 25 GB, kept 6+1 GB
+8 GB, RAM 128: tp 120K, 4 chats on first use, small, mtp, in RAM 25 GB, kept 48+8 GB
+10 GB, RAM 16: tp 256K, 4 chats, small, mtp, in RAM 3 GB, on disk 9081, table on disk, kept 0+0 GB
+10 GB, RAM 32: tp 256K, 4 chats, small, mtp, in RAM 16 GB, on disk 3788, table on disk, kept 0+0 GB
+10 GB, RAM 64: tp 256K, 4 chats, small, mtp, in RAM 25 GB, kept 6+1 GB
+10 GB, RAM 128: tp 256K, 4 chats, small, mtp, in RAM 25 GB, kept 48+8 GB
+12 GB, RAM 16: tp 256K, 4 chats, small, mtp, in RAM 3 GB, on disk 9081, table on disk, kept 0+0 GB
+12 GB, RAM 32: tp 256K, 4 chats, small, mtp, in RAM 16 GB, on disk 3788, table on disk, kept 0+0 GB
+12 GB, RAM 64: tp 256K, 4 chats, small, mtp, in RAM 25 GB, kept 6+1 GB
+12 GB, RAM 128: tp 256K, 4 chats, small, mtp, in RAM 25 GB, kept 48+8 GB
+16 GB, RAM 16: tp 256K, 4 chats, small, mtp, in RAM 3 GB, on disk 8407, table on disk, kept 0+0 GB
+16 GB, RAM 32: tp 256K, 4 chats, small, mtp, in RAM 16 GB, on disk 3114, table on disk, kept 0+0 GB
+16 GB, RAM 64: tp 256K, 4 chats, small, mtp, in RAM 23 GB, kept 7+1 GB
+16 GB, RAM 128: tp 256K, 4 chats, small, mtp, in RAM 23 GB, kept 48+8 GB
+20 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 6677, table on disk, kept 0+0 GB
+20 GB, RAM 32: tp 256K, 16 chats, in RAM 16 GB, on disk 1384, table on disk, kept 0+0 GB
+20 GB, RAM 64: tp 256K, 16 chats, in RAM 19 GB, kept 11+2 GB
+20 GB, RAM 128: tp 256K, 16 chats, in RAM 19 GB, kept 48+8 GB
+24 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 4947, table on disk, kept 0+0 GB
+24 GB, RAM 32: tp 256K, 16 chats, in RAM 15 GB, table on disk, kept 0+0 GB
+24 GB, RAM 64: tp 256K, 16 chats, in RAM 15 GB, kept 14+2 GB
+24 GB, RAM 128: tp 256K, 16 chats, in RAM 15 GB, kept 48+8 GB
+32 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 1487, table on disk, kept 0+0 GB
+32 GB, RAM 32: tp 256K, 16 chats, in RAM 6 GB, table on disk, kept 0+0 GB
+32 GB, RAM 64: tp 256K, 16 chats, in RAM 6 GB, kept 22+4 GB
+32 GB, RAM 128: tp 256K, 16 chats, in RAM 6 GB, kept 48+8 GB
+48 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+48 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+48 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+48 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+96 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+96 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+96 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+96 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+8+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.50, in RAM 3 GB, on disk 9081, table on disk, kept 0+0 GB
+8+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.50, in RAM 16 GB, on disk 3788, table on disk, kept 0+0 GB
+8+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.50, in RAM 25 GB, kept 6+1 GB
+8+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.50, in RAM 25 GB, kept 48+8 GB
+10+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.50, in RAM 3 GB, on disk 8587, table on disk, kept 0+0 GB
+10+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.50, in RAM 16 GB, on disk 3294, table on disk, kept 0+0 GB
+10+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.50, in RAM 23 GB, kept 7+1 GB
+10+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.50, in RAM 23 GB, kept 48+8 GB
+12+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.50, in RAM 3 GB, on disk 6857, table on disk, kept 0+0 GB
+12+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.50, in RAM 16 GB, on disk 1564, table on disk, kept 0+0 GB
+12+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.50, in RAM 19 GB, kept 10+2 GB
+12+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.50, in RAM 19 GB, kept 48+8 GB
+16+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 3 GB, on disk 3397, table on disk, kept 0+0 GB
+16+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 11 GB, table on disk, kept 0+0 GB
+16+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 11 GB, kept 18+3 GB
+16+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 11 GB, kept 48+8 GB
+20+20 GB, RAM 16-32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 3 GB, table on disk, kept 0+0 GB
+20+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 3 GB, kept 25+4 GB
+20+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 3 GB, kept 48+8 GB
+24+24 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+24+24 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+32 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+32 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+32+32 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+48 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+48 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+48+48 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+96 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+96 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+96+96 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+10+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.65, in RAM 3 GB, on disk 8834, table on disk, kept 0+0 GB
+10+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.65, in RAM 16 GB, on disk 3541, table on disk, kept 0+0 GB
+10+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.65, in RAM 24 GB, kept 6+1 GB
+10+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.65, in RAM 24 GB, kept 48+8 GB
+12+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 3 GB, on disk 7969, table on disk, kept 0+0 GB
+12+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 16 GB, on disk 2676, table on disk, kept 0+0 GB
+12+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 22 GB, kept 8+1 GB
+12+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 22 GB, kept 48+8 GB
+12+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.60, in RAM 3 GB, on disk 7722, table on disk, kept 0+0 GB
+12+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.60, in RAM 16 GB, on disk 2429, table on disk, kept 0+0 GB
+12+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.60, in RAM 21 GB, kept 9+1 GB
+12+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.60, in RAM 21 GB, kept 48+8 GB
+16+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 3 GB, on disk 6239, table on disk, kept 0+0 GB
+16+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 16 GB, on disk 946, table on disk, kept 0+0 GB
+16+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 18 GB, kept 12+2 GB
+16+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 18 GB, kept 48+8 GB
+16+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 3 GB, on disk 5992, table on disk, kept 0+0 GB
+16+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 16 GB, on disk 699, table on disk, kept 0+0 GB
+16+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 17 GB, kept 12+2 GB
+16+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 17 GB, kept 48+8 GB
+16+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.65, in RAM 3 GB, on disk 5127, table on disk, kept 0+0 GB
+16+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.65, in RAM 15 GB, table on disk, kept 0+0 GB
+16+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.65, in RAM 15 GB, kept 14+2 GB
+16+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.65, in RAM 15 GB, kept 48+8 GB
+20+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 3 GB, on disk 4509, table on disk, kept 0+0 GB
+20+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 14 GB, table on disk, kept 0+0 GB
+20+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 14 GB, kept 15+2 GB
+20+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 14 GB, kept 48+8 GB
+20+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 3 GB, on disk 4262, table on disk, kept 0+0 GB
+20+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 13 GB, table on disk, kept 0+0 GB
+20+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 13 GB, kept 16+3 GB
+20+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 13 GB, kept 48+8 GB
+20+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 3 GB, on disk 3397, table on disk, kept 0+0 GB
+20+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 11 GB, table on disk, kept 0+0 GB
+20+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 11 GB, kept 18+3 GB
+20+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 11 GB, kept 48+8 GB
+20+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 3 GB, on disk 1667, table on disk, kept 0+0 GB
+20+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 7 GB, table on disk, kept 0+0 GB
+20+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 7 GB, kept 21+4 GB
+20+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 7 GB, kept 48+8 GB
+24+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 3 GB, on disk 2780, table on disk, kept 0+0 GB
+24+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 9 GB, table on disk, kept 0+0 GB
+24+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 9 GB, kept 19+3 GB
+24+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 9 GB, kept 48+8 GB
+24+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 3 GB, on disk 2532, table on disk, kept 0+0 GB
+24+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 9 GB, table on disk, kept 0+0 GB
+24+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 9 GB, kept 19+3 GB
+24+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 9 GB, kept 48+8 GB
+24+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 3 GB, on disk 1667, table on disk, kept 0+0 GB
+24+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 7 GB, table on disk, kept 0+0 GB
+24+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 7 GB, kept 21+4 GB
+24+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 7 GB, kept 48+8 GB
+24+16 GB, RAM 16-32: tp 256K, 16 chats, split 0.50, in RAM 3 GB, table on disk, kept 0+0 GB
+24+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 3 GB, kept 25+4 GB
+24+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 3 GB, kept 48+8 GB
+24+20 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+20 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+24+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+24+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+8 GB, RAM 16-32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, table on disk, kept 0+0 GB
+32+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, kept 26+4 GB
+32+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, kept 48+8 GB
+32+10 GB, RAM 16-32: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, table on disk, kept 0+0 GB
+32+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, kept 26+4 GB
+32+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, kept 48+8 GB
+32+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+32+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 1+0 GB
+32+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 27+4 GB
+32+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 48+8 GB
+32+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+32+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+20 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+20 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+32+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+24 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+24 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+24 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+32+24 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+48+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, table on disk, kept 1+0 GB
+48+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, kept 27+4 GB
+48+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, kept 48+8 GB
+48+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+48+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 1+0 GB
+48+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 27+4 GB
+48+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 48+8 GB
+48+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+48+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 1+0 GB
+48+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 27+4 GB
+48+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 48+8 GB
+48+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+48+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+20 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+20 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+48+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+24 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+24 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+24 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+48+24 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+32 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+32 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+32 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+48+32 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+96+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, table on disk, kept 1+0 GB
+96+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, kept 27+4 GB
+96+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, kept 48+8 GB
+96+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+96+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 1+0 GB
+96+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 27+4 GB
+96+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 48+8 GB
+96+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+96+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 1+0 GB
+96+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 27+4 GB
+96+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 48+8 GB
+96+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+96+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+20 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+20 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+96+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+24 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+24 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+24 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+96+24 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+32 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+32 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+32 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+96+32 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+48 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+48 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+48 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 27+4 GB
+96+48 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 48+8 GB
+10+20 GB, RAM 16: tp 256K, 16 chats, small, split 0.30, in RAM 3 GB, on disk 4262, table on disk, kept 0+0 GB
+10+20 GB, RAM 32: tp 256K, 16 chats, small, split 0.30, in RAM 13 GB, table on disk, kept 0+0 GB
+10+20 GB, RAM 64: tp 256K, 16 chats, small, split 0.30, in RAM 13 GB, kept 16+3 GB
+10+20 GB, RAM 128: tp 256K, 16 chats, small, split 0.30, in RAM 13 GB, kept 48+8 GB
+8+8+8 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 8767, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 32: tp 256K, 16 chats, in RAM 16 GB, on disk 3474, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 64: tp 256K, 16 chats, in RAM 24 GB, kept 6+1 GB
+8+8+8 GB, RAM 128: tp 256K, 16 chats, in RAM 24 GB, kept 48+8 GB
+10+10+10 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 6172, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 32: tp 256K, 16 chats, in RAM 16 GB, on disk 879, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 64: tp 256K, 16 chats, in RAM 18 GB, kept 12+2 GB
+10+10+10 GB, RAM 128: tp 256K, 16 chats, in RAM 18 GB, kept 48+8 GB
+12+12+12 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 3577, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 32: tp 256K, 16 chats, in RAM 11 GB, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 64: tp 256K, 16 chats, in RAM 11 GB, kept 17+3 GB
+12+12+12 GB, RAM 128: tp 256K, 16 chats, in RAM 11 GB, kept 48+8 GB
+16+16+16 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+16+16+16 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+16+16+16 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+16+16+16 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+20+20+20 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+20+20+20 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+20+20+20 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+20+20+20 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+24+24+24 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+24 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24+24 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+24+24+24 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+32+32+32 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32+32 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+32+32+32 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+32+32+32 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+48+48+48 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48+48 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+48+48+48 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+48+48+48 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+96+96+96 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96+96 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+96+96+96 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+96+96+96 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+20+10+10 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 1848, table on disk, kept 0+0 GB
+20+10+10 GB, RAM 32: tp 256K, 16 chats, in RAM 7 GB, table on disk, kept 0+0 GB
+20+10+10 GB, RAM 64: tp 256K, 16 chats, in RAM 7 GB, kept 21+3 GB
+20+10+10 GB, RAM 128: tp 256K, 16 chats, in RAM 7 GB, kept 48+8 GB
+24+24+12 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+12 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24+12 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+24+24+12 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+24+12+12 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+12+12 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+24+12+12 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+24+12+12 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+24+16+8 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+16+8 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+24+16+8 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+24+16+8 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+32+24+10 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+32+24+10 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+32+24+10 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+32+24+10 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+96+24+24 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+96+24+24 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+96+24+24 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+96+24+24 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+8+8+8+8 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 7217, table on disk, kept 0+0 GB
+8+8+8+8 GB, RAM 32: tp 256K, 16 chats, in RAM 16 GB, on disk 1924, table on disk, kept 0+0 GB
+8+8+8+8 GB, RAM 64: tp 256K, 16 chats, in RAM 20 GB, kept 10+2 GB
+8+8+8+8 GB, RAM 128: tp 256K, 16 chats, in RAM 20 GB, kept 48+8 GB
+10+10+10+10 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 3758, table on disk, kept 0+0 GB
+10+10+10+10 GB, RAM 32: tp 256K, 16 chats, in RAM 12 GB, table on disk, kept 0+0 GB
+10+10+10+10 GB, RAM 64: tp 256K, 16 chats, in RAM 12 GB, kept 17+3 GB
+10+10+10+10 GB, RAM 128: tp 256K, 16 chats, in RAM 12 GB, kept 48+8 GB
+12+12+12+12 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 298, table on disk, kept 0+0 GB
+12+12+12+12 GB, RAM 32: tp 256K, 16 chats, in RAM 4 GB, table on disk, kept 0+0 GB
+12+12+12+12 GB, RAM 64: tp 256K, 16 chats, in RAM 4 GB, kept 24+4 GB
+12+12+12+12 GB, RAM 128: tp 256K, 16 chats, in RAM 4 GB, kept 48+8 GB
+16+16+16+16 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+16+16+16+16 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+16+16+16+16 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+16+16+16+16 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+20+20+20+20 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+20+20+20+20 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+20+20+20+20 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+20+20+20+20 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+24+24+24+24 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+24+24 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24+24+24 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+24+24+24+24 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+32+32+32+32 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32+32+32 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+32+32+32+32 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+32+32+32+32 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+48+48+48+48 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48+48+48 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+48+48+48+48 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+48+48+48+48 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+96+96+96+96 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96+96+96 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+96+96+96+96 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+96+96+96+96 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+24+24+12+12 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+12+12 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24+12+12 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+24+24+12+12 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+20+10+10+10 GB, RAM 16-32: tp 256K, 16 chats, in RAM 1 GB, table on disk, kept 0+0 GB
+20+10+10+10 GB, RAM 64: tp 256K, 16 chats, in RAM 1 GB, kept 26+4 GB
+20+10+10+10 GB, RAM 128: tp 256K, 16 chats, in RAM 1 GB, kept 48+8 GB
+96+48+24+24 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+96+48+24+24 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 1+0 GB
+96+48+24+24 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 27+4 GB
+96+48+24+24 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 48+8 GB
+
+[Mistral 5 Nano, 128K, one chat, Linux]
+8 GB, RAM 16-128: no: it needs two cards
+10 GB, RAM 16-128: no: it needs two cards
+12 GB, RAM 16-128: no: it needs two cards
+16 GB, RAM 16-128: no: it needs two cards
+20 GB, RAM 16-128: no: it needs two cards
+24 GB, RAM 16-128: no: it needs two cards
+32 GB, RAM 16-128: no: it needs two cards
+48 GB, RAM 16-128: no: it needs two cards
+96 GB, RAM 16-128: no: it needs two cards
+8+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 51
+8+8 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 51
+8+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 44 GB
+10+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 47
+10+10 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 47
+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 40 GB
+12+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 43
+12+12 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 43
+12+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 35 GB
+16+16 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 35
+16+16 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 35
+16+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+20+20 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 27
+20+20 GB, RAM 32: no: not enough host RAM: 23 GB are free and 25 GB are needed for the experts that do not fit on the cards
+20+20 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+24+24 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 19
+24+24 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+32+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+48 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+96 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+10+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 49
+10+8 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 49
+10+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 42 GB
+12+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 47
+12+8 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 47
+12+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 40 GB
+12+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 45
+12+10 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 45
+12+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 37 GB
+16+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 43
+16+8 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 43
+16+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 35 GB
+16+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 41
+16+10 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 41
+16+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 33 GB
+16+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 39
+16+12 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 39
+16+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 31 GB
+20+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 39
+20+8 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 39
+20+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 31 GB
+20+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 37
+20+10 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 37
+20+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 29 GB
+20+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 35
+20+12 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 35
+20+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+20+16 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 31
+20+16 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 31
+20+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 23 GB
+24+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 35
+24+8 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 35
+24+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+24+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 33
+24+10 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 33
+24+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 25 GB
+24+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 31
+24+12 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 31
+24+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 23 GB
+24+16 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 27
+24+16 GB, RAM 32: no: not enough host RAM: 23 GB are free and 25 GB are needed for the experts that do not fit on the cards
+24+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+24+20 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 23
+24+20 GB, RAM 32-128: cards 0 1, 128K, in RAM 15 GB
+32+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 27
+32+8 GB, RAM 32: no: not enough host RAM: 23 GB are free and 25 GB are needed for the experts that do not fit on the cards
+32+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+32+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 25
+32+10 GB, RAM 32-128: cards 0 1, 128K, in RAM 17 GB
+32+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 23
+32+12 GB, RAM 32-128: cards 0 1, 128K, in RAM 15 GB
+32+16 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 19
+32+16 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+32+20 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 15
+32+20 GB, RAM 32-128: cards 0 1, 128K, in RAM 6 GB
+32+24 GB, RAM 16: no: not enough host RAM: 6 GB are free and 8 GB are needed for the experts that do not fit on the cards
+32+24 GB, RAM 32-128: cards 0 1, 128K, in RAM 2 GB
+48+8 GB, RAM 16: no: not enough host RAM: 6 GB are free and 8 GB are needed for the experts that do not fit on the cards
+48+8 GB, RAM 32-128: cards 0 1, 128K, in RAM 2 GB
+48+10 GB, RAM 16: no: not enough host RAM: 6 GB are free and 6 GB are needed for the experts that do not fit on the cards
+48+10 GB, RAM 32-128: cards 0 1, 128K, in RAM 0 GB
+48+12 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+16 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+20 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+24 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+8 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+10 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+12 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+16 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+20 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+24 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+48 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+10+20 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 37
+10+20 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 37
+10+20 GB, RAM 64-128: cards 1 0, 128K, in RAM 29 GB
+8+8+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 51
+8+8+8 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 51
+8+8+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 44 GB
+10+10+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 47
+10+10+10 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 47
+10+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 40 GB
+12+12+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 43
+12+12+12 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 43
+12+12+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 35 GB
+16+16+16 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 35
+16+16+16 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 35
+16+16+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+20+20+20 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 27
+20+20+20 GB, RAM 32: no: not enough host RAM: 23 GB are free and 25 GB are needed for the experts that do not fit on the cards
+20+20+20 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+24+24+24 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 19
+24+24+24 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+32+32+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+48+48 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+96+96 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+20+10+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 37
+20+10+10 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 37
+20+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 29 GB
+24+24+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 19
+24+24+12 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+24+12+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 31
+24+12+12 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 31
+24+12+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 23 GB
+24+16+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 27
+24+16+8 GB, RAM 32: no: not enough host RAM: 23 GB are free and 25 GB are needed for the experts that do not fit on the cards
+24+16+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+32+24+10 GB, RAM 16: no: not enough host RAM: 6 GB are free and 8 GB are needed for the experts that do not fit on the cards
+32+24+10 GB, RAM 32-128: cards 0 1, 128K, in RAM 2 GB
+96+24+24 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+8+8+8+8 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 51
+8+8+8+8 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 51
+8+8+8+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 44 GB
+10+10+10+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 47
+10+10+10+10 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 47
+10+10+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 40 GB
+12+12+12+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 43
+12+12+12+12 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 43
+12+12+12+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 35 GB
+16+16+16+16 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 35
+16+16+16+16 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 35
+16+16+16+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+20+20+20+20 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 27
+20+20+20+20 GB, RAM 32: no: not enough host RAM: 23 GB are free and 25 GB are needed for the experts that do not fit on the cards
+20+20+20+20 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+24+24+24+24 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 19
+24+24+24+24 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+32+32+32+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+48+48+48 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+96+96+96 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+24+24+12+12 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 19
+24+24+12+12 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+20+10+10+10 GB, RAM 16: no: 13 GiB of host memory are free, the fast engine needs 37
+20+10+10+10 GB, RAM 32: no: 29 GiB of host memory are free, the fast engine needs 37
+20+10+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 29 GB
+96+48+24+24 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+
+[Muse Glimmer 1.5, 8 chats of 200K in a pool of 800,000 tokens, Linux]
+8 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 7.9 GB
+10 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 10.0 GB
+12 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 12.1 GB
+16 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 16.3 GB
+20 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 20.4 GB
+24 GB, RAM 16-128: no: it needs two cards: this one has the room (21.9 GB of 24.6 GB), but the way for one card is not written yet
+32 GB, RAM 16-128: no: it needs two cards: this one has the room (21.9 GB of 32.9 GB), but the way for one card is not written yet
+48 GB, RAM 16-128: no: it needs two cards: this one has the room (21.9 GB of 49.6 GB), but the way for one card is not written yet
+96 GB, RAM 16-128: no: it needs two cards: this one has the room (21.9 GB of 99.6 GB), but the way for one card is not written yet
+8+8 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 7.9 GB can be used and 0.5 GB of them stay free
+10+10 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 10.0 GB can be used and 0.5 GB of them stay free
+12+12 GB, RAM 16-128: cards 0 1, MLPs 39.7 %, K/V heads on the second 1, 8 chats in 781K, free 0.6 1.9 GB
+16+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 7.1 GB
+20+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 11.3 GB
+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+32+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 23.8 GB
+48+48 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 40.5 GB
+96+96 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 90.5 GB
+10+8 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 10.0 GB can be used and 0.5 GB of them stay free
+12+8 GB, RAM 16-128: no: card 2: weights and buffers take 7.5 GB, 7.9 GB can be used and 0.5 GB of them stay free
+12+10 GB, RAM 16-128: no: card 1 has room for 332160 tokens of all chats together, 800000 are asked for
+16+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 0.6 1.9 GB
+16+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 0.9 GB
+16+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 3.0 GB
+20+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 4.7 1.9 GB
+20+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 0.9 GB
+20+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 3.0 GB
+20+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 7.1 GB
+24+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 8.9 1.9 GB
+24+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 0.9 GB
+24+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 3.0 GB
+24+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 7.1 GB
+24+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 11.3 GB
+32+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 17.2 1.9 GB
+32+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 0.9 GB
+32+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 3.0 GB
+32+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 7.1 GB
+32+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 11.3 GB
+32+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 15.5 GB
+48+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 33.9 1.9 GB
+48+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 0.9 GB
+48+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 3.0 GB
+48+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 7.1 GB
+48+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 11.3 GB
+48+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 15.5 GB
+48+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 23.8 GB
+96+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 83.9 1.9 GB
+96+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 0.9 GB
+96+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 3.0 GB
+96+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 7.1 GB
+96+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 11.3 GB
+96+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 15.5 GB
+96+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 23.8 GB
+96+48 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 40.5 GB
+10+20 GB, RAM 16-128: cards 1 0, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 0.9 GB
+8+8+8 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 7.9 GB can be used and 0.5 GB of them stay free
+10+10+10 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 10.0 GB can be used and 0.5 GB of them stay free
+12+12+12 GB, RAM 16-128: cards 0 1, MLPs 39.7 %, K/V heads on the second 1, 8 chats in 781K, free 0.6 1.9 GB
+16+16+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 7.1 GB
+20+20+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 11.3 GB
+24+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+32+32+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 23.8 GB
+48+48+48 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 40.5 GB
+96+96+96 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 90.5 GB
+20+10+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 0.9 GB
+24+24+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+24+12+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 3.0 GB
+24+16+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 7.1 GB
+32+24+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 15.5 GB
+96+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 15.5 GB
+8+8+8+8 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 7.9 GB can be used and 0.5 GB of them stay free
+10+10+10+10 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 10.0 GB can be used and 0.5 GB of them stay free
+12+12+12+12 GB, RAM 16-128: cards 0 1, MLPs 39.7 %, K/V heads on the second 1, 8 chats in 781K, free 0.6 1.9 GB
+16+16+16+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 7.1 GB
+20+20+20+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 11.3 GB
+24+24+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+32+32+32+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 23.8 GB
+48+48+48+48 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 40.5 GB
+96+96+96+96 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 90.5 GB
+24+24+12+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+20+10+10+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 0.9 GB
+96+48+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 40.5 GB
+
+[Qwen4-35B-A3B: what setup installs, Windows]
+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+8+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+96 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+8+8+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+16+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+20+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+32+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+48+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+96+96 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+16+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+24+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+8+8+8+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+10+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+12+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+16+16+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+20+20+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+32+32+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+48+48+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+96+96+96 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+10+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+48+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+
+[Qwen4-35B-A3B: what the engine does with all cards, Windows]
+8 GB, RAM 16: tp 72K, 4 chats, small, mtp, in RAM 3 GB, on disk 9081, table on disk, kept 0+0 GB
+8 GB, RAM 32: tp 72K, 4 chats, small, mtp, in RAM 13 GB, on disk 4946, table on disk, kept 0+0 GB
+8 GB, RAM 64: tp 72K, 4 chats, small, mtp, in RAM 25 GB, table on disk, kept 3+0 GB
+8 GB, RAM 128: tp 72K, 4 chats, small, mtp, in RAM 25 GB, kept 19+3 GB
+10 GB, RAM 16: tp 224K, 4 chats, small, mtp, in RAM 3 GB, on disk 9081, table on disk, kept 0+0 GB
+10 GB, RAM 32: tp 224K, 4 chats, small, mtp, in RAM 13 GB, on disk 4946, table on disk, kept 0+0 GB
+10 GB, RAM 64: tp 224K, 4 chats, small, mtp, in RAM 25 GB, table on disk, kept 3+0 GB
+10 GB, RAM 128: tp 224K, 4 chats, small, mtp, in RAM 25 GB, kept 19+3 GB
+12 GB, RAM 16: tp 256K, 4 chats, small, mtp, in RAM 3 GB, on disk 9081, table on disk, kept 0+0 GB
+12 GB, RAM 32: tp 256K, 4 chats, small, mtp, in RAM 13 GB, on disk 4946, table on disk, kept 0+0 GB
+12 GB, RAM 64: tp 256K, 4 chats, small, mtp, in RAM 25 GB, table on disk, kept 3+0 GB
+12 GB, RAM 128: tp 256K, 4 chats, small, mtp, in RAM 25 GB, kept 19+3 GB
+16 GB, RAM 16: tp 256K, 4 chats, small, mtp, in RAM 3 GB, on disk 8407, table on disk, kept 0+0 GB
+16 GB, RAM 32: tp 256K, 4 chats, small, mtp, in RAM 13 GB, on disk 4272, table on disk, kept 0+0 GB
+16 GB, RAM 64: tp 256K, 4 chats, small, mtp, in RAM 23 GB, table on disk, kept 4+1 GB
+16 GB, RAM 128: tp 256K, 4 chats, small, mtp, in RAM 23 GB, kept 20+3 GB
+20 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 6677, table on disk, kept 0+0 GB
+20 GB, RAM 32: tp 256K, 16 chats, in RAM 13 GB, on disk 2542, table on disk, kept 0+0 GB
+20 GB, RAM 64: tp 256K, 16 chats, in RAM 19 GB, table on disk, kept 8+1 GB
+20 GB, RAM 128: tp 256K, 16 chats, in RAM 19 GB, kept 24+4 GB
+24 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 4947, table on disk, kept 0+0 GB
+24 GB, RAM 32: tp 256K, 16 chats, in RAM 13 GB, on disk 812, table on disk, kept 0+0 GB
+24 GB, RAM 64: tp 256K, 16 chats, in RAM 15 GB, kept 1+0 GB
+24 GB, RAM 128: tp 256K, 16 chats, in RAM 15 GB, kept 28+4 GB
+32 GB, RAM 16: tp 256K, 16 chats, in RAM 3 GB, on disk 1487, table on disk, kept 0+0 GB
+32 GB, RAM 32: tp 256K, 16 chats, in RAM 6 GB, table on disk, kept 1+0 GB
+32 GB, RAM 64: tp 256K, 16 chats, in RAM 6 GB, kept 9+1 GB
+32 GB, RAM 128: tp 256K, 16 chats, in RAM 6 GB, kept 35+6 GB
+48 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+48 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 4+1 GB
+48 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 14+2 GB
+48 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 40+7 GB
+96 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+96 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 4+1 GB
+96 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, kept 14+2 GB
+96 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 40+7 GB
+8+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.50, in RAM 1 GB, on disk 9664, table on disk, kept 0+0 GB
+8+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.50, in RAM 5 GB, on disk 8091, table on disk, kept 0+0 GB
+8+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.50, in RAM 13 GB, on disk 4946, table on disk, kept 0+0 GB
+8+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.50, in RAM 25 GB, table on disk, kept 3+0 GB
+10+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.50, in RAM 1 GB, on disk 9170, table on disk, kept 0+0 GB
+10+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.50, in RAM 5 GB, on disk 7597, table on disk, kept 0+0 GB
+10+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.50, in RAM 13 GB, on disk 4452, table on disk, kept 0+0 GB
+10+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.50, in RAM 23 GB, table on disk, kept 4+1 GB
+12+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.50, in RAM 1 GB, on disk 7440, table on disk, kept 0+0 GB
+12+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.50, in RAM 5 GB, on disk 5867, table on disk, kept 0+0 GB
+12+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.50, in RAM 13 GB, on disk 2722, table on disk, kept 0+0 GB
+12+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.50, in RAM 19 GB, table on disk, kept 7+1 GB
+16+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 1 GB, on disk 3980, table on disk, kept 0+0 GB
+16+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 5 GB, on disk 2407, table on disk, kept 0+0 GB
+16+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 11 GB, table on disk, kept 2+0 GB
+16+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 11 GB, kept 5+1 GB
+20+20 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 1 GB, on disk 521, table on disk, kept 0+0 GB
+20+20 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 3 GB, table on disk, kept 2+0 GB
+20+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 3 GB, table on disk, kept 9+1 GB
+20+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 3 GB, kept 12+2 GB
+24+24 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+24+24 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+24+24 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+32+32 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+32 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+32+32 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+48+48 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+48 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+48+48 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+96+96 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+96 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+96+96 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+10+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.65, in RAM 1 GB, on disk 9417, table on disk, kept 0+0 GB
+10+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.65, in RAM 5 GB, on disk 7844, table on disk, kept 0+0 GB
+10+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.65, in RAM 13 GB, on disk 4699, table on disk, kept 0+0 GB
+10+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.65, in RAM 24 GB, table on disk, kept 3+0 GB
+12+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, on disk 8552, table on disk, kept 0+0 GB
+12+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 5 GB, on disk 6979, table on disk, kept 0+0 GB
+12+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 13 GB, on disk 3834, table on disk, kept 0+0 GB
+12+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 22 GB, table on disk, kept 5+1 GB
+12+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.60, in RAM 1 GB, on disk 8305, table on disk, kept 0+0 GB
+12+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.60, in RAM 5 GB, on disk 6732, table on disk, kept 0+0 GB
+12+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.60, in RAM 13 GB, on disk 3587, table on disk, kept 0+0 GB
+12+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.60, in RAM 21 GB, table on disk, kept 6+1 GB
+16+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, on disk 6822, table on disk, kept 0+0 GB
+16+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 5 GB, on disk 5249, table on disk, kept 0+0 GB
+16+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 13 GB, on disk 2104, table on disk, kept 0+0 GB
+16+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 18 GB, table on disk, kept 9+1 GB
+16+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, on disk 6575, table on disk, kept 0+0 GB
+16+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 5 GB, on disk 5002, table on disk, kept 0+0 GB
+16+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 13 GB, on disk 1857, table on disk, kept 0+0 GB
+16+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 17 GB, table on disk, kept 9+2 GB
+16+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.65, in RAM 1 GB, on disk 5710, table on disk, kept 0+0 GB
+16+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.65, in RAM 5 GB, on disk 4137, table on disk, kept 0+0 GB
+16+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.65, in RAM 13 GB, on disk 992, table on disk, kept 0+0 GB
+16+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.65, in RAM 15 GB, kept 1+0 GB
+20+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, on disk 5092, table on disk, kept 0+0 GB
+20+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 5 GB, on disk 3519, table on disk, kept 0+0 GB
+20+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 13 GB, on disk 374, table on disk, kept 0+0 GB
+20+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 14 GB, kept 2+0 GB
+20+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, on disk 4845, table on disk, kept 0+0 GB
+20+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 5 GB, on disk 3272, table on disk, kept 0+0 GB
+20+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 13 GB, on disk 127, table on disk, kept 0+0 GB
+20+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 13 GB, kept 3+0 GB
+20+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, on disk 3980, table on disk, kept 0+0 GB
+20+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 5 GB, on disk 2407, table on disk, kept 0+0 GB
+20+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 11 GB, table on disk, kept 2+0 GB
+20+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 11 GB, kept 5+1 GB
+20+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 1 GB, on disk 2250, table on disk, kept 0+0 GB
+20+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 5 GB, on disk 677, table on disk, kept 0+0 GB
+20+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 7 GB, table on disk, kept 5+1 GB
+20+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 7 GB, kept 8+1 GB
+24+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, on disk 3363, table on disk, kept 0+0 GB
+24+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 5 GB, on disk 1790, table on disk, kept 0+0 GB
+24+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 9 GB, table on disk, kept 3+0 GB
+24+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 9 GB, kept 6+1 GB
+24+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, on disk 3115, table on disk, kept 0+0 GB
+24+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 5 GB, on disk 1542, table on disk, kept 0+0 GB
+24+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 9 GB, table on disk, kept 3+0 GB
+24+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 9 GB, kept 6+1 GB
+24+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, on disk 2250, table on disk, kept 0+0 GB
+24+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 5 GB, on disk 677, table on disk, kept 0+0 GB
+24+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 7 GB, table on disk, kept 5+1 GB
+24+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 7 GB, kept 8+1 GB
+24+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 1 GB, on disk 521, table on disk, kept 0+0 GB
+24+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 3 GB, table on disk, kept 2+0 GB
+24+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 3 GB, table on disk, kept 9+1 GB
+24+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 3 GB, kept 12+2 GB
+24+20 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+20 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+24+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+24+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+32+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, table on disk, kept 0+0 GB
+32+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, table on disk, kept 3+0 GB
+32+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, kept 0+0 GB
+32+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 1 GB, kept 13+2 GB
+32+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, table on disk, kept 0+0 GB
+32+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, table on disk, kept 4+1 GB
+32+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, kept 1+0 GB
+32+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 1 GB, kept 14+2 GB
+32+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+32+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 4+1 GB
+32+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 1+0 GB
+32+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 14+2 GB
+32+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+32+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+32+20 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+20 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+32+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+32+24 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+24 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+24 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+32+24 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+48+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+48+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, table on disk, kept 4+1 GB
+48+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, kept 1+0 GB
+48+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, kept 14+2 GB
+48+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+48+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 4+1 GB
+48+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 1+0 GB
+48+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 14+2 GB
+48+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+48+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 4+1 GB
+48+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 1+0 GB
+48+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 14+2 GB
+48+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+48+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+48+20 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+20 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+48+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+48+24 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+24 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+24 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+48+24 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+48+32 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+32 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+32 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+48+32 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+96+8 GB, RAM 16: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+96+8 GB, RAM 32: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, table on disk, kept 4+1 GB
+96+8 GB, RAM 64: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, kept 1+0 GB
+96+8 GB, RAM 128: tp 256K, 4 chats, small, mtp, split 0.70, in RAM 0 GB, kept 14+2 GB
+96+10 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+96+10 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 4+1 GB
+96+10 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 1+0 GB
+96+10 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 14+2 GB
+96+12 GB, RAM 16: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 0+0 GB
+96+12 GB, RAM 32: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, table on disk, kept 4+1 GB
+96+12 GB, RAM 64: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 1+0 GB
+96+12 GB, RAM 128: tp 256K, 16 chats, small, split 0.70, in RAM 0 GB, kept 14+2 GB
+96+16 GB, RAM 16: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+16 GB, RAM 32: tp 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+16 GB, RAM 64: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+96+16 GB, RAM 128: tp 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+96+20 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+20 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+20 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+96+20 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+96+24 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+24 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+24 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+96+24 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+96+32 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+32 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+32 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+96+32 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+96+48 GB, RAM 16: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+48 GB, RAM 32: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+48 GB, RAM 64: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 1+0 GB
+96+48 GB, RAM 128: tp + prompt workers 256K, 16 chats, split 0.50, in RAM 0 GB, kept 14+2 GB
+10+20 GB, RAM 16: tp 256K, 16 chats, small, split 0.30, in RAM 1 GB, on disk 4845, table on disk, kept 0+0 GB
+10+20 GB, RAM 32: tp 256K, 16 chats, small, split 0.30, in RAM 5 GB, on disk 3272, table on disk, kept 0+0 GB
+10+20 GB, RAM 64: tp 256K, 16 chats, small, split 0.30, in RAM 13 GB, on disk 127, table on disk, kept 0+0 GB
+10+20 GB, RAM 128: tp 256K, 16 chats, small, split 0.30, in RAM 13 GB, kept 3+0 GB
+8+8+8 GB, RAM 16: tp 256K, 16 chats, in RAM 1 GB, on disk 9414, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 32: tp 256K, 16 chats, in RAM 3 GB, on disk 8826, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 64: tp 256K, 16 chats, in RAM 8 GB, on disk 6729, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 128: tp 256K, 16 chats, in RAM 18 GB, on disk 2534, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 16: tp 256K, 16 chats, in RAM 1 GB, on disk 6819, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 32: tp 256K, 16 chats, in RAM 3 GB, on disk 6231, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 64: tp 256K, 16 chats, in RAM 8 GB, on disk 4134, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 128: tp 256K, 16 chats, in RAM 18 GB, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 16: tp 256K, 16 chats, in RAM 1 GB, on disk 4224, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 32: tp 256K, 16 chats, in RAM 3 GB, on disk 3636, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 64: tp 256K, 16 chats, in RAM 8 GB, on disk 1539, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 128: tp 256K, 16 chats, in RAM 11 GB, table on disk, kept 5+1 GB
+16+16+16 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+16+16+16 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+16+16+16 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+16+16+16 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+20+20+20 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+20+20+20 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+20+20+20 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+20+20+20 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+24+24+24 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+24 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+24+24+24 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+24+24+24 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+32+32+32 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32+32 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+32+32+32 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+32+32+32 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+48+48+48 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48+48 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+48+48+48 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+48+48+48 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+96+96+96 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96+96 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+96+96+96 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+96+96+96 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+20+10+10 GB, RAM 16: tp 256K, 16 chats, in RAM 1 GB, on disk 2495, table on disk, kept 0+0 GB
+20+10+10 GB, RAM 32: tp 256K, 16 chats, in RAM 3 GB, on disk 1907, table on disk, kept 0+0 GB
+20+10+10 GB, RAM 64: tp 256K, 16 chats, in RAM 7 GB, table on disk, kept 0+0 GB
+20+10+10 GB, RAM 128: tp 256K, 16 chats, in RAM 7 GB, table on disk, kept 9+2 GB
+24+24+12 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+12 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+24+24+12 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+24+24+12 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+24+12+12 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+12+12 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+24+12+12 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+24+12+12 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+24+16+8 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+24+16+8 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+24+16+8 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+24+16+8 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+32+24+10 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+32+24+10 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+32+24+10 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+32+24+10 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+96+24+24 GB, RAM 16: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 0+0 GB
+96+24+24 GB, RAM 32: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 2+0 GB
+96+24+24 GB, RAM 64: tp 256K, 16 chats, in RAM 0 GB, table on disk, kept 7+1 GB
+96+24+24 GB, RAM 128: tp 256K, 16 chats, in RAM 0 GB, kept 5+1 GB
+8+8+8+8 GB, RAM 16-128: pp 11 10 11 8
+10+10+10+10 GB, RAM 16-128: pp 11 10 11 8
+12+12+12+12 GB, RAM 16-128: pp 11 10 11 8
+16+16+16+16 GB, RAM 16-128: pp 11 10 11 8
+20+20+20+20 GB, RAM 16-128: pp 11 10 11 8
+24+24+24+24 GB, RAM 16-128: pp 11 10 11 8
+32+32+32+32 GB, RAM 16-128: pp 11 10 11 8
+48+48+48+48 GB, RAM 16-128: pp 11 10 11 8
+96+96+96+96 GB, RAM 16-128: pp 11 10 11 8
+24+24+12+12 GB, RAM 16-128: pp 11 10 11 8
+20+10+10+10 GB, RAM 16-128: pp 11 10 11 8
+96+48+24+24 GB, RAM 16-128: pp 11 10 11 8
+
+[Mistral 5 Nano, 128K, one chat, Windows]
+8 GB, RAM 16-128: no: it needs two cards
+10 GB, RAM 16-128: no: it needs two cards
+12 GB, RAM 16-128: no: it needs two cards
+16 GB, RAM 16-128: no: it needs two cards
+20 GB, RAM 16-128: no: it needs two cards
+24 GB, RAM 16-128: no: it needs two cards
+32 GB, RAM 16-128: no: it needs two cards
+48 GB, RAM 16-128: no: it needs two cards
+96 GB, RAM 16-128: no: it needs two cards
+8+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 51
+8+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 51
+8+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 44 GB
+10+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 47
+10+10 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 47
+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 40 GB
+12+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 43
+12+12 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 43
+12+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 35 GB
+16+16 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 35
+16+16 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 35
+16+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+20+20 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 27
+20+20 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 27
+20+20 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+24+24 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 19
+24+24 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+32+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+48 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+96 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+10+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 49
+10+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 49
+10+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 42 GB
+12+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 47
+12+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 47
+12+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 40 GB
+12+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 45
+12+10 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 45
+12+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 37 GB
+16+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 43
+16+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 43
+16+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 35 GB
+16+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 41
+16+10 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 41
+16+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 33 GB
+16+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 39
+16+12 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 39
+16+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 31 GB
+20+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 39
+20+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 39
+20+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 31 GB
+20+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 37
+20+10 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 37
+20+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 29 GB
+20+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 35
+20+12 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 35
+20+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+20+16 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 31
+20+16 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 31
+20+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 23 GB
+24+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 35
+24+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 35
+24+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+24+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 33
+24+10 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 33
+24+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 25 GB
+24+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 31
+24+12 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 31
+24+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 23 GB
+24+16 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 27
+24+16 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 27
+24+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+24+20 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 23
+24+20 GB, RAM 32-128: cards 0 1, 128K, in RAM 15 GB
+32+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 27
+32+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 27
+32+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+32+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 25
+32+10 GB, RAM 32-128: cards 0 1, 128K, in RAM 17 GB
+32+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 23
+32+12 GB, RAM 32-128: cards 0 1, 128K, in RAM 15 GB
+32+16 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 19
+32+16 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+32+20 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 15
+32+20 GB, RAM 32-128: cards 0 1, 128K, in RAM 6 GB
+32+24 GB, RAM 16: no: not enough host RAM: 8 GB are free and 8 GB are needed for the experts that do not fit on the cards
+32+24 GB, RAM 32-128: cards 0 1, 128K, in RAM 2 GB
+48+8 GB, RAM 16: no: not enough host RAM: 8 GB are free and 8 GB are needed for the experts that do not fit on the cards
+48+8 GB, RAM 32-128: cards 0 1, 128K, in RAM 2 GB
+48+10 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+12 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+16 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+20 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+24 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+8 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+10 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+12 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+16 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+20 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+24 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+48 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+10+20 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 37
+10+20 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 37
+10+20 GB, RAM 64-128: cards 1 0, 128K, in RAM 29 GB
+8+8+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 51
+8+8+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 51
+8+8+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 44 GB
+10+10+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 47
+10+10+10 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 47
+10+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 40 GB
+12+12+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 43
+12+12+12 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 43
+12+12+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 35 GB
+16+16+16 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 35
+16+16+16 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 35
+16+16+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+20+20+20 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 27
+20+20+20 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 27
+20+20+20 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+24+24+24 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 19
+24+24+24 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+32+32+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+48+48 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+96+96 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+20+10+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 37
+20+10+10 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 37
+20+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 29 GB
+24+24+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 19
+24+24+12 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+24+12+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 31
+24+12+12 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 31
+24+12+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 23 GB
+24+16+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 27
+24+16+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 27
+24+16+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+32+24+10 GB, RAM 16: no: not enough host RAM: 8 GB are free and 8 GB are needed for the experts that do not fit on the cards
+32+24+10 GB, RAM 32-128: cards 0 1, 128K, in RAM 2 GB
+96+24+24 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+8+8+8+8 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 51
+8+8+8+8 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 51
+8+8+8+8 GB, RAM 64-128: cards 0 1, 128K, in RAM 44 GB
+10+10+10+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 47
+10+10+10+10 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 47
+10+10+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 40 GB
+12+12+12+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 43
+12+12+12+12 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 43
+12+12+12+12 GB, RAM 64-128: cards 0 1, 128K, in RAM 35 GB
+16+16+16+16 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 35
+16+16+16+16 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 35
+16+16+16+16 GB, RAM 64-128: cards 0 1, 128K, in RAM 27 GB
+20+20+20+20 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 27
+20+20+20+20 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 27
+20+20+20+20 GB, RAM 64-128: cards 0 1, 128K, in RAM 19 GB
+24+24+24+24 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 19
+24+24+24+24 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+32+32+32+32 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+48+48+48+48 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+96+96+96+96 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+24+24+12+12 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 19
+24+24+12+12 GB, RAM 32-128: cards 0 1, 128K, in RAM 10 GB
+20+10+10+10 GB, RAM 16: no: 11 GiB of host memory are free, the fast engine needs 37
+20+10+10+10 GB, RAM 32: no: 27 GiB of host memory are free, the fast engine needs 37
+20+10+10+10 GB, RAM 64-128: cards 0 1, 128K, in RAM 29 GB
+96+48+24+24 GB, RAM 16-128: cards 0 1, 128K, in RAM 0 GB
+
+[Muse Glimmer 1.5, 8 chats of 200K in a pool of 800,000 tokens, Windows]
+8 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 7.9 GB
+10 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 10.0 GB
+12 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 12.1 GB
+16 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 16.3 GB
+20 GB, RAM 16-128: no: it needs two cards: one would need 21.9 GB, this one has 20.4 GB
+24 GB, RAM 16-128: no: it needs two cards: this one has the room (21.9 GB of 24.6 GB), but the way for one card is not written yet
+32 GB, RAM 16-128: no: it needs two cards: this one has the room (21.9 GB of 32.9 GB), but the way for one card is not written yet
+48 GB, RAM 16-128: no: it needs two cards: this one has the room (21.9 GB of 49.6 GB), but the way for one card is not written yet
+96 GB, RAM 16-128: no: it needs two cards: this one has the room (21.9 GB of 99.6 GB), but the way for one card is not written yet
+8+8 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 7.9 GB can be used and 0.5 GB of them stay free
+10+10 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 10.0 GB can be used and 0.5 GB of them stay free
+12+12 GB, RAM 16-128: cards 0 1, MLPs 39.7 %, K/V heads on the second 1, 8 chats in 781K, free 0.6 1.9 GB
+16+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 7.1 GB
+20+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 11.3 GB
+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+32+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 23.8 GB
+48+48 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 40.5 GB
+96+96 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 90.5 GB
+10+8 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 10.0 GB can be used and 0.5 GB of them stay free
+12+8 GB, RAM 16-128: no: card 2: weights and buffers take 7.5 GB, 7.9 GB can be used and 0.5 GB of them stay free
+12+10 GB, RAM 16-128: no: card 1 has room for 332160 tokens of all chats together, 800000 are asked for
+16+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 0.6 1.9 GB
+16+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 0.9 GB
+16+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 3.0 GB
+20+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 4.7 1.9 GB
+20+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 0.9 GB
+20+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 3.0 GB
+20+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 7.1 GB
+24+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 8.9 1.9 GB
+24+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 0.9 GB
+24+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 3.0 GB
+24+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 7.1 GB
+24+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 11.3 GB
+32+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 17.2 1.9 GB
+32+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 0.9 GB
+32+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 3.0 GB
+32+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 7.1 GB
+32+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 11.3 GB
+32+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 15.5 GB
+48+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 33.9 1.9 GB
+48+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 0.9 GB
+48+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 3.0 GB
+48+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 7.1 GB
+48+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 11.3 GB
+48+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 15.5 GB
+48+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 23.8 GB
+96+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 0, 8 chats in 781K, free 83.9 1.9 GB
+96+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 0.9 GB
+96+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 3.0 GB
+96+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 7.1 GB
+96+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 11.3 GB
+96+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 15.5 GB
+96+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 23.8 GB
+96+48 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 40.5 GB
+10+20 GB, RAM 16-128: cards 1 0, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 0.9 GB
+8+8+8 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 7.9 GB can be used and 0.5 GB of them stay free
+10+10+10 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 10.0 GB can be used and 0.5 GB of them stay free
+12+12+12 GB, RAM 16-128: cards 0 1, MLPs 39.7 %, K/V heads on the second 1, 8 chats in 781K, free 0.6 1.9 GB
+16+16+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 7.1 GB
+20+20+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 11.3 GB
+24+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+32+32+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 23.8 GB
+48+48+48 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 40.5 GB
+96+96+96 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 90.5 GB
+20+10+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 0.9 GB
+24+24+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+24+12+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 3.0 GB
+24+16+8 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 7.1 GB
+32+24+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 15.5 GB
+96+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 15.5 GB
+8+8+8+8 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 7.9 GB can be used and 0.5 GB of them stay free
+10+10+10+10 GB, RAM 16-128: no: card 1: weights and buffers take 10.9 GB, 10.0 GB can be used and 0.5 GB of them stay free
+12+12+12+12 GB, RAM 16-128: cards 0 1, MLPs 39.7 %, K/V heads on the second 1, 8 chats in 781K, free 0.6 1.9 GB
+16+16+16+16 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 3.7 7.1 GB
+20+20+20+20 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 11.3 GB
+24+24+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+32+32+32+32 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 20.4 23.8 GB
+48+48+48+48 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 37.0 40.5 GB
+96+96+96+96 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 90.5 GB
+24+24+12+12 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 12.0 15.5 GB
+20+10+10+10 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 7.9 0.9 GB
+96+48+24+24 GB, RAM 16-128: cards 0 1, MLPs 50.0 %, K/V heads on the second 1, 8 chats in 781K, free 87.0 40.5 GB
+
+[Qwen3.8-Flash-Next: what setup installs, Linux]
+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+10 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+12 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+16 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+20 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+24 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+32 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+48 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+96 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+8+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+10+10 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+12+12 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+16+16 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+20+20 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+20+20 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+20+20 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+20+20 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+24+24 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+24+24 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+24+24 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+24+24 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+32+32 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+32+32 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+32+32 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+32+32 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+48+48 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+48+48 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+48+48 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+48+48 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+96+96 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+96+96 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+96+96 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+96+96 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+10+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+12+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+12+10 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+16+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+16+10 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+16+12 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+20+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+20+10 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+20+10 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+20+10 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+20+10 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+20+12 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+20+12 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+20+12 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+20+12 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+20+16 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+20+16 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+20+16 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+20+16 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+24+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+24+10 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+24+10 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+24+10 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+24+10 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+24+12 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+24+12 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+24+12 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+24+12 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+24+16 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+24+16 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+24+16 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+24+16 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+24+20 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+24+20 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+24+20 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+24+20 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+32+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+32+10 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+32+10 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+32+10 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+32+10 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+32+12 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+32+12 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+32+12 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+32+12 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+32+16 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+32+16 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+32+16 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+32+16 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+32+20 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+32+20 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+32+20 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+32+20 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+32+24 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+32+24 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+32+24 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+32+24 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+48+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+48+10 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+48+10 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+48+10 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+48+10 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+48+12 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+48+12 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+48+12 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+48+12 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+48+16 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+48+16 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+48+16 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+48+16 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+48+20 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+48+20 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+48+20 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+48+20 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+48+24 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+48+24 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+48+24 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+48+24 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+48+32 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+48+32 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+48+32 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+48+32 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+96+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+96+10 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+96+10 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+96+10 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+96+10 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+96+12 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+96+12 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+96+12 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+96+12 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+96+16 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+96+16 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+96+16 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+96+16 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+96+20 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+96+20 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+96+20 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+96+20 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+96+24 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+96+24 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+96+24 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+96+24 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+96+32 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+96+32 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+96+32 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+96+32 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+96+48 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+96+48 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+96+48 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+96+48 GB, RAM 128: new engine, cards 0 1, 224K, split 0.70 0.30
+10+20 GB, RAM 16: old engine, the new core needs about 88 GiB of RAM for this model (here 16 GiB)
+10+20 GB, RAM 32: old engine, the new core needs about 88 GiB of RAM for this model (here 31 GiB)
+10+20 GB, RAM 64: old engine, the new core needs about 88 GiB of RAM for this model (here 63 GiB)
+10+20 GB, RAM 128: new engine, cards 1 0, 224K, split 0.70 0.30
+8+8+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+10+10+10 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+12+12+12 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+16+16+16 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+20+20+20 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+24+24+24 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+32+32+32 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+48+48+48 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+96+96+96 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+20+10+10 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+24+24+12 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+24+12+12 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+24+16+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+32+24+10 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+96+24+24 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+8+8+8+8 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+10+10+10+10 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+12+12+12+12 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+16+16+16+16 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+20+20+20+20 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+24+24+24+24 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+32+32+32+32 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+48+48+48+48 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+96+96+96+96 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+24+24+12+12 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+20+10+10+10 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+96+48+24+24 GB, RAM 16-128: old engine, for this model the new core needs two cards, of 20 GB and 10 GB or more
+
+[Qwen3.8-Flash-Next: what the engine does with all cards, Linux]
+8 GB, RAM 16: tp 8K, 1 chats, mtp, in RAM 3 GB, on disk 7091, table on disk, kept 0+0 GB
+8 GB, RAM 32: tp 8K, 1 chats, mtp, in RAM 16 GB, on disk 2060, table on disk, kept 0+0 GB
+8 GB, RAM 64: tp 8K, 1 chats, mtp, in RAM 21 GB, table on disk, kept 9+1 GB
+8 GB, RAM 128: tp 8K, 1 chats, mtp, in RAM 21 GB, kept 48+8 GB
+10 GB, RAM 16: tp 88K, 1 chats, mtp, in RAM 3 GB, on disk 7091, table on disk, kept 0+0 GB
+10 GB, RAM 32: tp 88K, 1 chats, mtp, in RAM 16 GB, on disk 2060, table on disk, kept 0+0 GB
+10 GB, RAM 64: tp 88K, 1 chats, mtp, in RAM 21 GB, table on disk, kept 9+1 GB
+10 GB, RAM 128: tp 88K, 1 chats, mtp, in RAM 21 GB, kept 48+8 GB
+12 GB, RAM 16: tp 168K, 1 chats, mtp, in RAM 3 GB, on disk 7091, table on disk, kept 0+0 GB
+12 GB, RAM 32: tp 168K, 1 chats, mtp, in RAM 16 GB, on disk 2060, table on disk, kept 0+0 GB
+12 GB, RAM 64: tp 168K, 1 chats, mtp, in RAM 21 GB, table on disk, kept 9+1 GB
+12 GB, RAM 128: tp 168K, 1 chats, mtp, in RAM 21 GB, kept 48+8 GB
+16 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 6450, table on disk, kept 0+0 GB
+16 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 16 GB, on disk 1419, table on disk, kept 0+0 GB
+16 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 19 GB, table on disk, kept 10+2 GB
+16 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 19 GB, kept 48+8 GB
+20 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 4806, table on disk, kept 0+0 GB
+20 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 15 GB, table on disk, kept 0+0 GB
+20 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 15 GB, table on disk, kept 14+2 GB
+20 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 15 GB, kept 48+8 GB
+24 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 3162, table on disk, kept 0+0 GB
+24 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 11 GB, table on disk, kept 0+0 GB
+24 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 11 GB, kept 3+0 GB
+24 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 11 GB, kept 48+8 GB
+32 GB, RAM 16-32: tp 224K, 1 chats, mtp, in RAM 2 GB, table on disk, kept 0+0 GB
+32 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 2 GB, kept 10+2 GB
+32 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 2 GB, kept 48+8 GB
+48 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+48 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+48 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+48 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+96 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+96 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+96 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+96 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+8+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 7091, table on disk, kept 0+0 GB
+8+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 16 GB, on disk 2060, table on disk, kept 0+0 GB
+8+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 21 GB, table on disk, kept 9+1 GB
+8+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 21 GB, kept 48+8 GB
+10+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 6621, table on disk, kept 0+0 GB
+10+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 16 GB, on disk 1590, table on disk, kept 0+0 GB
+10+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 20 GB, table on disk, kept 10+2 GB
+10+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 20 GB, kept 48+8 GB
+12+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 4977, table on disk, kept 0+0 GB
+12+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 15 GB, table on disk, kept 0+0 GB
+12+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 15 GB, table on disk, kept 13+2 GB
+12+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 15 GB, kept 48+8 GB
+16+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 1690, table on disk, kept 0+0 GB
+16+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, table on disk, kept 0+0 GB
+16+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, kept 6+1 GB
+16+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, kept 48+8 GB
+20+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+20+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+20+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+20+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+24+24 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+24+24 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+32 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+32 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+32+32 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+48 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+48 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+48+48 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+96 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+96 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+96+96 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+10+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 6856, table on disk, kept 0+0 GB
+10+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 16 GB, on disk 1825, table on disk, kept 0+0 GB
+10+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 20 GB, table on disk, kept 9+2 GB
+10+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 20 GB, kept 48+8 GB
+12+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 6034, table on disk, kept 0+0 GB
+12+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 16 GB, on disk 1003, table on disk, kept 0+0 GB
+12+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 18 GB, table on disk, kept 11+2 GB
+12+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 18 GB, kept 48+8 GB
+12+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 5799, table on disk, kept 0+0 GB
+12+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 16 GB, on disk 768, table on disk, kept 0+0 GB
+12+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 17 GB, table on disk, kept 12+2 GB
+12+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 17 GB, kept 48+8 GB
+16+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 4390, table on disk, kept 0+0 GB
+16+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 14 GB, table on disk, kept 0+0 GB
+16+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 14 GB, kept 0+0 GB
+16+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 14 GB, kept 48+8 GB
+16+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 4155, table on disk, kept 0+0 GB
+16+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, table on disk, kept 0+0 GB
+16+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, kept 1+0 GB
+16+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, kept 48+8 GB
+16+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 3334, table on disk, kept 0+0 GB
+16+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 11 GB, table on disk, kept 0+0 GB
+16+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 11 GB, kept 2+0 GB
+16+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 11 GB, kept 48+8 GB
+20+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 2747, table on disk, kept 0+0 GB
+20+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 10 GB, table on disk, kept 0+0 GB
+20+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 10 GB, kept 4+1 GB
+20+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 10 GB, kept 48+8 GB
+20+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 2512, table on disk, kept 0+0 GB
+20+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, table on disk, kept 0+0 GB
+20+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, kept 4+1 GB
+20+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, kept 48+8 GB
+20+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 1690, table on disk, kept 0+0 GB
+20+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, table on disk, kept 0+0 GB
+20+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, kept 6+1 GB
+20+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, kept 48+8 GB
+20+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 46, table on disk, kept 0+0 GB
+20+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, table on disk, kept 0+0 GB
+20+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, kept 10+2 GB
+20+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, kept 48+8 GB
+24+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 1103, table on disk, kept 0+0 GB
+24+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 6 GB, table on disk, kept 0+0 GB
+24+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 6 GB, kept 7+1 GB
+24+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 6 GB, kept 48+8 GB
+24+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 868, table on disk, kept 0+0 GB
+24+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, table on disk, kept 0+0 GB
+24+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, kept 8+1 GB
+24+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, kept 48+8 GB
+24+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 46, table on disk, kept 0+0 GB
+24+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, table on disk, kept 0+0 GB
+24+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, kept 10+2 GB
+24+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, kept 48+8 GB
+24+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+24+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+24+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+24+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+24+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+24+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+32+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+32+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+32+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+32+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+32+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+32+24 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+24 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+32+24 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+32+24 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+48+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+48+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+48+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+48+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+48+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+24 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+24 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+24 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+48+24 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+48+32 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+32 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+48+32 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+48+32 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+96+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+96+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+96+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+96+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+96+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+24 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+24 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+24 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+96+24 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+32 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+32 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+32 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+96+32 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+96+48 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+48 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 1+0 GB
+96+48 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 12+2 GB
+96+48 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, kept 48+8 GB
+10+20 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, on disk 2512, table on disk, kept 0+0 GB
+10+20 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, table on disk, kept 0+0 GB
+10+20 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, kept 4+1 GB
+10+20 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, kept 48+8 GB
+8+8+8 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 6792, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 16 GB, on disk 1761, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 20 GB, table on disk, kept 9+2 GB
+8+8+8 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 20 GB, kept 48+8 GB
+10+10+10 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 4327, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 14 GB, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 14 GB, kept 0+0 GB
+10+10+10 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 14 GB, kept 48+8 GB
+12+12+12 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 1861, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 8 GB, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 8 GB, kept 6+1 GB
+12+12+12 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 8 GB, kept 48+8 GB
+16+16+16 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+16+16+16 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+16+16+16 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+16+16+16 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+20+20+20 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+20+20+20 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+20+20+20 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+20+20+20 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+24+24+24 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+24 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24+24 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+24+24+24 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+32+32+32 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32+32 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+32+32+32 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+32+32+32 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+48+48+48 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48+48 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+48+48+48 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+48+48+48 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+96+96+96 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96+96 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+96+96+96 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+96+96+96 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+20+10+10 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 217, table on disk, kept 0+0 GB
+20+10+10 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 3 GB, table on disk, kept 0+0 GB
+20+10+10 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 3 GB, kept 9+2 GB
+20+10+10 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 3 GB, kept 48+8 GB
+24+24+12 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+12 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24+12 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+24+24+12 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+24+12+12 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+12+12 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+24+12+12 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+24+12+12 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+24+16+8 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+16+8 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+24+16+8 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+24+16+8 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+32+24+10 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+32+24+10 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+32+24+10 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+32+24+10 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+96+24+24 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+96+24+24 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+96+24+24 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+96+24+24 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+8+8+8+8 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 5320, table on disk, kept 0+0 GB
+8+8+8+8 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 16 GB, on disk 289, table on disk, kept 0+0 GB
+8+8+8+8 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 16 GB, table on disk, kept 13+2 GB
+8+8+8+8 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 16 GB, kept 48+8 GB
+10+10+10+10 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 2032, table on disk, kept 0+0 GB
+10+10+10+10 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 8 GB, table on disk, kept 0+0 GB
+10+10+10+10 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 8 GB, kept 5+1 GB
+10+10+10+10 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 8 GB, kept 48+8 GB
+12+12+12+12 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+12+12+12+12 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+12+12+12+12 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+12+12+12+12 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+16+16+16+16 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+16+16+16+16 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+16+16+16+16 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+16+16+16+16 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+20+20+20+20 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+20+20+20+20 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+20+20+20+20 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+20+20+20+20 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+24+24+24+24 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+24+24 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24+24+24 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+24+24+24+24 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+32+32+32+32 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32+32+32 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+32+32+32+32 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+32+32+32+32 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+48+48+48+48 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48+48+48 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+48+48+48+48 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+48+48+48+48 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+96+96+96+96 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96+96+96 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+96+96+96+96 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+96+96+96+96 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+24+24+12+12 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+12+12 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+24+24+12+12 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+24+24+12+12 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+20+10+10+10 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+20+10+10+10 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+20+10+10+10 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+20+10+10+10 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+96+48+24+24 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+96+48+24+24 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 1+0 GB
+96+48+24+24 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 12+2 GB
+96+48+24+24 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 48+8 GB
+
+[Qwen3.8-Flash-Next: what setup installs, Windows]
+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+8+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+96 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+8+8+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+16+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+20+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+32+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+48+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+96+96 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+16+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+24+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+8+8+8+8 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+10+10+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+12+12+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+16+16+16+16 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+20+20+20 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+32+32+32+32 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+48+48+48+48 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+96+96+96 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+24+24+12+12 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+20+10+10+10 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+96+48+24+24 GB, RAM 16-128: old engine, the new core is for Linux only in this release
+
+[Qwen3.8-Flash-Next: what the engine does with all cards, Windows]
+8 GB, RAM 16: tp 8K, 1 chats, mtp, in RAM 3 GB, on disk 7091, table on disk, kept 0+0 GB
+8 GB, RAM 32: tp 8K, 1 chats, mtp, in RAM 13 GB, on disk 3161, table on disk, kept 0+0 GB
+8 GB, RAM 64: tp 8K, 1 chats, mtp, in RAM 21 GB, table on disk, kept 6+1 GB
+8 GB, RAM 128: tp 8K, 1 chats, mtp, in RAM 21 GB, kept 7+1 GB
+10 GB, RAM 16: tp 88K, 1 chats, mtp, in RAM 3 GB, on disk 7091, table on disk, kept 0+0 GB
+10 GB, RAM 32: tp 88K, 1 chats, mtp, in RAM 13 GB, on disk 3161, table on disk, kept 0+0 GB
+10 GB, RAM 64: tp 88K, 1 chats, mtp, in RAM 21 GB, table on disk, kept 6+1 GB
+10 GB, RAM 128: tp 88K, 1 chats, mtp, in RAM 21 GB, kept 7+1 GB
+12 GB, RAM 16: tp 168K, 1 chats, mtp, in RAM 3 GB, on disk 7091, table on disk, kept 0+0 GB
+12 GB, RAM 32: tp 168K, 1 chats, mtp, in RAM 13 GB, on disk 3161, table on disk, kept 0+0 GB
+12 GB, RAM 64: tp 168K, 1 chats, mtp, in RAM 21 GB, table on disk, kept 6+1 GB
+12 GB, RAM 128: tp 168K, 1 chats, mtp, in RAM 21 GB, kept 7+1 GB
+16 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 6450, table on disk, kept 0+0 GB
+16 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 13 GB, on disk 2520, table on disk, kept 0+0 GB
+16 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 19 GB, table on disk, kept 8+1 GB
+16 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 19 GB, kept 9+1 GB
+20 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 4806, table on disk, kept 0+0 GB
+20 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 13 GB, on disk 876, table on disk, kept 0+0 GB
+20 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 15 GB, table on disk, kept 11+2 GB
+20 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 15 GB, kept 12+2 GB
+24 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 3162, table on disk, kept 0+0 GB
+24 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 11 GB, table on disk, kept 0+0 GB
+24 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 11 GB, table on disk, kept 15+2 GB
+24 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 11 GB, kept 16+3 GB
+32 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 2 GB, table on disk, kept 0+0 GB
+32 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 2 GB, table on disk, kept 3+0 GB
+32 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 2 GB, table on disk, kept 22+4 GB
+32 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 2 GB, kept 23+4 GB
+48 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+48 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 4+1 GB
+48 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 24+4 GB
+48 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 25+4 GB
+96 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+96 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 4+1 GB
+96 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 24+4 GB
+96 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, kept 25+4 GB
+8+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 7616, table on disk, kept 0+0 GB
+8+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 6150, table on disk, kept 0+0 GB
+8+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, on disk 3161, table on disk, kept 0+0 GB
+8+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 21 GB, table on disk, kept 6+1 GB
+10+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 7146, table on disk, kept 0+0 GB
+10+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 5680, table on disk, kept 0+0 GB
+10+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, on disk 2691, table on disk, kept 0+0 GB
+10+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 20 GB, table on disk, kept 7+1 GB
+12+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 5502, table on disk, kept 0+0 GB
+12+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 4036, table on disk, kept 0+0 GB
+12+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, on disk 1047, table on disk, kept 0+0 GB
+12+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 15 GB, table on disk, kept 11+2 GB
+16+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 2215, table on disk, kept 0+0 GB
+16+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 749, table on disk, kept 0+0 GB
+16+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, table on disk, kept 5+1 GB
+16+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, table on disk, kept 18+3 GB
+20+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+20+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+20+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+20+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+24+24 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+24+24 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+24+24 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+32+32 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+32 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+32+32 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+48+48 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+48 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+48+48 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+96+96 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+96 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+96+96 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+10+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 7381, table on disk, kept 0+0 GB
+10+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 5915, table on disk, kept 0+0 GB
+10+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, on disk 2926, table on disk, kept 0+0 GB
+10+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 20 GB, table on disk, kept 7+1 GB
+12+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 6559, table on disk, kept 0+0 GB
+12+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 5093, table on disk, kept 0+0 GB
+12+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, on disk 2104, table on disk, kept 0+0 GB
+12+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 18 GB, table on disk, kept 8+1 GB
+12+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 6324, table on disk, kept 0+0 GB
+12+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 4858, table on disk, kept 0+0 GB
+12+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, on disk 1869, table on disk, kept 0+0 GB
+12+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 17 GB, table on disk, kept 9+1 GB
+16+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 4915, table on disk, kept 0+0 GB
+16+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 3449, table on disk, kept 0+0 GB
+16+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, on disk 460, table on disk, kept 0+0 GB
+16+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 14 GB, table on disk, kept 12+2 GB
+16+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 4680, table on disk, kept 0+0 GB
+16+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 3214, table on disk, kept 0+0 GB
+16+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, on disk 225, table on disk, kept 0+0 GB
+16+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 13 GB, table on disk, kept 12+2 GB
+16+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 3859, table on disk, kept 0+0 GB
+16+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 2393, table on disk, kept 0+0 GB
+16+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 11 GB, table on disk, kept 1+0 GB
+16+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 11 GB, table on disk, kept 14+2 GB
+20+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 3272, table on disk, kept 0+0 GB
+20+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 1806, table on disk, kept 0+0 GB
+20+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 10 GB, table on disk, kept 3+0 GB
+20+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 10 GB, table on disk, kept 16+2 GB
+20+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 3037, table on disk, kept 0+0 GB
+20+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 1571, table on disk, kept 0+0 GB
+20+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, table on disk, kept 3+0 GB
+20+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, table on disk, kept 16+3 GB
+20+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 2215, table on disk, kept 0+0 GB
+20+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 749, table on disk, kept 0+0 GB
+20+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, table on disk, kept 5+1 GB
+20+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 7 GB, table on disk, kept 18+3 GB
+20+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 571, table on disk, kept 0+0 GB
+20+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, table on disk, kept 2+0 GB
+20+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, table on disk, kept 8+1 GB
+20+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, table on disk, kept 21+4 GB
+24+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 1628, table on disk, kept 0+0 GB
+24+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 162, table on disk, kept 0+0 GB
+24+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 6 GB, table on disk, kept 6+1 GB
+24+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 6 GB, table on disk, kept 19+3 GB
+24+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 1393, table on disk, kept 0+0 GB
+24+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, table on disk, kept 0+0 GB
+24+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, table on disk, kept 7+1 GB
+24+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, table on disk, kept 20+3 GB
+24+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 571, table on disk, kept 0+0 GB
+24+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, table on disk, kept 2+0 GB
+24+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, table on disk, kept 8+1 GB
+24+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 3 GB, table on disk, kept 21+4 GB
+24+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+24+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+24+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+24+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+24+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+24+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+24+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+32+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+32+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+32+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+32+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+32+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+32+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+32+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+32+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+32+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+32+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+32+24 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+32+24 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+32+24 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+32+24 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+48+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+48+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+48+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+48+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+48+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+48+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+48+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+48+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+48+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+48+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+48+24 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+24 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+24 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+48+24 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+48+32 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+48+32 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+48+32 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+48+32 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+96+8 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+8 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+8 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+96+8 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+96+10 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+10 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+10 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+96+10 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+96+12 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+12 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+12 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+96+12 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+96+16 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+16 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+16 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+96+16 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+96+20 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+20 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+20 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+96+20 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+96+24 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+24 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+24 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+96+24 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+96+32 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+32 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+32 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+96+32 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+96+48 GB, RAM 16: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 0+0 GB
+96+48 GB, RAM 32: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 4+1 GB
+96+48 GB, RAM 64: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 11+2 GB
+96+48 GB, RAM 128: tp + prompt workers 224K, 1 chats, mtp, split 0.50, in RAM 0 GB, table on disk, kept 24+4 GB
+10+20 GB, RAM 16: tp 224K, 1 chats, mtp, split 0.50, in RAM 1 GB, on disk 3037, table on disk, kept 0+0 GB
+10+20 GB, RAM 32: tp 224K, 1 chats, mtp, split 0.50, in RAM 5 GB, on disk 1571, table on disk, kept 0+0 GB
+10+20 GB, RAM 64: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, table on disk, kept 3+0 GB
+10+20 GB, RAM 128: tp 224K, 1 chats, mtp, split 0.50, in RAM 9 GB, table on disk, kept 16+3 GB
+8+8+8 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 1 GB, on disk 7317, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 6848, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 8 GB, on disk 4855, table on disk, kept 0+0 GB
+8+8+8 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 18 GB, on disk 869, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 1 GB, on disk 4852, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 4383, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 8 GB, on disk 2390, table on disk, kept 0+0 GB
+10+10+10 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 14 GB, table on disk, kept 4+0 GB
+12+12+12 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 1 GB, on disk 2386, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 1917, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 8 GB, table on disk, kept 0+0 GB
+12+12+12 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 8 GB, table on disk, kept 9+1 GB
+16+16+16 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+16+16+16 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+16+16+16 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+16+16+16 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+20+20+20 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+20+20+20 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+20+20+20 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+20+20+20 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+24+24+24 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+24 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+24+24+24 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+24+24+24 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+32+32+32 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+32+32+32 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+32+32+32 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+32+32+32 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+48+48+48 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+48+48+48 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+48+48+48 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+48+48+48 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+96+96+96 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+96+96+96 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+96+96+96 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+96+96+96 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+20+10+10 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 1 GB, on disk 742, table on disk, kept 0+0 GB
+20+10+10 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 3 GB, on disk 273, table on disk, kept 0+0 GB
+20+10+10 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 3 GB, table on disk, kept 4+1 GB
+20+10+10 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 3 GB, table on disk, kept 12+2 GB
+24+24+12 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+24+12 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+24+24+12 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+24+24+12 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+24+12+12 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+12+12 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+24+12+12 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+24+12+12 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+24+16+8 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+24+16+8 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+24+16+8 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+24+16+8 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+32+24+10 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+32+24+10 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+32+24+10 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+32+24+10 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+96+24+24 GB, RAM 16: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 0+0 GB
+96+24+24 GB, RAM 32: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 2+0 GB
+96+24+24 GB, RAM 64: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 7+1 GB
+96+24+24 GB, RAM 128: tp 224K, 1 chats, mtp, in RAM 0 GB, table on disk, kept 15+2 GB
+8+8+8+8 GB, RAM 16-128: pp 12 13 13 10
+10+10+10+10 GB, RAM 16-128: pp 12 13 13 10
+12+12+12+12 GB, RAM 16-128: pp 12 13 13 10
+16+16+16+16 GB, RAM 16-128: pp 12 13 13 10
+20+20+20+20 GB, RAM 16-128: pp 12 13 13 10
+24+24+24+24 GB, RAM 16-128: pp 12 13 13 10
+32+32+32+32 GB, RAM 16-128: pp 12 13 13 10
+48+48+48+48 GB, RAM 16-128: pp 12 13 13 10
+96+96+96+96 GB, RAM 16-128: pp 12 13 13 10
+24+24+12+12 GB, RAM 16-128: pp 12 13 13 10
+20+10+10+10 GB, RAM 16-128: pp 13 12 13 10
+96+48+24+24 GB, RAM 16-128: pp 12 13 13 10

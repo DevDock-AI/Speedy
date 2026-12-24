@@ -22,6 +22,9 @@ unit/     what every engine unit shares (Mistral, Muse and new ones): unit.hpp, 
           a unit may lack, and calls.hpp, which makes them from it; pictures.hpp, the pictures of a request; start_line.hpp, the options of all
           units; cards.cpp, one engine per card (gpu_lock.cpp).  The Qwen core has them all under their own names (session_tmp.cpp)
 plans     include/speedy/fastcore/pc.h: the PC as data (cards, links, RAM, system) and its text form; pc_probe.cpp fills it, without a card in use
+          what a unit does with it, each a pure function plan(pc, wishes): qwen_plan.h (Qwen core; context_plan.h is its fit of the context, also asked by
+          session_load), mistral5/pair_plan.h, muse/pair_plan.h.  setup_rule.h: what setup installs.  unit/plan_line.hpp + plan_answer.hpp (one per unit):
+          `speedy --plan --json`.  tests/fastcore/plans.txt has the results for many PCs; a rule that changes shows there
 to leave  session_tmp.* + serve_loop_tmp.cpp (only until our own conversation code drives CardCore, M3)
 
 The folder builds alone (tools/ci/engine_border.py keeps it so).  Taken along when it was cut out, not split between the owners above:
