@@ -194,6 +194,13 @@ if(SPEEDY_BUILD_CONVERSATION_TESTS)
     target_link_libraries(fastcore_mistral5_${_t}_test PRIVATE Threads::Threads)
     add_test(NAME fastcore_mistral5_${_t}_test COMMAND fastcore_mistral5_${_t}_test)
   endforeach()
+  # its server part over an engine without cards
+  add_executable(fastcore_mistral5_full_pool_test tests/fastcore/mistral5_full_pool_test.cpp src/fastcore/os_linux.cpp src/fastcore/os_windows.cpp)
+  target_include_directories(fastcore_mistral5_full_pool_test PRIVATE src/fastcore/mistral5 include)
+  target_compile_definitions(fastcore_mistral5_full_pool_test PRIVATE M5_NG=2)
+  set_target_properties(fastcore_mistral5_full_pool_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+  target_link_libraries(fastcore_mistral5_full_pool_test PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+  add_test(NAME fastcore_mistral5_full_pool_test COMMAND fastcore_mistral5_full_pool_test)
   # the Muse unit's CPU tests: places and room (with the model's files where MUSE_DIR has them), chats, and the server part over an engine without cards
   set(_os src/fastcore/os_linux.cpp src/fastcore/os_windows.cpp)
   add_executable(fastcore_muse_layout_test tests/fastcore/muse_layout_test.cpp src/fastcore/muse/load.cpp src/fastcore/safetensors.cpp ${_os})

@@ -211,6 +211,14 @@ struct Core {
         q.archived = true;
         return true;
     }
+    // the same for a conversation that leaves the cards whether there is memory for its copy or not: then it is only read again
+    void archive_all(int s) {
+        try { archive(s, 1ll << 60); }
+        catch (const std::exception& x) {
+            if (e->broken()) dead_end(x);
+            std::fprintf(stderr, "[fastcore] no copy of a conversation of %d tokens: %s\n", seat[(size_t) s].pos, x.what());
+        }
+    }
     // host memory for `more` bytes: the conversations unused for longest leave it (their files stay)
     void room(long long more) {
         while (g_held + more > ram_limit) {
@@ -382,7 +390,7 @@ struct Core {
     bool evict(int but) {
         const int o = oldest_idle(but);
         if (o < 0) return false;
-        archive(o, 1ll << 60);
+        archive_all(o);
         drop(o);
         return true;
     }
@@ -445,7 +453,7 @@ struct Core {
             const bool whole = best == q.pos;
             const BlobP b = whole ? nullptr : q.st.at(best);
             if (!whole) {                      // it leaves what the seat holds: that conversation stays in host memory
-                archive(s, 1ll << 60);
+                archive_all(s);
                 if (q.pos - best > 64) q.id = fresh();
             }
             if (!make_room(s, n, others, true)) return -1;
@@ -460,7 +468,7 @@ struct Core {
                 q.st[best] = b;
             } else e->begin(s, best);
         } else {
-            if (q.warm) { archive(s, 1ll << 60); drop(s); }
+            if (q.warm) { archive_all(s); drop(s); }
             if (!make_room(s, n, others, false)) return -1;
             e->give(s, q.p);
             e->begin(s, best);
@@ -612,15 +620,20 @@ struct Core {
         std::copy(t.begin(), t.end(), out);
         return (int) t.size();
     }
-    void park(int s) {                         // a reply that finds no room gives its pages to the others and waits
+    // A reply that finds no room gives its pages to the others and waits. Without host memory for its copy it ends, it alone, and its pages are free all the same
+    void park(int s) {
         Seat& q = seat[(size_t) s];
         leave_batch(s);
         q.smp = e->sampling_of(s);
         q.archived = false;
-        const bool ok = archive(s, 1ll << 60, true) && !q.kv.empty() && q.st.count(q.pos);
-        if (!ok) { q.fault = "no room for the reply"; return; }
+        try {
+            if (!archive(s, 1ll << 60, true) || q.kv.empty() || !q.st.count(q.pos)) q.fault = "no room for the reply";
+        } catch (const std::exception& x) {
+            if (e->broken()) dead_end(x);
+            q.fault = std::string("no room for the reply on the cards, and ") + x.what();
+        }
         pool.give(q.p), e->give(s, m5::PageSet{});
-        q.p = m5::PageSet{}, q.parked = true, q.g.drafts.clear(), q.g.conf.clear();
+        q.p = m5::PageSet{}, q.parked = q.fault.empty(), q.g.drafts.clear(), q.g.conf.clear();
     }
     bool unpark(int s, bool alone) {
         Seat& q = seat[(size_t) s];
@@ -632,6 +645,33 @@ struct Core {
         q.parked = false;
         return true;
     }
+    // pages for the next step of s, if need be those of the newest others in `order` (the oldest first); false: s waits itself, or has ended
+    bool make_way(int s, const std::vector<int>& order) {
+        const int rows = seat[(size_t) s].pos + kRows + 1;
+        if (grow(s, rows)) return true;
+        for (auto it = order.rbegin(); it != order.rend() && *it != s; ++it) {
+            const Seat& y = seat[(size_t) *it];
+            if (y.parked || !y.p.on || !y.fault.empty()) continue;
+            park(*it);
+            if (grow(s, rows)) return true;
+        }
+        park(s);
+        return false;
+    }
+    int lone(int s, int* out) {                // a step of one reply, beside others or not
+        Seat& q = seat[(size_t) s];
+        if (!q.fault.empty() || q.g.left <= 0) return 0;
+        std::vector<int> order;                // the replies under way; a prompt that is being read keeps its pages
+        bool alone = true;
+        for (int i = 0; i < (int) seat.size(); ++i) {
+            const Seat& x = seat[(size_t) i];
+            if (i != s && x.busy && x.p.on) alone = false;
+            if (i == s || (x.busy && (int) x.ids.size() > x.n)) order.push_back(i);
+        }
+        std::sort(order.begin(), order.end(), [&](int a, int b) { return seat[(size_t) a].used < seat[(size_t) b].used; });
+        if (q.parked && !unpark(s, alone)) return 0;
+        return make_way(s, order) ? step(s, out) : 0;
+    }
     void steps(const int* slots, int n, int* out, int* cnt) {
         std::vector<int> run;
         std::vector<int> order(slots, slots + n);
@@ -640,16 +680,7 @@ struct Core {
             Seat& q = seat[(size_t) s];
             if (!q.fault.empty() || q.g.left <= 0) continue;
             if (q.parked && !unpark(s, run.empty())) continue;
-            if (!grow(s, q.pos + kRows + 1)) {
-                for (auto it = order.rbegin(); it != order.rend() && *it != s; ++it) {
-                    Seat& y = seat[(size_t) *it];
-                    if (y.parked || !y.p.on || !y.fault.empty()) continue;
-                    park(*it);
-                    if (grow(s, q.pos + kRows + 1)) break;
-                }
-                if (!grow(s, q.pos + kRows + 1)) { park(s); continue; }
-            }
-            run.push_back(s);
+            if (make_way(s, order)) run.push_back(s);
         }
         if (run.empty()) return;
         auto place = [&](int s) { return (int) (std::find(slots, slots + n, s) - slots); };
@@ -817,9 +848,7 @@ void fc_draft_stats(void* e, int s, long long* o) { if (Seat* q = S(e, s)) std::
 void fc_draft_counts(void* e, int s, speedy::fastcore::DraftCounts* o) { if (Seat* q = S(e, s)) std::copy(q->stat, q->stat + 5, o->sum); }
 
 int fc_spec_step(void* e, int* out) try {
-    Core& c = *C(e);
-    if (c.seat[(size_t) c.cur].parked && !c.unpark(c.cur, false)) return 0;
-    return c.step(c.cur, out);
+    return C(e)->lone(C(e)->cur, out);
 } catch (const std::exception& x) {
     if (C(e)->e->broken()) C(e)->dead_end(x);
     C(e)->seat[(size_t) C(e)->cur].fault = x.what();
