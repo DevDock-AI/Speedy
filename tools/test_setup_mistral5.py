@@ -1,6 +1,7 @@
 """tools/setup_mistral5.py: licence, files, cards, config. Mocked: no GPU, no network, no model.
 python -m unittest tools.test_setup_mistral5"""
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -69,6 +70,7 @@ class SetupMistral(unittest.TestCase):
             self.main("--accept-license", "--gpus", "7")
         self.assertEqual(self.got, [])
 
+    @unittest.skipIf(os.name == "nt", "the stand-in engine is a shell script, and this setup is for Linux")
     def test_an_older_engine_is_refused(self):
         e = self.d / "speedy"
         for text, code, ok in (("flash_next, qwen4_35b", 0, False), ("flash_next, mistral5 (Mistral 5 Nano)", 0, True), ("", 127, True)):

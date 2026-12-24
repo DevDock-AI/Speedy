@@ -19,7 +19,6 @@ import json
 import os
 import platform
 import re
-import resource
 import shutil
 import signal
 import struct
@@ -133,11 +132,16 @@ def smi(what: str) -> list:
 
 def pc() -> dict:
     cpu = next((x.split(":", 1)[1].strip() for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")), platform.machine())
-    lock = resource.getrlimit(resource.RLIMIT_MEMLOCK)[0]
+    try:
+        import resource                      # not on Windows
+        lock = resource.getrlimit(resource.RLIMIT_MEMLOCK)[0]
+        lock = "no limit" if lock == resource.RLIM_INFINITY else lock
+    except ImportError:
+        lock = None
     return {"cards": smi("name"), "memory_mib": smi("memory.total"), "compute": smi("compute_cap"), "driver": smi("driver_version")[:1],
             "pcie": smi("pcie.link.gen.max"), "pcie_lanes": smi("pcie.link.width.max"), "ram_gib": round(Q.ram_gib(), 1), "cpu": cpu,
             "threads": os.cpu_count(), "avx512": "avx512f" in Path("/proc/cpuinfo").read_text(),
-            "memlock": "no limit" if lock == resource.RLIM_INFINITY else lock, "disk_free_gb": round(shutil.disk_usage(ROOT).free / 1e9), "speedy": Q.speedy_version()}
+            "memlock": lock, "disk_free_gb": round(shutil.disk_usage(ROOT).free / 1e9), "speedy": Q.speedy_version()}
 
 
 def use_zip(z: Path) -> None:
