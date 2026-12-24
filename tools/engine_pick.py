@@ -20,6 +20,9 @@ CARD_FIXED, CARD_SHARED, CARD_TOKEN = 4.4e9, 2.2e9, 1.1 * 10 * (1040 + 64)
 CARD_TAKEN = 0.02 * 2 ** 30, 350e6         # what is not free on an empty card: a part of each GiB, and the driver's own
 FEW_IN_RAM = 4e9                           # up to this many bytes of experts in RAM cost little speed
 SLOW_IN_RAM = 11e9                         # more than this on one card made the new core slower (one 20 GB card: 13 GB, 114 against 166 tokens/s)
+# One card alone: bits per expert weight that fit its size, and whether tests on such a card have allowed them as the default. Up to the size in
+# GiB; a "20 GB" card has 19.6 to 20. No row is allowed yet, so expert_bits() says 6 everywhere.
+BITS_BY_SIZE = ((9, 4, False), (13, 4, False), (17, 4, False), (21, 4, False), (float("inf"), 6, True))
 HOST_BESIDE = 11e9                         # RAM beside the experts: the margin the program keeps free (8 GB), its own tables, the server
 
 
@@ -158,6 +161,17 @@ def likely_slower(cards: list, bits: int = 6) -> bool:
     """One card that leaves so many experts in RAM that the new core lost where it was measured: the engine of the earlier releases stays the choice."""
     plan = new_core_plan(cards, bits)
     return plan is not None and len(plan.cards) == 1 and plan.in_ram > SLOW_IN_RAM
+
+
+def expert_bits(cards: list, asked: int | None = None, table: tuple = BITS_BY_SIZE) -> int:
+    """Bits per expert weight for the new core on this PC. What the person asked for always counts; several cards keep 6. Not used by setup yet."""
+    if asked is not None:
+        return asked
+    plan = new_core_plan(cards)
+    if plan is None or len(plan.cards) != 1:
+        return 6
+    size = cards[plan.cards[0]][0]
+    return next(bits if allowed else 6 for upto, bits, allowed in table if size <= upto)
 
 
 def fast_4bit_hint(cards: list) -> str:
