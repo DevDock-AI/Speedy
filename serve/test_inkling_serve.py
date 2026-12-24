@@ -12,13 +12,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
-import strata_tokenizer as ST  # noqa: E402
+import speedy_tokenizer as ST  # noqa: E402
 from serve import frontend as F  # noqa: E402
 from serve import inkling_dialect, inkling_kind  # noqa: E402
 from serve import server as S  # noqa: E402
 
-TOKDIR = Path(os.environ.get("STRATA_INKLING_TOKENIZER") or "/nonexistent")
-PRESET = {"arch": "inkling2_loop", "exe": "/x/build-inkling/strata-inkling",
+TOKDIR = Path(os.environ.get("SPEEDY_INKLING_TOKENIZER") or "/nonexistent")
+PRESET = {"arch": "inkling2_loop", "exe": "/x/build-inkling/speedy-inkling",
           "args": ["--serve", "--native", "/m/Inkling-2-Mini-SQ-10.strata", "--max-context", "32768", "--kv", "fp16",
                    "--gpus", "0,1", "--layer-split", "ep2", "--chunk", "4096", "--draft", "on", "--draft-plain", "1.0"],
           "gpu": [0, 1], "drafting": "on", "reasoning_effort": "none"}
@@ -30,11 +30,11 @@ END = "<|content_model_end_sampling|>"
 class Detection(unittest.TestCase):
     def test_config_and_exe(self):
         self.assertTrue(inkling_kind.is_inkling(PRESET))
-        self.assertTrue(inkling_kind.is_inkling({"exe": "C:\\s\\strata-inkling.exe"}))
-        self.assertTrue(inkling_kind.is_inkling_exe("/a/b/strata-inkling"))
-        for cfg in ({"arch": "qwen4exp", "exe": "/e/strata"}, {"arch": "deepseek41"}, None, {}):
+        self.assertTrue(inkling_kind.is_inkling({"exe": "C:\\s\\speedy-inkling.exe"}))
+        self.assertTrue(inkling_kind.is_inkling_exe("/a/b/speedy-inkling"))
+        for cfg in ({"arch": "qwen4exp", "exe": "/e/speedy"}, {"arch": "deepseek41"}, None, {}):
             self.assertFalse(inkling_kind.is_inkling(cfg))
-        self.assertFalse(inkling_kind.is_inkling_exe("/opt/speedy/editions/example/strata"))
+        self.assertFalse(inkling_kind.is_inkling_exe("/opt/speedy/editions/example/speedy"))
 
     def test_family_model_name_and_card(self):
         self.assertEqual(S.default_model_name({"arch": "inkling2_loop"}), "inkling-2-mini")
@@ -57,7 +57,7 @@ class EngineArgs(unittest.TestCase):
             self.assertEqual(S.engine_args(on)[-2:], ["--draft", "dflash2"])
 
     def test_cards_parallel_and_vision(self):
-        cfg = {"arch": "inkling2_loop", "exe": "strata-inkling", "gpu": [0, 1], "parallel": 8,
+        cfg = {"arch": "inkling2_loop", "exe": "speedy-inkling", "gpu": [0, 1], "parallel": 8,
                "args": ["--native", "m.strata", "--vision", "v.strata", "--vision-reader", "cpu", "--vram-experts-gb", "6",
                         "--draft", "off"]}
         args = S.engine_args(cfg)
@@ -75,16 +75,16 @@ class EngineArgs(unittest.TestCase):
 
 
 class SamplingKeys(unittest.TestCase):
-    SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": 7, "strata_checkpoint": False,
-                "strata_tune": {"pcie_frac": 0.5}, "strata_prefix": {"tokens": 4096}, "logprobs": True, "top_logprobs": 3}
+    SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": 7, "speedy_checkpoint": False,
+                "speedy_tune": {"pcie_frac": 0.5}, "speedy_prefix": {"tokens": 4096}, "logprobs": True, "top_logprobs": 3}
 
     def test_inkling_keys(self):
-        keys = S.StrataEngine.sampling_keys(self.SAMPLING, inkling=True)
+        keys = S.SpeedyEngine.sampling_keys(self.SAMPLING, inkling=True)
         self.assertEqual(keys, " temperature=0.6 top_p=0.95 top_k=20 seed=7 pin=4096")
 
     def test_qwen_keys_unchanged(self):
-        self.assertEqual(S.StrataEngine.sampling_keys(self.SAMPLING), S.StrataEngine.sampling_keys(self.SAMPLING, inkling=False))
-        self.assertIn(" ckpt=0", S.StrataEngine.sampling_keys(self.SAMPLING))
+        self.assertEqual(S.SpeedyEngine.sampling_keys(self.SAMPLING), S.SpeedyEngine.sampling_keys(self.SAMPLING, inkling=False))
+        self.assertIn(" ckpt=0", S.SpeedyEngine.sampling_keys(self.SAMPLING))
 
 
 class Tokenizer(unittest.TestCase):
@@ -163,7 +163,7 @@ def _tokenizer():
 
 
 @unittest.skipUnless((TOKDIR / "vocab.json").is_file() and (TOKDIR / "chat_template.jinja").is_file(),
-                     "Inkling 2 Mini's serve-tokenizer is not on this machine (STRATA_INKLING_TOKENIZER)")
+                     "Inkling 2 Mini's serve-tokenizer is not on this machine (SPEEDY_INKLING_TOKENIZER)")
 class EndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -199,7 +199,7 @@ class EndToEnd(unittest.TestCase):
         req = {}
         ids, thinking, _ = svc.prepare([{"role": "user", "content": "hi"}], None, F.effort_kwargs("none"), 64, req=req)
         self.assertFalse(thinking)
-        self.assertEqual(req["strata_effort"], "none")
+        self.assertEqual(req["speedy_effort"], "none")
         self.assertTrue(self.text(svc, ids).endswith("<|message_model|><|content_text|>"))
         self.assertIn("Thinking effort level: 0", self.text(svc, ids))
 
@@ -219,11 +219,11 @@ class EndToEnd(unittest.TestCase):
 
     def test_default_budget_by_level(self):
         svc = self.service("x")
-        self.assertEqual(svc.reasoning_budget({"strata_effort": "none"}), 1024)
-        self.assertEqual(svc.reasoning_budget({"strata_effort": "high"}), 8192)
-        self.assertEqual(svc.reasoning_budget({"strata_effort": "high", "reasoning_budget_tokens": 300}), 300)
+        self.assertEqual(svc.reasoning_budget({"speedy_effort": "none"}), 1024)
+        self.assertEqual(svc.reasoning_budget({"speedy_effort": "high"}), 8192)
+        self.assertEqual(svc.reasoning_budget({"speedy_effort": "high", "reasoning_budget_tokens": 300}), 300)
         svc.inkling_thinking_budget = 0
-        self.assertIsNone(svc.reasoning_budget({"strata_effort": "high"}))
+        self.assertIsNone(svc.reasoning_budget({"speedy_effort": "high"}))
 
     def test_reply_with_call(self):
         svc = self.service(["<|message_model|><|content_thinking|>call it<|end_message|><|message_model|>get_weather"

@@ -2,7 +2,7 @@
 //
 // The engine makes 9 GEMM calls (7 cublasGemmEx, 2 cublasSgemm) for the dense projections, the LM head and the vision
 // tower's matmuls.  On Metal the dense path is kernels/dense_mm.metal; this header gives the calls the CUDA names so the
-// shared sources compile unchanged, and routes them to strata::gpu::dense_gemm(), which the metal host runtime provides.
+// shared sources compile unchanged, and routes them to speedy::gpu::dense_gemm(), which the metal host runtime provides.
 //
 // Compile-audit finding (M5 Max, 2026-10-23): the dsv41 core needs exactly cublasCreate/Destroy/SetStream/SetWorkspace,
 // cublasSgemm and cublasGemmEx, plus cublasStatus_t/cublasHandle_t/cublasOperation_t/cublasComputeType_t/cudaDataType_t.
@@ -36,8 +36,8 @@ static inline cublasStatus_t cublasSetWorkspace(cublasHandle_t, void*, size_t) {
 // NOT WIRED YET: the metal host runtime has no dense GEMM entry point.  This aborts with a message instead of returning a
 // wrong result, so the shared sources compile and a run fails where the work is, not somewhere confusing.  The real
 // implementation drives kernels/dense_mm.metal (the kernel exists and passes its parity test).
-[[noreturn]] static inline void strata_metal_dense_gemm_missing(const char* what) {
-    std::fprintf(stderr, "strata metal: %s is not wired to kernels/dense_mm.metal yet\n", what);
+[[noreturn]] static inline void speedy_metal_dense_gemm_missing(const char* what) {
+    std::fprintf(stderr, "speedy metal: %s is not wired to kernels/dense_mm.metal yet\n", what);
     std::abort();
 }
 
@@ -46,10 +46,10 @@ static inline cublasStatus_t cublasSgemm(cublasHandle_t, cublasOperation_t opA, 
                                          const float* beta, float* C, int ldc) {
     // the mHC mixes (ds4_model.cu:2737): C = A^T B, F32, alpha 1, beta 0
     if (opA == CUBLAS_OP_T && opB == CUBLAS_OP_N && alpha && beta && *alpha == 1.0f && *beta == 0.0f &&
-        strata::dsv41::metal_host::sgemm_tn(A, B, C, m, n, k, lda, ldb, ldc)) {
+        speedy::dsv41::metal_host::sgemm_tn(A, B, C, m, n, k, lda, ldb, ldc)) {
         return CUBLAS_STATUS_SUCCESS;
     }
-    strata_metal_dense_gemm_missing("cublasSgemm");
+    speedy_metal_dense_gemm_missing("cublasSgemm");
 }
 
 // the mixed-precision form: any argument list, because the engine passes cuBLAS's full 19-argument spelling; the body
@@ -60,13 +60,13 @@ static inline cublasStatus_t cublasGemmEx(cublasHandle_t, cublasOperation_t ta, 
                                           cudaDataType_t bt, int ldb, const void* beta, void* C, cudaDataType_t ct, int ldc,
                                           cublasComputeType_t, cublasGemmAlgo_t) {
     if (ta == CUBLAS_OP_T && tb == CUBLAS_OP_N && at == CUDA_R_16F && bt == CUDA_R_16F && ct == CUDA_R_32F && lda == k &&
-        strata::dsv41::metal_host::gemm_f16_nt((const uint16_t*) A, (const uint16_t*) B, ldb, (float*) C, ldc, n, m, k, *(const float*) alpha,
+        speedy::dsv41::metal_host::gemm_f16_nt((const uint16_t*) A, (const uint16_t*) B, ldb, (float*) C, ldc, n, m, k, *(const float*) alpha,
                                                *(const float*) beta))
         return CUBLAS_STATUS_SUCCESS;
-    strata_metal_dense_gemm_missing("cublasGemmEx (this operand combination)");
+    speedy_metal_dense_gemm_missing("cublasGemmEx (this operand combination)");
 }
 
 template <typename... A>
 static inline cublasStatus_t cublasGemmEx_unsupported(A...) {
-    strata_metal_dense_gemm_missing("cublasGemmEx");
+    speedy_metal_dense_gemm_missing("cublasGemmEx");
 }

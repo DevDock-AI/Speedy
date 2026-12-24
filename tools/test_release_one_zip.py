@@ -1,4 +1,4 @@
-"""0.7.2: the Linux release ships the one-engine strata as strata-linux-x64-<family>.zip (no -qwen4 zip).  Both installers
+"""0.7.2: the Linux release ships the one-engine speedy as speedy-linux-x64-<family>.zip (no -qwen4 zip).  Both installers
 take their engine from it; setup_qwen4 still reads the 0.6.5-0.7.1 -qwen4 zip.  Mocked network, nothing is downloaded.
 python -m unittest tools.test_release_one_zip"""
 import contextlib
@@ -57,19 +57,19 @@ class Qwen4FromTheOneZip(unittest.TestCase):
         return ok, seen
 
     def test_one_zip_gives_the_engine_and_the_picture_reader(self):
-        ok, seen = self.run_prebuilt({"strata-linux-x64-rtx30.zip": {"strata": b"one", "strata-vision-qwen4": b"vis",
+        ok, seen = self.run_prebuilt({"speedy-linux-x64-rtx30.zip": {"speedy": b"one", "speedy-vision-qwen4": b"vis",
                                                                     "BUILD.json": "{}"}})
         self.assertTrue(ok)
-        self.assertEqual(seen, ["strata-linux-x64-rtx30.zip"])
-        self.assertEqual((self.root / "build-qwen4" / "strata").read_bytes(), b"one")
-        self.assertEqual((self.root / "build-vision-qwen4" / "bin" / "strata-vision").read_bytes(), b"vis")
+        self.assertEqual(seen, ["speedy-linux-x64-rtx30.zip"])
+        self.assertEqual((self.root / "build-qwen4" / "speedy").read_bytes(), b"one")
+        self.assertEqual((self.root / "build-vision-qwen4" / "bin" / "speedy-vision").read_bytes(), b"vis")
 
     def test_legacy_qwen4_zip_when_the_release_has_no_one_zip(self):
-        ok, seen = self.run_prebuilt({"strata-linux-x64-rtx30-qwen4.zip": {"strata-qwen4": b"q4", "strata-vision-qwen4": b"v",
+        ok, seen = self.run_prebuilt({"speedy-linux-x64-rtx30-qwen4.zip": {"speedy-qwen4": b"q4", "speedy-vision-qwen4": b"v",
                                                                           "BUILD.json": "{}"}})
         self.assertTrue(ok)
-        self.assertEqual(seen, ["strata-linux-x64-rtx30-qwen4.zip"])
-        self.assertEqual((self.root / "build-qwen4" / "strata").read_bytes(), b"q4")
+        self.assertEqual(seen, ["speedy-linux-x64-rtx30-qwen4.zip"])
+        self.assertEqual((self.root / "build-qwen4" / "speedy").read_bytes(), b"q4")
 
     def test_neither_zip_compiles_instead(self):
         ok, _ = self.run_prebuilt({})
@@ -84,14 +84,14 @@ class Qwen4FromTheOneZip(unittest.TestCase):
 
 @unittest.skipIf(setup.WIN, "the one-engine zip is Linux only")
 class SetupLinksInkling(unittest.TestCase):
-    def test_one_zip_gets_the_strata_inkling_link(self):
+    def test_one_zip_gets_the_speedy_inkling_link(self):
         with tempfile.TemporaryDirectory() as d:
             eng = Path(d) / "engine"
             eng.mkdir()
             meta = {"version": setup.source_version(), "archs": [86], "one": True, "engines": pr.ONE_ENGINES, "vision": False}
 
             def fake_download(url, dst, what=None):
-                make_zip(dst, {"strata": b"one", "strata-vision-qwen4": b"v", "BUILD.json": json.dumps(meta)})
+                make_zip(dst, {"speedy": b"one", "speedy-vision-qwen4": b"v", "BUILD.json": json.dumps(meta)})
 
             with mock.patch.object(setup, "engine_dir", lambda toolkit=13: eng), \
                     mock.patch.object(setup, "_urlopen", lambda req, timeout=None: mock.MagicMock()), \
@@ -101,9 +101,39 @@ class SetupLinksInkling(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 got = setup.get_prebuilt(setup.PREBUILT_URL, {"arch": 86}, "none")
             self.assertEqual(got, eng)
-            self.assertTrue((eng / "strata-inkling").is_symlink())
-            self.assertEqual((eng / "strata-inkling").readlink(), Path("strata"))
-            self.assertEqual((eng / "strata-inkling").read_bytes(), b"one")
+            self.assertTrue((eng / "speedy-inkling").is_symlink())
+            self.assertEqual((eng / "speedy-inkling").readlink(), Path("speedy"))
+            self.assertEqual((eng / "speedy-inkling").read_bytes(), b"one")
+            self.assertEqual((eng / "speedy-vision").read_bytes(), b"v")          # its picture reader serves Qwen3.8 too: nothing is compiled
+            self.assertEqual(setup.prebuilt_vision(meta, {"arch": 86}, "gpu"), "cpu")
+
+
+class ReleaseMatchesTheBuild(unittest.TestCase):
+    def test_the_zip_carries_the_licence_texts(self):
+        t = pr.licences()
+        for part in ("LICENSE", "NOTICE", "licenses/Strata-MIT.txt", "licenses/Gulfo-MIT.txt", "licenses/Sneo-MIT.txt", "licenses/Maya-MIT.txt", "third_party/ggml/LICENSE"):
+            self.assertIn(f"===== {part} =====", t)
+        self.assertIn("Copyright (c) 2026 Jes\u00fas Gulfo\n\nPermission is hereby granted", t)
+
+    def test_the_windows_zips_do_not_offer_the_new_core_or_muse(self):
+        for kind in pr.KINDS_OF_OS["windows"]:
+            self.assertFalse({"fastcore", "muse"} & set(pr.build_json(kind, "v1.0.0", "rtx30", "x").get("engines", [])))
+            self.assertFalse([n for n in pr.layout(kind, "windows") if "fastcore" in n or "muse" in n])
+
+    def test_the_zip_names_every_part(self):
+        import re
+        cm = (ROOT / "engines" / "one" / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertEqual(pr.ONE_ENGINES, re.search(r"^set\(_parts ([^)]+)\)", cm, re.M).group(1).split())
+
+    def test_the_windows_new_core_is_built_as_in_its_own_workflow_and_not_released(self):
+        wf = ROOT / ".github" / "workflows"
+        steps = lambda t: [line.strip() for line in t.splitlines() if "build-fastcore" in line and "run:" in line]
+        rel = (wf / "release.yml").read_text(encoding="utf-8")
+        self.assertEqual(steps(rel), steps((wf / "fastcore-windows.yml").read_text(encoding="utf-8")))
+        self.assertEqual(len(steps(rel)), 2)
+        self.assertNotIn("--new-core\n", rel)
+        self.assertEqual(set(pr.layout("qwen4", "windows")), {"speedy-qwen4.exe", "speedy-vision-qwen4.exe"})
+        self.assertIn("speedy-fastcore.exe", pr.layout("qwen4", "windows", True))
 
 
 if __name__ == "__main__":

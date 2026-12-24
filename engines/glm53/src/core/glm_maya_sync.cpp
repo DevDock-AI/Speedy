@@ -1,5 +1,5 @@
 // src/core/glm_maya_sync.cpp - the glm-dsa port W10: Maya v1.1.3's new features against the glm-dsa arch
-// (include/maya/core/glm_maya_sync.hpp, docs/strata/engine/MAYA-SYNC.md).
+// (include/maya/core/glm_maya_sync.hpp, docs/speedy/engine/MAYA-SYNC.md).
 #include "maya/core/glm_maya_sync.hpp"
 
 #include <cstdio>
@@ -10,7 +10,7 @@ namespace maya::core {
 bool glm_exl3_ok(GlmArch a, std::string& err) {
     if (a != GlmArch::GlmDsa) return true;
     err = "pack: exl3.txt in a glm-dsa pack - EXL3 (exllamav3) quants serve GLM-5.3-Flash only; GLM-5.3 744B runs "
-          "from its GGUF (tools/strata/glm_dsa_pack.py)";
+          "from its GGUF (tools/speedy/glm_dsa_pack.py)";
     return false;
 }
 
@@ -48,7 +48,7 @@ std::string glm_profile_hint(GlmArch a, int64_t profile_layers, int64_t n_expert
     char buf[320];
     std::snprintf(buf, sizeof buf,
                   " (glm-dsa needs a %lld x %lld profile - the decoder layers, then the NextN block; the shipped "
-                  "data/expert-profile-glm.bin is GLM-5.3-Flash's: make one with tools/strata/glm_dsa_profile.py "
+                  "data/expert-profile-glm.bin is GLM-5.3-Flash's: make one with tools/speedy/glm_dsa_profile.py "
                   "<pack> [traces / usage / expert_counts.txt])",
                   (long long) profile_layers, (long long) n_expert);
     return buf;

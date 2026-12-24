@@ -3,7 +3,7 @@
 //     dflash2_gemm_bench [iters]
 //
 // Weight sets are cycled through 2 GiB of distinct matrices so the L2 cache cannot hold them (the drafter reads each matrix once per round).
-#include "strata/kernels/dflash2.hpp"
+#include "speedy/kernels/dflash2.hpp"
 
 #include <cuda_runtime.h>
 
@@ -38,15 +38,15 @@ int main(int argc, char** argv) {
         std::vector<float> ones((size_t) sh.n_in / 32 * 8, 0.01f);
         cudaMemcpy(xd, ones.data(), ones.size() * 4, cudaMemcpyHostToDevice);
         for (int var : {1, 2, 3, 4, 5, 6, 7, 8, 9}) {
-            strata::kernels::df2_gemm_variant(var);
+            speedy::kernels::df2_gemm_variant(var);
             const int ncols = 8;
             cudaDeviceSynchronize();
             cudaEventRecord(a);
             for (int it = 0; it < iters; ++it) {
-                strata::kernels::Df2Mat m[3];
+                speedy::kernels::Df2Mat m[3];
                 for (int i = 0; i < sh.mats; ++i) m[i] = {w[(size_t) (it % sets) * sh.mats + i], y + (size_t) i * 8 * sh.n_out, sh.n_out};
                 if (sh.mats == 3) { m[1].n_out = 1024; m[2].n_out = 1024; }
-                strata::kernels::df2_gemm(m, sh.mats, xq, xd, sh.n_in, ncols, nullptr);
+                speedy::kernels::df2_gemm(m, sh.mats, xq, xd, sh.n_in, ncols, nullptr);
             }
             cudaEventRecord(b);
             cudaEventSynchronize(b);

@@ -1,7 +1,7 @@
 #pragma once
 // InkDraftCtl: the DFlash 2 window (node count M of the one-slot chain) chosen from what this card measures, not from a constant tuned on another card.
 //
-// STRATA_INK_DRAFT_CTL = off (default: the static rule of draft_chain_tree_df2, unchanged) | det | meas
+// SPEEDY_INK_DRAFT_CTL = off (default: the static rule of draft_chain_tree_df2, unchanged) | det | meas
 //   both modes: per-position acceptance calibration. The drafter's confidence of draft i (after conf_pow) is the predicted chance that draft i is kept
 //     when every draft before it was kept; the controller keeps decayed sums of that prediction and of the outcome per position and scales the confidence
 //     by their ratio, so a drafter that is over- or under-confident on this traffic gets windows that fit. Windows of 1 and 2 nodes compete at face value
@@ -21,7 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 struct InkDraftCtl {
     static constexpr int kW = 8;   // widest window of the chain (anchor + 7 drafts)
@@ -49,13 +49,13 @@ struct InkDraftCtl {
     double pend_conf[kW] = {};
 
     void init_from_env() {
-        const char* e = std::getenv("STRATA_INK_DRAFT_CTL");
+        const char* e = std::getenv("SPEEDY_INK_DRAFT_CTL");
         mode = 0;
         if (e && *e) {
             if (!std::strcmp(e, "det")) mode = 1;
             else if (!std::strcmp(e, "meas") || !std::strcmp(e, "1")) mode = 2;
         }
-        log = std::getenv("STRATA_INK_SPEC_LOG") != nullptr;
+        log = std::getenv("SPEEDY_INK_SPEC_LOG") != nullptr;
         for (int i = 0; i < kW; ++i) { pn[i] = 4.0; pa[i] = 3.0; }   // prior: the confidence is believed at 0.75 until steps say otherwise
         if (mode) std::fprintf(stderr, "[InkDraftCtl] DFlash 2 window controller: %s\n", mode == 1 ? "det (static cost, calibrated acceptance)" : "meas (measured cost, calibrated acceptance, pause rule)");
     }
@@ -160,4 +160,4 @@ struct InkDraftCtl {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

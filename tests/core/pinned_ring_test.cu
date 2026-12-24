@@ -1,7 +1,7 @@
 // PinnedRing: small and large uploads interleaved, the source overwritten the moment each call returns, the stream held
 // behind a kernel that waits for the host so the small ring wraps (and waits on its own slots) while the copies are
 // still queued; then every destination byte is checked, through d2h_sync and a plain copy.
-#include "strata/core/pinned_ring.hpp"
+#include "speedy/core/pinned_ring.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -23,8 +23,8 @@ __global__ void wait_for_host(volatile unsigned* flag) {
 static uint8_t pattern(int upload, size_t at) { return (uint8_t) (upload * 131u + at * 7u + (at >> 9)); }
 
 int main() {
-    setenv("STRATA_SMALL_UPLOAD_RING", "1", 1);   // Speedy: the small ring is opt-in
-    using strata::core::PinnedRing;
+    setenv("SPEEDY_SMALL_UPLOAD_RING", "1", 1);   // Speedy: the small ring is opt-in
+    using speedy::core::PinnedRing;
     cudaStream_t s;
     gpu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking));
     unsigned *flag_h, *flag_d;
@@ -47,7 +47,7 @@ int main() {
     gpu(cudaMalloc((void**) &dev, total));
     gpu(cudaMemset(dev, 0, total));
 
-    for (int pass = 0; pass < 2; ++pass) {   // pass 1: after reserve(), as STRATA_PIPED_CONCURRENT does
+    for (int pass = 0; pass < 2; ++pass) {   // pass 1: after reserve(), as SPEEDY_PIPED_CONCURRENT does
         PinnedRing ring;
         if (pass == 1) check(ring.reserve(256 * 1024), "reserve");
         *flag_h = 0;

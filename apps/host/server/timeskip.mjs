@@ -1,8 +1,8 @@
 /**
  * Time-skip, from the App Host.
  *
- * Strata Control owns the job: checkpointing, isolated candidates, the checks and the decision all
- * live in `strata_control/time_skip.py` and are driven through the `strata timeskip` CLI. This
+ * Speedy Control owns the job: checkpointing, isolated candidates, the checks and the decision all
+ * live in `speedy_control/time_skip.py` and are driven through the `speedy timeskip` CLI. This
  * module is only the bridge — it starts that command, streams its output, and reads back the durable
  * `run.json` the job writes.
  *
@@ -280,14 +280,14 @@ export function diffRun(record) {
 }
 
 /**
- * Run one `strata timeskip …` command and collect its result.
+ * Run one `speedy timeskip …` command and collect its result.
  *
  * The command is given a bounded time. A Time-skip run can legitimately take many minutes (each
  * attempt is an agent turn), so the default bound is generous, and exceeding it is reported as a
  * timeout rather than as success.
  */
 export function createTimeSkip({ repoRoot, python, pythonArgs = [], timeoutMs = 30 * 60 * 1000, env = process.env } = {}) {
-  const cli = join(repoRoot, 'strata.py');
+  const cli = join(repoRoot, 'speedy.py');
 
   /** Runs this host started and is still driving. A run that is not terminal and not in here died with its host. */
   const live = new Map();
@@ -303,7 +303,7 @@ export function createTimeSkip({ repoRoot, python, pythonArgs = [], timeoutMs = 
       const child = spawn(python, [...pythonArgs, cli, ...args, '--output', 'json'], {
         cwd: repoRoot,
         windowsHide: true,
-        env: { ...env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', STRATA_TIMESKIP_DIR: root },
+        env: { ...env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', SPEEDY_TIMESKIP_DIR: root },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let stdout = '';
@@ -450,7 +450,7 @@ export function createTimeSkip({ repoRoot, python, pythonArgs = [], timeoutMs = 
         '--attempts', String(Math.max(0, Math.min(10, Number(attempts) || 0))), '--output', 'json'];
       if (reviseCommand) args.push('--revise-command', reviseCommand);
       const child = spawn(python, [...pythonArgs, cli, ...args], {
-        cwd: repoRoot, windowsHide: true, detached: ownGroup(), env: { ...env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', ...extraEnv, STRATA_TIMESKIP_DIR: root }, stdio: ['ignore', 'pipe', 'pipe'],
+        cwd: repoRoot, windowsHide: true, detached: ownGroup(), env: { ...env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', ...extraEnv, SPEEDY_TIMESKIP_DIR: root }, stdio: ['ignore', 'pipe', 'pipe'],
       });
       let out = '', err = '', closed = null;
       child.stdout.on('data', b => { out += b.toString(); });

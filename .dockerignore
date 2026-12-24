@@ -27,6 +27,6 @@ third_party/*.zip
 *.done
 *.log
 strata-*.json
-strata-*.txt
+speedy-*.txt
 run-*.sh
 run-*.bat

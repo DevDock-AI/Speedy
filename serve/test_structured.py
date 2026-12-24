@@ -108,7 +108,8 @@ class Structured(unittest.TestCase):
         # #762: the JSON object is taken out of a code fence or the prose around it (the object itself stays strict)
         for script in ('```json\n{}\n```', 'Here it is: {"answer":4} - done'):
             self.assertEqual(self.chat(script, response_format=fmt)[0], 200, script)
-        self.assertEqual(self.chat('{"answer":4}', response_format=fmt, max_tokens=5)[0], 502)
+        # cut off by max_tokens: written once more with a larger limit
+        self.assertEqual(self.chat('{"answer":4}', response_format=fmt, max_tokens=5)[0], 200)
         # Plain text callers retain normal streaming, without a JSON validation gate.
         self.assertEqual(self.chat("Prose.", response_format={"type": "text"})[0], 200)
 
@@ -128,7 +129,7 @@ class Structured(unittest.TestCase):
         fmt = {"type": "json_object", "repair_latex_escapes": True}
         for script in ('[]', r'{"x":NaN}', r'{"a":"\alpha","a":2}', 'no json at all', r'{"x":"\alpha'):
             self.assertEqual(self.chat(script, response_format=fmt)[0], 502, script)
-        self.assertEqual(self.chat(r'{"answer":"\alpha"}', response_format=fmt, max_tokens=5)[0], 502)
+        self.assertEqual(self.chat(r'{"answer":"\alpha"}', response_format=fmt, max_tokens=5)[0], 200)
 
     def test_latex_escape_repair_helper(self):
         fix = structured.repair_latex_escapes
@@ -147,7 +148,7 @@ class Structured(unittest.TestCase):
                          {"type": "json_object", "repair_latex_escapes": True})
         self.assertEqual(text_format({"text": {"format": {"type": "json_object"}}}), {"type": "json_object"})
 
-    def test_rejected_schema_does_not_load_the_engine_or_retry(self):
+    def test_rejected_schema_does_not_load_the_engine_and_a_failed_answer_is_tried_twice(self):
         with mock.patch.object(self.svc, "load") as load:
             code, _ = self.chat(response_format={"type": "json_schema"})
             self.assertEqual(code, 400)
@@ -155,7 +156,7 @@ class Structured(unittest.TestCase):
         self.engine = self.svc.engine = MockEngine(self.tok, "Markdown is not JSON", max_context=16384)
         with mock.patch.object(self.engine, "generate", wraps=self.engine.generate) as generate:
             self.assertEqual(self.chat()[0], 502)
-            self.assertEqual(generate.call_count, 1)
+            self.assertEqual(generate.call_count, 2)
 
     @unittest.skipUnless(HAVE_JSONSCHEMA, "jsonschema is not installed")
     def test_invalid_schema_is_400_and_local_refs_work(self):
@@ -177,7 +178,7 @@ class Structured(unittest.TestCase):
                 with self.subTest(fmt=fmt):
                     self.assertEqual(self.chat(response_format=fmt)[0], 400)
             self.assertEqual(self.chat(tools=[{"type": "function", "function": {"name": "search", "parameters": {"type": "object"}}}])[0], 400)
-            self.assertEqual(self.chat(strata_mcp=True)[0], 400)
+            self.assertEqual(self.chat(speedy_mcp=True)[0], 400)
             self.assertEqual(self.request("/v1/chat/completions", [])[0], 400)
             load.assert_not_called()
 

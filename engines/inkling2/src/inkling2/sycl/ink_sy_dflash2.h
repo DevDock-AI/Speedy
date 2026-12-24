@@ -60,11 +60,11 @@ inline bool df2_file_exists(const std::string& p) {
 }
 
 // DFlash 2 on SYCL loads by itself (a dflash2.safetensors beside the model, no switch) only when this is true. It is false for 0.2.23: the port is proven on one hybrid Arc card
-// (A750: acceptance 70-90%, greedy tokens equal to plain), no resident Battlemage card has measured it yet (B70 CI). --draft on and STRATA_INK_DRAFTER=dflash2 load it.
+// (A750: acceptance 70-90%, greedy tokens equal to plain), no resident Battlemage card has measured it yet (B70 CI). --draft on and SPEEDY_INK_DRAFTER=dflash2 load it.
 inline constexpr bool kSyclDflash2DefaultOn = false;
 
 inline bool df2_requested_env() {
-    const char* e = std::getenv("STRATA_INK_DRAFTER");
+    const char* e = std::getenv("SPEEDY_INK_DRAFTER");
     if (!e || !e[0]) return kSyclDflash2DefaultOn;
     std::string s = to_lower_ascii(e);
     return s == "dflash2" || s == "df2" || s == "auto" || s == "1";
@@ -82,11 +82,11 @@ inline std::string df2_check_file_or_dir(const std::string& p) {
 
 inline std::string df2_resolve_path(const std::string& model_path, const std::string& explicit_path = "") {
     if (!df2_requested_env()) return "";
-    if (const char* e = std::getenv("STRATA_INK_DFLASH2"); e && e[0]) {
+    if (const char* e = std::getenv("SPEEDY_INK_DFLASH2"); e && e[0]) {
         std::string hit = df2_check_file_or_dir(e);
         if (!hit.empty()) return hit;
     }
-    if (const char* e = std::getenv("STRATA_INK_DFLASH2_PATH"); e && e[0]) {
+    if (const char* e = std::getenv("SPEEDY_INK_DFLASH2_PATH"); e && e[0]) {
         std::string hit = df2_check_file_or_dir(e);
         if (!hit.empty()) return hit;
     }
@@ -578,7 +578,7 @@ struct InkSyDFlash2 {
     int8_t* b_xq = nullptr;       // [max(8, 256) * 9216]
     float* b_xsc = nullptr;       // [max(8, 256)]
 
-    // Per-slot token history ring for PLD (Prompt Lookup Decoding) when STRATA_INK_INTELARC=1
+    // Per-slot token history ring for PLD (Prompt Lookup Decoding) when SPEEDY_INK_INTELARC=1
     std::vector<std::vector<int32_t>> pld_hist;
 
     ~InkSyDFlash2() { release(); }
@@ -689,15 +689,15 @@ struct InkSyDFlash2 {
     bool load(const std::string& st_path, int slots, int cap_m, std::string& err) {
         release();
         double t0 = now_s();
-        strata::image::StFile sf;
-        err = strata::image::st_read_header(st_path, sf);
+        speedy::image::StFile sf;
+        err = speedy::image::st_read_header(st_path, sf);
         if (!err.empty()) {
             err = "dflash2 open failed: " + err;
             return false;
         }
         std::unique_ptr<unsigned char[]> blob;
         size_t blob_sz = 0;
-        err = strata::image::st_read_all_parallel(st_path, sf, blob, blob_sz, 4);
+        err = speedy::image::st_read_all_parallel(st_path, sf, blob, blob_sz, 4);
         if (!err.empty()) {
             err = "dflash2 read failed: " + err;
             return false;
@@ -709,7 +709,7 @@ struct InkSyDFlash2 {
         ctx_hi.assign((size_t)max_slots, 0);
         pld_hist.resize((size_t)max_slots);
 
-        auto find_t = [&](const std::string& name) -> const strata::image::StTensor* {
+        auto find_t = [&](const std::string& name) -> const speedy::image::StTensor* {
             auto it = sf.tensors.find(name);
             if (it == sf.tensors.end()) { err = "dflash2 missing tensor: " + name; return nullptr; }
             if (it->second.end > blob_sz || it->second.end < it->second.begin) {
@@ -719,7 +719,7 @@ struct InkSyDFlash2 {
             return &it->second;
         };
 
-        auto decode_to_f32 = [](const strata::image::StTensor& t, const unsigned char* raw, size_t n, std::vector<float>& f) -> bool {
+        auto decode_to_f32 = [](const speedy::image::StTensor& t, const unsigned char* raw, size_t n, std::vector<float>& f) -> bool {
             f.resize(n);
             const size_t avail = (size_t)(t.end - t.begin);
             if (t.dtype == "BF16" && avail >= n * 2) {
@@ -963,7 +963,7 @@ struct InkSyDFlash2 {
         bool allow_pld = false) {
         if (!loaded || max_draft <= 0 || slot < 0 || slot >= max_slots) return 0;
 
-        // Optional 0-cost PLD suffix-match shortcut when STRATA_INK_INTELARC=1
+        // Optional 0-cost PLD suffix-match shortcut when SPEEDY_INK_INTELARC=1
         if (allow_pld) {
             int pld_n = try_pld_draft(slot, anchor_tok, std::min(7, max_draft), out_drafts);
             if (pld_n >= 3) {

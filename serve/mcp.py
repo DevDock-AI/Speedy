@@ -1,7 +1,7 @@
 """serve/mcp.py - tools from MCP (Model Context Protocol) servers for the web app's chats.
 
 The user lists servers in the run config (`"mcp_servers"`, or Claude Desktop's `"mcpServers"` block pasted as is) or
-in a separate file (`--mcp-config`).  Each one is either a program Strata starts (`command`, `args`, `env`, `cwd`:
+in a separate file (`--mcp-config`).  Each one is either a program Speedy starts (`command`, `args`, `env`, `cwd`:
 the stdio transport, newline-delimited JSON-RPC 2.0 on its stdin/stdout) or an address (`url`, `headers`: the
 Streamable HTTP transport, JSON-RPC POSTed, answered as JSON or as an event stream).  Both are implemented here with
 the standard library only; no MCP SDK is needed.
@@ -36,7 +36,7 @@ import urllib.request
 
 from serve import lifeline
 
-PROTOCOL = "2025-06-18"               # the MCP revision Strata asks for; the server's answer is used as given
+PROTOCOL = "2025-06-18"               # the MCP revision Speedy asks for; the server's answer is used as given
 DEFAULTS = {"timeout_s": 60.0, "max_result_chars": 20000, "max_rounds": 8, "start_timeout_s": 120.0, "image_results": False}
 
 
@@ -80,7 +80,7 @@ def _wait(slot: _Slot, timeout: float, cancel: threading.Event | None, what: str
 
 # ------------------------------------------------------------------------------------------------ transports
 class StdioTransport:
-    """A server Strata starts: JSON-RPC messages one per line on its stdin and stdout; its stderr is its log."""
+    """A server Speedy starts: JSON-RPC messages one per line on its stdin and stdout; its stderr is its log."""
     kind = "stdio"
 
     def __init__(self, name: str, cfg: dict):
@@ -130,7 +130,7 @@ class StdioTransport:
             line = raw.decode("utf-8", "replace").rstrip()
             if line:
                 self.stderr.append(line)
-                if os.environ.get("STRATA_DEBUG"):
+                if os.environ.get("SPEEDY_DEBUG"):
                     print(f"[mcp {self.name}] {line}", flush=True)
 
     def _read(self):
@@ -272,7 +272,7 @@ class HttpTransport:
 
     def _headers(self) -> dict:
         h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-             "User-Agent": "strata", **self.headers}
+             "User-Agent": "speedy", **self.headers}
         if self.session:
             h["Mcp-Session-Id"] = self.session
         if self.protocol:
@@ -407,7 +407,7 @@ class McpServer:
         try:
             t.start()
             res = t.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
-                                           "clientInfo": {"name": "strata", "title": "Strata", "version": "1"}},
+                                           "clientInfo": {"name": "speedy", "title": "Speedy", "version": "1"}},
                             timeout)
             t.protocol = str(res.get("protocolVersion") or PROTOCOL)
             self.info = {k: v for k, v in (res.get("serverInfo") or {}).items() if k in ("name", "title", "version")}
@@ -427,13 +427,13 @@ class McpServer:
                     break
             self.tools, self.status = tools, "ready"
             names = ", ".join(x["name"] for x in tools[:8]) + (", ..." if len(tools) > 8 else "")
-            print(f"[strata] MCP server {self.name!r}: {len(tools)} tool{'s' * (len(tools) != 1)}"
+            print(f"[speedy] MCP server {self.name!r}: {len(tools)} tool{'s' * (len(tools) != 1)}"
                   f"{' (' + names + ')' if tools else ''}", flush=True)
             return True
         except McpError as e:
             self.status, self.error, self.tools = "failed", str(e), []
             t.close()
-            print(f"[strata] MCP server {self.name!r} did not start: {e}. Its tools are left out; the chat works "
+            print(f"[speedy] MCP server {self.name!r} did not start: {e}. Its tools are left out; the chat works "
                   "without them.", flush=True)
             return False
 
@@ -444,7 +444,7 @@ class McpServer:
                 # start is tried again at most every 10 s, so a broken command does not run on every call
                 if self.status == "failed" and time.monotonic() - self.last_start < 10:
                     raise McpError(f"the server is not running ({self.error or 'it stopped'})")
-                print(f"[strata] MCP server {self.name!r} had stopped; starting it again", flush=True)
+                print(f"[speedy] MCP server {self.name!r} had stopped; starting it again", flush=True)
                 if not self._start():
                     raise McpError(f"the server could not be started again: {self.error}")
             t = self.transport
@@ -604,7 +604,7 @@ class McpHub:
                     try:
                         images = cache_images(res, self.media_dir)
                     except OSError as e:
-                        print(f"[strata] MCP image cache unavailable: {e}", file=sys.stderr, flush=True)
+                        print(f"[speedy] MCP image cache unavailable: {e}", file=sys.stderr, flush=True)
                     else:
                         if images:
                             out["images"] = images
@@ -651,20 +651,20 @@ class McpHub:
 # ------------------------------------------------------------------------------------------------ config
 def _check_server(name, cfg, where) -> dict:
     if not isinstance(cfg, dict):
-        raise SystemExit(f"[strata] {where}: MCP server {name!r} must be an object with \"command\" or \"url\"")
+        raise SystemExit(f"[speedy] {where}: MCP server {name!r} must be an object with \"command\" or \"url\"")
     if cfg.get("url"):
         if cfg.get("type") == "sse":
-            raise SystemExit(f"[strata] {where}: MCP server {name!r} uses the old SSE transport (\"type\": \"sse\"); "
-                             "Strata speaks Streamable HTTP - most servers offer it at /mcp")
+            raise SystemExit(f"[speedy] {where}: MCP server {name!r} uses the old SSE transport (\"type\": \"sse\"); "
+                             "Speedy speaks Streamable HTTP - most servers offer it at /mcp")
         if not isinstance(cfg.get("headers") or {}, dict):
-            raise SystemExit(f"[strata] {where}: MCP server {name!r}: \"headers\" must be an object")
+            raise SystemExit(f"[speedy] {where}: MCP server {name!r}: \"headers\" must be an object")
         return cfg
     if not isinstance(cfg.get("command"), str) or not cfg["command"].strip():
-        raise SystemExit(f"[strata] {where}: MCP server {name!r} needs \"command\" (a program to start) or \"url\"")
+        raise SystemExit(f"[speedy] {where}: MCP server {name!r} needs \"command\" (a program to start) or \"url\"")
     if not isinstance(cfg.get("args") or [], list):
-        raise SystemExit(f"[strata] {where}: MCP server {name!r}: \"args\" must be a list")
+        raise SystemExit(f"[speedy] {where}: MCP server {name!r}: \"args\" must be a list")
     if not isinstance(cfg.get("env") or {}, dict):
-        raise SystemExit(f"[strata] {where}: MCP server {name!r}: \"env\" must be an object")
+        raise SystemExit(f"[speedy] {where}: MCP server {name!r}: \"env\" must be an object")
     return cfg
 
 
@@ -673,7 +673,7 @@ def servers_from(block, where: str) -> dict[str, dict]:
     if block is None:
         return {}
     if not isinstance(block, dict):
-        raise SystemExit(f"[strata] {where}: the MCP servers must be an object {{\"name\": {{...}}}}")
+        raise SystemExit(f"[speedy] {where}: the MCP servers must be an object {{\"name\": {{...}}}}")
     return {str(n): _check_server(n, c, where) for n, c in block.items()
             if not (isinstance(c, dict) and c.get("disabled") is True)}
 
@@ -685,18 +685,18 @@ def settings_from(cfg: dict) -> dict:
         number = isinstance(value, (int, float)) and not isinstance(value, bool)
         if key == "image_results":
             if not isinstance(value, bool):
-                raise SystemExit(f"[strata] config mcp.{key}={value!r}: expected a boolean")
+                raise SystemExit(f"[speedy] config mcp.{key}={value!r}: expected a boolean")
             out[key] = value
         elif key in ("timeout_s", "start_timeout_s"):
             if not number or value <= 0:
-                raise SystemExit(f"[strata] config mcp.{key}={value!r}: expected a number of seconds > 0")
+                raise SystemExit(f"[speedy] config mcp.{key}={value!r}: expected a number of seconds > 0")
             out[key] = float(value)
         elif key in ("max_result_chars", "max_rounds"):
             if not number or value != int(value) or value < 1:
-                raise SystemExit(f"[strata] config mcp.{key}={value!r}: expected a positive integer")
+                raise SystemExit(f"[speedy] config mcp.{key}={value!r}: expected a positive integer")
             out[key] = int(value)
         else:
-            print(f"[strata] config mcp.{key}={value!r}: unknown key, ignored", flush=True)
+            print(f"[speedy] config mcp.{key}={value!r}: unknown key, ignored", flush=True)
     return out
 
 
@@ -711,10 +711,10 @@ def hub_from_config(cfg: dict, mcp_config_path: str | None = None) -> McpHub | N
             with open(mcp_config_path, encoding="utf-8-sig") as f:
                 data = json.load(f)
         except (OSError, ValueError) as e:
-            raise SystemExit(f"[strata] --mcp-config {mcp_config_path}: {e}") from None
+            raise SystemExit(f"[speedy] --mcp-config {mcp_config_path}: {e}") from None
         block = data.get("mcpServers", data.get("mcp_servers")) if isinstance(data, dict) else None
         if block is None:
-            raise SystemExit(f"[strata] --mcp-config {mcp_config_path}: expected {{\"mcpServers\": {{...}}}}")
+            raise SystemExit(f"[speedy] --mcp-config {mcp_config_path}: expected {{\"mcpServers\": {{...}}}}")
         servers.update(servers_from(block, f"--mcp-config {mcp_config_path}"))
     if not servers:
         return None

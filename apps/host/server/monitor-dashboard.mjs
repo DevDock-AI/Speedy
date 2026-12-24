@@ -1,4 +1,4 @@
-/** Translate the original Strata /metrics dashboard without inventing missing sensors. */
+/** Translate the original Speedy /metrics dashboard without inventing missing sensors. */
 export function originalDashboard(raw, hardware, fallback) {
   const live=raw.live,engine=raw.engine,hw=raw.hardware??{},history=raw.history??{},cache=raw.conversation_cache,totals=raw.totals;
   const finite=n=>typeof n==='number'&&Number.isFinite(n);

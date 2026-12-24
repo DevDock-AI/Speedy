@@ -1,4 +1,4 @@
-// engine/src/inkling2/ink_gguf_loader.h - Direct Community / Unsloth .gguf loader for strata-inkling
+// engine/src/inkling2/ink_gguf_loader.h - Direct Community / Unsloth .gguf loader for speedy-inkling
 // Supports single & split multi-shard GGUFs (UD-Q4_K_XL, IQ3_S, IQ4_NL, IQ4_XS, Q8_0, Q4_K, Q5_K, Q6_K, MXFP4, NVFP4)
 // in BOTH llama.cpp master (Unsloth GGUF_shard_rewrite) and PR #32187 layouts + optional GGUF dspark / mmproj + embedded o200k tokenizer.
 //
@@ -24,14 +24,14 @@
 
 #include "ink_batch.h"
 #include "ink_safetensors_loader.h"
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/core/ink_dspark_layout.hpp"
-#include "strata/core/ink_names.hpp"
-#include "strata/core/mapped_pages.hpp"
+#include "speedy/artifact/gguf_reader.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
+#include "speedy/core/ink_dspark_layout.hpp"
+#include "speedy/core/ink_names.hpp"
+#include "speedy/core/mapped_pages.hpp"
 #include "ink_q8f_pack.h"
-#include "strata/quant/dequant.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "speedy/quant/dequant.hpp"
+#include "speedy/quant/sk_codecs.hpp"
 
 namespace ink2 {
 
@@ -46,7 +46,7 @@ inline bool& keep_q8_0_dense() {
 }
 
 // Set by the CUDA front end (one GPU, sm_80+) next to keep_q8_0_dense: allow the compact trunk for a file of the GSQ-RCO kind (experts of mixed IQ types).
-// The loader then decides per file (compact_trunk_wanted below). STRATA_INK_GGUF_COMPACT=0 / 1 forces off / on for such a front end.
+// The loader then decides per file (compact_trunk_wanted below). SPEEDY_INK_GGUF_COMPACT=0 / 1 forces off / on for such a front end.
 inline bool& compact_trunk_allowed() {
     static bool v = false;
     return v;
@@ -74,16 +74,16 @@ inline void quantize_row_q8_0_bytes(const float* x, uint8_t* out, int64_t cols) 
     }
 }
 
-// STRATA_INK_DRAFTER=dflash2 and its weights found: STRATA_INK_DFLASH2 (a file or a folder with model.safetensors / dflash2.safetensors), else a sidecar in the model's folder
+// SPEEDY_INK_DRAFTER=dflash2 and its weights found: SPEEDY_INK_DFLASH2 (a file or a folder with model.safetensors / dflash2.safetensors), else a sidecar in the model's folder
 // (the same lookup as cuda/ink_dflash2_path.cuh).
 inline bool dflash2_sidecar_wanted(const std::string& model_path) {
-    const char* d = std::getenv("STRATA_INK_DRAFTER");
+    const char* d = std::getenv("SPEEDY_INK_DRAFTER");
     if (!d) return false;
     std::string s(d);
     for (auto& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     if (s != "dflash2") return false;
     auto exists = [](const std::string& p) { std::FILE* f = std::fopen(p.c_str(), "rb"); if (f) { std::fclose(f); return true; } return false; };
-    if (const char* e = std::getenv("STRATA_INK_DFLASH2")) {
+    if (const char* e = std::getenv("SPEEDY_INK_DFLASH2")) {
         const std::string v(e);
         return exists(v) || exists(v + "/model.safetensors") || exists(v + "/dflash2.safetensors");
     }
@@ -103,8 +103,8 @@ inline bool has_gguf_magic(const std::string& path) {
     return n == 4 && magic == 0x46554747u;
 }
 
-inline strata::quant::Type ggml_to_quant_type(uint32_t t) noexcept {
-    return static_cast<strata::quant::Type>(t);
+inline speedy::quant::Type ggml_to_quant_type(uint32_t t) noexcept {
+    return static_cast<speedy::quant::Type>(t);
 }
 
 // Decode a single row of `cols` elements from a GGUF tensor into FP32
@@ -124,13 +124,13 @@ inline bool gguf_dequant_row_f32(uint32_t ggml_type, const uint8_t* src, float* 
         return true;
     }
     auto qt = ggml_to_quant_type(ggml_type);
-    if (!strata::quant::can_dequant(qt)) return false;
-    return strata::quant::dequant_row(qt, src, dst, cols);
+    if (!speedy::quant::can_dequant(qt)) return false;
+    return speedy::quant::dequant_row(qt, src, dst, cols);
 }
 
 inline size_t gguf_row_bytes(uint32_t ggml_type, int64_t cols) {
     int be = 0, bb = 0;
-    if (!strata::block_geometry(ggml_type, be, bb) || be <= 0) return 0;
+    if (!speedy::block_geometry(ggml_type, be, bb) || be <= 0) return 0;
     return static_cast<size_t>(cols / be) * static_cast<size_t>(bb);
 }
 
@@ -188,7 +188,7 @@ inline std::string json_escape_str(const std::string& s) {
     return out;
 }
 
-// Full-array GGUF tokenizer extractor (strata::GgufFile truncates array metadata to 64 items for speed,
+// Full-array GGUF tokenizer extractor (speedy::GgufFile truncates array metadata to 64 items for speed,
 // so --export-tokenizer re-scans shard 0's KV header directly to extract all 200K tokens & merges cleanly!)
 inline bool extract_gguf_tokenizer_json(const std::string& shard0_path, std::string& out_tokenizer_json,
                                         std::string& out_chat_template, std::string& err) {
@@ -317,15 +317,15 @@ inline bool extract_gguf_tokenizer_json(const std::string& shard0_path, std::str
 }  // namespace gguf_detail
 
 struct GgufAdapter {
-    std::unique_ptr<strata::GgufModel> model;
-    std::unique_ptr<strata::GgufModel> dspark_gguf;
+    std::unique_ptr<speedy::GgufModel> model;
+    std::unique_ptr<speedy::GgufModel> dspark_gguf;
     bool has_dspark_st = false;
     SafetensorsShard dspark_st;
     bool is_rewrite_layout = false;  // true = llama.cpp master / Unsloth (blk.0.ffn_gate_up_exps.weight)
     bool is_merged_layout = false;   // true = merged mainline (#32694): rewrite names + per-block loop_msg_query & loop_*_ctrl_*
 
     std::vector<uint8_t> sec1_arena; // Assembled canonical Section 1 trunk + DSpark bytes
-    std::vector<strata::artifact::StrataExpertEntry> expert_dir;
+    std::vector<speedy::artifact::SpeedyExpertEntry> expert_dir;
 
     struct LayerExpertMeta {
         bool is_nvfp4_to_sf4 = false;
@@ -348,16 +348,16 @@ struct GgufAdapter {
         return gguf_detail::has_gguf_magic(path);
     }
 
-    const uint8_t* tensor_ptr(const strata::GgufModel& gm, const std::string& name, const strata::TensorInfo*& ti_out) const {
+    const uint8_t* tensor_ptr(const speedy::GgufModel& gm, const std::string& name, const speedy::TensorInfo*& ti_out) const {
         size_t s = 0;
-        const strata::TensorInfo* ti = gm.find(name, &s);
+        const speedy::TensorInfo* ti = gm.find(name, &s);
         if (!ti) { ti_out = nullptr; return nullptr; }
         ti_out = ti;
         return gm.shard(s).tensor_data(*ti);
     }
 
-    bool read_tensor_f32(const strata::GgufModel& gm, const std::string& name, std::vector<float>& out, std::string& err) const {
-        const strata::TensorInfo* ti = nullptr;
+    bool read_tensor_f32(const speedy::GgufModel& gm, const std::string& name, std::vector<float>& out, std::string& err) const {
+        const speedy::TensorInfo* ti = nullptr;
         const uint8_t* ptr = tensor_ptr(gm, name, ti);
         if (!ti || !ptr) { err = "GGUF: missing tensor " + name; return false; }
         const int64_t cols = static_cast<int64_t>(ti->shape[0]);
@@ -380,7 +380,7 @@ struct GgufAdapter {
                    std::vector<uint16_t>& vram_load_order, std::string& err,
                    bool keep_tokenizer = false, const std::string& explicit_dspark = "") {
         try {
-            model = std::make_unique<strata::GgufModel>(strata::GgufModel::open(path));
+            model = std::make_unique<speedy::GgufModel>(speedy::GgufModel::open(path));
         } catch (const std::exception& e) {
             err = std::string("GGUF open: ") + e.what();
             return false;
@@ -397,17 +397,17 @@ struct GgufAdapter {
         is_rewrite_layout = (model->find("blk.0.ffn_gate_up_exps.weight") != nullptr);
         is_merged_layout  = is_rewrite_layout && (model->find("loop_res_query.weight") == nullptr);
 
-        // Compact trunk (CUDA, one GPU): only for a file with GSQ-RCO expert types, unless STRATA_INK_GGUF_COMPACT says otherwise.
+        // Compact trunk (CUDA, one GPU): only for a file with GSQ-RCO expert types, unless SPEEDY_INK_GGUF_COMPACT says otherwise.
         bool compact_trunk = false;
         if (gguf_detail::compact_trunk_allowed() && is_rewrite_layout) {
             bool rco = false;
             for (int il = 0; il < 64; ++il) {
-                const strata::TensorInfo* tg = model->find("blk." + std::to_string(il) + ".ffn_gate_up_exps.weight");
-                const strata::TensorInfo* td = model->find("blk." + std::to_string(il) + ".ffn_down_exps.weight");
+                const speedy::TensorInfo* tg = model->find("blk." + std::to_string(il) + ".ffn_gate_up_exps.weight");
+                const speedy::TensorInfo* td = model->find("blk." + std::to_string(il) + ".ffn_down_exps.weight");
                 if (!tg || !td) break;
                 if (gguf_detail::type_is_rco_only(tg->type) || gguf_detail::type_is_rco_only(td->type)) rco = true;
             }
-            const char* ce = std::getenv("STRATA_INK_GGUF_COMPACT");
+            const char* ce = std::getenv("SPEEDY_INK_GGUF_COMPACT");
             compact_trunk = (ce && ce[0] == '0') ? false : ((ce && ce[0] == '1') ? true : rco);
         }
 
@@ -421,7 +421,7 @@ struct GgufAdapter {
             auto get_num = [&](const std::vector<const char*>& keys, double def) -> double {
                 for (const char* k : keys) {
                     if (const auto* v = meta.get(ap + k)) {
-                        if (v->type == strata::MetaType::ARRAY && !v->items.empty()) return v->items[0].num();
+                        if (v->type == speedy::MetaType::ARRAY && !v->items.empty()) return v->items[0].num();
                         if (v->is_num()) return v->num();
                     }
                 }
@@ -472,7 +472,7 @@ struct GgufAdapter {
 
             c.is_swa.assign(c.n_phys, 1);
             if (const auto* pat = meta.get(ap + "attention.sliding_window_pattern");
-                pat && pat->type == strata::MetaType::ARRAY && static_cast<int>(pat->items.size()) >= c.n_phys) {
+                pat && pat->type == speedy::MetaType::ARRAY && static_cast<int>(pat->items.size()) >= c.n_phys) {
                 const bool phys_indexed = is_merged_layout || (static_cast<int>(pat->items.size()) == c.n_phys);
                 for (int l = 0; l < c.n_phys; ++l) {
                     int v = phys_indexed ? l : ((l < c.core_end) ? l : (l + (c.num_passes - 1) * core_len));
@@ -488,7 +488,7 @@ struct GgufAdapter {
             c.build_visit_schedule();
 
             // Detect quant summary for build label
-            const strata::TensorInfo* ex0 = model->find(is_rewrite_layout ? "blk.0.ffn_gate_up_exps.weight" : "blk.0.ffn_gate_exps.weight");
+            const speedy::TensorInfo* ex0 = model->find(is_rewrite_layout ? "blk.0.ffn_gate_up_exps.weight" : "blk.0.ffn_gate_exps.weight");
             m.build = std::string("GGUF-") + (ex0 ? ex0->type_name() : "CUSTOM");
         }
 
@@ -526,7 +526,7 @@ struct GgufAdapter {
         };
 
         auto copy_mat_bf16 = [&](const std::string& gguf_name, const std::string& canon_name, int64_t rows, int64_t cols) -> bool {
-            const strata::TensorInfo* ti = nullptr;
+            const speedy::TensorInfo* ti = nullptr;
             const uint8_t* ptr = tensor_ptr(*model, gguf_name, ti);
             if (!ti || !ptr) { err = "GGUF: missing tensor " + gguf_name; return false; }
             size_t off = align64(sec1_arena.size());
@@ -561,7 +561,7 @@ struct GgufAdapter {
         // FMT_Q8ROW ([n_pad] fp32 row scales, then [n_pad][cols] int8; rows past n_src are zero), built from any dequantisable source type:
         // scale = row absmax / 127, q = round-to-nearest-even of w / scale (what the runner's BF16 -> Q8_ROW kernel does).
         auto copy_mat_q8row = [&](const std::string& gguf_name, const std::string& canon_name, int64_t n_src, int64_t n_pad, int64_t cols) -> bool {
-            const strata::TensorInfo* ti = nullptr;
+            const speedy::TensorInfo* ti = nullptr;
             const uint8_t* ptr = tensor_ptr(*model, gguf_name, ti);
             if (!ti || !ptr) { err = "GGUF: missing tensor " + gguf_name; return false; }
             const size_t rbs = gguf_detail::gguf_row_bytes(ti->type, cols);
@@ -606,7 +606,7 @@ struct GgufAdapter {
         auto copy_mat_dense = [&](const std::string& gguf_name, const std::string& canon_name, int64_t rows, int64_t cols, bool frag) -> bool {
             // compact trunk (GSQ-RCO files): every attention matrix becomes FMT_Q8ROW, the layout the SQ packs use and the sm_120 kernels are tuned for
             if (compact_trunk && frag) return copy_mat_q8row(gguf_name, canon_name, rows, rows, cols);
-            const strata::TensorInfo* ti = nullptr;
+            const speedy::TensorInfo* ti = nullptr;
             const uint8_t* ptr = gguf_detail::keep_q8_0_dense() ? tensor_ptr(*model, gguf_name, ti) : nullptr;
             if (!ptr || !ti || ti->type != 8 || (cols % 32) != 0 || ((rows * cols) % 256) != 0 || (frag && (rows % 16) != 0)) {
                 return copy_mat_bf16(gguf_name, canon_name, rows, cols);
@@ -727,7 +727,7 @@ struct GgufAdapter {
         auto load_raw_conv = [&](const std::string& gname, int C, bool dynamic, std::vector<float>& out) -> bool {
             if (!read_tensor_f32(*model, gname, out, err)) return false;
             if (!is_rewrite_layout) {
-                // PR #32187 folded residual + output scale into the weight; unfold to match canonical .strata/HF!
+                // PR #32187 folded residual + output scale into the weight; unfold to match canonical .speedy/HF!
                 const float inv_sc = std::sqrt(static_cast<float>((dynamic ? 2 : 1) * c.sconv_k + 1));
                 for (int ch = 0; ch < C; ++ch) {
                     for (int j = 0; j < c.sconv_k; ++j) out[static_cast<size_t>(ch) * c.sconv_k + j] *= inv_sc;
@@ -887,7 +887,7 @@ struct GgufAdapter {
         if (!dspark_file.empty()) {
             if (dspark_file.size() >= 12 && dspark_file.substr(dspark_file.size() - 12) == ".safetensors") {
                 dspark_st.path = dspark_file;
-                std::string e = strata::image::st_read_header(dspark_file, dspark_st.st);
+                std::string e = speedy::image::st_read_header(dspark_file, dspark_st.st);
                 if (!e.empty()) { err = "dspark safetensors: " + e; return false; }
                 has_dspark_st = true;
                 for (const auto& kv : dspark_st.st.tensors) {
@@ -896,13 +896,13 @@ struct GgufAdapter {
                     size_t off = align64(sec1_arena.size());
                     size_t nb = static_cast<size_t>(kv.second.end - kv.second.begin);
                     // norm weights, biases and fuse_weight are read as F32 by the drafter (the GGUF drafter path widens them too)
-                    const bool widen = strata::core::ink_dspark_wants_f32(kv.first, kv.second.shape.size(), wfmt);
+                    const bool widen = speedy::core::ink_dspark_wants_f32(kv.first, kv.second.shape.size(), wfmt);
                     if (widen) {
                         std::vector<uint8_t> narrow(nb);
                         if (!detail::read_slice_from_file(dspark_st.path, dspark_st.st.data_start + kv.second.begin,
                                                           narrow.data(), nb, err)) return false;
                         sec1_arena.resize(off + nb * 2, 0);
-                        strata::core::ink_widen16_to_f32(narrow.data(), wfmt, nb / 2, sec1_arena.data() + off);
+                        speedy::core::ink_widen16_to_f32(narrow.data(), wfmt, nb / 2, sec1_arena.data() + off);
                         nb *= 2;
                     } else {
                         sec1_arena.resize(off + nb, 0);
@@ -910,7 +910,7 @@ struct GgufAdapter {
                                                           sec1_arena.data() + off, nb, err)) return false;
                     }
                     TInfoT ti;
-                    ti.name = strata::core::ink_dspark_name(kv.first);
+                    ti.name = speedy::core::ink_dspark_name(kv.first);
                     ti.fmt = widen ? 101 : wfmt;
                     ti.shape = kv.second.shape;
                     ti.off = off;
@@ -920,13 +920,13 @@ struct GgufAdapter {
                 m.dspark.present = !m.dspark_tensors.empty();
             } else if (gguf_detail::has_gguf_magic(dspark_file)) {
                 try {
-                    dspark_gguf = std::make_unique<strata::GgufModel>(strata::GgufModel::open(dspark_file));
+                    dspark_gguf = std::make_unique<speedy::GgufModel>(speedy::GgufModel::open(dspark_file));
                 } catch (const std::exception& e) {
                     err = std::string("dspark GGUF open: ") + e.what();
                     return false;
                 }
                 // Map all 54 tensors from Unsloth/llama.cpp dspark-*.gguf (dflash arch) to canonical DSpark names
-                auto map_dspark_name = [](const std::string& n) -> std::string { return strata::core::ink_dspark_plain_from_gguf(n); };
+                auto map_dspark_name = [](const std::string& n) -> std::string { return speedy::core::ink_dspark_plain_from_gguf(n); };
                 for (size_t si = 0; si < dspark_gguf->size(); ++si) {
                     for (const auto& t : dspark_gguf->shard(si).tensors()) {
                         std::vector<float> v;
@@ -939,7 +939,7 @@ struct GgufAdapter {
                         bool keep_f32 = (sh.size() <= 1 || cn == "fuse_weight" || cn.find("norm") != std::string::npos || cn.find("bias") != std::string::npos);
                         TInfoT ti;
                         // Backends ask for "dspark.<name>" (#6762, #6784, #6717): the drafter GGUF carries plain names.
-                        ti.name = strata::core::ink_dspark_name(cn);
+                        ti.name = speedy::core::ink_dspark_name(cn);
                         ti.shape = sh;
                         ti.off = off;
                         if (keep_f32) {
@@ -963,10 +963,10 @@ struct GgufAdapter {
             // say so once, drop it, and start with drafting off.
             if (m.dspark.present) {
                 std::set<std::string> plain_names;
-                for (const auto& kv : m.dspark_tensors) plain_names.insert(strata::core::ink_dspark_plain(kv.first));
+                for (const auto& kv : m.dspark_tensors) plain_names.insert(speedy::core::ink_dspark_plain(kv.first));
                 std::string why;
-                if (!strata::core::ink_dspark_layout_check(plain_names, &why)) {
-                    std::fprintf(stderr, "%s\n", strata::core::ink_dspark_layout_message(dspark_file, why).c_str());
+                if (!speedy::core::ink_dspark_layout_check(plain_names, &why)) {
+                    std::fprintf(stderr, "%s\n", speedy::core::ink_dspark_layout_message(dspark_file, why).c_str());
                     m.dspark_tensors.clear();
                     m.dspark.present = false;
                     has_dspark_st = false;
@@ -975,7 +975,7 @@ struct GgufAdapter {
                 }
             }
         }
-        // A GGUF has no drafter of its own (GSQ-RCO files ship none). With STRATA_INK_DRAFTER=dflash2 and its sidecar file at hand the model is marked as having one:
+        // A GGUF has no drafter of its own (GSQ-RCO files ship none). With SPEEDY_INK_DRAFTER=dflash2 and its sidecar file at hand the model is marked as having one:
         // the CUDA engine's DFlash 2 drafter brings its own weights, so there are no DSpark tensors to load (opt-in; the CUDA backend reads the same switch).
         if (!m.dspark.present && gguf_detail::dflash2_sidecar_wanted(path)) m.dspark.present = true;
 
@@ -986,7 +986,7 @@ struct GgufAdapter {
         for (size_t si = 0; si < model->size(); ++si)
             for (const auto& t : model->shard(si).tensors())
                 if (t.name.find("_exps") == std::string::npos)
-                    strata::core::release_mapped_pages(model->shard(si).tensor_data(t), static_cast<size_t>(strata::tensor_payload_bytes(t)));
+                    speedy::core::release_mapped_pages(model->shard(si).tensor_data(t), static_cast<size_t>(speedy::tensor_payload_bytes(t)));
 
         // 4. Index routed experts (NVFP4 -> lossless SF4 code_id=15; all other GGUF quants -> lossless GGUF_RAW code_id=20!)
         layers.assign(c.n_phys, LayerExpertMeta{});
@@ -1002,14 +1002,14 @@ struct GgufAdapter {
             lm.inter = c.inter;
             lm.is_fused_gu = is_rewrite_layout;
 
-            const strata::TensorInfo* ti_gu = nullptr;
-            const strata::TensorInfo* ti_up = nullptr;
-            const strata::TensorInfo* ti_dn = nullptr;
+            const speedy::TensorInfo* ti_gu = nullptr;
+            const speedy::TensorInfo* ti_up = nullptr;
+            const speedy::TensorInfo* ti_dn = nullptr;
             if (is_rewrite_layout) {
                 lm.gu_base = tensor_ptr(*model, b + "ffn_gate_up_exps.weight", ti_gu);
                 if (!ti_gu || !lm.gu_base) { err = "GGUF: missing " + b + "ffn_gate_up_exps.weight"; return false; }
                 lm.gu_type = ti_gu->type;
-                lm.gu_stride = static_cast<size_t>(strata::tensor_payload_bytes(*ti_gu) / static_cast<uint64_t>(c.n_experts));
+                lm.gu_stride = static_cast<size_t>(speedy::tensor_payload_bytes(*ti_gu) / static_cast<uint64_t>(c.n_experts));
             } else {
                 lm.gu_base = tensor_ptr(*model, b + "ffn_gate_exps.weight", ti_gu);
                 lm.up_base = tensor_ptr(*model, b + "ffn_up_exps.weight", ti_up);
@@ -1018,13 +1018,13 @@ struct GgufAdapter {
                     return false;
                 }
                 lm.gu_type = ti_gu->type;
-                lm.gu_stride = static_cast<size_t>(strata::tensor_payload_bytes(*ti_gu) / static_cast<uint64_t>(c.n_experts));
-                lm.up_stride = static_cast<size_t>(strata::tensor_payload_bytes(*ti_up) / static_cast<uint64_t>(c.n_experts));
+                lm.gu_stride = static_cast<size_t>(speedy::tensor_payload_bytes(*ti_gu) / static_cast<uint64_t>(c.n_experts));
+                lm.up_stride = static_cast<size_t>(speedy::tensor_payload_bytes(*ti_up) / static_cast<uint64_t>(c.n_experts));
             }
             lm.dn_base = tensor_ptr(*model, b + "ffn_down_exps.weight", ti_dn);
             if (!ti_dn || !lm.dn_base) { err = "GGUF: missing " + b + "ffn_down_exps.weight"; return false; }
             lm.dn_type = ti_dn->type;
-            lm.dn_stride = static_cast<size_t>(strata::tensor_payload_bytes(*ti_dn) / static_cast<uint64_t>(c.n_experts));
+            lm.dn_stride = static_cast<size_t>(speedy::tensor_payload_bytes(*ti_dn) / static_cast<uint64_t>(c.n_experts));
 
             // Optional per-expert scales (mandatory for NVFP4, 1.0f if absent for requantized types)
             auto load_scale = [&](const std::string& sn, bool required, std::vector<float>& out) -> bool {
@@ -1048,7 +1048,7 @@ struct GgufAdapter {
 
             uint8_t code = 0;
             if (lm.is_nvfp4_to_sf4) {
-                code = static_cast<uint8_t>(strata::quant::sk::SkCode::SF4);
+                code = static_cast<uint8_t>(speedy::quant::sk::SkCode::SF4);
                 const size_t w13_p = static_cast<size_t>(2 * c.inter) * (D / 2);
                 const size_t w13_s = static_cast<size_t>(2 * c.inter) * (D / 16);
                 const size_t w2_p  = static_cast<size_t>(D) * (c.inter / 2);
@@ -1056,14 +1056,14 @@ struct GgufAdapter {
                 lm.dn_offset = static_cast<uint32_t>(16u + w13_p + w13_s);
                 lm.body_bytes = static_cast<uint32_t>(lm.dn_offset + w2_p + w2_s);
             } else {
-                code = static_cast<uint8_t>(strata::quant::sk::SkCode::GGUF_RAW);
+                code = static_cast<uint8_t>(speedy::quant::sk::SkCode::GGUF_RAW);
                 const size_t gu_total = is_rewrite_layout ? lm.gu_stride : (lm.gu_stride + lm.up_stride);
                 lm.dn_offset = static_cast<uint32_t>((32u + gu_total + 31u) & ~31u);
                 lm.body_bytes = static_cast<uint32_t>((lm.dn_offset + lm.dn_stride + 31u) & ~31u);
             }
 
             for (int e = 0; e < c.n_experts; ++e) {
-                strata::artifact::StrataExpertEntry ent{};
+                speedy::artifact::SpeedyExpertEntry ent{};
                 ent.expert_id   = static_cast<uint16_t>(e);
                 ent.gu_code_id  = code;
                 ent.dn_code_id  = code;
@@ -1155,14 +1155,14 @@ struct GgufAdapter {
                     static_cast<int64_t>(F));
             }
             // this expert is copied out of the mapping: give its pages back (gate and up are F rows each, down is D rows)
-            strata::core::release_mapped_pages(g_src, F * src_gu_row_b);
-            strata::core::release_mapped_pages(u_src, F * src_gu_row_b);
-            strata::core::release_mapped_pages(d_src, D * src_dn_row_b);
+            speedy::core::release_mapped_pages(g_src, F * src_gu_row_b);
+            speedy::core::release_mapped_pages(u_src, F * src_gu_row_b);
+            speedy::core::release_mapped_pages(d_src, D * src_dn_row_b);
             return true;
         }
 
         // Lossless native GGUF_RAW expert body (zero requantization for Q8_0, Q4_K, Q5_K, Q6_K, IQ3_S, IQ4_NL, IQ4_XS, MXFP4, etc.)
-        strata::quant::sk::GgufExpertHeader hdr{};
+        speedy::quant::sk::GgufExpertHeader hdr{};
         hdr.magic = 0x47475546u;
         hdr.gu_type = lm.gu_type;
         hdr.dn_type = lm.dn_type;
@@ -1180,9 +1180,9 @@ struct GgufAdapter {
             std::memcpy(out.data() + 32 + lm.gu_stride, lm.up_base + static_cast<size_t>(e) * lm.up_stride, lm.up_stride);
         }
         std::memcpy(out.data() + lm.dn_offset, lm.dn_base + static_cast<size_t>(e) * lm.dn_stride, lm.dn_stride);
-        strata::core::release_mapped_pages(lm.gu_base + static_cast<size_t>(e) * lm.gu_stride, lm.gu_stride);
-        if (!lm.is_fused_gu) strata::core::release_mapped_pages(lm.up_base + static_cast<size_t>(e) * lm.up_stride, lm.up_stride);
-        strata::core::release_mapped_pages(lm.dn_base + static_cast<size_t>(e) * lm.dn_stride, lm.dn_stride);
+        speedy::core::release_mapped_pages(lm.gu_base + static_cast<size_t>(e) * lm.gu_stride, lm.gu_stride);
+        if (!lm.is_fused_gu) speedy::core::release_mapped_pages(lm.up_base + static_cast<size_t>(e) * lm.up_stride, lm.up_stride);
+        speedy::core::release_mapped_pages(lm.dn_base + static_cast<size_t>(e) * lm.dn_stride, lm.dn_stride);
         return true;
     }
 };

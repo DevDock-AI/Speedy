@@ -160,7 +160,7 @@ class Routes(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.faillog = os.path.join(tmp.name, "f.jsonl")
-        env = mock.patch.dict(os.environ, {"STRATA_TOOLCALL_FAIL_LOG": self.faillog})
+        env = mock.patch.dict(os.environ, {"SPEEDY_TOOLCALL_FAIL_LOG": self.faillog})
         env.start()
         self.addCleanup(env.stop)
 

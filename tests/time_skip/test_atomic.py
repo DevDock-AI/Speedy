@@ -11,12 +11,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from strata_control import atomic  # noqa: E402
+from speedy_control import atomic  # noqa: E402
 
 
 class TestReplace(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = Path(tempfile.mkdtemp(prefix="strata-atomic-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="speedy-atomic-"))
 
     def test_plain_replace(self):
         (self.tmp / "a.tmp").write_text("new")

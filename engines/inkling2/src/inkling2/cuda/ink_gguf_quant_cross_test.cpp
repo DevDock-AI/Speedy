@@ -1,5 +1,5 @@
 // engine/src/inkling2/cuda/ink_gguf_quant_cross_test.cpp - host test: the spec-based reference dequantisation used by ink_gguf_types_test.cu against
-// strata::quant::dequant_row (the engine's CPU path), on random but valid blocks of IQ2_XXS, IQ2_XS, IQ2_S, IQ3_S, IQ1_S, IQ3_XXS, IQ4_NL and Q2_0.
+// speedy::quant::dequant_row (the engine's CPU path), on random but valid blocks of IQ2_XXS, IQ2_XS, IQ2_S, IQ3_S, IQ1_S, IQ3_XXS, IQ4_NL and Q2_0.
 // Two independent readings of the formats must give the same numbers; a mismatch means one of them misreads a layout.
 //
 // build (from engine/): g++ -O2 -std=c++20 -I include -I src/quant src/inkling2/cuda/ink_gguf_quant_cross_test.cpp src/quant/dequant.cpp src/quant/types.cpp -o cross_test
@@ -7,8 +7,8 @@
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 #define GGML_COMMON_IMPL_CPP
-#include "strata/quant/strata-quant-common.h"
-#include "strata/quant/dequant.hpp"
+#include "speedy/quant/speedy-quant-common.h"
+#include "speedy/quant/dequant.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -164,10 +164,10 @@ int main() {
         std::vector<float> z(K);
         for (int r = 0; r < N; ++r) {
             ref_row(t, &w[(size_t)r * rb], K, T, y.data());
-            if (!strata::quant::dequant_row((strata::quant::Type)t, &w[(size_t)r * rb], z.data(), K)) { std::printf("type %d: dequant_row refused\n", t); ++fails; break; }
+            if (!speedy::quant::dequant_row((speedy::quant::Type)t, &w[(size_t)r * rb], z.data(), K)) { std::printf("type %d: dequant_row refused\n", t); ++fails; break; }
             for (int i = 0; i < K; ++i) { worst = std::max(worst, std::fabs(y[i] - (double)z[i])); scale = std::max(scale, std::fabs(y[i])); }
         }
-        std::printf("type %2d: max |reference - strata::quant| %.3g (largest value %.3g) %s\n", t, worst, scale, worst > 1e-5 * (scale + 1e-30) ? "MISMATCH" : "ok");
+        std::printf("type %2d: max |reference - speedy::quant| %.3g (largest value %.3g) %s\n", t, worst, scale, worst > 1e-5 * (scale + 1e-30) ? "MISMATCH" : "ok");
         if (worst > 1e-5 * (scale + 1e-30)) ++fails;
     }
     std::printf(fails ? "FAILED: %d\n" : "ALL TYPES AGREE\n", fails);

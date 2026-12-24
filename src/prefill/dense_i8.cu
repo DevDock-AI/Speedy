@@ -1,5 +1,5 @@
-// src/prefill/dense_i8.cu - see include/strata/prefill/dense_i8.hpp (the Q8_0 dense prompt projections on int8
-// tensor cores, CUDA sm_86+, opt-in STRATA_DENSE_I8=1).
+// src/prefill/dense_i8.cu - see include/speedy/prefill/dense_i8.hpp (the Q8_0 dense prompt projections on int8
+// tensor cores, CUDA sm_86+, opt-in SPEEDY_DENSE_I8=1).
 //
 // Tiling.  A block of 128 threads computes 64 tokens x 64 outputs; each warp 32 x 32 (2 x 4 m16n8 tiles).  A stage is
 // four Q8_0 blocks (128 k): the int8 activations (64 rows x 128 B, row stride 144 B so the fragment loads of a warp
@@ -7,7 +7,7 @@
 // 34 B, contiguous per row), all by cp.async, double-buffered.  The weight's FP16 scale and codes are read from that
 // raw copy: a block's codes start 2 bytes past its scale, so a 4-byte fragment register is put together from two
 // 16-bit loads.  Per block and tile the int32 mma result is scaled by d_x (row) * d_w (column) into the FP32 sum.
-#include "strata/prefill/dense_i8.hpp"
+#include "speedy/prefill/dense_i8.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -16,7 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::prefill::dense_i8 {
+namespace speedy::prefill::dense_i8 {
 namespace {
 
 constexpr int BM = 64, BN = 64, KB = 4, THREADS = 128;
@@ -43,33 +43,33 @@ __global__ void quant_kernel(const __half* __restrict__ x, int64_t rows, int64_t
 }
 
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
-#define STRATA_DENSE_I8_DEVICE 1
+#define SPEEDY_DENSE_I8_DEVICE 1
 #endif
 
 __device__ __forceinline__ void cp16(void* dst, const void* src) {
-#ifdef STRATA_DENSE_I8_DEVICE
+#ifdef SPEEDY_DENSE_I8_DEVICE
     const unsigned s = (unsigned) __cvta_generic_to_shared(dst);
     asm volatile("cp.async.cg.shared.global [%0], [%1], 16;\n" ::"r"(s), "l"(src));
 #endif
 }
 __device__ __forceinline__ void cp4(void* dst, const void* src) {
-#ifdef STRATA_DENSE_I8_DEVICE
+#ifdef SPEEDY_DENSE_I8_DEVICE
     const unsigned s = (unsigned) __cvta_generic_to_shared(dst);
     asm volatile("cp.async.ca.shared.global [%0], [%1], 4;\n" ::"r"(s), "l"(src));
 #endif
 }
 __device__ __forceinline__ void cp_commit() {
-#ifdef STRATA_DENSE_I8_DEVICE
+#ifdef SPEEDY_DENSE_I8_DEVICE
     asm volatile("cp.async.commit_group;\n" ::);
 #endif
 }
 template <int N> __device__ __forceinline__ void cp_wait() {
-#ifdef STRATA_DENSE_I8_DEVICE
+#ifdef SPEEDY_DENSE_I8_DEVICE
     asm volatile("cp.async.wait_group %0;\n" ::"n"(N));
 #endif
 }
 __device__ __forceinline__ void mma_s8(int (&c)[4], const uint32_t (&a)[4], uint32_t b0, uint32_t b1) {
-#ifdef STRATA_DENSE_I8_DEVICE
+#ifdef SPEEDY_DENSE_I8_DEVICE
     asm volatile("mma.sync.aligned.m16n8k32.row.col.s32.s8.s8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
                  "{%0,%1,%2,%3};\n"
                  : "+r"(c[0]), "+r"(c[1]), "+r"(c[2]), "+r"(c[3])
@@ -204,7 +204,7 @@ void ck(cudaError_t e, const char* what) {
 
 bool enabled() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_DENSE_I8");
+        const char* e = std::getenv("SPEEDY_DENSE_I8");
         return e && e[0] == '1';
     }();
     return on;
@@ -255,4 +255,4 @@ void gemm(const void* act, int64_t rows, int64_t K, const void* W, int64_t N, fl
     ck(cudaGetLastError(), "gemm");
 }
 
-}  // namespace strata::prefill::dense_i8
+}  // namespace speedy::prefill::dense_i8

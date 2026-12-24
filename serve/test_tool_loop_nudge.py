@@ -94,7 +94,7 @@ class ServerWiring(unittest.TestCase):
 
     def test_flag(self):
         self.assertTrue(self.svc({}).tool_loop_nudge)
-        self.assertFalse(self.svc({"STRATA_TOOL_LOOP_NUDGE": "0"}).tool_loop_nudge)
+        self.assertFalse(self.svc({"SPEEDY_TOOL_LOOP_NUDGE": "0"}).tool_loop_nudge)
 
     def test_one_note_per_turn_with_breaker(self):
         m = chain([(*EDIT, "Edit applied.")] * 12)                # breaker misses: each "successful" write is an epoch
@@ -105,7 +105,7 @@ class ServerWiring(unittest.TestCase):
 
     def test_off_leaves_no_nudge(self):
         m = chain([(*EDIT, "Edit applied.")] * 5)
-        self.svc({"STRATA_TOOL_LOOP_NUDGE": "0", "STRATA_LOOP_BREAKER": "0"})._toolguard_prompt(m)
+        self.svc({"SPEEDY_TOOL_LOOP_NUDGE": "0", "SPEEDY_LOOP_BREAKER": "0"})._toolguard_prompt(m)
         self.assertEqual(notes(m), 0)
 
     def test_press_key_backstop_quiet(self):

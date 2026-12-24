@@ -238,7 +238,7 @@ inline void sy_gguf_decode_8(uint32_t t, const uint8_t* row, int col, float ext_
         for (int i = 0; i < 8; ++i) {
             out[i] = dl * sy_iq4_nl(is_hi ? (qs[i] >> 4) : (qs[i] & 0xFu));
         }
-    } else if (t == 18u) {  // IQ3_XXS (98 B / 256) — uses true strata-quant-common.h iq3xxs_grid!
+    } else if (t == 18u) {  // IQ3_XXS (98 B / 256) — uses true speedy-quant-common.h iq3xxs_grid!
         const uint8_t* b = row + (size_t)(col >> 8) * 98u;
         const float d = h2f_bits(ld16(b)) * ext_sc;
         const int j = col & 255, ib = j >> 5, l = (j & 31) >> 3;

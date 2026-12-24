@@ -6,7 +6,7 @@
 #   src/core/glm_dsa_prefill_share.cpp   host (ggml-cpu): one node's share of a node-split layer's prompt experts
 #   src/core/glm_dsa_prefill_stream.cpp  CUDA runtime: the next parts' early prestage (a Glm5Model member), the
 #                                        NUMA-bound landing ring, the node-split host share on the node lanes
-# Maya-owned glm_fast_path.cu, glm_model.cu and glm_prefill.cu call them through one-line hooks (STRATA-EDITS.txt),
+# Maya-owned glm_fast_path.cu, glm_model.cu and glm_prefill.cu call them through one-line hooks (SPEEDY-EDITS.txt),
 # so they join maya_engine on any GPU backend.
 if(TARGET maya_engine)
   target_sources(maya_engine PRIVATE src/core/glm_dsa_spec.cpp src/core/glm_dsa_prefill_stream_plan.cpp

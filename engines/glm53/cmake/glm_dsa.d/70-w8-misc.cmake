@@ -34,7 +34,7 @@ if(MAYA_BUILD_TESTS)
   # headers when the clone is there (MAYA_IK_SRC, default /home/user/ik_llama.cpp; skipped otherwise).
   set(MAYA_IK_SRC "$ENV{MAYA_IK_SRC}" CACHE PATH "an ik_llama.cpp source tree for the B14.10 oracle checks")
   add_test(NAME maya_ik_oracle_help
-           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/strata/ik_oracle.sh selftest)
+           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/speedy/ik_oracle.sh selftest)
   set_tests_properties(maya_ik_oracle_help PROPERTIES SKIP_RETURN_CODE 77
                        ENVIRONMENT "MAYA_IK_SRC=${MAYA_IK_SRC};CXX=${CMAKE_CXX_COMPILER}")
 

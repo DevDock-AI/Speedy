@@ -15,7 +15,7 @@ const out = await build({ entryPoints: [fileURLToPath(new URL('../src/lib/deepse
 const { CONTEXT_CHOICES, TESTED_CONTEXT, NATIVE_CONTEXT, UNTESTED_NOTE, deepseekContexts, deepseekContextProblem, deepseekContextNote } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 
 function pack(line) {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-ds4-pack-'));
+  const dir = mkdtempSync(join(tmpdir(), 'speedy-ds4-pack-'));
   writeFileSync(join(dir, 'ds4.txt'), `vocab_size 129280\n${line ? line + '\n' : ''}num_hidden_layers 43\n`);
   return dir;
 }

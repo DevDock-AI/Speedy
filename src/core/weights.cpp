@@ -1,12 +1,12 @@
 // src/core/weights.cpp - the dense-weight loader.  See the header for the engine-vs-pack distinction.
-#include "strata/core/weights.hpp"
-#include "strata/core/lora.hpp"
+#include "speedy/core/weights.hpp"
+#include "speedy/core/lora.hpp"
 #include <vector>
 #include <cmath>
 
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/platform/memory.hpp"
+#include "speedy/kernels/bf16_bits.hpp"
+#include "speedy/kernels/f16_bits.hpp"
+#include "speedy/platform/memory.hpp"
 
 #include <cinttypes>
 #include <cuda_runtime.h>
@@ -23,7 +23,7 @@
 #include <unistd.h>
 #endif
 
-namespace strata::core {
+namespace speedy::core {
 namespace {
 
 constexpr uint64_t CHUNK = 8ull << 20;   // 8 MiB of SOURCE per staging round
@@ -178,9 +178,9 @@ bool WeightTable::read_bf16_host(const std::string& name, std::vector<uint16_t>&
             lora->mark_applied(name);
         } else {
             std::vector<float> f32((size_t) elems);
-            for (uint64_t i = 0; i < elems; ++i) f32[(size_t) i] = strata::kernels::f32_from_bf16(out[(size_t) i]);
+            for (uint64_t i = 0; i < elems; ++i) f32[(size_t) i] = speedy::kernels::f32_from_bf16(out[(size_t) i]);
             if (!lora->apply_2d_f32(name, f32.data(), r.ne0, r.ne1, err)) return false;
-            for (uint64_t i = 0; i < elems; ++i) out[(size_t) i] = strata::kernels::bf16_from_f32(f32[(size_t) i]);
+            for (uint64_t i = 0; i < elems; ++i) out[(size_t) i] = speedy::kernels::bf16_from_f32(f32[(size_t) i]);
         }
     }
     return ok;
@@ -329,7 +329,7 @@ bool WeightTable::load(const std::string& pack_dir, void* arena_base, uint64_t a
             // ask for this file's remaining rows up front so their reads overlap
             for (size_t j = row_i; j < rows.size(); ++j)
                 if (rows[j].file == r.file && !skipped[j])
-                    strata::platform::advise_willneed(fileno(cur), rows[j].src_off, rows[j].src_bytes);
+                    speedy::platform::advise_willneed(fileno(cur), rows[j].src_off, rows[j].src_bytes);
 #endif
         }
 
@@ -419,7 +419,7 @@ bool WeightTable::load(const std::string& pack_dir, void* arena_base, uint64_t a
                     for (uint64_t i = 0; i < elems; ++i) {
                         uint16_t h;
                         std::memcpy(&h, raw.data() + i * 2, 2);
-                        f32[(size_t) i] = strata::kernels::f32_from_bf16(h);
+                        f32[(size_t) i] = speedy::kernels::f32_from_bf16(h);
                     }
                 } else {
                     std::memcpy(f32.data(), raw.data(), (size_t) (elems * 4));
@@ -430,7 +430,7 @@ bool WeightTable::load(const std::string& pack_dir, void* arena_base, uint64_t a
                     for (uint64_t i = 0; i < elems; ++i) {
                         uint16_t h;
                         std::memcpy(&h, raw.data() + i * 2, 2);
-                        f32[(size_t) i] = strata::kernels::f32_from_f16(h);
+                        f32[(size_t) i] = speedy::kernels::f32_from_f16(h);
                     }
                 } else {
                     std::memcpy(f32.data(), raw.data(), (size_t) (elems * 4));
@@ -452,13 +452,13 @@ bool WeightTable::load(const std::string& pack_dir, void* arena_base, uint64_t a
             std::vector<uint8_t> out_buf((size_t) r.dst_bytes);
             if (r.kind == WeightKind::Bf16InF32) {
                 for (uint64_t i = 0; i < elems; ++i) {
-                    const uint16_t h = strata::kernels::bf16_from_f32(f32[(size_t) i]);
+                    const uint16_t h = speedy::kernels::bf16_from_f32(f32[(size_t) i]);
                     std::memcpy(out_buf.data() + i * 2, &h, 2);
                 }
             } else if (r.kind == WeightKind::F16InF32 ||
                        (r.kind == WeightKind::Verbatim && r.dst_bytes == elems * 2)) {
                 for (uint64_t i = 0; i < elems; ++i) {
-                    const uint16_t h = strata::kernels::f16_from_f32(f32[(size_t) i]);
+                    const uint16_t h = speedy::kernels::f16_from_f32(f32[(size_t) i]);
                     std::memcpy(out_buf.data() + i * 2, &h, 2);
                 }
             } else {
@@ -526,7 +526,7 @@ bool WeightTable::load(const std::string& pack_dir, void* arena_base, uint64_t a
                         for (uint64_t i = 0; i < elems; ++i) {
                             float v;
                             std::memcpy(&v, src + i * 4, 4);
-                            const uint16_t h = strata::kernels::f16_from_f32(v);
+                            const uint16_t h = speedy::kernels::f16_from_f32(v);
                             std::memcpy(o + i * 2, &h, 2);
                         }
                         host_src = stage_out;
@@ -543,7 +543,7 @@ bool WeightTable::load(const std::string& pack_dir, void* arena_base, uint64_t a
                         for (uint64_t i = 0; i < elems; ++i) {
                             uint16_t h;
                             std::memcpy(&h, src + i * 2, 2);
-                            o[i] = strata::kernels::f32_from_f16(h);
+                            o[i] = speedy::kernels::f32_from_f16(h);
                         }
                         host_src = stage_out;
                         out_at = s.dst_off + done * 2;
@@ -624,7 +624,7 @@ bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::
         // the pack holds BF16 either promoted to f32 (4 B/elem) or as it is in the GGUF (a native pack, 2 B/elem)
         if (w.kind != WeightKind::Bf16InF32 || w.ne0 % 32 != 0 ||
             (w.src_bytes != (uint64_t) w.elements * 4 && w.src_bytes != (uint64_t) w.elements * 2)) {
-            err = "STRATA_HC_REQ8: " + name + " is not a BF16 tensor of whole 32-value blocks";
+            err = "SPEEDY_HC_REQ8: " + name + " is not a BF16 tensor of whole 32-value blocks";
             return false;
         }
         todo.push_back({name, &w});
@@ -634,7 +634,7 @@ bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::
     uint64_t total = 0;
     for (const auto& [name, w] : todo) { (void) name; total += al((uint64_t) w->elements) + al((uint64_t) w->elements / 32 * 4); }
     uint8_t* dev = nullptr;
-    if (cudaMalloc((void**) &dev, total) != cudaSuccess) { err = "STRATA_HC_REQ8: cudaMalloc failed"; return false; }
+    if (cudaMalloc((void**) &dev, total) != cudaSuccess) { err = "SPEEDY_HC_REQ8: cudaMalloc failed"; return false; }
     std::vector<float> src;
     std::vector<int8_t> q;
     std::vector<float> sc;
@@ -643,7 +643,7 @@ bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::
         const char* fn = file_name(w->file_id);
         const std::string path = pack_dir + "/" + (fn ? fn : "?");
         std::FILE* f = std::fopen(path.c_str(), "rb");
-        if (!f) { err = "STRATA_HC_REQ8: cannot open " + path; return false; }
+        if (!f) { err = "SPEEDY_HC_REQ8: cannot open " + path; return false; }
         src.resize((size_t) w->elements);
         const bool raw16 = w->src_bytes == (uint64_t) w->elements * 2;
 #if defined(_WIN32)
@@ -662,7 +662,7 @@ bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::
             ok = std::fread(src.data(), 4, src.size(), f) == src.size();
         }
         std::fclose(f);
-        if (!ok) { err = "STRATA_HC_REQ8: cannot read the source bytes"; return false; }
+        if (!ok) { err = "SPEEDY_HC_REQ8: cannot read the source bytes"; return false; }
         if (lora != nullptr && lora->has(name)) {
             if (!lora->has_nonzero(name)) lora->mark_applied(name);
             else if (!lora->apply_2d_f32(name, src.data(), w->ne0, w->ne1, err)) return false;
@@ -683,7 +683,7 @@ bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::
         at += al(sc.size() * 4);
         if (cudaMemcpy(codes, q.data(), q.size(), cudaMemcpyHostToDevice) != cudaSuccess ||
             cudaMemcpy(scales, sc.data(), sc.size() * 4, cudaMemcpyHostToDevice) != cudaSuccess) {
-            err = "STRATA_HC_REQ8: upload failed";
+            err = "SPEEDY_HC_REQ8: upload failed";
             return false;
         }
         w->data = codes;
@@ -695,4 +695,4 @@ bool WeightTable::load_hc_q8(const std::string& pack_dir, uint64_t& bytes, std::
     return true;
 }
 
-}  // namespace strata::core
+}  // namespace speedy::core

@@ -1,4 +1,4 @@
-"""Inkling-2-Mini's wire dialect, translated to Strata's OutputParser / JsonOutputParser form.
+"""Inkling-2-Mini's wire dialect, translated to Speedy's OutputParser / JsonOutputParser form.
 
 Inkling-2-Mini renders its assistant output with explicit channel tokens:
     <|message_model|><|content_thinking|> ... <|end_message|>
@@ -466,7 +466,7 @@ def translate(text: str) -> str:
 # block reaches the template as the word below (None -> the default level).  Like robertkarl/UnbiasedStrata (MIT): none, 0 or enable_thinking
 # false is level 0; every other level goes through to the template.
 EFFORT_LEVEL = {"none": 0.0, "minimal": 0.1, "low": 0.2, "medium": 0.7, "high": 0.9, "xhigh": 0.99, "max": 0.99}
-DEFAULT_EFFORT = os.environ.get("STRATA_INKLING_EFFORT", "low").strip().lower() or "low"
+DEFAULT_EFFORT = os.environ.get("SPEEDY_INKLING_EFFORT", "low").strip().lower() or "low"
 EFFORT = {
     "none": "none", "off": "none", "no_think": "none", "disabled": "none", "false": "none", "0": "none", "0.0": "none",
     "minimal": "minimal", "min": "minimal", "low": "low", "medium": "medium", "med": "medium", "high": "high", "auto": "high", "default": "high",
@@ -566,7 +566,7 @@ def level_text(level: float) -> str:
 
 def effort_tail(kwargs: dict | None) -> tuple[str, str]:
     """(the level word the history is rendered at, the trailing turn) for the effort-at-the-end option.  The history is always rendered at the
-    default level (STRATA_INKLING_EFFORT, low unless set); a request at that level has no trailing turn and renders exactly as without the option."""
+    default level (SPEEDY_INKLING_EFFORT, low unless set); a request at that level has no trailing turn and renders exactly as without the option."""
     base = normalize_effort(None)
     _, base_level = effort_of({"reasoning_effort": base})
     _, level = effort_of(kwargs)
@@ -611,7 +611,7 @@ def prepare_messages(messages: list[dict], *, has_tools: bool = False, thinking:
 
 
 # A private-use marker, put in an assistant message's `reasoning_content` and removed again by `finish_prompt`.
-_EMPTY_THINK_MARK = "\ue000strata-inkling-empty-thinking\ue001"
+_EMPTY_THINK_MARK = "\ue000speedy-inkling-empty-thinking\ue001"
 
 
 def _mark_forced_thinking(messages: list[dict]) -> list[dict]:

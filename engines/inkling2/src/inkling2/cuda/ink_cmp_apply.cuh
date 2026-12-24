@@ -1,13 +1,13 @@
-// engine/src/inkling2/cuda/ink_cmp_apply.cuh - opt-in sm_80 controller apply and relative-bias table kernels (STRATA_INK_CMP)
+// engine/src/inkling2/cuda/ink_cmp_apply.cuh - opt-in sm_80 controller apply and relative-bias table kernels (SPEEDY_INK_CMP)
 //
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// STRATA_INK_CMP: ctrl_apply / ctrl_3x_apply with the output of token m written by lane m (tanhf and loads in parallel instead of lane 0 in series),
+// SPEEDY_INK_CMP: ctrl_apply / ctrl_3x_apply with the output of token m written by lane m (tanhf and loads in parallel instead of lane 0 in series),
 // and rel_table split into 4 CTAs per (head, token). The same operations in the same order -> bit-identical results.
 #pragma once
 #include <cstdlib>
-namespace strata { namespace ink { namespace cmpapply {
+namespace speedy { namespace ink { namespace cmpapply {
 template <int MAX_M>
 __device__ __forceinline__ void apply_row(const float* __restrict__ cur, const float* __restrict__ msg, const float (*s_gate)[kInkGateRank],
                                           const float* __restrict__ w_gain, const float* __restrict__ w_forget, float* __restrict__ out,
@@ -37,7 +37,7 @@ __device__ __forceinline__ void apply_row(const float* __restrict__ cur, const f
 template <int MAX_M>
 __global__ void __launch_bounds__(256) k_ctrl_apply(const float* __restrict__ cur, const float* __restrict__ msg, const float* __restrict__ gate,
                                                     const float* __restrict__ w_gain, const float* __restrict__ w_forget, float* __restrict__ out, int M, int D) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     __shared__ float s_gate[MAX_M][kInkGateRank];
@@ -55,7 +55,7 @@ __global__ void __launch_bounds__(256) k_ctrl_3x_apply(const float* __restrict__
                                                        const float* __restrict__ wg0, const float* __restrict__ wg1, const float* __restrict__ wg2,
                                                        const float* __restrict__ wf0, const float* __restrict__ wf1, const float* __restrict__ wf2,
                                                        float* __restrict__ out0, float* __restrict__ out1, float* __restrict__ out2, int M, int D) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     const int c = blockIdx.y;
@@ -72,7 +72,7 @@ __global__ void __launch_bounds__(256) k_ctrl_3x_apply(const float* __restrict__
 }
 // rel_table[m, h, d]: the same fmaf as k_ink_rel_table, grid (24, M, 4)
 __global__ void __launch_bounds__(256) k_rel_table4(const float* __restrict__ r, const float* __restrict__ rel_proj, float* __restrict__ table, int M) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     const int h = blockIdx.x, m = blockIdx.y, q = blockIdx.z;

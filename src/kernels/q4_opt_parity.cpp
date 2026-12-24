@@ -1,21 +1,21 @@
-// src/kernels/q4_opt_parity.cpp - the Strata 0.2.28 qwen4-opt kernels (STRATA_Q4_OPT, the CUDA Qwen4-35B build) against the paths they
-// replace.  GPU, synthetic, no model.  A build without STRATA_Q4_OPT (or STRATA_Q4_OPT=0 at run time) prints a skip line and passes.
+// src/kernels/q4_opt_parity.cpp - the Strata 0.2.28 qwen4-opt kernels (SPEEDY_Q4_OPT, the CUDA Qwen4-35B build) against the paths they
+// replace.  GPU, synthetic, no model.  A build without SPEEDY_Q4_OPT (or SPEEDY_Q4_OPT=0 at run time) prints a skip line and passes.
 //
 //   1. native_router_topk_logits (top-8 on the logits, softmax over the 8) vs native_router_topk (full softmax): the same expert ids in the
 //      same order for 1..8 rows, the weights within 2e-6 (fp32 rounding: the 1 / sum over all 256 experts cancels).
 //   2. route_and_plan_256x8 (router + all-resident plan in one launch): ids / weights bitwise native_router_topk_logits', the plan every word
 //      the host replay of resident_plan's contract (distinct experts in routing order, entries ascending); a non-resident expert: empty plan
 //      and *plan_err = 1.
-//   3. the 2048-wide constant-trip bf16 reads (STRATA_SMALL_UNR bit 0: bf16_gemv_fp32_mmvf / _multi, bit 1: gdn_ab_multi) bitwise the plain
+//   3. the 2048-wide constant-trip bf16 reads (SPEEDY_SMALL_UNR bit 0: bf16_gemv_fp32_mmvf / _multi, bit 1: gdn_ab_multi) bitwise the plain
 //      loops (the variable is read per launch, so the test flips it between launches).
 //   4. bf16_gemv_fp32_mmvf_multi_aux for 1..4 rows (the shared expert's gate row as one more CTA) bitwise the two separate calls.
 // Regression (12-09): 2 failed for every n while route_and_plan_256x8 sat in verify_kernels.cu (IEEE expf / divide, not
 // native_router.cu's --use_fast_math: weights an ulp off), and for n = 5..8 the m8 kernel ranked a group's entries by atomicAdd
 // arrival (not ascending).  Now route_and_plan_q4.cu (fast-math) with the rank from the routing order.
-#include "strata/core/q4_opt.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/native_router.hpp"
-#include "strata/kernels/verify_kernels.hpp"
+#include "speedy/core/q4_opt.hpp"
+#include "speedy/kernels/bf16_gemv.hpp"
+#include "speedy/kernels/native_router.hpp"
+#include "speedy/kernels/verify_kernels.hpp"
 
 #include <cuda_runtime.h>
 
@@ -27,8 +27,8 @@
 #include <random>
 #include <vector>
 
-#ifdef STRATA_Q4_OPT
-namespace k = strata::kernels;
+#ifdef SPEEDY_Q4_OPT
+namespace k = speedy::kernels;
 
 namespace {
 void ck(cudaError_t e, const char* w) {
@@ -39,9 +39,9 @@ void ck(cudaError_t e, const char* w) {
 }
 void small_unr(const char* v) {
 #if defined(_WIN32)
-    _putenv_s("STRATA_SMALL_UNR", v);
+    _putenv_s("SPEEDY_SMALL_UNR", v);
 #else
-    setenv("STRATA_SMALL_UNR", v, 1);
+    setenv("SPEEDY_SMALL_UNR", v, 1);
 #endif
 }
 uint16_t bf16_of(float f) {
@@ -57,7 +57,7 @@ void expect(bool ok, const char* what, int a, int b) {
 }  // namespace
 
 int main() {
-    if (!strata::core::q4_opt_enabled()) { std::printf("q4_opt_parity: STRATA_Q4_OPT=0, skipped\n"); return 0; }
+    if (!speedy::core::q4_opt_enabled()) { std::printf("q4_opt_parity: SPEEDY_Q4_OPT=0, skipped\n"); return 0; }
     int dev = 0, major = 0;
     ck(cudaGetDevice(&dev), "device");
     ck(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev), "cc");
@@ -236,7 +236,7 @@ int main() {
 }
 #else
 int main() {
-    std::printf("q4_opt_parity: not a STRATA_Q4_OPT build, skipped\n");
+    std::printf("q4_opt_parity: not a SPEEDY_Q4_OPT build, skipped\n");
     return 0;
 }
 #endif

@@ -2,8 +2,8 @@
 same numbers). 606,513,890 bytes is 607 MB in both places, never 606 in one and 607 in another."""
 import unittest
 
-from strata_cli import update_cmd
-from strata_control import updater
+from speedy_cli import update_cmd
+from speedy_control import updater
 
 # the same samples as the app's test: (bytes, megabytes)
 SAMPLES = [(606513890, 607), (581299508, 581), (1, 1), (0, 1), (999_999, 1), (1_500_000, 2), (2_499_999, 2)]

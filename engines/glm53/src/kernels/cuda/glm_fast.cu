@@ -1132,7 +1132,7 @@ template<> __device__ __forceinline__ float dws<21>(const uint8_t* row, int kbx,
     return __half2float(bq3->d) * x.d * sumi;
 }
 #endif
-// HIP sign decode adapted from Strata src/prefill/moe_fused_iq.cu (MIT).
+// HIP sign decode adapted from Speedy src/prefill/moe_fused_iq.cu (MIT).
 // Every IQ2/IQ3 grid byte is nonzero and <= 62, so two's-complement negation
 // can use a whole-word add without carries across byte boundaries. Multiplying
 // a four-bit sign nibble by 0x10204080 puts its bits at each byte's high bit;

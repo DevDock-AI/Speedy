@@ -1,8 +1,8 @@
 # Speedy engine part `glm53` (GLM-5.3-Flash, arch glm5-next): Project Maya's GLM engine, vendored from
 # github.com/mw00/project-maya f509cbac, v1.2.11 + PRs #1666 #1667 #1664 #1662 (MIT, see LICENSE in this directory). TRIMMED copy of Maya's CMakeLists.txt:
 # only the chain of the GLM executable (maya_core/kernels/kernels_cpu/engine/prefill/spec/mmq + glm_dsa fragments);
-# the other Maya engines, HIP/SYCL/Metal and the parity/test targets are removed. The executable is strata-glm53
-# (was maya); with -DSTRATA_ONE_PART=glm53 (engines/one) it becomes the one-engine part (entry strata_entry_glm53).
+# the other Maya engines, HIP/SYCL/Metal and the parity/test targets are removed. The executable is speedy-glm53
+# (was maya); with -DSPEEDY_ONE_PART=glm53 (engines/one) it becomes the one-engine part (entry speedy_entry_glm53).
 
 # Maya engine - top-level build (P1.S1).
 #
@@ -16,7 +16,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(maya VERSION 0.1.27 LANGUAGES CXX)
 
-# the older -DSTRATA_X spelling of the build options still works (as MAYA_X, with a deprecation note)
+# the older -DSPEEDY_X spelling of the build options still works (as MAYA_X, with a deprecation note)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/maya_old_names.cmake)
 add_compile_definitions(MAYA_VERSION="${PROJECT_VERSION}")
 # issue #31: release builds keep a PDB beside the exe (not shipped in it), so a minidump from a stalled engine can
@@ -27,7 +27,7 @@ if(MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 # The prebuilt release (setup.py downloads it, so users need no compiler): ggml's CPU backend for any AVX2 CPU
-# instead of this machine's (Strata's own AVX-512 kernels are per-file and chosen at run time either way), and
+# instead of this machine's (Speedy's own AVX-512 kernels are per-file and chosen at run time either way), and
 # the MSVC runtime linked in, so no Visual C++ redistributable is needed.
 option(MAYA_PORTABLE "build for other PCs: AVX2 baseline, static MSVC runtime" OFF)
 if(MAYA_PORTABLE AND MSVC)
@@ -214,13 +214,13 @@ add_library(maya_artifact INTERFACE)
 target_include_directories(maya_artifact INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(maya_artifact INTERFACE maya_warnings)
 
-add_executable(strata-gguf src/artifact/gguf_reader.cpp)
-target_link_libraries(strata-gguf PRIVATE maya_artifact)
+add_executable(speedy-gguf src/artifact/gguf_reader.cpp)
+target_link_libraries(speedy-gguf PRIVATE maya_artifact)
 
-add_executable(strata-dequant src/artifact/dequant.cpp)
-target_link_libraries(strata-dequant PRIVATE maya_artifact)
+add_executable(speedy-dequant src/artifact/dequant.cpp)
+target_link_libraries(speedy-dequant PRIVATE maya_artifact)
 # this file is now nothing but the CLI entry point, and its inherited guard spells that as a "selftest"
-target_compile_definitions(strata-dequant PRIVATE MAYA_DEQUANT_SELFTEST)
+target_compile_definitions(speedy-dequant PRIVATE MAYA_DEQUANT_SELFTEST)
 
 # ---- maya_plan ----------------------------------------------------------
 # Also header-only.  A "planner" that hides state would be one whose decision is not inspectable, and the
@@ -229,8 +229,8 @@ add_library(maya_plan INTERFACE)
 target_include_directories(maya_plan INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(maya_plan INTERFACE maya_warnings)
 
-add_executable(strata-plan src/plan/plan_main.cpp)
-target_link_libraries(strata-plan PRIVATE maya_plan)
+add_executable(speedy-plan src/plan/plan_main.cpp)
+target_link_libraries(speedy-plan PRIVATE maya_plan)
 
 # ---- maya_core (GPU runtime) ---------------------------------------------
 # Only built when a GPU backend is on, so the Phase 1 targets keep working without a toolkit.
@@ -243,26 +243,26 @@ if(MAYA_ENABLE_CUDA OR MAYA_ENABLE_HIP)
   # linker error ("unresolved external symbol cudaGraphInstantiate") names the function rather than the cause.
   target_link_libraries(maya_core PUBLIC maya_plan maya_warnings ${_maya_gpu_runtime_target})
 
-  add_executable(strata-device src/core/device_main.cpp)
-  target_link_libraries(strata-device PRIVATE maya_core)
+  add_executable(speedy-device src/core/device_main.cpp)
+  target_link_libraries(speedy-device PRIVATE maya_core)
 
-  add_executable(strata-load src/core/load_main.cpp)
-  target_link_libraries(strata-load PRIVATE maya_core maya_kernels)
+  add_executable(speedy-load src/core/load_main.cpp)
+  target_link_libraries(speedy-load PRIVATE maya_core maya_kernels)
 
-  add_executable(strata-concurrent src/core/concurrent_main.cpp)
-  target_include_directories(strata-concurrent PRIVATE ${_maya_gpu_include_directories})
-  target_link_libraries(strata-concurrent PRIVATE maya_core maya_kernels ${_maya_gpu_runtime_target})
+  add_executable(speedy-concurrent src/core/concurrent_main.cpp)
+  target_include_directories(speedy-concurrent PRIVATE ${_maya_gpu_include_directories})
+  target_link_libraries(speedy-concurrent PRIVATE maya_core maya_kernels ${_maya_gpu_runtime_target})
 
-  add_executable(strata-overlap src/core/overlap_main.cpp)
+  add_executable(speedy-overlap src/core/overlap_main.cpp)
   # a .cpp that calls cudaMemcpyAsync itself needs the toolkit headers and cudart explicitly
-  target_include_directories(strata-overlap PRIVATE ${_maya_gpu_include_directories})
-  target_link_libraries(strata-overlap PRIVATE maya_core maya_kernels ${_maya_gpu_runtime_target})
+  target_include_directories(speedy-overlap PRIVATE ${_maya_gpu_include_directories})
+  target_link_libraries(speedy-overlap PRIVATE maya_core maya_kernels ${_maya_gpu_runtime_target})
 
   # The load test needs the 34 GB artifact, so it is registered ONLY where that artifact exists.  A test that
   # silently skips is a test that stops running; an absent registration is visible in the configure output.
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/pack/full/experts.bin)
     add_test(NAME expert_arena_load
-             COMMAND strata-load --file ${CMAKE_CURRENT_SOURCE_DIR}/pack/full/experts.bin --layers 1)
+             COMMAND speedy-load --file ${CMAKE_CURRENT_SOURCE_DIR}/pack/full/experts.bin --layers 1)
     set_tests_properties(expert_arena_load PROPERTIES PASS_REGULAR_EXPRESSION "per-layer checksums")
   else()
     message(STATUS "maya: pack/full/experts.bin absent - the expert arena load test is NOT registered")
@@ -554,7 +554,7 @@ if(MAYA_ENABLE_CUDA OR MAYA_ENABLE_HIP)
     endif()
   endforeach()
 
-  # `strata generate` (P2.S6).  The FIRST user-facing program: everything under it is a component, and this is
+  # `speedy generate` (P2.S6).  The FIRST user-facing program: everything under it is a component, and this is
   # what composes them into a token.  No tokenizer - the prompt arrives as ids - because Gate C1 compares logits
   # against llama.cpp on the SAME ids and a tokenizer on one side of that comparison is a second variable.
   # plan v0.3 P5: batched prompt processing (tensor-core GEMMs through cuBLAS).
@@ -569,9 +569,9 @@ if(MAYA_ENABLE_CUDA OR MAYA_ENABLE_HIP)
     target_link_libraries(tune_hipblaslt PRIVATE hip::host roc::hipblas roc::hipblaslt)
   endif()
 
-  add_executable(strata-glm53 src/program/generate.cpp)
-  target_include_directories(strata-glm53 PRIVATE ${_maya_gpu_include_directories})
-  target_link_libraries(strata-glm53 PRIVATE maya_engine maya_prefill maya_spec ${_maya_gpu_runtime_target})
+  add_executable(speedy-glm53 src/program/generate.cpp)
+  target_include_directories(speedy-glm53 PRIVATE ${_maya_gpu_include_directories})
+  target_link_libraries(speedy-glm53 PRIVATE maya_engine maya_prefill maya_spec ${_maya_gpu_runtime_target})
 
 
   # Tells tests/CMakeLists.txt to add the CUDA-dependent Catch2 target.  It cannot be declared there
@@ -722,15 +722,15 @@ if(MAYA_NATIVE_EXPERTS)
     add_subdirectory(${MAYA_GGML_DIR}/ggml ${CMAKE_BINARY_DIR}/ggml EXCLUDE_FROM_ALL)
   else()
     include(FetchContent)
-    FetchContent_Declare(strata_llamacpp
+    FetchContent_Declare(speedy_llamacpp
       GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
       GIT_TAG 3cf03257f219afbe7334045ff7c6a06ac68c627d
       GIT_SHALLOW FALSE)
-    FetchContent_GetProperties(strata_llamacpp)
-    if(NOT strata_llamacpp_POPULATED)
-      FetchContent_Populate(strata_llamacpp)
+    FetchContent_GetProperties(speedy_llamacpp)
+    if(NOT speedy_llamacpp_POPULATED)
+      FetchContent_Populate(speedy_llamacpp)
     endif()
-    add_subdirectory(${strata_llamacpp_SOURCE_DIR}/ggml ${CMAKE_BINARY_DIR}/ggml EXCLUDE_FROM_ALL)
+    add_subdirectory(${speedy_llamacpp_SOURCE_DIR}/ggml ${CMAKE_BINARY_DIR}/ggml EXCLUDE_FROM_ALL)
   endif()
   if(COMMAND maya_win_cpu_guard_check)
     maya_win_cpu_guard_check()
@@ -846,7 +846,7 @@ if(MAYA_NATIVE_EXPERTS)
     if(MAYA_GGML_DIR)
       set(_maya_gg ${MAYA_GGML_DIR}/ggml)
     else()
-      set(_maya_gg ${strata_llamacpp_SOURCE_DIR}/ggml)
+      set(_maya_gg ${speedy_llamacpp_SOURCE_DIR}/ggml)
     endif()
     # The build-tree copy of ggml-cuda gets third_party/ggml/mmq-fused-swiglu.patch: fused expert SwiGLU and
     # explicit IQ1_S/IQ2_S/IQ3_S register-byte extraction. NVCC 13.2 on Windows can miscompile local byte-pointer
@@ -855,13 +855,13 @@ if(MAYA_NATIVE_EXPERTS)
     # The checkout stays untouched. The copy is redone when the checkout, its mmq.cuh or the patch changes. A checkout the patch
     # does not apply to builds from its own sources, and the prompt path keeps the separate SwiGLU kernel.
     set(_maya_mmq_patch ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ggml/mmq-fused-swiglu.patch)
-    set(_maya_mmq_copy ${CMAKE_BINARY_DIR}/strata-ggml-cuda)
+    set(_maya_mmq_copy ${CMAKE_BINARY_DIR}/speedy-ggml-cuda)
     file(SHA256 ${_maya_mmq_patch} _maya_mmq_patch_sha)
     file(SHA256 ${_maya_gg}/src/ggml-cuda/mmq.cuh _maya_mmq_src_sha)
     set(_maya_mmq_stamp "${_maya_gg}|${_maya_mmq_src_sha}|${_maya_mmq_patch_sha}")
     set(_maya_mmq_done "")
-    if(EXISTS ${_maya_mmq_copy}/.strata-stamp)
-      file(READ ${_maya_mmq_copy}/.strata-stamp _maya_mmq_done)
+    if(EXISTS ${_maya_mmq_copy}/.speedy-stamp)
+      file(READ ${_maya_mmq_copy}/.speedy-stamp _maya_mmq_done)
     endif()
     set(_maya_mmq_glu ON)
     if(NOT _maya_mmq_done STREQUAL _maya_mmq_stamp)
@@ -882,7 +882,7 @@ if(MAYA_NATIVE_EXPERTS)
                               ${GIT_EXECUTABLE} apply --ignore-whitespace ${_maya_mmq_patch}
                       WORKING_DIRECTORY ${_maya_mmq_copy} RESULT_VARIABLE _maya_mmq_rc ERROR_VARIABLE _maya_mmq_err)
       if(_maya_mmq_rc EQUAL 0)
-        file(WRITE ${_maya_mmq_copy}/.strata-stamp "${_maya_mmq_stamp}")
+        file(WRITE ${_maya_mmq_copy}/.speedy-stamp "${_maya_mmq_stamp}")
       else()
         message(WARNING "third_party/ggml/mmq-fused-swiglu.patch (made for the pinned ggml, third_party/ggml/VERSION.txt) "
                         "does not apply to ${_maya_gg}/src/ggml-cuda - its own MMQ sources are built and "
@@ -932,7 +932,7 @@ if(MAYA_NATIVE_EXPERTS)
     if(MAYA_GGML_DIR)
       set(_maya_gg "${MAYA_GGML_DIR}/ggml")
     else()
-      set(_maya_gg "${strata_llamacpp_SOURCE_DIR}/ggml")
+      set(_maya_gg "${speedy_llamacpp_SOURCE_DIR}/ggml")
     endif()
     set(_maya_mmq "${_maya_gg}/src/ggml-cuda")
     if(NOT EXISTS "${_maya_mmq}/common.cuh" OR NOT EXISTS "${_maya_mmq}/quantize.cu")
@@ -1103,8 +1103,8 @@ endif()
 # the glm-dsa (GLM-5.3) sources and tests, kept in their own file
 include(cmake/glm_dsa.cmake OPTIONAL)
 
-# one-engine part (engines/one): -DSTRATA_ONE_PART=glm53
+# one-engine part (engines/one): -DSPEEDY_ONE_PART=glm53
 if(MAYA_ENABLE_CUDA AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/../../cmake/one_engine_part.cmake)
   include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/one_engine_part.cmake)
-  strata_one_part(strata-glm53)
+  speedy_one_part(speedy-glm53)
 endif()

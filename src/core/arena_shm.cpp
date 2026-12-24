@@ -1,6 +1,6 @@
-// src/core/arena_shm.cpp - STRATA_ARENA_SHM: the expert arena kept in shared memory across engine starts
-// (see include/strata/core/arena_shm.hpp for the contract).
-#include "strata/core/arena_shm.hpp"
+// src/core/arena_shm.cpp - SPEEDY_ARENA_SHM: the expert arena kept in shared memory across engine starts
+// (see include/speedy/core/arena_shm.hpp for the contract).
+#include "speedy/core/arena_shm.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -35,10 +35,10 @@
 #endif
 #endif
 
-namespace strata::core {
+namespace speedy::core {
 
 std::string ArenaShm::env_name() {
-    const char* e = std::getenv("STRATA_ARENA_SHM");
+    const char* e = std::getenv("SPEEDY_ARENA_SHM");
     return e == nullptr ? std::string() : std::string(e);
 }
 
@@ -46,7 +46,7 @@ std::string ArenaShm::env_name() {
 
 ArenaShm::~ArenaShm() = default;
 bool ArenaShm::open(const std::string&, uint64_t, uint64_t, const std::string&, std::string& note) {
-    note = "STRATA_ARENA_SHM is Linux only";
+    note = "SPEEDY_ARENA_SHM is Linux only";
     return false;
 }
 bool ArenaShm::mark_complete(std::string&) { return false; }
@@ -83,7 +83,7 @@ std::string hex16(uint64_t v) {
 }
 
 std::string shm_dir() {
-    const char* e = std::getenv("STRATA_ARENA_SHM_DIR");
+    const char* e = std::getenv("SPEEDY_ARENA_SHM_DIR");
     return e != nullptr && *e != '\0' ? std::string(e) : std::string("/dev/shm");
 }
 
@@ -134,7 +134,7 @@ int open_keeper_fd(pid_t pid, int fdn) {
     char link[64], target[256] = {0};
     std::snprintf(link, sizeof link, "/proc/%d/fd/%d", (int) pid, fdn);
     const ssize_t n = readlink(link, target, sizeof target - 1);
-    if (n <= 0 || std::strncmp(target, "/memfd:strata-arena-", 20) != 0) return -1;
+    if (n <= 0 || std::strncmp(target, "/memfd:speedy-arena-", 20) != 0) return -1;
     return ::open(link, O_RDWR | O_CLOEXEC);
 }
 
@@ -157,7 +157,7 @@ bool lock_shared_wait(int fd, const std::string& what) {
         if (flock(fd, LOCK_SH | LOCK_NB) == 0) return true;
         if (errno != EWOULDBLOCK && errno != EINTR) return false;
         if (!said) {
-            std::fprintf(stderr, "strata generate: STRATA_ARENA_SHM: waiting for another engine to finish filling %s\n",
+            std::fprintf(stderr, "speedy generate: SPEEDY_ARENA_SHM: waiting for another engine to finish filling %s\n",
                          what.c_str());
             said = true;
         }
@@ -255,7 +255,7 @@ bool remove_unused(const std::string& dir, const std::string& entry, uint64_t& f
 // every object of `name` with another key (another pack, quant or file version): deleted when unused, so a stale
 // arena gives its RAM back instead of sitting beside the new one
 std::string remove_stale(const std::string& dir, const std::string& name, uint64_t key) {
-    const std::string prefix = "strata-arena-" + name + "-";
+    const std::string prefix = "speedy-arena-" + name + "-";
     const std::string mine = prefix + hex16(key);
     DIR* d = opendir(dir.c_str());
     if (d == nullptr) return {};
@@ -303,7 +303,7 @@ void ArenaShm::discard_created() {
 bool ArenaShm::open(const std::string& name, uint64_t bytes, uint64_t key, const std::string& desc, std::string& note) {
     const auto t0 = std::chrono::steady_clock::now();
     if (!valid_name(name)) {
-        note = "STRATA_ARENA_SHM=\"" + name + "\" is not a name of [A-Za-z0-9._-] (at most 64)";
+        note = "SPEEDY_ARENA_SHM=\"" + name + "\" is not a name of [A-Za-z0-9._-] (at most 64)";
         return false;
     }
     if (key == 0 || bytes == 0) {
@@ -311,7 +311,7 @@ bool ArenaShm::open(const std::string& name, uint64_t bytes, uint64_t key, const
         return false;
     }
     const std::string dir = shm_dir();
-    const std::string base = dir + "/strata-arena-" + name + "-" + hex16(key);
+    const std::string base = dir + "/speedy-arena-" + name + "-" + hex16(key);
     const std::string index = base + ".keeper";
     const uint64_t file_bytes = kHdrBytes + bytes;
     std::string extra = remove_stale(dir, name, key);
@@ -365,7 +365,7 @@ bool ArenaShm::open(const std::string& name, uint64_t bytes, uint64_t key, const
         // 2. create: a /dev/shm file when it fits (with 1 GiB to spare), else a memfd and its keeper
         struct statvfs vs{};
         const uint64_t avail = statvfs(dir.c_str(), &vs) == 0 ? (uint64_t) vs.f_bavail * (uint64_t) vs.f_frsize : 0;
-        const bool use_file = avail >= file_bytes + kGiB && std::getenv("STRATA_ARENA_SHM_MEMFD") == nullptr;
+        const bool use_file = avail >= file_bytes + kGiB && std::getenv("SPEEDY_ARENA_SHM_MEMFD") == nullptr;
         std::string err;
         if (use_file) {
             const std::string tmp = base + ".tmp." + std::to_string((int) getpid());
@@ -405,7 +405,7 @@ bool ArenaShm::open(const std::string& name, uint64_t bytes, uint64_t key, const
             path_ = base;
             where_ = base;
         } else {
-            const std::string mname = "strata-arena-" + name + "-" + hex16(key);
+            const std::string mname = "speedy-arena-" + name + "-" + hex16(key);
             fd = (int) syscall(SYS_memfd_create, mname.c_str(), 1u /* MFD_CLOEXEC */);
             if (fd < 0) {
                 note = std::string("memfd_create: ") + std::strerror(errno);
@@ -534,10 +534,10 @@ bool ArenaShm::open(const std::string& name, uint64_t bytes, uint64_t key, const
     map_bytes_ = file_bytes;
     data_ = (uint8_t*) m + kHdrBytes;
 
-    // 2 MiB folios (STRATA_ARENA_SHM_THP=0 keeps 4 KiB pages): on a new object this builds them; on a reused one the
+    // 2 MiB folios (SPEEDY_ARENA_SHM_THP=0 keeps 4 KiB pages): on a new object this builds them; on a reused one the
     // folios are already huge and this only maps them by PMD (the fault path would use 4 KiB entries)
     std::string thp;
-    const char* te = std::getenv("STRATA_ARENA_SHM_THP");
+    const char* te = std::getenv("SPEEDY_ARENA_SHM_THP");
     if (te == nullptr || te[0] != '0') {
         const auto tc = std::chrono::steady_clock::now();
         std::atomic<uint64_t> ok_bytes{0};
@@ -554,7 +554,7 @@ bool ArenaShm::open(const std::string& name, uint64_t bytes, uint64_t key, const
                       last_err ? std::strerror(last_err) : "");
         thp = b;
     } else {
-        thp = "; 4 KiB pages (STRATA_ARENA_SHM_THP=0)";
+        thp = "; 4 KiB pages (SPEEDY_ARENA_SHM_THP=0)";
     }
     char b[256];
     std::snprintf(b, sizeof b, "%s %s in %.1f s", reused_ ? "attached to" : "created", where_.c_str(), seconds_since(t0));
@@ -588,4 +588,4 @@ bool ArenaShm::drop_if_unused() {
 
 #endif
 
-}  // namespace strata::core
+}  // namespace speedy::core

@@ -11,8 +11,8 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "strata/core/device_error_exit.hpp"
-#include "strata/hip_uma_guard.hpp"
+#include "speedy/core/device_error_exit.hpp"
+#include "speedy/hip_uma_guard.hpp"
 
 // ---- Compile-time architecture guards (strictly zero WMMA intrinsics on RDNA2 gfx103x!) ----
 #if defined(__gfx1200__) || defined(__gfx1201__)
@@ -53,11 +53,11 @@
         if (_e != hipSuccess) {                                                                                        \
             char _what[256];                                                                                           \
             std::snprintf(_what, sizeof(_what), "[ink-hip] HIP error %d at %s:%d", (int)_e, __FILE__, __LINE__);       \
-            strata::core::exit_device_error(_what, hipGetErrorString(_e));                                             \
+            speedy::core::exit_device_error(_what, hipGetErrorString(_e));                                             \
         }                                                                                                              \
     } while (0)
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
 using half_t = _Float16;
 typedef _Float16 hv2 __attribute__((ext_vector_type(2)));
@@ -348,4 +348,4 @@ __device__ __forceinline__ int wmma_acc_m(int r, int lane) { return 2 * r + (lan
 __device__ __forceinline__ int wmma_acc_n(int r, int lane) { (void)r; return lane & 15; }
 #endif
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

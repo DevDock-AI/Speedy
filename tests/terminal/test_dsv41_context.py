@@ -10,9 +10,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_control import dsv41_context as C
+from speedy_cli.launch import settings as S
+from speedy_cli.launch.catalog import Catalog
+from speedy_control import dsv41_context as C
 from tests.terminal.launch_support import HW_12, Home, catalog, run_cli
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,7 +21,7 @@ HW_4X32 = {**HW_12, "ram_gb": 251.0, "disk_free_gb": 900.0, "engine_vendor": "am
 
 
 def pack_with(limit_line: str | None) -> Path:
-    d = Path(tempfile.mkdtemp(prefix="strata-ds4-pack-"))
+    d = Path(tempfile.mkdtemp(prefix="speedy-ds4-pack-"))
     (d / "ds4.txt").write_text("vocab_size 129280\n" + (limit_line + "\n" if limit_line else "") + "num_hidden_layers 43\n", encoding="utf-8")
     return d
 
@@ -136,7 +136,7 @@ class SetupAndApp(unittest.TestCase):
         self.assertIn("dsv41_context.read_limit(pack)", source)
 
     def test_the_install_tool_refuses_a_size_the_model_cannot_read(self):
-        source = (ROOT / "tools" / "strata_mcp.py").read_text(encoding="utf-8")
+        source = (ROOT / "tools" / "speedy_mcp.py").read_text(encoding="utf-8")
         self.assertIn("dsv41_context.problem(int(context))", source)
 
     def test_the_engine_does_not_clamp_max_context(self):

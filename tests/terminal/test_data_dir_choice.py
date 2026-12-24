@@ -1,6 +1,6 @@
 """`--data-dir` names a new folder: the model library is never moved without a choice (0.2.1 R).
 
-Everything lives in temporary folders: settings.json (APPDATA / XDG_CONFIG_HOME), the Strata folder (setup.ROOT) and the data folders.
+Everything lives in temporary folders: settings.json (APPDATA / XDG_CONFIG_HOME), the Speedy folder (setup.ROOT) and the data folders.
 """
 from __future__ import annotations
 
@@ -17,9 +17,9 @@ from pathlib import Path
 from unittest import mock
 
 import setup
-from strata_cli.launch import cmd, library
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
+from speedy_cli.launch import cmd, library
+from speedy_cli.launch import settings as S
+from speedy_cli.launch.runner import Runner
 
 from tests.terminal.test_launch import HW_12, Home, catalog
 
@@ -35,15 +35,15 @@ class DataFolderChoice(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
-        self.root = self.base / "Strata"
+        self.root = self.base / "Speedy"
         self.root.mkdir()
         self.old = self.base / "old-data"
         self.new = self.base / "new-data"
         env = mock.patch.dict(os.environ, {"APPDATA": str(self.base / "appdata"), "XDG_CONFIG_HOME": str(self.base / "appdata"),
-                                           "STRATA_SETTINGS_FILE": ""})
+                                           "SPEEDY_SETTINGS_FILE": ""})
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("STRATA_SETTINGS_FILE", None)
+        os.environ.pop("SPEEDY_SETTINGS_FILE", None)
         for patcher in (mock.patch.object(setup, "ROOT", self.root), mock.patch.object(setup, "_CONTROL_HOME", None)):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -121,7 +121,7 @@ class DataFolderChoice(unittest.TestCase):
         self.assertEqual(elsewhere, [])
         self.assertEqual(Path(self.saved()["data_dir"]).resolve(), self.new.resolve())
 
-    def test_the_library_in_the_strata_folder_is_asked_about_too(self):
+    def test_the_library_in_the_speedy_folder_is_asked_about_too(self):
         # no remembered data folder: the models sit next to the checkout (an old install)
         self.write_settings({})
         for d in ("models", "packs", "mtp"):
@@ -133,8 +133,8 @@ class DataFolderChoice(unittest.TestCase):
         self.assertNotIn("data_dir", self.saved())
 
     def test_no_data_dir_still_gathers_into_the_remembered_folder(self):
-        # the data folder's own job (an earlier Strata folder's models) is not part of the --data-dir question
-        other = self.base / "Strata-old"
+        # the data folder's own job (an earlier Speedy folder's models) is not part of the --data-dir question
+        other = self.base / "Speedy-old"
         other.mkdir()
         (other / "setup.py").write_text("# old\n")
         put(other / "models" / "Q2_0" / "extra.gguf")

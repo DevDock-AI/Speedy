@@ -1,6 +1,6 @@
-// The stage pool (include/strata/core/stage_pool.hpp): the per-stage copies run at the same time, one worker per
+// The stage pool (include/speedy/core/stage_pool.hpp): the per-stage copies run at the same time, one worker per
 // stage.  Header-only, CPU.
-#include "strata/core/stage_pool.hpp"
+#include "speedy/core/stage_pool.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -19,7 +19,7 @@ void check(bool ok, const char* what) {
 }  // namespace
 
 int main() {
-    using strata::core::StagePool;
+    using speedy::core::StagePool;
     using clock = std::chrono::steady_clock;
     // every stage's body runs, and they run at the same time
     {

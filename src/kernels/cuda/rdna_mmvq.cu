@@ -1,4 +1,4 @@
-// src/kernels/cuda/rdna_mmvq.cu - gfx1100 multi-column Q6_K x q8_1 decode GEMV (STRATA_RDNA_Q6K=1, opt-in).
+// src/kernels/cuda/rdna_mmvq.cu - gfx1100 multi-column Q6_K x q8_1 decode GEMV (SPEEDY_RDNA_Q6K=1, opt-in).
 // One wave per output row; per superblock every lane takes 8 consecutive weights (half n, quadrant qd, 8 l's), decodes
 // them once (ql nibble | qh 2 bits, -32) and applies them to every column with two dp4a.  The same products and
 // per-16 scales as ggml's vec_dot_q6_K_q8_1, another summation order (not bitwise the reference kernel).
@@ -12,7 +12,7 @@
 #define GGML_COMMON_IMPL_CUDA
 #include "ggml-common.h"   // iq3s_grid (IQ3_S)
 
-namespace strata::kernels {
+namespace speedy::kernels {
 bool rdna_q6k_mmvq2(const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream,
                     const void* w2, float* y2, int n_out2);
 bool rdna_kq_mmvq2(int type, const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream,
@@ -22,8 +22,8 @@ struct Q81 { half2 ds; int8_t qs[32]; };
 constexpr int QK = 256, BB = 210;   // Q6_K: ql[128] qh[64] scales[16] d(2)
 
 __device__ __forceinline__ float wsum32(float v) {
-#define STRATA_DPP6(v, c) __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(v), c, 0xf, 0xf, false))
-    v += STRATA_DPP6(v, 0x161); v += STRATA_DPP6(v, 0x162); v += STRATA_DPP6(v, 0x164); v += STRATA_DPP6(v, 0x168);
+#define SPEEDY_DPP6(v, c) __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(v), c, 0xf, 0xf, false))
+    v += SPEEDY_DPP6(v, 0x161); v += SPEEDY_DPP6(v, 0x162); v += SPEEDY_DPP6(v, 0x164); v += SPEEDY_DPP6(v, 0x168);
     v += __int_as_float(__builtin_amdgcn_permlanex16(0, __float_as_int(v), 0x76543210, 0xfedcba98, false, false));
     return v;
 }
@@ -36,7 +36,7 @@ __global__ void __launch_bounds__(256) rdna_q6k_kernel(const uint8_t* __restrict
                                                        float* __restrict__ y, int n_in, int n_out, const uint8_t* __restrict__ w2, float* __restrict__ y2, int n_out2) {
     const int lane = threadIdx.x & 31;
     int row = blockIdx.x * 8 + (threadIdx.x >> 5);
-    if (w2 != nullptr && row >= n_out) {   // STRATA_RDNA_PAIR: rows past the first matrix are the second's
+    if (w2 != nullptr && row >= n_out) {   // SPEEDY_RDNA_PAIR: rows past the first matrix are the second's
         row -= n_out; w = w2; y = y2; n_out = n_out2;
     }
     if (row >= n_out) return;
@@ -115,7 +115,7 @@ __global__ void __launch_bounds__(256) rdna_kq_kernel(const uint8_t* __restrict_
         for (int i = threadIdx.x; i < 512; i += blockDim.x) s_grid[i] = iq3s_grid[i];
         __syncthreads();
     }
-    if (w2 != nullptr && row >= n_out) {   // STRATA_RDNA_PAIR: rows past the first matrix are the second's
+    if (w2 != nullptr && row >= n_out) {   // SPEEDY_RDNA_PAIR: rows past the first matrix are the second's
         row -= n_out; w = w2; y = y2; n_out = n_out2;
     }
     if (row >= n_out) return;
@@ -222,9 +222,9 @@ bool rdna_kq_mmvq2(int type, const void* w, const void* xq, float* y, int n_in, 
     cudaStream_t s = (cudaStream_t) stream;
     switch (type) {
         // Q4_K / Q5_K: measured slower than the native wave kernels on gfx1100 - not taken (kept for the bench)
-        case 12: if (ncols < 4 && std::getenv("STRATA_RDNA_KQ_ALL") == nullptr) return false;   // faster than the wave kernel from 4 columns
+        case 12: if (ncols < 4 && std::getenv("SPEEDY_RDNA_KQ_ALL") == nullptr) return false;   // faster than the wave kernel from 4 columns
             kq_launch<12>(wb, x, y, n_in, n_out, ncols, s, w2, y2, n_out2); return true;
-        case 13: if (ncols < 4 && std::getenv("STRATA_RDNA_KQ_ALL") == nullptr) return false;
+        case 13: if (ncols < 4 && std::getenv("SPEEDY_RDNA_KQ_ALL") == nullptr) return false;
             kq_launch<13>(wb, x, y, n_in, n_out, ncols, s, w2, y2, n_out2); return true;
         case 23: kq_launch<23>(wb, x, y, n_in, n_out, ncols, s, w2, y2, n_out2); return true;
         case 21: kq_launch<21>(wb, x, y, n_in, n_out, ncols, s, w2, y2, n_out2); return true;
@@ -235,7 +235,7 @@ namespace {
 }  // namespace
 
 bool rdna_q6k_enabled() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_RDNA_Q6K"); return v != nullptr && v[0] == '1'; }();
+    static const bool on = [] { const char* v = std::getenv("SPEEDY_RDNA_Q6K"); return v != nullptr && v[0] == '1'; }();
     return on;
 }
 
@@ -263,14 +263,14 @@ bool rdna_q6k_mmvq2(const void* w, const void* xq, float* y, int n_in, int n_out
     }
     return true;
 }
-}  // namespace strata::kernels
+}  // namespace speedy::kernels
 #else
 // CUDA builds: never taken (rdna_q6k_enabled() is false); no device code in the CUDA image.
-namespace strata::kernels {
+namespace speedy::kernels {
 bool rdna_q6k_enabled() { return false; }
 bool rdna_q6k_mmvq(const void*, const void*, float*, int, int, int, void*) { return false; }
 bool rdna_q6k_mmvq2(const void*, const void*, float*, int, int, int, void*, const void*, float*, int) { return false; }
 bool rdna_kq_mmvq(int, const void*, const void*, float*, int, int, int, void*) { return false; }
 bool rdna_kq_mmvq2(int, const void*, const void*, float*, int, int, int, void*, const void*, float*, int) { return false; }
-}  // namespace strata::kernels
+}  // namespace speedy::kernels
 #endif  // __HIPCC__

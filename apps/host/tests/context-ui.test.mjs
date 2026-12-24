@@ -104,7 +104,7 @@ test('every sentence about the context is in the catalog in all nine languages, 
   const catalogs = Object.fromEntries(langs.map(l => [l, JSON.parse(read(`../src/locales/${l}.json`))]));
   const idOf = text => Object.entries(catalogs.en).find(([, v]) => v === text)?.[0];
   const sentences = [...Object.values(FIT_TEXT), 'Attach as a file', 'Send a shortened preview', 'Summarize and continue', 'Start a new chat',
-    'The message could not be prepared. Try a shorter message.', 'The last Strata session is still closing down.', 'Wait a moment and try again. If it keeps happening, restart the computer.'];
+    'The message could not be prepared. Try a shorter message.', 'The last Speedy session is still closing down.', 'Wait a moment and try again. If it keeps happening, restart the computer.'];
   const slots = t => (t.match(/\{\d+\}/g) ?? []).sort().join();
   for (const text of sentences) {
     const id = idOf(text);

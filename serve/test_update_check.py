@@ -53,18 +53,18 @@ class Versions(unittest.TestCase):
 
     def test_env(self):
         self.assertTrue(uc.enabled({}))
-        self.assertFalse(uc.enabled({"STRATA_UPDATE_CHECK": "0"}))
-        self.assertFalse(uc.enabled({"STRATA_OFFLINE": "1"}))
+        self.assertFalse(uc.enabled({"SPEEDY_UPDATE_CHECK": "0"}))
+        self.assertFalse(uc.enabled({"SPEEDY_OFFLINE": "1"}))
         self.assertEqual(uc.interval_s({}), 3 * 3600)
-        self.assertEqual(uc.interval_s({"STRATA_UPDATE_CHECK_HOURS": "24"}), 24 * 3600)
-        self.assertEqual(uc.interval_s({"STRATA_UPDATE_CHECK_HOURS": "x"}), 3 * 3600)
-        self.assertEqual(uc.interval_s({"STRATA_UPDATE_CHECK_HOURS": "0"}), 900)
+        self.assertEqual(uc.interval_s({"SPEEDY_UPDATE_CHECK_HOURS": "24"}), 24 * 3600)
+        self.assertEqual(uc.interval_s({"SPEEDY_UPDATE_CHECK_HOURS": "x"}), 3 * 3600)
+        self.assertEqual(uc.interval_s({"SPEEDY_UPDATE_CHECK_HOURS": "0"}), 900)
 
 
 class Checker(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.env = {"STRATA_UPDATE_CACHE": os.path.join(self.tmp.name, "c.json")}
+        self.env = {"SPEEDY_UPDATE_CACHE": os.path.join(self.tmp.name, "c.json")}
         self.lines = []
         self.now = [1_000_000.0]
 
@@ -95,7 +95,7 @@ class Checker(unittest.TestCase):
         self.assertTrue(st["update_available"])
         self.assertEqual((st["current"], st["latest"]), ("0.4.7", "0.4.8"))
         self.assertTrue(st["notes_excerpt"].startswith("Fixes."))
-        d = json.loads(Path(self.env["STRATA_UPDATE_CACHE"]).read_text())
+        d = json.loads(Path(self.env["SPEEDY_UPDATE_CACHE"]).read_text())
         self.assertEqual(d["latest"]["version"], "0.4.8")
 
     def test_same_version_quiet(self):
@@ -117,7 +117,7 @@ class Checker(unittest.TestCase):
         self.assertTrue(fresh.load_cache())
         self.now[0] += 3 * 3600 + 1
         self.assertFalse(self.make({}).load_cache())    # older than 3 h: ask again
-        self.assertTrue(self.make({}, env={"STRATA_UPDATE_CHECK_HOURS": "24"}).load_cache())
+        self.assertTrue(self.make({}, env={"SPEEDY_UPDATE_CHECK_HOURS": "24"}).load_cache())
 
     def test_run_uses_fresh_cache_without_network(self):
         self.make({uc.LATEST_URL: release("v0.4.8")}).check_now()
@@ -128,7 +128,7 @@ class Checker(unittest.TestCase):
         self.assertEqual(len(self.lines), 1)            # the start notice from the cache
 
     def test_disabled_never_starts(self):
-        c = self.make({}, env={"STRATA_UPDATE_CHECK": "0"})
+        c = self.make({}, env={"SPEEDY_UPDATE_CHECK": "0"})
         c.start()
         self.assertIsNone(c.thread)
 
@@ -143,7 +143,7 @@ class ServerWiring(unittest.TestCase):
             pass
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        c = uc.UpdateChecker("0.4.7", env={"STRATA_UPDATE_CACHE": str(Path(tmp.name) / "u.json")}, opener=Opener({uc.LATEST_URL: release()}),
+        c = uc.UpdateChecker("0.4.7", env={"SPEEDY_UPDATE_CACHE": str(Path(tmp.name) / "u.json")}, opener=Opener({uc.LATEST_URL: release()}),
                              log=lambda s: None)
         c.check_now()
         svc = Svc()
@@ -156,7 +156,7 @@ class ServerWiring(unittest.TestCase):
 class CacheTarget(unittest.TestCase):
     def test_save_cache_never_replaces_a_non_regular_file(self):
         with tempfile.TemporaryDirectory() as d:
-            c = uc.UpdateChecker("0.4.7", env={"STRATA_UPDATE_CACHE": d}, opener=Opener({uc.LATEST_URL: release()}),
+            c = uc.UpdateChecker("0.4.7", env={"SPEEDY_UPDATE_CACHE": d}, opener=Opener({uc.LATEST_URL: release()}),
                                  log=lambda s: None)
             c.check_now()
             self.assertTrue(Path(d).is_dir())
@@ -174,7 +174,7 @@ class Updater(unittest.TestCase):
     def zip_bytes(self):
         b = io.BytesIO()
         with zipfile.ZipFile(b, "w") as z:
-            z.writestr("strata", "ENGINE")
+            z.writestr("speedy", "ENGINE")
             z.writestr("BUILD.json", json.dumps({"version": "0.4.8", "archs": [86]}))
         return b.getvalue()
 
@@ -189,13 +189,13 @@ class Updater(unittest.TestCase):
     def test_zip_side_by_side(self):
         (self.root / "engine").mkdir()
         (self.root / "engine" / "BUILD.json").write_text(json.dumps({"archs": [86]}))
-        (self.root / "engine" / "strata").write_text("OLD")
+        (self.root / "engine" / "speedy").write_text("OLD")
         data = self.zip_bytes()
         latest, name = self.latest(data)
         rc = upd.update_zip(latest, True, self.root, Opener({"https://x/" + name: data}))
         self.assertEqual(rc, 0)
-        self.assertEqual((self.root / "engine-v0.4.8" / "strata").read_text(), "ENGINE")
-        self.assertEqual((self.root / "engine" / "strata").read_text(), "OLD")
+        self.assertEqual((self.root / "engine-v0.4.8" / "speedy").read_text(), "ENGINE")
+        self.assertEqual((self.root / "engine" / "speedy").read_text(), "OLD")
         self.assertEqual(upd.update_zip(latest, True, self.root, Opener({})), 1)   # never overwrites
 
     def test_zip_sha256sums_mismatch_refused(self):
@@ -246,15 +246,15 @@ class Updater(unittest.TestCase):
         g("tag", "v0.4.8")
         g("reset", "-q", "--hard", first)
         (r / "build").mkdir()
-        (r / "build" / "strata").write_text("OLDBIN")
+        (r / "build" / "speedy").write_text("OLDBIN")
         g("remote", "add", "origin", str(r))           # fetch from itself: no network
         rc = upd.update_git({"tag": "v0.4.8", "version": "0.4.8"}, True, r, build=False)
         self.assertEqual(rc, 0)
         self.assertEqual((r / "f").read_text(), "2")
-        (r / "build" / "strata").write_text("NEWBIN")
+        (r / "build" / "speedy").write_text("NEWBIN")
         self.assertEqual(upd.rollback(r, yes=True), 0)
         self.assertEqual(upd.git("rev-parse", "HEAD", root=r), first)
-        self.assertEqual((r / "build" / "strata").read_text(), "OLDBIN")
+        self.assertEqual((r / "build" / "speedy").read_text(), "OLDBIN")
 
 
 if __name__ == "__main__":

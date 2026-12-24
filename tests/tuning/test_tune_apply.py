@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from strata_control import tune_apply as ta  # noqa: E402
+from speedy_control import tune_apply as ta  # noqa: E402
 
 
 def a_job(*, args: dict | None = None, state: str = "completed",
@@ -51,14 +51,14 @@ def a_job(*, args: dict | None = None, state: str = "completed",
 
 class ApplyCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="strata-tune-apply-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="speedy-tune-apply-"))
         self.state = self.tmp / "state"
         self.state.mkdir()
         self.config = self.tmp / "strata-fixture.json"
         self.config.write_text(json.dumps({
             "model": "fixture", "gpu": 0,
             "args": ["--max-context", "32768", "--kv", "fp16"],
-            "env": {"PATH": "/native/bin", "STRATA_TOKEN": "private"},
+            "env": {"PATH": "/native/bin", "SPEEDY_TOKEN": "private"},
             "aliases": ["chat"],
         }, indent=1) + "\n", encoding="utf-8")
         self.before = self.config.read_bytes()
@@ -105,9 +105,9 @@ class TestConfigEdit(ApplyCase):
     def test_unknown_fields_and_secrets_survive(self):
         """An apply that dropped a user's token or a vendor's unknown key would be worse than none."""
         out = ta.apply_args_to_config(
-            {"args": [], "env": {"STRATA_TOKEN": "private"}, "vendor_unknown": {"keep": True},
+            {"args": [], "env": {"SPEEDY_TOKEN": "private"}, "vendor_unknown": {"keep": True},
              "aliases": ["chat"]}, ["--kv", "int8"])
-        self.assertEqual(out["env"], {"STRATA_TOKEN": "private"})
+        self.assertEqual(out["env"], {"SPEEDY_TOKEN": "private"})
         self.assertEqual(out["vendor_unknown"], {"keep": True})
         self.assertEqual(out["aliases"], ["chat"])
 
@@ -193,7 +193,7 @@ class TestApply(ApplyCase):
                                         current_identity=self.identity(), state_dir=self.state)
         after = json.loads(self.config.read_text(encoding="utf-8"))
         self.assertEqual(after["args"], ["--max-context", "32768", "--kv", "int8"])
-        self.assertEqual(after["env"]["STRATA_TOKEN"], "private")
+        self.assertEqual(after["env"]["SPEEDY_TOKEN"], "private")
         self.assertEqual(after["aliases"], ["chat"])
         self.assertEqual(result["plan"]["added"], ["--kv int8"])
         self.assertEqual(result["plan"]["removed"], ["--kv fp16"])

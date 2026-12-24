@@ -42,7 +42,7 @@
 #if defined(MAYA_USE_HIP)
 #include "maya/prefill/gemm.hpp"   // (the hipBLASLt projections, S7)
 #endif
-#include "maya/prefill/moe_mmq_strata.hpp"
+#include "maya/prefill/moe_mmq_speedy.hpp"
 
 #include "../kernels/cuda/glmd_rope.cuh"
 
@@ -214,7 +214,7 @@ bool mmq_ok(const Glm5Geometry& g, int type) {
         cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
         cudaDeviceGetAttribute(&optin, cudaDevAttrMaxSharedMemoryPerBlockOptin, dev);
         std::string why;
-        const bool ok = maya::prefill::mmq_strata::sm70_check(type, 100 * major + 10 * minor, optin, 32768, why);
+        const bool ok = maya::prefill::mmq_speedy::sm70_check(type, 100 * major + 10 * minor, optin, 32768, why);
         if (!ok) std::fprintf(stderr, "glm-dsa prefill: MMQ type %d on CUDA%d: %s\n", type, dev, why.c_str());
         cache[type] = ok ? 1 : 2;
     }
@@ -898,9 +898,9 @@ bool mtp_fill(const Io& io, const MtpIo& m, std::string& err) {
 
 void mmq_clamp(bool on, void* xq, int64_t rows, int64_t cols, int type, cudaStream_t s) {
     if (!on || rows <= 0) return;
-    const int halves = maya::prefill::mmq_strata::ds_halves(type);
+    const int halves = maya::prefill::mmq_speedy::ds_halves(type);
     if (halves <= 0) return;
-    glmd::q8_mmq_clamp(xq, maya::prefill::mmq_strata::blocks(rows, cols), maya::prefill::mmq_strata::block_bytes(),
+    glmd::q8_mmq_clamp(xq, maya::prefill::mmq_speedy::blocks(rows, cols), maya::prefill::mmq_speedy::block_bytes(),
                        halves, s);
 }
 

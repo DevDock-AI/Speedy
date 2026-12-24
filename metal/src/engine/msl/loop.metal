@@ -1,5 +1,5 @@
 // metal/src/engine/msl/loop.metal - the Looped Qwen3.8-Flash-Next recurrent-core adapter (--loop-adapter) on Metal: the
-// FP32 math of include/strata/kernels/loop_adapter.hpp (the CUDA fork's loop_adapter.cu kernels, same arithmetic):
+// FP32 math of include/speedy/kernels/loop_adapter.hpp (the CUDA fork's loop_adapter.cu kernels, same arithmetic):
 // LoRA deltas on the core / coda projections, the anchor-grounded 4-stream HCWorkspaceEntry and the per-step
 // HCCrossPassMixer.  Every grid is threadgroups (Window's Dispatch.grid); one threadgroup of 256 threads.
 #include <metal_stdlib>
@@ -113,7 +113,7 @@ kernel void loop_mix_comb(device const float* x [[buffer(0)]], device const floa
     R[idx] = xv + dk[j] * xv + g[j] * d;
 }
 
-// ---- strata_dual_coda_loop_v1 (the owner's Qwen4-35B-A3B-Loop.safetensors; trainer 03_train_dual_coda_loop.py) ----
+// ---- speedy_dual_coda_loop_v1 (the owner's Qwen4-35B-A3B-Loop.safetensors; trainer 03_train_dual_coda_loop.py) ----
 // the mixer's input: dn[t, j] = (m[t, j] - x[t, j]) * rsqrt(mean_j (m - x)^2 + eps) * w1[j]   (ONE RMS over hc_dim, w1 = 1 + norm)
 //                                                                 grid (1, n_tok)
 kernel void loop_dual_norm(device const float* x [[buffer(0)]], device const float* m [[buffer(1)]], device const float* w1 [[buffer(2)]],

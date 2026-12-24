@@ -26,14 +26,14 @@ GGUF files: the engine reads them. Then start it with the command setup prints:
 
 ```bash
 ulimit -l unlimited
-.venv/bin/python serve/server.py --engine strata --config configs/mine/strata-glm53-flash.json --port 8080
+.venv/bin/python serve/server.py --engine speedy --config configs/mine/strata-glm53-flash.json --port 8080
 ```
 
 The first start takes one to two minutes.
 
 | Option | Meaning |
 |:---|:---|
-| `--context N` | context in tokens; 32768 by default, tested up to 204800 |
+| `--context N` | context in tokens; 32768 by default, tested up to 204800 (our long runs used 204800, which leaves less room for experts) |
 | `--gpus 0,1` | which cards (nvidia-smi numbers); all by default |
 | no `--mmproj` | text only |
 | `--engine PATH`, `--reader PATH` | an engine and picture reader you built yourself |

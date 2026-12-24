@@ -1,4 +1,4 @@
-// src/core/device_main.cpp - `strata-device`: report the GPU, the plan, and exercise the arena.
+// src/core/device_main.cpp - `speedy-device`: report the GPU, the plan, and exercise the arena.
 //
 // This is P2.S1's "startup prints the memory plan vs actual cudaMemGetInfo" bullet, on its own so it can run
 // without the model.  It is also the run-time half of the architecture policy: CMake refuses to COMPILE below
@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--selftest") == 0) selftest = true;
         else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) {
-            std::printf("usage: strata-device [--selftest]\n");
+            std::printf("usage: speedy-device [--selftest]\n");
             return 0;
         } else {
             std::fprintf(stderr, "unknown argument: %s\n", argv[i]);
@@ -72,11 +72,11 @@ int main(int argc, char** argv) {
             } catch (const maya::core::CudaError&) {
                 std::printf("selftest: over-allocation refused as required\n");
             }
-            std::printf("strata-device selftest OK\n");
+            std::printf("speedy-device selftest OK\n");
         }
         return 0;
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "strata-device: %s\n", e.what());
+        std::fprintf(stderr, "speedy-device: %s\n", e.what());
         return 1;
     }
 }

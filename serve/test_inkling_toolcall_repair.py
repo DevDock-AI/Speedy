@@ -3,7 +3,7 @@ call cut off) is never returned as the internal `<tool_call>` frame.  The parser
 continues the turn once with a tool error rendered as the template renders a tool result (the repair retry), and when
 that does not give a declared call it answers with a plain sentence (or, with undeclared_tool_calls "call", the parser
 already made it a call).  Runs without the model: a byte tokenizer with Inkling's control tokens and a small template
-with the same turn shapes.  With STRATA_INKLING_TEMPLATE (the model's chat_template.jinja) the tool-result turn is also
+with the same turn shapes.  With SPEEDY_INKLING_TEMPLATE (the model's chat_template.jinja) the tool-result turn is also
 checked against the real template.
 
     python -m pytest serve/test_inkling_toolcall_repair.py
@@ -216,10 +216,10 @@ class Messages(unittest.TestCase):
         self.assertEqual(text, 'The model tried to call a tool that this request does not declare: "search" (arguments: '
                                '{"query": "preview_open"}). Declared tools: edit, glob, grep, read, shell, websearch.')
 
-    @unittest.skipUnless(os.environ.get("STRATA_INKLING_TEMPLATE") and Path(os.environ["STRATA_INKLING_TEMPLATE"]).is_file(),
-                         "the model's chat_template.jinja is not on this machine (STRATA_INKLING_TEMPLATE)")
+    @unittest.skipUnless(os.environ.get("SPEEDY_INKLING_TEMPLATE") and Path(os.environ["SPEEDY_INKLING_TEMPLATE"]).is_file(),
+                         "the model's chat_template.jinja is not on this machine (SPEEDY_INKLING_TEMPLATE)")
     def test_real_template(self):
-        t = F.ChatTemplate(Path(os.environ["STRATA_INKLING_TEMPLATE"]))
+        t = F.ChatTemplate(Path(os.environ["SPEEDY_INKLING_TEMPLATE"]))
         call = {"role": "assistant", "content": "", "tool_calls": [
             {"id": "c1", "type": "function", "function": {"name": "search", "arguments": {"query": "preview_open"}}}]}
         msgs = [{"role": "user", "content": "q"}, call]
@@ -429,7 +429,7 @@ class Routes(unittest.TestCase):
             self.assertIn("does not declare", text)
             if route == "chat" and not stream:
                 self.assertEqual(raw["choices"][0]["finish_reason"], "stop")
-                self.assertEqual(raw["strata_rejected_tool_calls"][0]["name"], "search")
+                self.assertEqual(raw["speedy_rejected_tool_calls"][0]["name"], "search")
 
     def test_routes(self):
         for route in ("chat", "anthropic", "responses"):

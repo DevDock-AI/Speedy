@@ -50,13 +50,13 @@ class KeyFile(unittest.TestCase):
 
     def test_main_stops_on_a_missing_file(self):
         err = io.StringIO()
-        old = os.environ.pop("STRATA_API_KEY", None)
+        old = os.environ.pop("SPEEDY_API_KEY", None)
         try:
             with contextlib.redirect_stderr(err):
                 rc = main(["--api-key-file", os.path.join(self.dir.name, "nope")])
         finally:
             if old is not None:
-                os.environ["STRATA_API_KEY"] = old
+                os.environ["SPEEDY_API_KEY"] = old
         self.assertEqual(rc, 2)
         self.assertIn("API key file", err.getvalue())
 

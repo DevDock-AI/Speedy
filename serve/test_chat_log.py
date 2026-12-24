@@ -1,4 +1,4 @@
-"""STRATA_CHAT_LOG_DIR: full local chat records (no GPU or model pack).
+"""SPEEDY_CHAT_LOG_DIR: full local chat records (no GPU or model pack).
 
     python -m unittest serve.test_chat_log -v
 """

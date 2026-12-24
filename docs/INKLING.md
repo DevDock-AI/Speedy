@@ -1,11 +1,11 @@
 # Inkling 2 Mini engine (optional)
 
 Speedy 0.6.0 adds an optional engine for **Inkling 2 Mini**, a looped mixture-of-experts model. It is a separate
-binary, `strata-inkling`, built from its own sources under [`engines/inkling2/`](../engines/inkling2/). The Qwen
-engine (`strata`) and its build are unchanged: the Inkling build is off by default and never configured into the
+binary, `speedy-inkling`, built from its own sources under [`engines/inkling2/`](../engines/inkling2/). The Qwen
+engine (`speedy`) and its build are unchanged: the Inkling build is off by default and never configured into the
 Qwen build tree.
 
-The engine is taken from Strata (strata-inkling 0.1.71, MIT) with our speed and long-context changes on top
+The engine is taken from Speedy (speedy-inkling 0.1.71, MIT) with our speed and long-context changes on top
 ([`engines/inkling2/UPSTREAM.txt`](../engines/inkling2/UPSTREAM.txt)).
 
 ## Tested hardware
@@ -24,22 +24,22 @@ all off in the code, so it can turn them on one at a time and measure.
 
    ```bash
    cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release \
-         -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86
-   cmake --build build-inkling --target strata-inkling -j 8
+         -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86
+   cmake --build build-inkling --target speedy-inkling -j 8
    ```
 
    Set `CMAKE_CUDA_ARCHITECTURES` to your card (89 for RTX 40, 120 for RTX 50). Inside the main tree,
-   `-DSTRATA_BUILD_INKLING2=ON` builds the same target too; use a separate build directory for it.
+   `-DSPEEDY_BUILD_INKLING2=ON` builds the same target too; use a separate build directory for it.
 
-   Or skip the build: from 0.6.0 every release zip (`strata-<linux|windows>-x64-<rtx20|rtx30|rtx40|rtx50>.zip`)
-   contains `strata-inkling` (`strata-inkling.exe` on Windows) next to `strata`, built for that card family. Point the
+   Or skip the build: from 0.6.0 every release zip (`speedy-<linux|windows>-x64-<rtx20|rtx30|rtx40|rtx50>.zip`)
+   contains `speedy-inkling` (`speedy-inkling.exe` on Windows) next to `speedy`, built for that card family. Point the
    preset's `"exe"` at it. Only the Linux RTX 30 build has run on a GPU; the Windows build is compiled in CI and untested.
 2. Get the model files (below).
 3. Copy a preset from [`configs/inkling/`](../configs/inkling/) and fill in the placeholders.
 4. Serve it (see [Serving](#serving)), or measure first with the engine's own benchmark mode:
 
    ```bash
-   build-inkling/strata-inkling --bench --native <MODELS_DIR>/inkling2-mini/Inkling-2-Mini-SQ-10.strata \
+   build-inkling/speedy-inkling --bench --native <MODELS_DIR>/inkling2-mini/Inkling-2-Mini-SQ-10.strata \
          --gpus 0,1 --layer-split ep2 --parallel 8 --prompt-len 512 --gen 128 --kv k8v4 --max-context 2048
    ```
 
@@ -92,7 +92,7 @@ The drafter gains most on predictable text (code, JSON) and least on prose. In a
 numbers repeated within 0.3%.
 
 **Is the drafter's output the same as plain?** The presets turn on the exact verify window
-(`STRATA_INK_M_INVARIANT`). With it, drafter and plain gave the same text on SQ-20 in our check (3 of 3 prompts).
+(`SPEEDY_INK_M_INVARIANT`). With it, drafter and plain gave the same text on SQ-20 in our check (3 of 3 prompts).
 We have not confirmed that for SQ-10 and SQ-15, where an earlier build gave different text, so do not rely on it
 there. Use `--draft off` when you need plain output.
 
@@ -128,27 +128,27 @@ All are off in the code; the presets turn on what was tested. Environment variab
 
 | Switch | In presets | What it does |
 |---|---|---|
-| `STRATA_INK_EP2_LEAN` | all | lean two-card hand-off per visit |
-| `STRATA_INK_EP2_GRAPH` | all | CUDA graphs for the two-card decode step |
-| `STRATA_INK_FLASH_PF_SM80` | all | fused prompt attention (sm_80+) |
-| `STRATA_INK_M_INVARIANT` | all | exact verify window: a row computed in a drafter window equals the same row computed alone (see the note under Speed) |
-| `STRATA_INK_HEAD_CACHE` | all | output head kept resident |
-| `STRATA_INK_Q8X_ONCE` | all | activation quantised once per step |
-| `STRATA_INK_ATTN_GLUE` | all | fused attention glue kernels |
-| `STRATA_INK_EP2_HEAD_SPLIT` | all | output head split by vocabulary across the two cards |
-| `STRATA_INK_LONG_SPLITS` | 200K, 1M | more key splits for long-context decode |
-| `STRATA_INK_EP2_KV_SPLIT` | 200K, 1M | splits long-context attention across both cards (the second card keeps a copy of the first part of the KV) |
-| `STRATA_INK_KVS_MIN` | - | keys before the KV split engages (default 65536) |
-| `STRATA_INK_PF_FP16ACC_MAXK` | - | prompt attention fp16-accumulate bound (default 65536 keys) |
-| `STRATA_INK_KVS_TOGGLE` | - | test only: A/B file switch for the KV split, not for normal use |
+| `SPEEDY_INK_EP2_LEAN` | all | lean two-card hand-off per visit |
+| `SPEEDY_INK_EP2_GRAPH` | all | CUDA graphs for the two-card decode step |
+| `SPEEDY_INK_FLASH_PF_SM80` | all | fused prompt attention (sm_80+) |
+| `SPEEDY_INK_M_INVARIANT` | all | exact verify window: a row computed in a drafter window equals the same row computed alone (see the note under Speed) |
+| `SPEEDY_INK_HEAD_CACHE` | all | output head kept resident |
+| `SPEEDY_INK_Q8X_ONCE` | all | activation quantised once per step |
+| `SPEEDY_INK_ATTN_GLUE` | all | fused attention glue kernels |
+| `SPEEDY_INK_EP2_HEAD_SPLIT` | all | output head split by vocabulary across the two cards |
+| `SPEEDY_INK_LONG_SPLITS` | 200K, 1M | more key splits for long-context decode |
+| `SPEEDY_INK_EP2_KV_SPLIT` | 200K, 1M | splits long-context attention across both cards (the second card keeps a copy of the first part of the KV) |
+| `SPEEDY_INK_KVS_MIN` | - | keys before the KV split engages (default 65536) |
+| `SPEEDY_INK_PF_FP16ACC_MAXK` | - | prompt attention fp16-accumulate bound (default 65536 keys) |
+| `SPEEDY_INK_KVS_TOGGLE` | - | test only: A/B file switch for the KV split, not for normal use |
 
 ## Serving
 
-Speedy's own `serve/` runs Inkling 2 Mini (config `"arch": "inkling2_loop"`, or an engine named `strata-inkling`), with
+Speedy's own `serve/` runs Inkling 2 Mini (config `"arch": "inkling2_loop"`, or an engine named `speedy-inkling`), with
 the same OpenAI- and Anthropic-compatible API as for Qwen:
 
 ```bash
-python serve/server.py --engine strata --config configs/inkling/inkling2-sq10-20g10.json
+python serve/server.py --engine speedy --config configs/inkling/inkling2-sq10-20g10.json
 ```
 
 The presets listen on `127.0.0.1:8291`. The Inkling path of the serve layer is ported from Strata 0.2.23 (MIT): its
@@ -156,16 +156,16 @@ chat template and channel tokens (thinking, text, JSON tool calls), the thinking
 (`reasoning_effort`, presets: `none`), and a default thinking budget per level (none/minimal 1024, low 2048, medium
 4096, high 8192, xhigh/max 16384 tokens; `"inkling_thinking_budget"` or `"reasoning_budget_tokens"` sets one number,
 0 = none). Speedy's own serve features apply on top (answer room, reasoning effort floor for tool requests, tool-call
-name aliases, ...). Not in 0.6.0 for Inkling: pictures, logprobs, Strata's measured "auto" drafting (here `"drafting":
-"auto"` means off; the presets name `--draft` themselves) and Strata's multi-slot conversation routing.
+name aliases, ...). Not in 0.6.0 for Inkling: pictures, logprobs, Speedy's measured "auto" drafting (here `"drafting":
+"auto"` means off; the presets name `--draft` themselves) and Speedy's multi-slot conversation routing.
 
 ## License and credits
 
 Our changes to the engine (listed in [`engines/inkling2/UPSTREAM.txt`](../engines/inkling2/UPSTREAM.txt)) are under
-the same license as the rest of Speedy ([LICENSE](../LICENSE)). Everything taken from Strata stays under the MIT
+the same license as the rest of Speedy ([LICENSE](../LICENSE)). Everything taken from Speedy stays under the MIT
 License with its notices, and so does the other third-party code:
 
-- Strata and its contributors: the engine (MIT, [licenses/Strata-MIT.txt](../licenses/Strata-MIT.txt)).
+- Speedy and its contributors: the engine (MIT, [licenses/Strata-MIT.txt](../licenses/Strata-MIT.txt)).
 - Project Maya: design of the two-card hand-off (MIT, [licenses/Maya-MIT.txt](../licenses/Maya-MIT.txt)).
 - tjm8874: DFlash 2 kernels (MIT).
 - Inco AI / z-lab: the DFlash 2 drafter weights (Apache-2.0, not bundled).

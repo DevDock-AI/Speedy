@@ -4,13 +4,13 @@
 // site and on any other localhost port, send requests to that address, so the host has to decide which pages are the app's own. The rules, all of
 // them applied to the app's own listener only (LAN sharing and the tunnel are other listeners with their own API key):
 //
-//   1. Host. While the host listens on this PC only, the Host header must name this PC (localhost, 127.x.x.x, [::1], or a name in STRATA_ALLOWED_HOSTS).
+//   1. Host. While the host listens on this PC only, the Host header must name this PC (localhost, 127.x.x.x, [::1], or a name in SPEEDY_ALLOWED_HOSTS).
 //      A page of another site that points its own name at 127.0.0.1 (DNS rebinding) sends its own name and is refused.
 //   2. Origin. A /api request that carries an Origin must come from the host's own page: a loopback name on the host's own port (or the same
-//      origin as the Host header), never another localhost port. A development run (STRATA_PACKAGED is not 1) also accepts Vite on 5199.
+//      origin as the Host header), never another localhost port. A development run (SPEEDY_PACKAGED is not 1) also accepts Vite on 5199.
 //   3. Fetch metadata. A /api request a browser marks cross-site or same-site (another port of localhost is "same-site") is refused.
 //   4. Token. A /api request that changes something (not GET/HEAD/OPTIONS) and comes from a browser (it carries an Origin or Sec-Fetch-Site) must
-//      send this launch's secret in x-strata-token. The host puts the secret in the page it serves (<meta name="strata-token">) and the page's own
+//      send this launch's secret in x-strata-token. The host puts the secret in the page it serves (<meta name="speedy-token">) and the page's own
 //      script adds it to its requests. Scripts, curl and the shell send neither Origin nor Sec-Fetch-Site and are not browsers.
 //   5. CORS. Only /v1 (the OpenAI-compatible API, for local web UIs) answers any origin; /api and the page answer none.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -34,13 +34,13 @@ function hostName(hostHeader) {
 
 /** `env`: process.env. `port`: the port the host listens on. `bind`: the address it listens on. */
 export function createRequestGuard({ port, bind, env = process.env, token = randomBytes(32).toString('hex') } = {}) {
-  const packaged = env.STRATA_PACKAGED === '1';
+  const packaged = env.SPEEDY_PACKAGED === '1';
   const loopbackOnly = isLoopbackBind(bind);
-  const allowedHosts = new Set(String(env.STRATA_ALLOWED_HOSTS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+  const allowedHosts = new Set(String(env.SPEEDY_ALLOWED_HOSTS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   const devOrigins = new Set();
   if (!packaged) {
     for (const p of DEV_PORTS) for (const n of ['localhost', '127.0.0.1', '[::1]']) devOrigins.add(`http://${n}:${p}`);
-    for (const o of String(env.STRATA_DEV_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean)) devOrigins.add(o);
+    for (const o of String(env.SPEEDY_DEV_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean)) devOrigins.add(o);
   }
 
   function hostRefusal(req) {
@@ -48,7 +48,7 @@ export function createRequestGuard({ port, bind, env = process.env, token = rand
     if (!loopbackOnly || host === undefined) return null;
     const name = hostName(host);
     if (name && (isLoopbackName(name) || allowedHosts.has(name))) return null;
-    return { status: 403, message: 'Open the local Strata app to use host controls.', code: 'bad-host' };
+    return { status: 403, message: 'Open the local Speedy app to use host controls.', code: 'bad-host' };
   }
 
   /** The origin header's own origin, or the reason it is not one ("null", an unreadable value). */
@@ -77,12 +77,12 @@ export function createRequestGuard({ port, bind, env = process.env, token = rand
     let kind = null;
     if (origin !== undefined) {
       kind = originKind(origin, req);
-      if (!kind) return { status: 403, message: 'Open the local Strata app to use host controls.', code: 'bad-origin' };
+      if (!kind) return { status: 403, message: 'Open the local Speedy app to use host controls.', code: 'bad-origin' };
     }
-    if ((site === 'cross-site' || site === 'same-site') && kind !== 'dev') return { status: 403, message: 'Open the local Strata app to use host controls.', code: 'bad-site' };
+    if ((site === 'cross-site' || site === 'same-site') && kind !== 'dev') return { status: 403, message: 'Open the local Speedy app to use host controls.', code: 'bad-site' };
     const changes = !['GET', 'HEAD', 'OPTIONS'].includes(method);
     const browser = origin !== undefined || site !== '';
-    if (changes && browser && kind !== 'dev' && !sameToken(req.headers?.[TOKEN_HEADER], token)) return { status: 403, message: 'Reload the Strata page and try again.', code: 'bad-token' };
+    if (changes && browser && kind !== 'dev' && !sameToken(req.headers?.[TOKEN_HEADER], token)) return { status: 403, message: 'Reload the Speedy page and try again.', code: 'bad-token' };
     return null;
   }
 
@@ -111,7 +111,7 @@ export function createRequestGuard({ port, bind, env = process.env, token = rand
     },
     /** The page with this launch's token in it (and the same-origin framing rule). */
     inject(html) {
-      const tag = `<meta name="strata-token" content="${token}">`;
+      const tag = `<meta name="speedy-token" content="${token}">`;
       return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${tag}</head>`) : `${tag}${html}`;
     },
   };

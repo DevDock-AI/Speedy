@@ -1,5 +1,5 @@
 """CPU-only tests for the cand-1120 opt-in knobs: python -m unittest serve.test_cand1120.
-STRATA_TOOL_STEP_THINK_CAP / STRATA_THINK_FLOOR_CAP lower one reply's thinking budget; the loop note text and the
+SPEEDY_TOOL_STEP_THINK_CAP / SPEEDY_THINK_FLOOR_CAP lower one reply's thinking budget; the loop note text and the
 streak at which the mask starts can be set."""
 import io
 import contextlib

@@ -6,12 +6,12 @@
 // Q8_K matches quantize_q8_K_ref byte-for-byte on both GCC (-ffp-contract=fast) and Clang (unfused mul+add)
 // using 4-way unrolled max-abs, exact first-occurrence sign scan, narrow-store, and single-instruction vaddlvq_s8 bsums.
 
-void quantize_q8_0(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int64_t k) {
+void quantize_q8_0(const float* SPEEDY_RESTRICT x, void* SPEEDY_RESTRICT vy, int64_t k) {
     assert(QK8_0 == 32);
     assert(k % QK8_0 == 0);
     const int nb = (int) (k / QK8_0);
 
-    block_q8_0* STRATA_RESTRICT y = (block_q8_0*) vy;
+    block_q8_0* SPEEDY_RESTRICT y = (block_q8_0*) vy;
 
 #if defined(__ARM_NEON)
     for (int i = 0; i < nb; i++) {
@@ -46,11 +46,11 @@ void quantize_q8_0(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int
 #endif
 }
 
-void quantize_q8_1(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int64_t k) {
+void quantize_q8_1(const float* SPEEDY_RESTRICT x, void* SPEEDY_RESTRICT vy, int64_t k) {
     assert(k % QK8_1 == 0);
     const int nb = (int) (k / QK8_1);
 
-    block_q8_1* STRATA_RESTRICT y = (block_q8_1*) vy;
+    block_q8_1* SPEEDY_RESTRICT y = (block_q8_1*) vy;
 #if defined(__ARM_NEON)
     for (int i = 0; i < nb; i++) {
         float32x4_t srcv[8];
@@ -87,10 +87,10 @@ void quantize_q8_1(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int
 #endif
 }
 
-void quantize_q8_K(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int64_t k) {
+void quantize_q8_K(const float* SPEEDY_RESTRICT x, void* SPEEDY_RESTRICT vy, int64_t k) {
     assert(k % QK_K == 0);
     const int64_t nb = k / QK_K;
-    block_q8_K* STRATA_RESTRICT y = (block_q8_K*) vy;
+    block_q8_K* SPEEDY_RESTRICT y = (block_q8_K*) vy;
 
 #if defined(__ARM_NEON)
     const float32x4_t magic = vdupq_n_f32(12582912.f);

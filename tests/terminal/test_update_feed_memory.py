@@ -6,8 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from strata_cli import update_cmd
-from strata_control import updater
+from speedy_cli import update_cmd
+from speedy_control import updater
 
 
 def remembered(root, source):

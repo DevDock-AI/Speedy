@@ -1,11 +1,11 @@
-// Timing bench for the gfx11 FP16 prompt-expert kernels (fused::experts_native_f16, STRATA_PF_F16=2):
+// Timing bench for the gfx11 FP16 prompt-expert kernels (fused::experts_native_f16, SPEEDY_PF_F16=2):
 // one batch of E experts, N tokens routed top-K uniformly over them, synthetic blobs (a constant byte pattern, so
 // the scales are small finite halves). Prints ms for gate/up and down (a hook event between the two launches).
 //   hip_pf_f16_bench GU_TYPE D_TYPE [N=8192] [E=128] [K=10] [REPS=20]
 // ggml types: IQ3_S 21, IQ4_XS 23, Q4_K 12, Q5_K 13 (gate/up); IQ4_NL 20, Q5_1 7, Q8_0 8 (down).
 #include <cuda_runtime.h>
-#include "strata/prefill/moe_fused.hpp"
-#include "strata/prefill/moe_fused_iq.hpp"
+#include "speedy/prefill/moe_fused.hpp"
+#include "speedy/prefill/moe_fused_iq.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -13,7 +13,7 @@
 #include <random>
 #include <vector>
 
-namespace f = strata::prefill::fused;
+namespace f = speedy::prefill::fused;
 
 static int block_bytes(int t) {
     switch (t) {
@@ -45,8 +45,8 @@ int main(int argc, char** argv) {
     const int64_t N = argc > 3 ? std::atoll(argv[3]) : 8192;
     const int E = argc > 4 ? std::atoi(argv[4]) : 128, K = argc > 5 ? std::atoi(argv[5]) : 10;
     const int reps = argc > 6 ? std::atoi(argv[6]) : 20;
-    if (!getenv("STRATA_PF_F16")) setenv("STRATA_PF_F16", "2", 1);
-    setenv("STRATA_PF_FUSED_KQ", "1", 0);
+    if (!getenv("SPEEDY_PF_F16")) setenv("SPEEDY_PF_F16", "2", 1);
+    setenv("SPEEDY_PF_FUSED_KQ", "1", 0);
     if (!f::f16_on()) { std::fprintf(stderr, "FP16 expert path not available here\n"); return 77; }
     if (block_bytes(gu) == 0 || block_bytes(dt) == 0 || E > f::kMaxBatch) { std::fprintf(stderr, "bad types or E\n"); return 2; }
     f::NativeGeom g;

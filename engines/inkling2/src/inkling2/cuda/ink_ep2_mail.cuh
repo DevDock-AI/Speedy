@@ -9,14 +9,14 @@
 // What it does, per MoE visit whose layer has experts on the second card (EP2, P2P on):
 //   eager EP2 today : 3 peer copies in (x, top-8 ids, top-8 weights), peer dispatch, peer masked reduce, 1 peer copy back, primary masked reduce,
 //                     k_ink_add_f32, ShortConv  (+ 2 events, 2 cudaSetDevice)
-//   lean   (STRATA_INK_EP2_LEAN=1): 1 kernel pushes x + route into the peer's buffers (P2P stores), the peer's masked reduce writes its sum
+//   lean   (SPEEDY_INK_EP2_LEAN=1): 1 kernel pushes x + route into the peer's buffers (P2P stores), the peer's masked reduce writes its sum
 //                     straight into the primary's receive buffer (P2P stores), one primary kernel = masked local sum + peer sum (+ ShortConv
 //                     for the one-slot decode/prefill path with M <= 16). Events stay (eager).
-//   mailbox (STRATA_INK_EP2_GRAPH=1): the same kernels, but the two hand-offs are flagged with a per-visit sequence word instead of events,
+//   mailbox (SPEEDY_INK_EP2_GRAPH=1): the same kernels, but the two hand-offs are flagged with a per-visit sequence word instead of events,
 //                     so each card replays its own captured CUDA graph per step (no host call between the cards inside a step).
 // Exactness: every sum is formed in the eager order: local = masked sum over the 8 slots in slot order (k_ink_moe_reduce8_tier0), peer the
 // same on the second card, total = local + peer (k_ink_add_f32), ShortConv through ink_sconv_step (k_ink_sconv4_seq). Bit-identical by construction.
-// Hang safety: every spin is bounded (STRATA_INK_EP2_MAIL_TIMEOUT_MS, default 5000 ms); a timeout writes an error word on the card and in a
+// Hang safety: every spin is bounded (SPEEDY_INK_EP2_MAIL_TIMEOUT_MS, default 5000 ms); a timeout writes an error word on the card and in a
 // mapped host word; the host checks it before every graph pair launch and ends the engine with a FATAL line (state would be corrupt).
 #pragma once
 #include "ink_kernels.cuh"
@@ -24,7 +24,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 constexpr int kInkEp2LeanMaxM = 64;   // lean / mailbox visit for M <= 64 (decode, verify window, batched decode); prefill keeps the copy engines
 constexpr int kInkEp2HeadSlots = 4;   // head calls per captured step that may use the vocab split (more -> local head)
@@ -33,11 +33,11 @@ inline bool ink_ep2_env_on(const char* name) {
     const char* e = std::getenv(name);
     return e != nullptr && e[0] == '1';
 }
-inline bool ink_ep2_lean_env()  { static const bool v = ink_ep2_env_on("STRATA_INK_EP2_LEAN");  return v; }
-inline bool ink_ep2_graph_env() { static const bool v = ink_ep2_env_on("STRATA_INK_EP2_GRAPH"); return v; }
+inline bool ink_ep2_lean_env()  { static const bool v = ink_ep2_env_on("SPEEDY_INK_EP2_LEAN");  return v; }
+inline bool ink_ep2_graph_env() { static const bool v = ink_ep2_env_on("SPEEDY_INK_EP2_GRAPH"); return v; }
 inline unsigned long long ink_ep2_timeout_ns() {
     static const unsigned long long v = [] {
-        const char* e = std::getenv("STRATA_INK_EP2_MAIL_TIMEOUT_MS");
+        const char* e = std::getenv("SPEEDY_INK_EP2_MAIL_TIMEOUT_MS");
         long long ms = e ? std::atoll(e) : 5000;
         if (ms < 50) ms = 50;
         return (unsigned long long)ms * 1000000ull;
@@ -52,7 +52,7 @@ struct InkEp2Mail {
     int err;                       // this card's own error word (local, cheap to read inside a spin)
     unsigned ticket[kInkVisits];   // last-block counter of the multi-block sender on this card
     unsigned flag[kInkVisits];
-    unsigned hticket[kInkEp2HeadSlots];   // STRATA_INK_EP2_HEAD_SPLIT: last-block counters of the head senders on this card
+    unsigned hticket[kInkEp2HeadSlots];   // SPEEDY_INK_EP2_HEAD_SPLIT: last-block counters of the head senders on this card
     unsigned hflag[kInkEp2HeadSlots];     // head hand-offs: peer copy = normed x of head call s arrived, primary copy = peer logits half arrived
 };
 
@@ -196,7 +196,7 @@ __global__ void __launch_bounds__(256) k_ink_ep2_take_sconv_seq(
     history[2 * kInkHidden + c] = h2;
 }
 
-// ---- STRATA_INK_EP2_HEAD_SPLIT=1: vocab-split LM head across the two cards (mailbox graph pair only) ----
+// ---- SPEEDY_INK_EP2_HEAD_SPLIT=1: vocab-split LM head across the two cards (mailbox graph pair only) ----
 // The primary computes rows [0, split) of the BF16 head, the second card rows [split, N) from its own copy of those rows, with the same
 // cuBLAS tile shapes, leading dimension and offsets as the one-card loop; the second card's logits land in the primary's logits buffer.
 __device__ __forceinline__ bool ink_ep2_hwait_dev(InkEp2Mail* mb, int s, int* host_err, int code, unsigned long long timeout_ns) {
@@ -269,4 +269,4 @@ __global__ void __launch_bounds__(256) k_ink_ep2_hpush(const float* __restrict__
     if (lmb != nullptr) ink_ep2_hpublish_last(lmb, s, remote_flag, gridDim.x);
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

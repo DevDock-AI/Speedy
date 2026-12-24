@@ -1,18 +1,18 @@
 #!/bin/bash
-# Linux AMD (HIP) engine package: strata (+ strata-dsv41 for rx9070) + the CPU picture reader (strata-vision) + the GPU picture reader (strata-vision-hip),
+# Linux AMD (HIP) engine package: speedy (+ speedy-dsv41 for rx9070) + the CPU picture reader (speedy-vision) + the GPU picture reader (speedy-vision-hip),
 # the ROCm libraries both load, and the rocBLAS / hipBLASLt kernel data for the listed archs, packaged as an engine component.
 # Run on a Linux box that has ROCm (TheRock Python wheels are enough); the tester packages were built in an Ubuntu 22.04 chroot
 # (glibc 2.35) so they run on every distribution since.  All settings are environment variables:
 #
 #   VARIANT=rx9070     rx9070 (gfx1200 gfx1201) | rx7900 (gfx1100 gfx1101 gfx1102) | rx6000 (gfx1030 gfx1031) | halo (gfx1151) | igpu (gfx1103 gfx1150) | a name + ARCHS=
 #   ARCHS="gfx1200;gfx1201"          the code objects (default: the variant's)
-#   SRC=<this checkout>              the Strata source (default: the checkout this script is in)
+#   SRC=<this checkout>              the Speedy source (default: the checkout this script is in)
 #   LLAMA=<llama.cpp checkout>       at the pinned commit (setup.py LLAMA_CPP_COMMIT); mtmd and ggml come from it
 #   HP=<ROCm devel root>  CORE=<ROCm core root>  LIBW=<ROCm libraries root>   (TheRock: _rocm_sdk_devel, _rocm_sdk_core, _rocm_sdk_libraries_*)
 #   OUT=<work folder>  PKGVER=0.1.52  COMMIT=<source commit for the build id>  JOBS=16
 #   VISION_ONLY=1                    build only the two readers (no engine, no package)
-#   DSV41=1|0                        also build strata-dsv41 (the DeepSeek-V4.1 engine, tools/dsv41/build_hip_linux.sh's flags) and ship it beside
-#                                    strata: default 1 for the rx9070 variant (gfx1200 gfx1201; built and run on an R9700), 0 for the others
+#   DSV41=1|0                        also build speedy-dsv41 (the DeepSeek-V4.1 engine, tools/dsv41/build_hip_linux.sh's flags) and ship it beside
+#                                    speedy: default 1 for the rx9070 variant (gfx1200 gfx1201; built and run on an R9700), 0 for the others
 #   NO_PACKAGE=1                     stop after the stage folder
 #   VISION_HIP_DEFS="-DGGML_CUDA_FA=OFF"   extra cmake definitions for the GPU reader only
 #
@@ -57,45 +57,45 @@ HIPDEFS=(-DCMAKE_HIP_COMPILER=$HP/llvm/bin/clang++ -DCMAKE_HIP_COMPILER_ROCM_ROO
 st "start $V ($ARCHS) commit $COMMIT"
 cd "$SRC" || exit 1
 if [ -z "${VISION_ONLY:-}" ]; then
-  cmake -G Ninja -S . -B "$OUT/b" -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_HIP=ON -DSTRATA_ENABLE_CUDA=OFF -DSTRATA_BUILD_TESTS=OFF \
-    -DSTRATA_PREFILL_MMQ=ON "-DCMAKE_HIP_ARCHITECTURES=$ARCHS" "${HIPDEFS[@]}" -DSTRATA_GGML_DIR="$LLAMA" -DSTRATA_PORTABLE=ON \
+  cmake -G Ninja -S . -B "$OUT/b" -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_HIP=ON -DSPEEDY_ENABLE_CUDA=OFF -DSPEEDY_BUILD_TESTS=OFF \
+    -DSPEEDY_PREFILL_MMQ=ON "-DCMAKE_HIP_ARCHITECTURES=$ARCHS" "${HIPDEFS[@]}" -DSPEEDY_GGML_DIR="$LLAMA" -DSPEEDY_PORTABLE=ON \
     "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,'\$ORIGIN' -Wl,--enable-new-dtags" > "$OUT/cfg.log" 2>&1
   chk $? "engine configured"
-  nice -n 10 cmake --build "$OUT/b" --target strata -j "$JOBS" > "$OUT/build.log" 2>&1
+  nice -n 10 cmake --build "$OUT/b" --target speedy -j "$JOBS" > "$OUT/build.log" 2>&1
   chk $? "engine built"
-  [ -x "$OUT/b/strata" ] || { st "ABORT no strata"; exit 1; }
-  if [ "$DSV41" = 1 ]; then      # own build tree: the engine's flags stay as they were; STRATA_NATIVE_EXPERTS=ON is what the DeepSeek path was built with
-    rm -f "$OUT/bd/CMakeCache.txt" "$OUT/bd/strata-dsv41"      # (the build id is baked in at configure time: always configure again)
-    cmake -G Ninja -S . -B "$OUT/bd" -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_HIP=ON -DSTRATA_ENABLE_CUDA=OFF -DSTRATA_BUILD_TESTS=OFF       -DSTRATA_BUILD_DSV41=ON -DSTRATA_NATIVE_EXPERTS=ON "-DCMAKE_HIP_ARCHITECTURES=$ARCHS" "${HIPDEFS[@]}" -DSTRATA_GGML_DIR="$LLAMA" -DSTRATA_PORTABLE=ON       "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,'\$ORIGIN' -Wl,--enable-new-dtags" > "$OUT/cfg-dsv41.log" 2>&1
+  [ -x "$OUT/b/speedy" ] || { st "ABORT no speedy"; exit 1; }
+  if [ "$DSV41" = 1 ]; then      # own build tree: the engine's flags stay as they were; SPEEDY_NATIVE_EXPERTS=ON is what the DeepSeek path was built with
+    rm -f "$OUT/bd/CMakeCache.txt" "$OUT/bd/speedy-dsv41"      # (the build id is baked in at configure time: always configure again)
+    cmake -G Ninja -S . -B "$OUT/bd" -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_HIP=ON -DSPEEDY_ENABLE_CUDA=OFF -DSPEEDY_BUILD_TESTS=OFF       -DSPEEDY_BUILD_DSV41=ON -DSPEEDY_NATIVE_EXPERTS=ON "-DCMAKE_HIP_ARCHITECTURES=$ARCHS" "${HIPDEFS[@]}" -DSPEEDY_GGML_DIR="$LLAMA" -DSPEEDY_PORTABLE=ON       "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,'\$ORIGIN' -Wl,--enable-new-dtags" > "$OUT/cfg-dsv41.log" 2>&1
     chk $? "dsv41 configured"
-    nice -n 10 cmake --build "$OUT/bd" --target strata-dsv41 -j "$JOBS" > "$OUT/build-dsv41.log" 2>&1
+    nice -n 10 cmake --build "$OUT/bd" --target speedy-dsv41 -j "$JOBS" > "$OUT/build-dsv41.log" 2>&1
     chk $? "dsv41 built"
-    if [ "$COMMIT" != unknown ]; then grep -aq "$ID9" "$OUT/bd/strata-dsv41" || { st "ABORT strata-dsv41 does not carry the build id $ID9"; exit 1; }; st "dsv41 build id $ID9 present"; fi
-    [ -x "$OUT/bd/strata-dsv41" ] || { st "ABORT no strata-dsv41 (DSV41=0 leaves it out)"; tail -20 "$OUT/build-dsv41.log" >> "$S"; exit 1; }
+    if [ "$COMMIT" != unknown ]; then grep -aq "$ID9" "$OUT/bd/speedy-dsv41" || { st "ABORT speedy-dsv41 does not carry the build id $ID9"; exit 1; }; st "dsv41 build id $ID9 present"; fi
+    [ -x "$OUT/bd/speedy-dsv41" ] || { st "ABORT no speedy-dsv41 (DSV41=0 leaves it out)"; tail -20 "$OUT/build-dsv41.log" >> "$S"; exit 1; }
   fi
 fi
 # the CPU reader: portable (AVX2), the fallback that runs on any PC
-cmake -G Ninja -S tools/vision -B "$OUT/bv" -DCMAKE_BUILD_TYPE=Release -DLLAMA_DIR="$LLAMA" -DSTRATA_VISION_CUDA=OFF \
-  -DSTRATA_PORTABLE=ON > "$OUT/cfg-vision.log" 2>&1
-nice -n 10 cmake --build "$OUT/bv" --target strata-vision -j "$JOBS" > "$OUT/build-vision.log" 2>&1
+cmake -G Ninja -S tools/vision -B "$OUT/bv" -DCMAKE_BUILD_TYPE=Release -DLLAMA_DIR="$LLAMA" -DSPEEDY_VISION_CUDA=OFF \
+  -DSPEEDY_PORTABLE=ON > "$OUT/cfg-vision.log" 2>&1
+nice -n 10 cmake --build "$OUT/bv" --target speedy-vision -j "$JOBS" > "$OUT/build-vision.log" 2>&1
 chk $? "cpu reader built"
-[ -x "$OUT/bv/bin/strata-vision" ] || { st "ABORT no strata-vision"; exit 1; }
+[ -x "$OUT/bv/bin/speedy-vision" ] || { st "ABORT no speedy-vision"; exit 1; }
 # the GPU reader: ggml-hip for the same archs; the CPU kernels in it are portable too
-cmake -G Ninja -S tools/vision -B "$OUT/bh" -DCMAKE_BUILD_TYPE=Release -DLLAMA_DIR="$LLAMA" -DSTRATA_VISION_HIP=ON \
-  "-DSTRATA_VISION_HIP_ARCHS=$ARCHS" -DSTRATA_PORTABLE=ON "${HIPDEFS[@]}" ${VISION_HIP_DEFS:-} > "$OUT/cfg-vision-hip.log" 2>&1
+cmake -G Ninja -S tools/vision -B "$OUT/bh" -DCMAKE_BUILD_TYPE=Release -DLLAMA_DIR="$LLAMA" -DSPEEDY_VISION_HIP=ON \
+  "-DSPEEDY_VISION_HIP_ARCHS=$ARCHS" -DSPEEDY_PORTABLE=ON "${HIPDEFS[@]}" ${VISION_HIP_DEFS:-} > "$OUT/cfg-vision-hip.log" 2>&1
 chk $? "gpu reader configured"
-nice -n 10 cmake --build "$OUT/bh" --target strata-vision -j "$JOBS" > "$OUT/build-vision-hip.log" 2>&1
+nice -n 10 cmake --build "$OUT/bh" --target speedy-vision -j "$JOBS" > "$OUT/build-vision-hip.log" 2>&1
 chk $? "gpu reader built"
-[ -x "$OUT/bh/bin/strata-vision-hip" ] || { st "ABORT no strata-vision-hip"; tail -20 "$OUT/build-vision-hip.log" >> "$S"; exit 1; }
+[ -x "$OUT/bh/bin/speedy-vision-hip" ] || { st "ABORT no speedy-vision-hip"; tail -20 "$OUT/build-vision-hip.log" >> "$S"; exit 1; }
 [ -n "${VISION_ONLY:-}" ] && { st "VISION-DONE"; exit 0; }
 STAGE=$OUT/stage; rm -rf "$STAGE"; mkdir -p "$STAGE"
 ARCHJSON=$(for a in $ARCHLIST; do printf '"%s", ' "$a"; done | sed 's/, $//')
 cat > "$STAGE/BUILD.json" <<EOJ
-{"version": "$PKGVER", "source": "f-amd-vision $COMMIT", "variant": "$V", "archs": [$ARCHJSON], "portable": true, "vision": "gpu", "vision_cpu": "strata-vision", "vision_gpu": "strata-vision-hip", "vision_archs": [$ARCHJSON], "dsv41": $([ "$DSV41" = 1 ] && echo true || echo false)}
+{"version": "$PKGVER", "source": "f-amd-vision $COMMIT", "variant": "$V", "archs": [$ARCHJSON], "portable": true, "vision": "gpu", "vision_cpu": "speedy-vision", "vision_gpu": "speedy-vision-hip", "vision_archs": [$ARCHJSON], "dsv41": $([ "$DSV41" = 1 ] && echo true || echo false)}
 EOJ
 # the libraries the engine and the GPU reader load (the CPU reader needs only the system's), collected from the build outputs
 DATA=(--data "$LIBW/lib/rocblas/library=rocblas/library" --data "$LIBW/lib/hipblaslt/library=hipblaslt/library" --data-arch "$DATAARCH")
-BINS=("$OUT/b/strata" "$OUT/bh/bin/strata-vision-hip"); [ "$DSV41" = 1 ] && BINS+=("$OUT/bd/strata-dsv41")
+BINS=("$OUT/b/speedy" "$OUT/bh/bin/speedy-vision-hip"); [ "$DSV41" = 1 ] && BINS+=("$OUT/bd/speedy-dsv41")
 for b in "${BINS[@]}"; do
   python3 packaging/collect_libs.py --binary "$b" --search "$LIBW/lib" --search "$HP/lib" --search "$CORE/lib" --search "$CORE/lib/llvm/lib" ${SYSDEPS:+--search "$HP/lib/rocm_sysdeps/lib"} \
     --also 'libamd_comgr.so*' --also 'libhiprtc*.so*' --out "$STAGE" \
@@ -103,10 +103,10 @@ for b in "${BINS[@]}"; do
   chk $? "collected for $(basename "$b")"
   DATA=()                                              # the kernel data once
 done
-cp "$OUT/b/strata" "$OUT/bv/bin/strata-vision" "$OUT/bh/bin/strata-vision-hip" "$STAGE/"
-[ "$DSV41" = 1 ] && cp "$OUT/bd/strata-dsv41" "$STAGE/"
+cp "$OUT/b/speedy" "$OUT/bv/bin/speedy-vision" "$OUT/bh/bin/speedy-vision-hip" "$STAGE/"
+[ "$DSV41" = 1 ] && cp "$OUT/bd/speedy-dsv41" "$STAGE/"
 for f in "$STAGE"/*.so "$STAGE"/*.so.*; do [ -f "$f" ] && [ ! -L "$f" ] && patchelf --set-rpath '$ORIGIN' "$f"; done
-for f in "$STAGE/strata" "$STAGE/strata-vision" "$STAGE/strata-vision-hip" $([ "$DSV41" = 1 ] && echo "$STAGE/strata-dsv41"); do
+for f in "$STAGE/speedy" "$STAGE/speedy-vision" "$STAGE/speedy-vision-hip" $([ "$DSV41" = 1 ] && echo "$STAGE/speedy-dsv41"); do
   st "RUNPATH $(basename "$f"): $(readelf -d "$f" | grep -E 'RPATH|RUNPATH' | cut -d'[' -f2 | tr -d ']' | paste -sd' ')"
 done
 # the hipBLASLt version of this ROCm into BUILD.json, and the tuning tables of tools/hip that match it (architecture and version) into tuning/

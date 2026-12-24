@@ -1,6 +1,6 @@
 // The 0.2.7 speed features have a switch in Expert settings (the model's "Native engine settings"). "Faster long prompts" (Qwen KVA) is OFF by default (owner
-// decision, 26 October) and STRATA_KVA=1 turns it on; the Radeon RX 9000 and DeepSeek ones are on by default and turning them off writes their entries.
-// Back in its default a switch removes its entries, so a default launch carries none of them. strata_control/speed_switches.py says the same for the
+// decision, 26 October) and SPEEDY_KVA=1 turns it on; the Radeon RX 9000 and DeepSeek ones are on by default and turning them off writes their entries.
+// Back in its default a switch removes its entries, so a default launch carries none of them. speedy_control/speed_switches.py says the same for the
 // Terminal (tests/terminal/test_speed_switches.py).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,9 +12,9 @@ import { nativeFixture } from './helpers/native-fixture.mjs';
 
 const read = rel => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const ENV = {      // what each switch writes outside its default
-  faster_long_prompts: { STRATA_KVA: '1' },
-  faster_12gb_nvidia: { STRATA_ROUTE_PRIOR: '0' },
-  faster_radeon_9000: { STRATA_PCIE_FRAC_DEFAULT: 'old' },
+  faster_long_prompts: { SPEEDY_KVA: '1' },
+  faster_12gb_nvidia: { SPEEDY_ROUTE_PRIOR: '0' },
+  faster_radeon_9000: { SPEEDY_PCIE_FRAC_DEFAULT: 'old' },
   deepseek_speedups: { DS4_DEFAULTS: '026', DS4_FAST_ATTN: '0', DS4_ATTN_SLAB: '0', DS4_COPY_PIN: '0', DS4_COPY_HUGETLB: '0', DS4_STORE_SPARE: '0', DS4_STORE_PUT: '0' },
 };
 const SIX = ['DS4_FAST_ATTN', 'DS4_ATTN_SLAB', 'DS4_COPY_PIN', 'DS4_COPY_HUGETLB', 'DS4_STORE_SPARE', 'DS4_STORE_PUT'];
@@ -34,11 +34,11 @@ test('there are exactly four switches in the app (the Terminal has one more); ea
 });
 
 test('the Terminal\'s Qwen "0.2.6 behaviour" switch is not in the app', () => {
-  assert.ok(!SPEED_SWITCHES.some(s => s.env.STRATA_DEFAULTS || /0\.2\.6 behaviour/.test(s.label)));
-  assert.ok(!Object.values(SPEED_SWITCHES.flatMap(s => Object.keys(s.env))).includes('STRATA_DEFAULTS'));
+  assert.ok(!SPEED_SWITCHES.some(s => s.env.SPEEDY_DEFAULTS || /0\.2\.6 behaviour/.test(s.label)));
+  assert.ok(!Object.values(SPEED_SWITCHES.flatMap(s => Object.keys(s.env))).includes('SPEEDY_DEFAULTS'));
 });
 
-test('Faster answers on 12 GB NVIDIA cards: only for Qwen on a discrete CUDA card of 13 GiB or less; Off writes STRATA_ROUTE_PRIOR=0', () => {
+test('Faster answers on 12 GB NVIDIA cards: only for Qwen on a discrete CUDA card of 13 GiB or less; Off writes SPEEDY_ROUTE_PRIOR=0', () => {
   const ids = context => speedSwitchRows({}, context).map(r => r.id);
   assert.deepEqual(ids({ backend: 'cuda', gpus: [RTX3060] }), ['faster_long_prompts', 'faster_12gb_nvidia']);
   assert.deepEqual(ids({ backend: 'cuda', gpus: [{ ...RTX3060, vram_gb: 13 }] }), ['faster_long_prompts', 'faster_12gb_nvidia'], '13 GiB counts');
@@ -56,11 +56,11 @@ test('Faster answers on 12 GB NVIDIA cards: only for Qwen on a discrete CUDA car
   assert.deepEqual(ids({ backend: 'cuda', gpus: [RTX3060], arch: 'qwen35moe' }), [], 'Qwen3.6-35B-A3B: the routing needs 512 experts');
   assert.deepEqual(ids({ deepseek: true, backend: 'cuda', gpus: [RTX3060] }), ['deepseek_speedups']);
   const off = setSpeedSwitch({ PATH: '/bin' }, 'faster_12gb_nvidia', false);
-  assert.deepEqual(off, { PATH: '/bin', STRATA_ROUTE_PRIOR: '0' });
+  assert.deepEqual(off, { PATH: '/bin', SPEEDY_ROUTE_PRIOR: '0' });
   assert.equal(speedSwitchIsOn(off, 'faster_12gb_nvidia'), false);
   assert.equal(speedSwitchIsOn({}, 'faster_12gb_nvidia'), true);
   assert.deepEqual(setSpeedSwitch(off, 'faster_12gb_nvidia', true), { PATH: '/bin' });
-  assert.equal(speedSwitchIsOn({ STRATA_ROUTE_PRIOR: '2.0' }, 'faster_12gb_nvidia'), true, 'any other value is the user\'s own and reads as the default');
+  assert.equal(speedSwitchIsOn({ SPEEDY_ROUTE_PRIOR: '2.0' }, 'faster_12gb_nvidia'), true, 'any other value is the user\'s own and reads as the default');
 });
 
 test('DeepSeek speed-ups Off writes DS4_DEFAULTS=026 and the six; On removes all seven; the six alone (an earlier test build) still read as Off', () => {
@@ -79,26 +79,26 @@ test('DeepSeek speed-ups Off writes DS4_DEFAULTS=026 and the six; On removes all
 
 test('a default launch has none of the new environment entries: KVA reads as off, the others as on, and an environment in its default stays as it is', () => {
   for (const sw of SPEED_SWITCHES) assert.equal(speedSwitchIsSet({}, sw.id), false);
-  const env = { PATH: '/native/bin', STRATA_PREFILL: '2' };
+  const env = { PATH: '/native/bin', SPEEDY_PREFILL: '2' };
   for (const sw of SPEED_SWITCHES) assert.deepEqual(setSpeedSwitch(env, sw.id, sw.default === 'on'), env, 'the default state removes nothing that is not the switch\'s');
   const rows = speedSwitchRows({}, { backend: 'hip', gpus: [R9700] });
   assert.deepEqual(rows.map(r => [r.id, r.on]), [['faster_long_prompts', false], ['faster_radeon_9000', true]]);
   assert.deepEqual(rows.map(r => r.default), ['off', 'on']);
 });
 
-test('Faster long prompts: On writes STRATA_KVA=1, Off removes it, and an earlier test build\'s STRATA_KVA=0 shows as Off', () => {
+test('Faster long prompts: On writes SPEEDY_KVA=1, Off removes it, and an earlier test build\'s SPEEDY_KVA=0 shows as Off', () => {
   const env = { PATH: '/native/bin' };
-  assert.deepEqual(setSpeedSwitch(env, 'faster_long_prompts', true), { PATH: '/native/bin', STRATA_KVA: '1' });
-  assert.deepEqual(setSpeedSwitch({ ...env, STRATA_KVA: '1' }, 'faster_long_prompts', false), env);
-  assert.equal(speedSwitchIsOn({ STRATA_KVA: '1' }, 'faster_long_prompts'), true);
-  assert.equal(speedSwitchIsOn({ STRATA_KVA: '0' }, 'faster_long_prompts'), false, 'stored by the off switch of an earlier build: harmless, and Off is what it is now');
+  assert.deepEqual(setSpeedSwitch(env, 'faster_long_prompts', true), { PATH: '/native/bin', SPEEDY_KVA: '1' });
+  assert.deepEqual(setSpeedSwitch({ ...env, SPEEDY_KVA: '1' }, 'faster_long_prompts', false), env);
+  assert.equal(speedSwitchIsOn({ SPEEDY_KVA: '1' }, 'faster_long_prompts'), true);
+  assert.equal(speedSwitchIsOn({ SPEEDY_KVA: '0' }, 'faster_long_prompts'), false, 'stored by the off switch of an earlier build: harmless, and Off is what it is now');
   assert.equal(speedSwitchIsOn({}, 'faster_long_prompts'), false);
-  assert.deepEqual(setSpeedSwitch({ ...env, STRATA_KVA: '0' }, 'faster_long_prompts', false), env, 'choosing Off again cleans it up');
-  assert.deepEqual(speedSwitchRows({ STRATA_KVA: '0' }, { backend: 'cuda', gpus: [RTX] }).map(r => [r.id, r.on]), [['faster_long_prompts', false]]);
+  assert.deepEqual(setSpeedSwitch({ ...env, SPEEDY_KVA: '0' }, 'faster_long_prompts', false), env, 'choosing Off again cleans it up');
+  assert.deepEqual(speedSwitchRows({ SPEEDY_KVA: '0' }, { backend: 'cuda', gpus: [RTX] }).map(r => [r.id, r.on]), [['faster_long_prompts', false]]);
 });
 
 test('each switch outside its default yields exactly its entries and nothing else; back in the default gives back the same environment', () => {
-  const env = { PATH: '/native/bin', STRATA_PREFILL: '2', DS4_ASYNC_T: '4' };
+  const env = { PATH: '/native/bin', SPEEDY_PREFILL: '2', DS4_ASYNC_T: '4' };
   for (const sw of SPEED_SWITCHES) {
     const other = setSpeedSwitch(env, sw.id, sw.default !== 'on');          // the non-default state: KVA on, the others off
     assert.deepEqual(other, { ...env, ...ENV[sw.id] }, sw.id);
@@ -116,7 +116,7 @@ test('a hand-edited file with only some of a switch\'s entries reads as its defa
   const partial = { DS4_FAST_ATTN: '0' };
   assert.equal(speedSwitchIsOn(partial, 'deepseek_speedups'), true);
   assert.deepEqual(setSpeedSwitch(partial, 'faster_long_prompts', false), partial);
-  assert.equal(speedSwitchIsOn({ STRATA_KVA: 'yes' }, 'faster_long_prompts'), false, 'only 1 turns it on');
+  assert.equal(speedSwitchIsOn({ SPEEDY_KVA: 'yes' }, 'faster_long_prompts'), false, 'only 1 turns it on');
 });
 
 test('a switch shows only where it applies: Qwen on CUDA or HIP, Qwen on a Radeon RX 9000 / R9700, DeepSeek', () => {
@@ -171,20 +171,20 @@ test('through the host: the settings answer lists the switches that apply, and K
     const first = f.control.settings('iq2_xs');
     assert.deepEqual(first.speedSwitches.map(s => [s.id, s.on]), [['faster_long_prompts', false], ['faster_radeon_9000', true]]);
     assert.deepEqual(first.speedSwitches.map(s => [s.default, s.env]), [['off', ENV.faster_long_prompts], ['on', ENV.faster_radeon_9000]], 'the client writes what the host says');
-    assert.equal('STRATA_KVA' in first.values.env, false, 'default: nothing in the environment');
+    assert.equal('SPEEDY_KVA' in first.values.env, false, 'default: nothing in the environment');
 
     // the client turns "Faster long prompts" on: it sends the environment with the entry added
     const off = f.control.save('iq2_xs', { values: { env: { ...first.values.env, ...ENV.faster_long_prompts } } });
     const file = JSON.parse(readFileSync(path, 'utf8'));
-    assert.equal(file.env.STRATA_KVA, '1');
+    assert.equal(file.env.SPEEDY_KVA, '1');
     assert.equal(file.env.PATH, '/native/bin');
-    assert.equal(file.env.STRATA_TOKEN, 'private', 'a credential is kept, not lost behind its mask');
-    assert.equal('STRATA_PCIE_FRAC_DEFAULT' in file.env, false);
+    assert.equal(file.env.SPEEDY_TOKEN, 'private', 'a credential is kept, not lost behind its mask');
+    assert.equal('SPEEDY_PCIE_FRAC_DEFAULT' in file.env, false);
     assert.deepEqual(off.speedSwitches.map(s => [s.id, s.on]), [['faster_long_prompts', true], ['faster_radeon_9000', true]]);
 
     // and Off again: the entry is gone and the file is as it was
     const env = { ...off.values.env };
-    delete env.STRATA_KVA;
+    delete env.SPEEDY_KVA;
     const on = f.control.save('iq2_xs', { values: { env } });
     assert.deepEqual(on.speedSwitches.map(s => s.on), [false, true]);
     const after = JSON.parse(readFileSync(path, 'utf8'));
@@ -260,7 +260,7 @@ test('the effect texts say what the feature does and what the other choice costs
   for (const sw of SPEED_SWITCHES) {
     assert.ok(sw.default === 'off' ? /Off by default/.test(sw.hint) : /[Tt]urn off/.test(sw.hint), sw.id);
     assert.ok(sw.hint.length < 260, sw.id);
-    assert.ok(!/STRATA_|DS4_|env|--/.test(sw.hint), 'no flags or variable names for a non-technical reader');
+    assert.ok(!/SPEEDY_|DS4_|env|--/.test(sw.hint), 'no flags or variable names for a non-technical reader');
   }
   assert.equal(SPEED_SWITCHES[0].hint, 'Reads very long prompts faster by approximating part of the work. Off by default: answers about long documents can miss or mix up details.');
 });

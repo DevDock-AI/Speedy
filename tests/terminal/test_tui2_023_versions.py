@@ -8,8 +8,8 @@ import sys
 import unittest
 from pathlib import Path
 
-import strata_cli
-from strata_control import feed as feedmod, updater
+import speedy_cli
+from speedy_control import feed as feedmod, updater
 from tests.terminal import test_updater
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,15 +23,15 @@ class VersionBump(unittest.TestCase):
     def test_the_terminal_is_0_2_4_2_and_control_is_0_1_49_2_while_the_app_stays_0_2_3(self):
         # 0.2.7.1 (DGX Spark): Control and the linux-aarch64 engine packages are 0.1.53 (the CMake project version); the app and the Terminal stay 0.2.7, the Metal engine 0.1.52.
         # 0.2.7: Terminal and app are 0.2.7; Control and every engine package (Qwen, DeepSeek, Metal) are 0.1.52 (the CMake project version; the Qwen and DeepSeek C++ both changed since 0.2.6)
-        self.assertEqual(strata_cli.PRODUCT_VERSION, "0.2.7")
-        self.assertEqual(strata_cli.version(), "0.1.53")                # the CMake project version: Control
-        self.assertEqual(first("CMakeLists.txt", r"^project\(strata VERSION ([0-9.]+) "), "0.1.53")
-        self.assertIn('STRATA_VERSION="0.1.52-metal"', (ROOT / "metal" / "CMakeLists.txt").read_text(encoding="utf-8"))
+        self.assertEqual(speedy_cli.PRODUCT_VERSION, "0.2.7")
+        self.assertEqual(speedy_cli.version(), "0.1.53")                # the CMake project version: Control
+        self.assertEqual(first("CMakeLists.txt", r"^project\(speedy VERSION ([0-9.]+) "), "0.1.53")
+        self.assertIn('SPEEDY_VERSION="0.1.52-metal"', (ROOT / "metal" / "CMakeLists.txt").read_text(encoding="utf-8"))
 
     def test_every_place_the_app_version_lives_says_0_2_3(self):
         self.assertEqual(first("apps/desktop/src-tauri/Cargo.toml", r'^version = "([^"]+)"'), "0.2.7")
         lock = (ROOT / "apps/desktop/src-tauri/Cargo.lock").read_text(encoding="utf-8")
-        self.assertRegex(lock, r'name = "strata-desktop"\r?\nversion = "0.2.7"')
+        self.assertRegex(lock, r'name = "speedy-desktop"\r?\nversion = "0.2.7"')
         self.assertEqual(json.loads((ROOT / "apps/desktop/package.json").read_text(encoding="utf-8"))["version"], "0.2.7")
         host = json.loads((ROOT / "apps/host/package.json").read_text(encoding="utf-8"))
         self.assertEqual(host["version"], "0.2.7")
@@ -46,17 +46,17 @@ class VersionBump(unittest.TestCase):
             self.assertNotIn("Strata-0.2.2-", text, name)
 
     def test_version_prints_the_product_and_the_build(self):
-        done = subprocess.run([sys.executable, str(ROOT / "strata.py"), "--version"], capture_output=True, text=True, cwd=str(ROOT),
-                              env={**os.environ, "STRATA_NO_HANDOVER": "1"})
-        self.assertTrue(done.stdout.startswith("strata 0.2.7 (build 0.1.53;"), done.stdout)
+        done = subprocess.run([sys.executable, str(ROOT / "speedy.py"), "--version"], capture_output=True, text=True, cwd=str(ROOT),
+                              env={**os.environ, "SPEEDY_NO_HANDOVER": "1"})
+        self.assertTrue(done.stdout.startswith("speedy 0.2.7 (build 0.1.53;"), done.stdout)
 
 
 class UpdateFromTheLastRelease(test_updater.UpdaterCase):
     def feed_with_control(self, version):
         bundle = self.root / "control-bundle"
-        (bundle / "strata_control").mkdir(parents=True)
-        (bundle / "strata.py").write_text(f"print('strata 0.2.3 (build {version})')\n")
-        (bundle / "strata_control" / "__init__.py").write_text("")
+        (bundle / "speedy_control").mkdir(parents=True)
+        (bundle / "speedy.py").write_text(f"print('speedy 0.2.3 (build {version})')\n")
+        (bundle / "speedy_control" / "__init__.py").write_text("")
         from feed_tool import build_feed, pack_control
         (self.release / "control").mkdir()
         pack_control(bundle, self.release / "control", version=version, platform=test_updater.PLATFORM)
@@ -75,6 +75,6 @@ class UpdateFromTheLastRelease(test_updater.UpdaterCase):
         self.assertEqual(updater.check(self.ctx())["control"]["status"], "current")
 
     def test_the_bumped_numbers_sort_above_the_last_release(self):
-        self.assertGreater(feedmod.version_key(strata_cli.version()), feedmod.version_key("0.1.47"))
+        self.assertGreater(feedmod.version_key(speedy_cli.version()), feedmod.version_key("0.1.47"))
         self.assertGreater(feedmod.version_key("0.1.48"), feedmod.version_key("0.1.46.3"))
         self.assertGreater(feedmod.version_key("0.1.48"), feedmod.version_key("0.1.45.3"))

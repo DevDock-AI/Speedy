@@ -56,6 +56,22 @@ class EngramHeader(unittest.TestCase):
             self.assertFalse(PG.is_engram_file(PG.Gguf(tiny_gguf(Path(d) / "m.gguf", "deepseek41"))))
 
 
+class DrafterNoiseToken(unittest.TestCase):
+    KEY = "deepseek41.dspark.noise_token_id"
+
+    def filled(self, kv, asked=None):
+        PG.fill_noise_token(kv, "deepseek41", asked)
+        return kv[self.KEY]
+
+    def test_a_quant_that_does_not_state_it_gets_the_models_own(self):
+        self.assertEqual(self.filled({}), 128799)
+        self.assertEqual(self.filled({self.KEY: 0}), 128799)
+
+    def test_the_flag_fills_it_and_the_files_own_value_wins(self):
+        self.assertEqual(self.filled({}, 7), 7)
+        self.assertEqual(self.filled({self.KEY: 5}, 7), 5)
+
+
 class LegacyModelMetadata(unittest.TestCase):
     def test_legacy_engram_names_write_the_same_hash_table(self):
         common = {

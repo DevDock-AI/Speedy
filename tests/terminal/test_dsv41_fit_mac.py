@@ -1,4 +1,4 @@
-"""DeepSeek-V4.1-Flash on an Apple Silicon Mac: the fit numbers (`strata_control/dsv41_fit.py`, `mac_expert_cap_gb` and
+"""DeepSeek-V4.1-Flash on an Apple Silicon Mac: the fit numbers (`speedy_control/dsv41_fit.py`, `mac_expert_cap_gb` and
 `mac_plan`).  The cap mirrors the engine's own rule, so 128 GiB must give the 68-69 GB of VRAM experts measured on the M5
 Max on 2026-10-27.  Pure: nothing here builds, downloads or starts anything."""
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import unittest
 
-from strata_control import dsv41_fit as F
+from speedy_control import dsv41_fit as F
 
 
 class MacExpertCap(unittest.TestCase):
@@ -69,7 +69,7 @@ class MacPlan(unittest.TestCase):
 
 
 class MacInThePlan(unittest.TestCase):
-    """plan() answers for an Apple Silicon Mac in the shape the catalog, `strata launch` and the app read (0.2.7.1)."""
+    """plan() answers for an Apple Silicon Mac in the shape the catalog, `speedy launch` and the app read (0.2.7.1)."""
 
     def card(self, ram):
         return [{"index": 0, "name": "Apple M5 Max", "vendor": "apple", "vram_gb": 0.0, "unified_gb": float(ram), "usable": True}]

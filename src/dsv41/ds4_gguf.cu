@@ -1,20 +1,20 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/ds4/ds4_gguf.cu - a GGUF's BF16 matrices and MXFP4 experts on the device (see ds4_gguf.cuh).
-#include "ds4_launch.h"   // strata_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
+#include "ds4_launch.h"   // speedy_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
 #include "ds4_gguf.cuh"
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
 #include <ds4_metal_host.h>
 #endif
 
 #include "ds4_iq.cuh"
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
 #include "ds4_gguf_cpu.hpp"   // gg_row_to_bf16 (the DS4_DBG_IQ check)
 #endif
 #include "ds4_numerics.cuh"
 
 #include <cuda_fp16.h>
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
 #include <mma.h>
 #endif
 
@@ -26,7 +26,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace strata::ds4::gguf {
+namespace speedy::ds4::gguf {
 namespace {
 
 std::atomic<int> g_errors{0};
@@ -129,7 +129,7 @@ __global__ void q8_rows_kernel(const uint8_t* __restrict__ w, size_t ld, int k, 
         const size_t r = i / (size_t) k, c = i - r * (size_t) k;
         const uint8_t* p = w + r * ld + (c / 32) * kQ8Bytes;
         const float v = __half2float(__ushort_as_half(*(const uint16_t*) p)) * (float) (int8_t) p[2 + c % 32];
-        dst[i] = bf16 ? strata::ds4::bf16_rn(v) : __half_as_ushort(__float2half_rn(v));
+        dst[i] = bf16 ? speedy::ds4::bf16_rn(v) : __half_as_ushort(__float2half_rn(v));
     }
 }
 
@@ -205,10 +205,10 @@ __global__ void __launch_bounds__(kThreads) q8_quant_kernel(const float* __restr
 }
 void q8_quant(const float* x, size_t ldx, int rows, int k, int8_t* q, float* d, cudaStream_t s) {
     const dim3 grid((unsigned) ((k / 32 + kWarps - 1) / kWarps), (unsigned) rows);
-#if defined(STRATA_METAL)
-    if (::strata::dsv41::metal_host::q8_quant_rows(x, ldx, rows, k, (int8_t*) q, d)) return;
+#if defined(SPEEDY_METAL)
+    if (::speedy::dsv41::metal_host::q8_quant_rows(x, ldx, rows, k, (int8_t*) q, d)) return;
 #endif
-    strata_ds4_launch(q8_quant_kernel, grid, kThreads, 0, s, x, ldx, k, q, d);
+    speedy_ds4_launch(q8_quant_kernel, grid, kThreads, 0, s, x, ldx, k, q, d);
 }
 
 // Several activations' rounding in one launch (a GEMV call's jobs: wo_a's eight groups, the shared expert's two, ...): item z is
@@ -254,11 +254,11 @@ int quant_add(QuantItems& it, const float* x, size_t ldx, int rows, int k, int8_
 void quant_flush(const QuantItems& it, cudaStream_t s) {
     if (it.n <= 0) return;
     static const bool single = std::getenv("DS4_QUANT_SINGLE") != nullptr;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     if (!single && std::getenv("DS4_NO_Q8_BATCH") == nullptr) {   // the call's roundings in one dispatch (a dispatch a job was 45% of the decode token's)
         struct Spec { const float* x; uint64_t ldx; uint32_t rows, k; int8_t* q; float* d; } sp[kQuantItems];
         for (int i = 0; i < it.n; ++i) sp[i] = Spec{it.x[i], (uint64_t) it.ldx[i], (uint32_t) it.rows[i], (uint32_t) it.k[i], it.q[i], it.d[i]};
-        if (::strata::dsv41::metal_host::q8_quant_multi(sp, it.n)) return;
+        if (::speedy::dsv41::metal_host::q8_quant_multi(sp, it.n)) return;
     }
     for (int i = 0; i < it.n; ++i) q8_quant(it.x[i], it.ldx[i], it.rows[i], it.k[i], it.q[i], it.d[i], s);
     return;
@@ -273,7 +273,7 @@ void quant_flush(const QuantItems& it, cudaStream_t s) {
         rmax = std::max(rmax, it.rows[i]);
     }
     const dim3 grid((unsigned) ((kmax / 32 + kWarps - 1) / kWarps), (unsigned) rmax, (unsigned) it.n);
-    strata_ds4_launch(q8_quant_multi_kernel, grid, kThreads, 0, s, it);
+    speedy_ds4_launch(q8_quant_multi_kernel, grid, kThreads, 0, s, it);
 }
 
 // 8 E2M1 codes (a word of 4 code bytes) -> their values as int8: .x the low nibbles' (values 0..3 of the word's bytes),
@@ -784,7 +784,7 @@ __global__ void __launch_bounds__(kThreads) mx_set_kernel(const SetK a) {
 
 // the same on the tensor cores: a block BM rows x BN outputs, 8 warps each 16 rows x 32 outputs (2 fragments, gate and
 // up: 4), a 32-value MXFP4 block of K a step (2 WMMA k-steps), the tiles in shared memory as F16
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
 namespace wm = nvcuda::wmma;
 constexpr int kLdT = 40;   // halves a tile row (32 + 8: WMMA wants a multiple of 8; the pad spreads the banks)
 template <bool GATE_UP>
@@ -877,7 +877,7 @@ __global__ void __launch_bounds__(kThreads) mx_set_tc_kernel(const SetK a) {
     }
 }
 #endif
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
 // the same on an AMD wave32 GPU's WMMA (RDNA3 / RDNA3.5 gfx11, RDNA4 gfx12): 8 waves each 16 rows x 32 outputs, the
 // tiles in shared memory as F16, F32 accumulation - each lane gives its row / column's 16 values of a k-step (gfx12:
 // its half of them), and holds 8 of the 16 x 16 results (rows 2 i + hi on gfx11, 8 hi + i on gfx12; column lane % 16)
@@ -1004,14 +1004,14 @@ __global__ void __launch_bounds__(kThreads) mx_set_wmma_kernel(const SetK a) {
     }
 }
 #endif
-bool tc_ok() {   // sm_70 and later (WMMA F16) / AMD gfx11, gfx12 (wave32 WMMA); STRATA_DS4_NO_TC=1 keeps the F32 kernel
-#if defined(STRATA_USE_HIP)
+bool tc_ok() {   // sm_70 and later (WMMA F16) / AMD gfx11, gfx12 (wave32 WMMA); SPEEDY_DS4_NO_TC=1 keeps the F32 kernel
+#if defined(SPEEDY_USE_HIP)
     static const bool ok = [] {
         int dev = 0;
         cudaGetDevice(&dev);
         cudaDeviceProp prop{};
         if (cudaGetDeviceProperties(&prop, dev) != cudaSuccess) return false;
-        const char* v = std::getenv("STRATA_DS4_NO_TC");
+        const char* v = std::getenv("SPEEDY_DS4_NO_TC");
         if (v != nullptr && v[0] == '1') return false;
         const char* arch = prop.gcnArchName;
         for (const char* p : {"gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1150", "gfx1151", "gfx1152", "gfx1200", "gfx1201"})
@@ -1024,7 +1024,7 @@ bool tc_ok() {   // sm_70 and later (WMMA F16) / AMD gfx11, gfx12 (wave32 WMMA);
         int dev = 0, major = 0;
         cudaGetDevice(&dev);
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
-        const char* v = std::getenv("STRATA_DS4_NO_TC");
+        const char* v = std::getenv("SPEEDY_DS4_NO_TC");
         return major >= 7 && !(v != nullptr && v[0] == '1');
     }();
     return ok;
@@ -1084,7 +1084,7 @@ int type_block(int type) { return type == kTypeMXFP4 ? kMxBlock : iq::known(type
 const char* type_name(int type) { return type == kTypeMXFP4 ? "MXFP4" : iq::name(type); }
 bool type_on_device(int type) { return type == kTypeMXFP4 || iq::supported(type); }
 bool type_on_chunk(int type) {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     // ds4_mm.metal instantiates the tile GEMM for IQ2_XXS / IQ2_XS / IQ2_S only; IQ1_M (the 2.00 bpw pack's type) has
     // the matvec kernel but no tile one, so a chunked prompt would stop in "kernel launch with no Metal dispatch".
     if (type == iq::kIQ1_S || type == iq::kIQ4_NL) return false;   // (IQ1_M: the tile kernels since DS4_MM_INST(29) and iq_bs)
@@ -1126,28 +1126,28 @@ template <int NC>
 void mv_launch(int f, const BfJobs& J, int nj, int max_n, bool vec, cudaStream_t s) {
     const dim3 grid((unsigned) ((max_n + kWarps - 1) / kWarps), (unsigned) nj);
     if (f == 1) {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         // the MXFP4 matvec: the engine's jobs go across as they are (same layout on both sides)
         if (max_n > 0 && nj > 0 &&
-            ::strata::dsv41::metal_host::mx_mv((const void*) &J, nj, max_n, sizeof(BfJob), 1)) return;
+            ::speedy::dsv41::metal_host::mx_mv((const void*) &J, nj, max_n, sizeof(BfJob), 1)) return;
 #endif
-        if (vec) strata_ds4_launch(mx_mv_kernel<NC, true, false>, grid, kThreads, 0, s, J);
-        else strata_ds4_launch(mx_mv_kernel<NC, false, false>, grid, kThreads, 0, s, J);
+        if (vec) speedy_ds4_launch(mx_mv_kernel<NC, true, false>, grid, kThreads, 0, s, J);
+        else speedy_ds4_launch(mx_mv_kernel<NC, false, false>, grid, kThreads, 0, s, J);
     } else if (f == 2) {   // (vec here: every row 4-byte aligned, so staged)
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         if (max_n > 0 && nj > 0 &&
-            ::strata::dsv41::metal_host::mx_mv((const void*) &J, nj, max_n, sizeof(BfJob), 2)) return;
+            ::speedy::dsv41::metal_host::mx_mv((const void*) &J, nj, max_n, sizeof(BfJob), 2)) return;
 #endif
-        if (vec) strata_ds4_launch(q8_mv_kernel<NC, true>, grid, kThreads, 0, s, J);
-        else strata_ds4_launch(q8_mv_kernel<NC, false>, grid, kThreads, 0, s, J);
+        if (vec) speedy_ds4_launch(q8_mv_kernel<NC, true>, grid, kThreads, 0, s, J);
+        else speedy_ds4_launch(q8_mv_kernel<NC, false>, grid, kThreads, 0, s, J);
     } else {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         // the BF16 matvec (vec: the rows and activations 16-byte aligned, so the 8-value step is safe)
         if (vec && max_n > 0 && nj > 0 &&
-            ::strata::dsv41::metal_host::mx_mv((const void*) &J, nj, max_n, sizeof(BfJob), 0)) return;
+            ::speedy::dsv41::metal_host::mx_mv((const void*) &J, nj, max_n, sizeof(BfJob), 0)) return;
 #endif
-        if (vec) strata_ds4_launch(bf16_mv_kernel<NC, true>, grid, kThreads, 0, s, J);
-        else strata_ds4_launch(bf16_mv_kernel<NC, false>, grid, kThreads, 0, s, J);
+        if (vec) speedy_ds4_launch(bf16_mv_kernel<NC, true>, grid, kThreads, 0, s, J);
+        else speedy_ds4_launch(bf16_mv_kernel<NC, false>, grid, kThreads, 0, s, J);
     }
 }
 void mv_set(int f, const BfJobs& J, int nj, int max_n, int max_c, bool vec, cudaStream_t s) {
@@ -1172,7 +1172,7 @@ x3::Mat view(const x3::Mat& m, int c0, int nc) {
 
 bool mv(const x3::MvJob* jobs, int n, cudaStream_t s) {
     if (n <= 0 || n > x3::kMaxMvJobs) return false;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     if (ds4_dbg("DS4_MV_LOG")) {   // how the engine batches its matvec jobs (one call = one quantiser dispatch)
         static std::atomic<unsigned long long> calls{0}, jobsum{0};
         static std::atomic<unsigned long long> hist[9];
@@ -1202,7 +1202,7 @@ bool mv(const x3::MvJob* jobs, int n, cudaStream_t s) {
         if (m.fmt == kFmtGG) {   // the activations rounded to int8 (job i's rows of the scratch), then ds4_iq's GEMV
             Scratch* sc = scratch(s);
             if (sc == nullptr || m.raw == nullptr || q.xf == nullptr || q.y == nullptr || q.ncol < 1 ||
-#if !defined(STRATA_METAL)
+#if !defined(SPEEDY_METAL)
                 q.ncol > x3::kMaxMvCols ||
 #endif
                 m.k > kMaxQK || type_row_bytes(m.K, m.k) == 0) {
@@ -1268,15 +1268,15 @@ bool mv(const x3::MvJob* jobs, int n, cudaStream_t s) {
     }
     quant_flush(QI, s);
     for (int f = 0; f < 3; ++f) mv_set(f, J[f], nj[f], max_n[f], max_c[f], vec[f], s);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     if (ds4_dbg("DS4_DBG_Q8") && nj[2] > 0) {   // DBG: the Q8_0 matvec's first job against a host recompute
         ds4_metal_flush();
         const BfJob& b = J[2].j[0];
-        const uint8_t* w = (const uint8_t*) strata::gpu::host_view(b.w);
-        const int8_t* xq = (const int8_t*) strata::gpu::host_view(b.xq);
-        const float* xd = (const float*) strata::gpu::host_view(b.xd);
-        const float* y = (const float*) strata::gpu::host_view(b.y);
-        const float* xf = (const float*) strata::gpu::host_view(b.x);
+        const uint8_t* w = (const uint8_t*) speedy::gpu::host_view(b.w);
+        const int8_t* xq = (const int8_t*) speedy::gpu::host_view(b.xq);
+        const float* xd = (const float*) speedy::gpu::host_view(b.xd);
+        const float* y = (const float*) speedy::gpu::host_view(b.y);
+        const float* xf = (const float*) speedy::gpu::host_view(b.x);
         for (int c = 0; c < std::min(b.ncol, 2); ++c)
             for (int r = 0; r < 2; ++r) {
                 double acc = 0.0, accf = 0.0;
@@ -1299,15 +1299,15 @@ bool mv(const x3::MvJob* jobs, int n, cudaStream_t s) {
         fail("mv: a low-bit job not covered");
         return false;
     }
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     if (ds4_dbg("DS4_DBG_IQ") && nij > 0) {   // DBG: the low-bit matvec's first job against a host decode of its rows
         ds4_metal_flush();
         for (int ji = 0; ji < std::min(nij, 2); ++ji) {
             const iq::MvJob& b = IJ[ji];
-            const uint8_t* w = (const uint8_t*) strata::gpu::host_view(b.w);
-            const int8_t* xq = (const int8_t*) strata::gpu::host_view(b.xq);
-            const float* xd = (const float*) strata::gpu::host_view(b.xd);
-            const float* y = (const float*) strata::gpu::host_view(b.y);
+            const uint8_t* w = (const uint8_t*) speedy::gpu::host_view(b.w);
+            const int8_t* xq = (const int8_t*) speedy::gpu::host_view(b.xq);
+            const float* xd = (const float*) speedy::gpu::host_view(b.xd);
+            const float* y = (const float*) speedy::gpu::host_view(b.y);
             std::vector<uint16_t> row((size_t) b.k);
             for (int r = 0; r < 3; ++r) {
                 if (!gg_row_to_bf16(b.type, w + (size_t) r * b.ld, b.k, row.data())) { std::fprintf(stderr, "DBG iq: no host decode for type %d\n", b.type); break; }
@@ -1326,10 +1326,10 @@ bool mv(const x3::MvJob* jobs, int n, cudaStream_t s) {
 }
 
 void rows(const x3::Mat& m, uint16_t* dst, bool bf16, cudaStream_t s) {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     if (!bf16 && m.raw != nullptr) {   // the prompt chunk's dense matrices: F16 rows for the MPP GEMM
         const int kind = m.fmt == kFmtGG ? m.K : m.fmt == kFmtQ8_0 ? 8 : m.fmt == kFmtBF16 ? 0 : -1;
-        if (kind >= 0 && ::strata::dsv41::metal_host::dequant_rows(kind, m.raw, row_stride(m), m.k, m.n, dst)) return;
+        if (kind >= 0 && ::speedy::dsv41::metal_host::dequant_rows(kind, m.raw, row_stride(m), m.k, m.n, dst)) return;
     }
 #endif
     if (m.fmt == kFmtGG && m.raw != nullptr) {   // a K-quant / i-quant dense matrix (the IST-DAS sets' Q5_K): its own dequantizer
@@ -1343,8 +1343,8 @@ void rows(const x3::Mat& m, uint16_t* dst, bool bf16, cudaStream_t s) {
     const size_t ld = row_stride(m);
     const size_t total = (size_t) m.n * (size_t) m.k;
     const unsigned blocks = (unsigned) std::min<size_t>((total + 255) / 256, 65535);
-    if (m.fmt == kFmtQ8_0) strata_ds4_launch(q8_rows_kernel, blocks, 256, 0, s, (const uint8_t*) m.raw, ld, m.k, m.n, dst, bf16);
-    else strata_ds4_launch(bf16_rows_kernel, blocks, 256, 0, s, (const uint16_t*) m.raw, ld, m.k, m.n, dst, bf16);
+    if (m.fmt == kFmtQ8_0) speedy_ds4_launch(q8_rows_kernel, blocks, 256, 0, s, (const uint8_t*) m.raw, ld, m.k, m.n, dst, bf16);
+    else speedy_ds4_launch(bf16_rows_kernel, blocks, 256, 0, s, (const uint16_t*) m.raw, ld, m.k, m.n, dst, bf16);
     check("rows");
 }
 
@@ -1353,15 +1353,15 @@ namespace {
 template <int NE>
 struct GateUpK {
     static void run(const MxArgs& m, dim3 grid, cudaStream_t s) {
-        if (mx_row_bytes(m.n_embd) % 4 == 0) strata_ds4_launch(mx_gate_up_kernel<NE, true>, grid, kThreads, 0, s, m);
-        else strata_ds4_launch(mx_gate_up_kernel<NE, false>, grid, kThreads, 0, s, m);
+        if (mx_row_bytes(m.n_embd) % 4 == 0) speedy_ds4_launch(mx_gate_up_kernel<NE, true>, grid, kThreads, 0, s, m);
+        else speedy_ds4_launch(mx_gate_up_kernel<NE, false>, grid, kThreads, 0, s, m);
     }
 };
 template <int NE>
 struct DownK {
     static void run(const MxArgs& m, dim3 grid, cudaStream_t s) {
-        if (mx_row_bytes(m.n_ff) % 4 == 0) strata_ds4_launch(mx_down_kernel<NE, true>, grid, kThreads, 0, s, m);
-        else strata_ds4_launch(mx_down_kernel<NE, false>, grid, kThreads, 0, s, m);
+        if (mx_row_bytes(m.n_ff) % 4 == 0) speedy_ds4_launch(mx_down_kernel<NE, true>, grid, kThreads, 0, s, m);
+        else speedy_ds4_launch(mx_down_kernel<NE, false>, grid, kThreads, 0, s, m);
     }
 };
 template <template <int> class Kern>
@@ -1405,9 +1405,9 @@ void moe_gate_up(const x3::MoeArgs& a, const float* x, float* h, cudaStream_t s)
     m.xq = sc->xq;
     m.xd = sc->xd;
     q8_quant(x, (size_t) a.n_embd, 1, a.n_embd, sc->xq, sc->xd, s);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     // mx_gate_up_kernel on the Metal dispatch (the MXFP4 expert GEMM); the launch below is the fallback
-    if (::strata::dsv41::metal_host::mx_gu(a.plan_ptr, nullptr, nullptr, nullptr, nullptr, a.lay.trellis, a.n_embd,
+    if (::speedy::dsv41::metal_host::mx_gu(a.plan_ptr, nullptr, nullptr, nullptr, nullptr, a.lay.trellis, a.n_embd,
                                            a.n_ff, a.limit, sc->xq, sc->xd, h, a.k)) {
         check("moe_gate_up");
         return;
@@ -1437,9 +1437,9 @@ void moe_down(const x3::MoeArgs& a, const float* h, const float* sh_out, float* 
         ia.hd = sc->hd;
         iq::down(ia, a.k, 1, s);
     } else {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         // mx_down_kernel on the Metal dispatch; the launch below is the fallback
-        if (!::strata::dsv41::metal_host::mx_dn(a.plan_ptr, nullptr, nullptr, nullptr, nullptr, a.lay.trellis, a.n_embd,
+        if (!::speedy::dsv41::metal_host::mx_dn(a.plan_ptr, nullptr, nullptr, nullptr, nullptr, a.lay.trellis, a.n_embd,
                                                 a.n_ff, sc->hq, sc->hd, sc->part, a.k))
 #endif
             launch_groups<DownK>(m, a.n_embd, a.k, 1, s);
@@ -1456,11 +1456,11 @@ void moe_down(const x3::MoeArgs& a, const float* h, const float* sh_out, float* 
     c.out_stride = (size_t) a.n_embd;
     c.k = a.k;
     c.n_embd = a.n_embd;
-#if defined(STRATA_METAL)
-    if (!::strata::dsv41::metal_host::mx_combine(c.plan_ptr, c.plan_w, c.part, c.cpu_part, c.cpu_stride,
+#if defined(SPEEDY_METAL)
+    if (!::speedy::dsv41::metal_host::mx_combine(c.plan_ptr, c.plan_w, c.part, c.cpu_part, c.cpu_stride,
                                                  c.cpu_flag, c.sh_out, c.out, c.out_stride, 1, c.k, c.n_embd))
 #endif
-    strata_ds4_launch(mx_combine_kernel, dim3((unsigned) ((a.n_embd + 127) / 128), 1), 128, 0, s, c);
+    speedy_ds4_launch(mx_combine_kernel, dim3((unsigned) ((a.n_embd + 127) / 128), 1), 128, 0, s, c);
     check("moe_down");
 }
 
@@ -1503,9 +1503,9 @@ bool win_experts(const x3::WinArgs& a, cudaStream_t s) {
     }
     q8_quant(a.x, a.x_stride, a.T, a.n_embd, sc->xq, sc->xd, s);
     if (mx) {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         // mx_gate_up_kernel on the Metal dispatch; the launch below is the fallback
-        if (!::strata::dsv41::metal_host::mx_gu(a.plan_ptr, a.grp_ptr, a.grp_start, a.grp_ent, a.n_groups,
+        if (!::speedy::dsv41::metal_host::mx_gu(a.plan_ptr, a.grp_ptr, a.grp_start, a.grp_ent, a.n_groups,
                                                 a.lay.trellis, a.n_embd, a.n_ff, a.limit, sc->xq, sc->xd, a.h, groups))
 #endif
             launch_groups<GateUpK>(m, a.n_ff, groups, a.T, s);
@@ -1514,18 +1514,18 @@ bool win_experts(const x3::WinArgs& a, cudaStream_t s) {
     }
     q8_quant(a.h, (size_t) a.n_ff, a.T * 8, a.n_ff, sc->hq, sc->hd, s);   // (rows of picks not on the device: unused)
     if (mx) {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         // mx_down_kernel on the Metal dispatch; the launch below is the fallback
-        if (!::strata::dsv41::metal_host::mx_dn(a.plan_ptr, a.grp_ptr, a.grp_start, a.grp_ent, a.n_groups,
+        if (!::speedy::dsv41::metal_host::mx_dn(a.plan_ptr, a.grp_ptr, a.grp_start, a.grp_ent, a.n_groups,
                                                 a.lay.trellis, a.n_embd, a.n_ff, sc->hq, sc->hd, a.part, groups))
 #endif
             launch_groups<DownK>(m, a.n_embd, groups, a.T, s);
     } else {
         iq::down(ia, groups, a.T, s);
     }
-#if !defined(STRATA_METAL)
+#if !defined(SPEEDY_METAL)
     // (this port's dispatches are synchronous and nothing is published to wait for: ds4_kernels.cu's wait_seq)
-    if (a.wait_ptr != nullptr) strata_ds4_launch(mx_wait_kernel, 1, 32, 0, s, a.wait_ptr, a.wait_val);
+    if (a.wait_ptr != nullptr) speedy_ds4_launch(mx_wait_kernel, 1, 32, 0, s, a.wait_ptr, a.wait_val);
 #endif
     CombArgs c{};
     c.plan_ptr = a.plan_ptr;
@@ -1539,12 +1539,12 @@ bool win_experts(const x3::WinArgs& a, cudaStream_t s) {
     c.out_stride = a.out_stride;
     c.k = a.k;
     c.n_embd = a.n_embd;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     // mx_combine_kernel on the Metal dispatch; the launch below is the fallback
-    if (!::strata::dsv41::metal_host::mx_combine(c.plan_ptr, c.plan_w, c.part, c.cpu_part, c.cpu_stride,
+    if (!::speedy::dsv41::metal_host::mx_combine(c.plan_ptr, c.plan_w, c.part, c.cpu_part, c.cpu_stride,
                                                  c.cpu_flag, c.sh_out, c.out, c.out_stride, a.T, c.k, c.n_embd))
 #endif
-    strata_ds4_launch(mx_combine_kernel, dim3((unsigned) ((a.n_embd + 127) / 128), (unsigned) a.T), 128, 0, s, c);
+    speedy_ds4_launch(mx_combine_kernel, dim3((unsigned) ((a.n_embd + 127) / 128), (unsigned) a.T), 128, 0, s, c);
     check("win_experts");
     return true;
 }
@@ -1563,7 +1563,7 @@ iq::SetArgs iq_set(const x3::SetArgs& sa) {   // a set as ds4_iq's arguments (th
     q.n_ff = sa.n_ff;
     q.limit = sa.limit;
     q.xf16 = sa.x16;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     q.hbounds = sa.hbounds;
     q.total_rows = sa.total_rows;
 #endif
@@ -1623,13 +1623,13 @@ void set_gate_up(const x3::SetArgs& sa, const float* x, int ldx, const int* row_
     k.h = (__half*) h16;
     k.ldo = ldh;
     const dim3 grid((unsigned) ((sa.max_rows + BM - 1) / BM), (unsigned) (sa.n_ff / BN), (unsigned) sa.n_exp);
-#if !defined(STRATA_USE_HIP)
-    if (tc_ok()) strata_ds4_launch(mx_set_tc_kernel<true>, grid, kThreads, 0, s, k);
+#if !defined(SPEEDY_USE_HIP)
+    if (tc_ok()) speedy_ds4_launch(mx_set_tc_kernel<true>, grid, kThreads, 0, s, k);
 #else
-    if (tc_ok()) strata_ds4_launch(mx_set_wmma_kernel<true>, grid, kThreads, 0, s, k);
+    if (tc_ok()) speedy_ds4_launch(mx_set_wmma_kernel<true>, grid, kThreads, 0, s, k);
 #endif
     else
-        strata_ds4_launch(mx_set_kernel<true>, grid, kThreads, 0, s, k);
+        speedy_ds4_launch(mx_set_kernel<true>, grid, kThreads, 0, s, k);
     check("set_gate_up");
 }
 
@@ -1680,14 +1680,14 @@ void set_down(const x3::SetArgs& sa, const uint16_t* h16, int ldh, float* y, int
     k.y = y;
     k.ldo = ldy;
     const dim3 grid((unsigned) ((sa.max_rows + BM - 1) / BM), (unsigned) (sa.n_embd / BN), (unsigned) sa.n_exp);
-#if !defined(STRATA_USE_HIP)
-    if (tc_ok()) strata_ds4_launch(mx_set_tc_kernel<false>, grid, kThreads, 0, s, k);
+#if !defined(SPEEDY_USE_HIP)
+    if (tc_ok()) speedy_ds4_launch(mx_set_tc_kernel<false>, grid, kThreads, 0, s, k);
 #else
-    if (tc_ok()) strata_ds4_launch(mx_set_wmma_kernel<false>, grid, kThreads, 0, s, k);
+    if (tc_ok()) speedy_ds4_launch(mx_set_wmma_kernel<false>, grid, kThreads, 0, s, k);
 #endif
     else
-        strata_ds4_launch(mx_set_kernel<false>, grid, kThreads, 0, s, k);
+        speedy_ds4_launch(mx_set_kernel<false>, grid, kThreads, 0, s, k);
     check("set_down");
 }
 
-}  // namespace strata::ds4::gguf
+}  // namespace speedy::ds4::gguf

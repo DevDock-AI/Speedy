@@ -1,7 +1,7 @@
-// src/core/arena_shm_test.cpp - STRATA_ARENA_SHM's object (ArenaShm), without a GPU: create, fill, complete,
+// src/core/arena_shm_test.cpp - SPEEDY_ARENA_SHM's object (ArenaShm), without a GPU: create, fill, complete,
 // attach from another process, a key that differs (another pack) never attaches and its unused object is deleted, an
 // incomplete object (its creator died) is rebuilt, and the memfd + keeper variant does the same.  CPU and RAM only.
-#include "strata/core/arena_shm.hpp"
+#include "speedy/core/arena_shm.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -12,7 +12,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-using strata::core::ArenaShm;
+using speedy::core::ArenaShm;
 
 namespace {
 int fails = 0;
@@ -23,7 +23,7 @@ constexpr uint64_t kBytes = 64ull << 20;
 int count_objects(const std::string& dir, const std::string& name) {
     int n = 0;
     if (DIR* d = opendir(dir.c_str())) {
-        const std::string p = "strata-arena-" + name + "-";
+        const std::string p = "speedy-arena-" + name + "-";
         while (dirent* e = readdir(d)) n += std::strncmp(e->d_name, p.c_str(), p.size()) == 0;
         closedir(d);
     }
@@ -48,10 +48,10 @@ int child_attach(const std::string& name, uint64_t key, uint8_t pat) {
 }
 
 void run(bool memfd) {
-    char dir[] = "/dev/shm/strata-arena-test-XXXXXX";
+    char dir[] = "/dev/shm/speedy-arena-test-XXXXXX";
     if (mkdtemp(dir) == nullptr) { std::perror("mkdtemp"); ++fails; return; }
-    setenv("STRATA_ARENA_SHM_DIR", dir, 1);
-    if (memfd) setenv("STRATA_ARENA_SHM_MEMFD", "1", 1); else unsetenv("STRATA_ARENA_SHM_MEMFD");
+    setenv("SPEEDY_ARENA_SHM_DIR", dir, 1);
+    if (memfd) setenv("SPEEDY_ARENA_SHM_MEMFD", "1", 1); else unsetenv("SPEEDY_ARENA_SHM_MEMFD");
     const std::string name = "t";
     std::string note;
     {   // 1. create, fill, complete

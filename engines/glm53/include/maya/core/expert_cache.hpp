@@ -11,7 +11,7 @@
 //   * `h_expert` at 4,105 slots, **ten-fold leave-one-out: 0.6447 [0.6110, 0.6750]** (`tools/routing_kfold.py`).
 //     The 0.6573 the README published is in-sample and 0.4720 measured a single-prompt CORPUS, not the metric.
 //   * VRAM, measured on a live run rather than at startup: **6414 MiB free** with the engine at steady state,
-//     against **5413 MiB** for 4,105 slots. It fits, with ~1 GB spare. `strata-device`'s planner agrees and says
+//     against **5413 MiB** for 4,105 slots. It fits, with ~1 GB spare. `speedy-device`'s planner agrees and says
 //     FITS, but the planner runs before the dense arena exists, so the live figure is the one that counts.
 //   * `h_layer` held-out is **0.0456** - only 4.6% of (layer, token) pairs have all ten experts resident - so
 //     this cannot be a per-layer grouped kernel and the three-way split is not an optimisation.

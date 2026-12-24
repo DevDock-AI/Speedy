@@ -140,7 +140,7 @@ struct InkMetalDFlash2 {
         max_slots = std::max(1, std::min(slots, 64));
         V = m.man.c.vocab_unpadded;
         nparts_head = (V + 63) / 64;
-        if (const char* cp = std::getenv("STRATA_INK_DFLASH2_CONF_POW")) {
+        if (const char* cp = std::getenv("SPEEDY_INK_DFLASH2_CONF_POW")) {
             double v = std::atof(cp);
             if (v > 0.1 && v < 4.0) conf_pow = v;
         }
@@ -167,8 +167,8 @@ struct InkMetalDFlash2 {
         p_select_chain      = cx->pipeline(lib_df2, "df2_select_chain");
 
         double t0 = mtl::now_s();
-        strata::image::StFile st;
-        std::string he = strata::image::st_read_header(path, st);
+        speedy::image::StFile st;
+        std::string he = speedy::image::st_read_header(path, st);
         if (!he.empty()) { err = "dflash2 header: " + he; return false; }
 
         std::vector<unsigned char> host;
@@ -181,7 +181,7 @@ struct InkMetalDFlash2 {
                 err = "dflash2 bad dtype/size for " + name;
                 return false;
             }
-            std::string e = strata::image::st_read_tensor(path, st, it->second, host);
+            std::string e = speedy::image::st_read_tensor(path, st, it->second, host);
             if (!e.empty()) { err = "dflash2 read " + name + ": " + e; return false; }
             return true;
         };
@@ -197,7 +197,7 @@ struct InkMetalDFlash2 {
             dst = alloc_w(elems * 4);
             if (it->second.dtype == "F32") {
                 if ((size_t)(it->second.end - it->second.begin) != elems * 4) { err = "dflash2 bad F32 size: " + name; return false; }
-                std::string e = strata::image::st_read_tensor(path, st, it->second, host);
+                std::string e = speedy::image::st_read_tensor(path, st, it->second, host);
                 if (!e.empty()) { err = "dflash2 read " + name + ": " + e; return false; }
                 std::memcpy(dst.ptr, host.data(), elems * 4);
                 return true;
@@ -224,10 +224,10 @@ struct InkMetalDFlash2 {
                 if (itq->second.dtype == "I8" && its->second.dtype == "F32" && hq == ne && hs == (size_t)N * 4) {
                     bq = alloc_w(ne);
                     bs = alloc_w((size_t)N * 4);
-                    std::string e = strata::image::st_read_tensor(path, st, itq->second, host);
+                    std::string e = speedy::image::st_read_tensor(path, st, itq->second, host);
                     if (!e.empty()) { err = "dflash2 read " + name + ".q: " + e; return false; }
                     std::memcpy(bq.ptr, host.data(), ne);
-                    e = strata::image::st_read_tensor(path, st, its->second, host);
+                    e = speedy::image::st_read_tensor(path, st, its->second, host);
                     if (!e.empty()) { err = "dflash2 read " + name + ".s: " + e; return false; }
                     std::memcpy(bs.ptr, host.data(), (size_t)N * 4);
                     return true;
@@ -239,9 +239,9 @@ struct InkMetalDFlash2 {
                     return false;
                 }
                 std::vector<unsigned char> hq_buf, hs_buf, ho_buf;
-                std::string e = strata::image::st_read_tensor(path, st, itq->second, hq_buf);
-                if (e.empty()) e = strata::image::st_read_tensor(path, st, its->second, hs_buf);
-                if (e.empty()) e = strata::image::st_read_tensor(path, st, ito->second, ho_buf);
+                std::string e = speedy::image::st_read_tensor(path, st, itq->second, hq_buf);
+                if (e.empty()) e = speedy::image::st_read_tensor(path, st, its->second, hs_buf);
+                if (e.empty()) e = speedy::image::st_read_tensor(path, st, ito->second, ho_buf);
                 if (!e.empty()) { err = "dflash2 read " + name + ": " + e; return false; }
                 float outer; std::memcpy(&outer, ho_buf.data(), 4);
                 ink2::df2mix::sf4_to_bf16(hq_buf.data(), hs_buf.data(), outer, N, K, reinterpret_cast<uint16_t*>(b_tmp.ptr));
@@ -665,7 +665,7 @@ struct InkMetalDFlash2 {
     // Uses real M5 Max verify scaling T(M)/T(1) = 1.0 + extra_expert_slope * (E_union(M) - 8.0).
     int choose_verify_drafts(const float conf[7], int max_d, double extra_expert_slope, double draft_overhead_rel) const {
         if (max_d <= 0) return 0;
-        if (const char* fixed = std::getenv("STRATA_INK_DFLASH2_FIXED_D")) {
+        if (const char* fixed = std::getenv("SPEEDY_INK_DFLASH2_FIXED_D")) {
             const int fd = std::atoi(fixed);
             if (fd >= 0 && fd <= 7) return std::min(fd, max_d);
         }

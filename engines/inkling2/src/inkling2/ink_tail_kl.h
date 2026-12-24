@@ -1,6 +1,6 @@
 // engine/src/inkling2/ink_tail_kl.h - teacher-forced KL harness for the opt-in router tail skip (lane TAILSKIP, 2026-11-26).
 //
-//   strata-inkling --native MODEL --max-context N --tail-kl CORPUS.tsv --tail-cfgs CFGS.tsv --tail-out DIR [--tail-chunk 2048] [--tail-only NAME,...]
+//   speedy-inkling --native MODEL --max-context N --tail-kl CORPUS.tsv --tail-cfgs CFGS.tsv --tail-out DIR [--tail-chunk 2048] [--tail-only NAME,...]
 //
 // CORPUS.tsv: one sequence per line:  name <TAB> stride <TAB> ids (comma separated) [<TAB> score ranges "a-b,c-d"]
 //   The rows scored are the input positions i (the logits that predict token i + 1): every stride-th position from 16 on, or, when ranges are
@@ -267,7 +267,7 @@ static inline int cmd_tail_kl(const std::string& model_path, const std::string& 
             std::fflush(fbin[c]);
             double mk = 0, md = 0, t1s = 0;
             for (int r = 0; r < R; ++r) { mk += kl[r]; md += dn[r]; t1s += t1[r]; }
-            st.assign((size_t)strata::ink::kInkTailVisits * strata::ink::kInkTailStatW, 0);
+            st.assign((size_t)speedy::ink::kInkTailVisits * speedy::ink::kInkTailStatW, 0);
             if (spec != "off") backend->tail_stats(st, true);
             std::ostringstream js;
             js << "{\"cfg\":\"" << cf.name << "\",\"seq\":\"" << s.name << "\",\"rows\":" << R << ",\"tokens\":" << s.ids.size()
@@ -289,7 +289,7 @@ static inline int cmd_tail_kl(const std::string& model_path, const std::string& 
     return 0;
 }
 
-// strata-inkling --native MODEL --max-context N --draft off --tail-gen PROMPTS.tsv --tail-gen-out OUT.tsv [--tail-stop id,id]
+// speedy-inkling --native MODEL --max-context N --draft off --tail-gen PROMPTS.tsv --tail-gen-out OUT.tsv [--tail-stop id,id]
 // PROMPTS.tsv: name <TAB> ids <TAB> n_gen. The exact model answers each prompt greedily (stops at a stop id, which is kept, or after n_gen tokens);
 // OUT.tsv: name <TAB> prompt + answer ids <TAB> score range "P-1-(n-2)" (the positions that predict the answer tokens), for --tail-kl.
 static inline int cmd_tail_gen(const std::string& model_path, const std::string& in_path, const std::string& out_path, const std::string& stop_str,
@@ -358,7 +358,7 @@ static inline int cmd_tail_gen(const std::string& model_path, const std::string&
     return 0;
 }
 
-// strata-inkling --native MODEL --max-context N --draft off --tail-calib CORPUS.tsv --tail-cfgs SPEC --tail-out OUT.bin
+// speedy-inkling --native MODEL --max-context N --draft off --tail-calib CORPUS.tsv --tail-cfgs SPEC --tail-out OUT.bin
 // Runs the corpus (chunked prefill) with the spec (a visit mask and thresholds; the engine adds calib=1: nothing is skipped) and writes the per-layer mean of the weighted
 // output of the experts the skip would have dropped, [24 x 2304] float32 = the sq.tail_comp table. The mean is per dropped slot: the router applies it once per skipped slot.
 static inline int cmd_tail_calib(const std::string& model_path, const std::string& corpus_path, const std::string& spec_in, const std::string& out_path, int chunk,

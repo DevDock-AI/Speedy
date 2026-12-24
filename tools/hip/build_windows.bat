@@ -1,7 +1,7 @@
 @echo off
-rem Strata's HIP (AMD) engine for Windows, and the ready-made zip setup.py downloads (strata-windows-x64-hip.zip).
+rem Speedy's HIP (AMD) engine for Windows, and the ready-made zip setup.py downloads (speedy-windows-x64-hip.zip).
 rem
-rem   tools\hip\build_windows.bat              build strata.exe + strata-device.exe and package dist\strata-windows-x64-hip.zip
+rem   tools\hip\build_windows.bat              build speedy.exe + speedy-device.exe and package dist\speedy-windows-x64-hip.zip
 rem   tools\hip\build_windows.bat tests        also build the HIP unit tests (ctest in build-hip-win; they need an AMD GPU)
 rem
 rem Needs: Visual Studio 2022 (or 2019) Build Tools with the C++ workload (the linker, the CRT and the Windows SDK),
@@ -11,21 +11,21 @@ rem mix cl.exe with Clang for HIP, so ROCm's clang compiles the host code too (t
 rem headers and linker from vcvars); cmake/hip_backend.cmake force-includes the CUDA->HIP shim.
 rem
 rem Settings (environment variables, all optional):
-rem   STRATA_HIP_ARCHS     gfx1100;gfx1101;gfx1102;gfx1200;gfx1201;gfx1030;gfx1031;gfx1151 (the cards setup supports, + gfx1102; gfx1151 = Strix Halo;
+rem   SPEEDY_HIP_ARCHS     gfx1100;gfx1101;gfx1102;gfx1200;gfx1201;gfx1030;gfx1031;gfx1151 (the cards setup supports, + gfx1102; gfx1151 = Strix Halo;
 rem                        gfx1031 = RX 6700 XT / 6800M, #915 #1078; drop it from the list to build the zip without it)
 rem                        The release packages are built one per card family: rx9070 = gfx1200;gfx1201, rdna3 = gfx1100;gfx1101;gfx1102;gfx1151,
 rem                        rdna2 (0.2.2, RX 6000: built, not tested on a real card) = gfx1030;gfx1031; each then goes through package_engine.py --variant <name>
-rem   STRATA_ROCM_VERSION  10.2.0a20260930        STRATA_ROCM_INDEX  https://nightly.repo.amd.com/rocm/whl-next/
+rem   SPEEDY_ROCM_VERSION  10.2.0a20260930        SPEEDY_ROCM_INDEX  https://nightly.repo.amd.com/rocm/whl-next/
 rem   ROCM_VENV            <repo>\.rocm-win       BUILD_DIR          <repo>\build-hip-win     DIST_DIR  <repo>\dist
-rem   STRATA_GGML_DIR      a llama.cpp checkout at the pinned commit (default: CMake fetches it)
-rem   STRATA_ROCM_KEEP      1 = use the ROCM_VENV as it is (no pip install, even when its archs differ from STRATA_HIP_ARCHS)
-rem   STRATA_VISION_HIP_ARCHS  the GPU reader's archs (default: STRATA_HIP_ARCHS; about 70 MB of the zip per arch)
-rem   STRATA_NO_VISION     1 = skip the two picture readers (strata-vision.exe for the CPU, strata-vision-hip.exe for the GPU)
+rem   SPEEDY_GGML_DIR      a llama.cpp checkout at the pinned commit (default: CMake fetches it)
+rem   SPEEDY_ROCM_KEEP      1 = use the ROCM_VENV as it is (no pip install, even when its archs differ from SPEEDY_HIP_ARCHS)
+rem   SPEEDY_VISION_HIP_ARCHS  the GPU reader's archs (default: SPEEDY_HIP_ARCHS; about 70 MB of the zip per arch)
+rem   SPEEDY_NO_VISION     1 = skip the two picture readers (speedy-vision.exe for the CPU, speedy-vision-hip.exe for the GPU)
 setlocal EnableDelayedExpansion
 for %%I in ("%~dp0..\..") do set "SRC=%%~fI"
-if not defined STRATA_HIP_ARCHS set "STRATA_HIP_ARCHS=gfx1100;gfx1101;gfx1102;gfx1200;gfx1201;gfx1030;gfx1031;gfx1151"
-if not defined STRATA_ROCM_VERSION set "STRATA_ROCM_VERSION=10.2.0a20260930"
-if not defined STRATA_ROCM_INDEX set "STRATA_ROCM_INDEX=https://nightly.repo.amd.com/rocm/whl-next/"
+if not defined SPEEDY_HIP_ARCHS set "SPEEDY_HIP_ARCHS=gfx1100;gfx1101;gfx1102;gfx1200;gfx1201;gfx1030;gfx1031;gfx1151"
+if not defined SPEEDY_ROCM_VERSION set "SPEEDY_ROCM_VERSION=10.2.0a20260930"
+if not defined SPEEDY_ROCM_INDEX set "SPEEDY_ROCM_INDEX=https://nightly.repo.amd.com/rocm/whl-next/"
 if not defined ROCM_VENV set "ROCM_VENV=%SRC%\.rocm-win"
 if not defined BUILD_DIR set "BUILD_DIR=%SRC%\build-hip-win"
 if not defined DIST_DIR set "DIST_DIR=%SRC%\dist"
@@ -39,14 +39,14 @@ if not defined PY python -c "import sys" >nul 2>nul && set "PY=python"
 if not defined PY (echo Python 3.10+ is needed & exit /b 1)
 if not exist "%ROCM_VENV%\Scripts\python.exe" %PY% -m venv "%ROCM_VENV%" || exit /b 1
 set "EXTRAS=libraries,devel"
-for %%A in (%STRATA_HIP_ARCHS:;= %) do set "EXTRAS=!EXTRAS!,device-%%A"
-set "STAMP=%ROCM_VENV%\strata-rocm.txt"
-set "WANT=%STRATA_ROCM_VERSION% %EXTRAS%"
+for %%A in (%SPEEDY_HIP_ARCHS:;= %) do set "EXTRAS=!EXTRAS!,device-%%A"
+set "STAMP=%ROCM_VENV%\speedy-rocm.txt"
+set "WANT=%SPEEDY_ROCM_VERSION% %EXTRAS%"
 set "HAVE="
 if exist "%STAMP%" set /p HAVE=<"%STAMP%"
-if not "!HAVE!"=="!WANT!" if not "%STRATA_ROCM_KEEP%"=="1" (
-  echo Installing ROCm %STRATA_ROCM_VERSION% [%EXTRAS%] into %ROCM_VENV% ...
-  "%ROCM_VENV%\Scripts\python.exe" -m pip install --disable-pip-version-check --index-url "%STRATA_ROCM_INDEX%" "rocm[%EXTRAS%]==%STRATA_ROCM_VERSION%" || exit /b 1
+if not "!HAVE!"=="!WANT!" if not "%SPEEDY_ROCM_KEEP%"=="1" (
+  echo Installing ROCm %SPEEDY_ROCM_VERSION% [%EXTRAS%] into %ROCM_VENV% ...
+  "%ROCM_VENV%\Scripts\python.exe" -m pip install --disable-pip-version-check --index-url "%SPEEDY_ROCM_INDEX%" "rocm[%EXTRAS%]==%SPEEDY_ROCM_VERSION%" || exit /b 1
   "%ROCM_VENV%\Scripts\rocm-sdk.exe" init || exit /b 1
   >"%STAMP%" echo !WANT!
 )
@@ -66,13 +66,13 @@ set "HIP_PATH=%ROCM%"
 set "ROCM_PATH=%ROCM%"
 set "PATH=%ROCM%\bin;%ROCM%\lib\llvm\bin;%PATH%"
 
-rem ---- 3. configure + build (STRATA_PORTABLE: the CPU kernels for an AVX2 baseline, as in the NVIDIA zip)
+rem ---- 3. configure + build (SPEEDY_PORTABLE: the CPU kernels for an AVX2 baseline, as in the NVIDIA zip)
 set "GGML="
-if defined STRATA_GGML_DIR set "GGML=-DSTRATA_GGML_DIR=%STRATA_GGML_DIR:\=/%"
+if defined SPEEDY_GGML_DIR set "GGML=-DSPEEDY_GGML_DIR=%SPEEDY_GGML_DIR:\=/%"
 if not exist "%BUILD_DIR%\build.ninja" (
   cmake -G Ninja -S "%SRC%" -B "%BUILD_DIR%" -DCMAKE_BUILD_TYPE=Release ^
-    -DSTRATA_ENABLE_HIP=ON -DSTRATA_ENABLE_CUDA=OFF -DSTRATA_BUILD_TESTS=%TESTS% -DSTRATA_PREFILL_MMQ=ON ^
-    -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_PORTABLE=ON "-DCMAKE_HIP_ARCHITECTURES=%STRATA_HIP_ARCHS%" ^
+    -DSPEEDY_ENABLE_HIP=ON -DSPEEDY_ENABLE_CUDA=OFF -DSPEEDY_BUILD_TESTS=%TESTS% -DSPEEDY_PREFILL_MMQ=ON ^
+    -DSPEEDY_NATIVE_EXPERTS=ON -DSPEEDY_PORTABLE=ON "-DCMAKE_HIP_ARCHITECTURES=%SPEEDY_HIP_ARCHS%" ^
     "-DCMAKE_C_COMPILER=%ROCM_F%/lib/llvm/bin/clang.exe" "-DCMAKE_CXX_COMPILER=%ROCM_F%/lib/llvm/bin/clang++.exe" ^
     "-DCMAKE_HIP_COMPILER=%ROCM_F%/lib/llvm/bin/clang++.exe" "-DCMAKE_HIP_COMPILER_ROCM_ROOT=%ROCM_F%" ^
     "-DCMAKE_PREFIX_PATH=%ROCM_F%" "-DCMAKE_HIP_FLAGS=--rocm-path=%ROCM_F% --rocm-device-lib-path=%BITCODE%" ^
@@ -81,38 +81,38 @@ if not exist "%BUILD_DIR%\build.ninja" (
 if "%TESTS%"=="ON" (
   cmake --build "%BUILD_DIR%" || exit /b 1
 ) else (
-  cmake --build "%BUILD_DIR%" --target strata strata-device || exit /b 1
+  cmake --build "%BUILD_DIR%" --target speedy speedy-device || exit /b 1
 )
 
-rem ---- 3b. the picture readers (tools/vision, the same llama.cpp as the engine): strata-vision.exe on the CPU (MSVC, portable: the
-rem      fallback that starts on any PC) and strata-vision-hip.exe on the GPU (ROCm's clang, ggml-hip, the archs above)
+rem ---- 3b. the picture readers (tools/vision, the same llama.cpp as the engine): speedy-vision.exe on the CPU (MSVC, portable: the
+rem      fallback that starts on any PC) and speedy-vision-hip.exe on the GPU (ROCm's clang, ggml-hip, the archs above)
 set "VISION_ARGS="
-if not defined STRATA_VISION_HIP_ARCHS set "STRATA_VISION_HIP_ARCHS=%STRATA_HIP_ARCHS%"
-if not "%STRATA_NO_VISION%"=="1" (
-  set "LLAMA=%STRATA_GGML_DIR%"
-  if not defined LLAMA set "LLAMA=%BUILD_DIR%\_deps\strata_llamacpp-src"
+if not defined SPEEDY_VISION_HIP_ARCHS set "SPEEDY_VISION_HIP_ARCHS=%SPEEDY_HIP_ARCHS%"
+if not "%SPEEDY_NO_VISION%"=="1" (
+  set "LLAMA=%SPEEDY_GGML_DIR%"
+  if not defined LLAMA set "LLAMA=%BUILD_DIR%\_deps\speedy_llamacpp-src"
   set "LLAMA=!LLAMA:\=/!"
-  if not exist "!LLAMA!/tools/mtmd" (echo llama.cpp with tools/mtmd not found in !LLAMA! - set STRATA_GGML_DIR & exit /b 1)
+  if not exist "!LLAMA!/tools/mtmd" (echo llama.cpp with tools/mtmd not found in !LLAMA! - set SPEEDY_GGML_DIR & exit /b 1)
   if not exist "%SRC%\build-vision-cpu-win\build.ninja" (
     cmake -G Ninja -S "%SRC%\tools\vision" -B "%SRC%\build-vision-cpu-win" -DCMAKE_BUILD_TYPE=Release -DLLAMA_DIR="!LLAMA!" ^
-      -DSTRATA_VISION_CUDA=OFF -DSTRATA_PORTABLE=ON -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl || exit /b 1
+      -DSPEEDY_VISION_CUDA=OFF -DSPEEDY_PORTABLE=ON -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl || exit /b 1
   )
-  cmake --build "%SRC%\build-vision-cpu-win" --target strata-vision || exit /b 1
+  cmake --build "%SRC%\build-vision-cpu-win" --target speedy-vision || exit /b 1
   if not exist "%SRC%\build-vision-hip-win\build.ninja" (
     cmake -G Ninja -S "%SRC%\tools\vision" -B "%SRC%\build-vision-hip-win" -DCMAKE_BUILD_TYPE=Release -DLLAMA_DIR="!LLAMA!" ^
-      -DSTRATA_VISION_HIP=ON "-DSTRATA_VISION_HIP_ARCHS=%STRATA_VISION_HIP_ARCHS%" -DSTRATA_PORTABLE=ON ^
+      -DSPEEDY_VISION_HIP=ON "-DSPEEDY_VISION_HIP_ARCHS=%SPEEDY_VISION_HIP_ARCHS%" -DSPEEDY_PORTABLE=ON ^
       "-DCMAKE_CXX_FLAGS=--rocm-path=%ROCM_F% --rocm-device-lib-path=%BITCODE%" ^
       "-DCMAKE_C_COMPILER=%ROCM_F%/lib/llvm/bin/clang.exe" "-DCMAKE_CXX_COMPILER=%ROCM_F%/lib/llvm/bin/clang++.exe" ^
       "-DCMAKE_HIP_COMPILER=%ROCM_F%/lib/llvm/bin/clang++.exe" "-DCMAKE_HIP_COMPILER_ROCM_ROOT=%ROCM_F%" ^
       "-DCMAKE_PREFIX_PATH=%ROCM_F%" "-DCMAKE_HIP_FLAGS=--rocm-path=%ROCM_F% --rocm-device-lib-path=%BITCODE%" || exit /b 1
   )
-  cmake --build "%SRC%\build-vision-hip-win" --target strata-vision || exit /b 1
-  set "VISION_ARGS=--vision-cpu %SRC%\build-vision-cpu-win\bin\strata-vision.exe --vision-hip %SRC%\build-vision-hip-win\bin\strata-vision-hip.exe"
+  cmake --build "%SRC%\build-vision-hip-win" --target speedy-vision || exit /b 1
+  set "VISION_ARGS=--vision-cpu %SRC%\build-vision-cpu-win\bin\speedy-vision.exe --vision-hip %SRC%\build-vision-hip-win\bin\speedy-vision-hip.exe"
 )
 
 rem ---- 4. the zip: the programs, the ROCm DLLs they load (+ rocBLAS/hipBLASLt kernels for these archs), licenses
 "%ROCM_VENV%\Scripts\python.exe" "%SRC%\tools\hip\package_windows.py" --build "%BUILD_DIR%" --rocm "%ROCM%" ^
-  --archs "%STRATA_HIP_ARCHS%" --rocm-version "%STRATA_ROCM_VERSION%" --out "%DIST_DIR%" !VISION_ARGS! || exit /b 1
+  --archs "%SPEEDY_HIP_ARCHS%" --rocm-version "%SPEEDY_ROCM_VERSION%" --out "%DIST_DIR%" !VISION_ARGS! || exit /b 1
 echo.
-echo Done: %DIST_DIR%\strata-windows-x64-hip.zip
+echo Done: %DIST_DIR%\speedy-windows-x64-hip.zip
 endlocal

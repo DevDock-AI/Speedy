@@ -29,7 +29,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-namespace strata::ink {
+namespace speedy::ink {
 namespace tcattn {
 
 constexpr int kTile = 32;                 // keys per tile
@@ -567,7 +567,7 @@ inline bool tc_attn_dev_ok() {
 }
 
 // Slices per KV head for the card in use: 8 heads x nsp blocks = two full waves of the resident blocks (2 per SM), so no wave is left part empty
-// (5090, 170 SMs: 85 slices = 680 blocks; 5070, 48 SMs: 24). STRATA_INK_TC_ATTN_SPLITS=<n> (16..96) overrides it for the A/B runs.
+// (5090, 170 SMs: 85 slices = 680 blocks; 5070, 48 SMs: 24). SPEEDY_INK_TC_ATTN_SPLITS=<n> (16..96) overrides it for the A/B runs.
 inline int splits_dev(int dev) {
     static int per_dev[16] = {};
     if (dev < 0 || dev >= 16) dev = 0;
@@ -575,7 +575,7 @@ inline int splits_dev(int dev) {
         int sms = 0;
         cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev);
         int n = (sms * 2 * 2) / kInkKVHeads;
-        if (const char* e = std::getenv("STRATA_INK_TC_ATTN_SPLITS")) n = std::atoi(e);
+        if (const char* e = std::getenv("SPEEDY_INK_TC_ATTN_SPLITS")) n = std::atoi(e);
         per_dev[dev] = n < 16 ? 16 : (n > kMaxSplits ? kMaxSplits : n);
     }
     return per_dev[dev];
@@ -587,17 +587,17 @@ inline int splits_cur() {
 }
 
 // K/V tile buffers in shared memory: 2 = one barrier per tile (35 KB per block, 2 blocks per SM), 1 = two barriers (18 KB). D = tiles of raw K/V in flight per
-// thread (registers). STRATA_INK_TC_ATTN_NBUF=1|2 and STRATA_INK_TC_ATTN_DEPTH=1|2|3 pick them for the A/B runs.
+// thread (registers). SPEEDY_INK_TC_ATTN_NBUF=1|2 and SPEEDY_INK_TC_ATTN_DEPTH=1|2|3 pick them for the A/B runs.
 inline int nbuf_cfg() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_INK_TC_ATTN_NBUF");
+        const char* e = std::getenv("SPEEDY_INK_TC_ATTN_NBUF");
         return (e && e[0] == '1') ? 1 : 2;
     }();
     return v;
 }
 inline int depth_cfg() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_INK_TC_ATTN_DEPTH");
+        const char* e = std::getenv("SPEEDY_INK_TC_ATTN_DEPTH");
         return (e && e[0] >= '1' && e[0] <= '3') ? (e[0] - '0') : 2;
     }();
     return v;
@@ -655,4 +655,4 @@ inline void merge(cudaStream_t st, const float* pm, const float* pl, const float
 }
 
 }  // namespace tcattn
-}  // namespace strata::ink
+}  // namespace speedy::ink

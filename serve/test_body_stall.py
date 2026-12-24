@@ -1,4 +1,4 @@
-"""Strata #6107 port: a request body that stalls ends that request (408) instead of tying up the handler thread;
+"""Speedy #6107 port: a request body that stalls ends that request (408) instead of tying up the handler thread;
 the next request is answered.  python -m unittest serve.test_body_stall -v"""
 import json
 import os
@@ -21,7 +21,7 @@ class BodyStall(unittest.TestCase):
         tok = ByteTokenizer()
         cls.engine = MockEngine(tok, "hello there", max_context=4096)
         cls.svc = Service(cls.engine, tok, ChatTemplate(ROOT / "serve/chat_template.jinja"))
-        cls.env = mock.patch.dict(os.environ, {"STRATA_BODY_STALL_S": "0.5"})
+        cls.env = mock.patch.dict(os.environ, {"SPEEDY_BODY_STALL_S": "0.5"})
         cls.env.start()
         cls.httpd = serve(cls.svc, port=0)
         cls.port = cls.httpd.server_address[1]
@@ -42,13 +42,13 @@ class BodyStall(unittest.TestCase):
 
     def test_stream_write_guard_is_on_by_default(self):
         import serve.server as server
-        if "STRATA_STREAM_WRITE_TIMEOUT_S" not in os.environ:
+        if "SPEEDY_STREAM_WRITE_TIMEOUT_S" not in os.environ:
             self.assertEqual(server.STREAM_WRITE_TIMEOUT_S, 120.0)
 
     def test_setting(self):
         self.assertEqual(body_stall_s({}), 30.0)
-        self.assertEqual(body_stall_s({"STRATA_BODY_STALL_S": "0"}), 0.0)
-        self.assertEqual(body_stall_s({"STRATA_BODY_STALL_S": "x"}), 30.0)
+        self.assertEqual(body_stall_s({"SPEEDY_BODY_STALL_S": "0"}), 0.0)
+        self.assertEqual(body_stall_s({"SPEEDY_BODY_STALL_S": "x"}), 30.0)
 
     def test_a_stalled_body_is_a_408_and_the_server_goes_on(self):
         body = json.dumps({"model": "m", "messages": [{"role": "user", "content": "hi"}]}).encode()

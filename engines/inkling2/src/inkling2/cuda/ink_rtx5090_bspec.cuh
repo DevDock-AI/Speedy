@@ -13,7 +13,7 @@
 #include "ink_dspark.cuh"
 #include "ink_rtx5090_bspec_kernels.cuh"
 
-namespace strata::ink::rtx5090 {
+namespace speedy::ink::rtx5090 {
 
 __global__ void __launch_bounds__(256) k_ms_mix_taps_indexed(
     const float* __restrict__ tap0, const float* __restrict__ tap1,
@@ -517,7 +517,7 @@ struct Rtx5090BatchedSpec {
 
     void ingest_slot_seq(InkDSpark& ds, int slot, int p0, int M) {
         if (!ready || !ds.ready || slot < 0 || slot >= max_slots || M <= 0) return;
-        if (ds.df2) { ds.df2->ingest_seq(ds.r.d_taps, slot, p0, M); return; }   // DFlash 2 (STRATA_INK_DRAFTER=dflash2)
+        if (ds.df2) { ds.df2->ingest_seq(ds.r.d_taps, slot, p0, M); return; }   // DFlash 2 (SPEEDY_INK_DRAFTER=dflash2)
         auto& r = ds.r;
         auto& m = ds.m;
         const float* fw = (const float*)m.trunk_ptr("dspark.fuse_weight");
@@ -578,7 +578,7 @@ struct Rtx5090BatchedSpec {
             if (sl >= 0 && sl < max_slots) slot_synced_pos[sl] = p0_b[b] + na;
         }
         if (n_tot <= 0) return;
-        if (ds.df2) { ds.df2->ingest(r.d_taps, h_src, h_sl, h_pos, n_tot); return; }   // DFlash 2 (STRATA_INK_DRAFTER=dflash2)
+        if (ds.df2) { ds.df2->ingest(r.d_taps, h_src, h_sl, h_pos, n_tot); return; }   // DFlash 2 (SPEEDY_INK_DRAFTER=dflash2)
         int32_t* d_src = d_meta;
         int32_t* d_sl  = d_meta + m_cap;
         int32_t* d_pos = d_meta + 2 * m_cap;
@@ -616,7 +616,7 @@ struct Rtx5090BatchedSpec {
     void draft_batched(InkDSpark& ds, int B, int K_draft,
                        const int* slots_b, const int32_t* anchor_toks, const int* apos_b,
                        int32_t* h_out_draft) {
-        if (ds.df2) {   // DFlash 2 (STRATA_INK_DRAFTER=dflash2): the first K_draft of its 7 chain tokens per slot
+        if (ds.df2) {   // DFlash 2 (SPEEDY_INK_DRAFTER=dflash2): the first K_draft of its 7 chain tokens per slot
             std::vector<int32_t> ids((size_t)std::max(1, B) * 7);
             std::vector<float> conf((size_t)std::max(1, B) * 7);
             const bool ok = B > 0 && B <= ds.df2->max_slots && ds.df2->draft(B, slots_b, anchor_toks, apos_b, ids.data(), conf.data());
@@ -788,4 +788,4 @@ struct Rtx5090BatchedSpec {
     }
 };
 
-}  // namespace strata::ink::rtx5090
+}  // namespace speedy::ink::rtx5090

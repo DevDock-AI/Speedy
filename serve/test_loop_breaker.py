@@ -92,7 +92,7 @@ class LoopFloor(unittest.TestCase):
         svc.loop_breaker, svc.loop_floor, svc.loop_mask = breaker, floor, True
         svc._think_close_id = 7
         cancel = threading.Event()
-        cancel._strata_loop = [{"name": "shell", "arguments": "{}", "times": 3, "streak": flagged}] if flagged else []
+        cancel._speedy_loop = [{"name": "shell", "arguments": "{}", "times": 3, "streak": flagged}] if flagged else []
         list(svc.run(ids, True, list(tools), 4000, {}, cancel))
         return engine
 
@@ -119,15 +119,15 @@ class LoopFloor(unittest.TestCase):
 
     def test_configure_from_env(self):
         svc = Service(RecordingEngine(Tokenizer(), ['x']), Tokenizer(), None)
-        svc.configure_toolguard({"STRATA_LOOP_BREAKER": "1"})
+        svc.configure_toolguard({"SPEEDY_LOOP_BREAKER": "1"})
         self.assertTrue(svc.loop_breaker)
         self.assertEqual((svc.loop_floor, svc.loop_mask), (g.LOOP_FLOOR, True))
-        svc.configure_toolguard({"STRATA_LOOP_BREAKER": "1", "STRATA_LOOP_BREAKER_FLOOR": "0", "STRATA_LOOP_BREAKER_MASK": "0"})
+        svc.configure_toolguard({"SPEEDY_LOOP_BREAKER": "1", "SPEEDY_LOOP_BREAKER_FLOOR": "0", "SPEEDY_LOOP_BREAKER_MASK": "0"})
         self.assertEqual((svc.loop_floor, svc.loop_mask), (0, False))
         svc.configure_toolguard({})
         self.assertTrue(svc.loop_breaker)                 # Speedy 0.5.0: on by default
         self.assertEqual((svc.loop_floor, svc.loop_mask), (0, True))
-        svc.configure_toolguard({"STRATA_LOOP_BREAKER": "0"})
+        svc.configure_toolguard({"SPEEDY_LOOP_BREAKER": "0"})
         self.assertFalse(svc.loop_breaker)
 
 
@@ -630,14 +630,14 @@ class EditCycles(unittest.TestCase):
             m, e, names = run([a, b, a, b, ("bash", {"command": "make"}, "ok"), ("bash", {"command": "make test"}, "ok")])
             self.assertEqual(names, [])
             self.assertTrue(all(x["content"].count("[Note:") <= 1 for x in m if x["role"] == "tool"))
-            m, e, names = run([a, b, a, b], env={"STRATA_LOOP_BREAKER_CYCLE": "0"})
+            m, e, names = run([a, b, a, b], env={"SPEEDY_LOOP_BREAKER_CYCLE": "0"})
             self.assertEqual(names, [])
             self.assertNotIn("Note", m[-1]["content"])
-            m, e, names = run([a, b, a, b], env={"STRATA_LOOP_BREAKER_MASK": "0"})
+            m, e, names = run([a, b, a, b], env={"SPEEDY_LOOP_BREAKER_MASK": "0"})
             self.assertEqual(names, [])
             self.assertIn("back and forth", m[-1]["content"])
             self.assertNotIn("paused", m[-1]["content"])                          # no mask: the note does not claim one
-            m, e, names = run([a, b, a, b], env={"STRATA_LOOP_BREAKER": "0"})
+            m, e, names = run([a, b, a, b], env={"SPEEDY_LOOP_BREAKER": "0"})
             self.assertEqual((names, "Note" in m[-1]["content"]), ([], False))
         finally:
             srv.tnc_api.build, srv.tnc_api.engine_supports = ob, os_
@@ -827,7 +827,7 @@ class StatedTool(unittest.TestCase):
             svc._toolguard_prompt(m, None, [{"type": "function", "function": {"name": n}} for n in DECL])
         self.assertIn("you would call bash", m[-1]["content"])
         self.assertIn("tool intent: the reply said bash, the call was write", out.getvalue())
-        svc.configure_toolguard({"STRATA_TOOLCALL_INTENT": "0"})
+        svc.configure_toolguard({"SPEEDY_TOOLCALL_INTENT": "0"})
         m = [{"role": "user", "content": "go"}] + self.turn("Let me invoke the `bash` tool.", "write")
         with redirect_stdout(io.StringIO()):
             svc._toolguard_prompt(m, None, [{"type": "function", "function": {"name": n}} for n in DECL])
@@ -919,7 +919,7 @@ class PollExempt(unittest.TestCase):
         m = chain(steps)
         svc._toolguard_prompt(m)
         self.assertNotIn(g.REPEAT_NOTE, m[6]["content"])
-        svc.configure_toolguard({"STRATA_LOOP_BREAKER_POLL_EXEMPT": "0"})
+        svc.configure_toolguard({"SPEEDY_LOOP_BREAKER_POLL_EXEMPT": "0"})
         self.assertFalse(svc.loop_poll_exempt)
         m = chain(steps)
         svc._toolguard_prompt(m)

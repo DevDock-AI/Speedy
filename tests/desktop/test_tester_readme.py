@@ -12,7 +12,7 @@ TEMPLATES = ROOT / "apps" / "desktop" / "tester"
 # the version the README names: the one apps/desktop/src-tauri/Cargo.toml has (what the script reads), not a fixed one
 APP_VERSION = next(line.split('"')[1] for line in (ROOT / "apps" / "desktop" / "src-tauri" / "Cargo.toml").read_text().splitlines()
                    if line.startswith("version = "))
-NOTICE = "Strata opened in your browser because the app window couldn't start on this computer."
+NOTICE = "Speedy opened in your browser because the app window couldn't start on this computer."
 
 
 def sha(path: Path) -> str:
@@ -26,7 +26,7 @@ def run(*args, check=True):
 @unittest.skipIf(shutil.which("bash") is None or shutil.which("sha256sum") is None, "needs bash and sha256sum")
 class TesterReadmeTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="strata-readme-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="speedy-readme-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.files = self.tmp / "files"
         self.files.mkdir()
@@ -37,18 +37,18 @@ class TesterReadmeTests(unittest.TestCase):
         return self.files / name
 
     def test_every_hash_and_size_in_the_readme_comes_from_the_file(self):
-        app = self.put("Strata-tester-linux.AppImage", b"app image bytes " * 1000)
+        app = self.put("Speedy-tester-linux.AppImage", b"app image bytes " * 1000)
         run(TEMPLATES / "README-linux.txt.in", self.out, "--appimage", app.name, "--files-dir", self.files)
         text = self.out.read_text()
         self.assertIn(sha(app), text)
         self.assertNotIn("@APPIMAGE@", text)
-        for needle in ("libfuse2t64", "Ubuntu 26.04", "--browser", "--quit", "--save-logs", f"Strata {APP_VERSION}", NOTICE):
+        for needle in ("libfuse2t64", "Ubuntu 26.04", "--browser", "--quit", "--save-logs", f"Speedy {APP_VERSION}", NOTICE):
             self.assertIn(needle, text)
         run("--verify", self.out, "--files-dir", self.files)
 
     def test_amd_readmes_hash_both_files(self):
         for variant in ("rx9070", "rx7900"):
-            app, zipname = f"Strata-tester-linux-amd-{variant}.AppImage", f"Strata-Terminal-Linux-tester-amd-{variant}.zip"
+            app, zipname = f"Speedy-tester-linux-amd-{variant}.AppImage", f"Speedy-Terminal-Linux-tester-amd-{variant}.zip"
             a, z = self.put(app, b"a" * 5000), self.put(zipname, b"z" * 3000)
             run(TEMPLATES / f"README-amd-{variant}.txt.in", self.out, "--appimage", app, "--files-dir", self.files)
             text = self.out.read_text()
@@ -58,14 +58,14 @@ class TesterReadmeTests(unittest.TestCase):
             run("--verify", self.out, "--files-dir", self.files)
 
     def test_a_missing_file_stops_the_readme_instead_of_leaving_a_stale_hash(self):
-        app = self.put("Strata-tester-linux-amd-rx9070.AppImage", b"a" * 5000)  # the zip is not there
+        app = self.put("Speedy-tester-linux-amd-rx9070.AppImage", b"a" * 5000)  # the zip is not there
         result = run(TEMPLATES / "README-amd-rx9070.txt.in", self.out, "--appimage", app.name, "--files-dir", self.files, check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must not carry a hash it did not compute", result.stderr)
         self.assertFalse(self.out.exists())
 
     def test_verify_catches_a_stale_hash(self):
-        app = self.put("Strata-tester-linux.AppImage", b"first build")
+        app = self.put("Speedy-tester-linux.AppImage", b"first build")
         run(TEMPLATES / "README-linux.txt.in", self.out, "--appimage", app.name, "--files-dir", self.files)
         app.write_bytes(b"rebuilt")  # the file changed after the README was written
         result = run("--verify", self.out, "--files-dir", self.files, check=False)

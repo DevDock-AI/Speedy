@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from strata_control import engine_component as ec, feed as feedmod, updater
+from speedy_control import engine_component as ec, feed as feedmod, updater
 
 WIN = "windows-x86_64"
 
@@ -97,8 +97,8 @@ class Detection(unittest.TestCase):
 
 
 class FeedStyleBackendName(unittest.TestCase):
-    """#4013: `hip-<package>` named the AMD package for `strata update` through STRATA_ENGINE_BACKEND only. As `--backend` it offered nothing,
-    and `strata launch` stopped with "STRATA_ENGINE_BACKEND='hip-rdna2' is not one of cpu, cuda, hip, metal, sycl"."""
+    """#4013: `hip-<package>` named the AMD package for `speedy update` through SPEEDY_ENGINE_BACKEND only. As `--backend` it offered nothing,
+    and `speedy launch` stopped with "SPEEDY_ENGINE_BACKEND='hip-rdna2' is not one of cpu, cuda, hip, metal, sycl"."""
 
     def test_split_backend(self):
         self.assertEqual(ec.split_backend("hip-rdna2"), ("hip", "rdna2"))
@@ -116,7 +116,7 @@ class FeedStyleBackendName(unittest.TestCase):
 
     def test_update_backend_option_takes_it_too(self):
         import argparse
-        from strata_cli import update_cmd
+        from speedy_cli import update_cmd
         seen = {}
 
         class Stop(Exception):

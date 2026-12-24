@@ -7,5 +7,13 @@ tools.test_setup_qwen4_fresh_user
 tools.test_setup_qwen4_gguf
 tools.test_release_one_zip
 tools.test_setup_glm53
+tools.test_setup_mistral5
 tools.test_setup_qwen4_update
 tools.test_setup_qwen4_models_stay
+tools.test_engine_pick
+tools.test_flash_next_core
+tools.test_one_link
+tools.test_setup_muse
+tools.test_preset_speed
+tools.test_private_scan
+tools.test_hw_check

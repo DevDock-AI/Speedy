@@ -1,16 +1,16 @@
 // engine/src/inkling2/ink_vision_policy.h - which picture reader Inkling-2-Mini uses (GPU encoder or the CPU reference), one rule for every backend
 // MIT License - Copyright (c) 2026 Strata contributors
 //
-// The rule is the one Qwen3.8-Flash-Next uses (docs/DETAILS.md "Images (vision)", terminal/strata_control/vision_reader.py default_mode):
+// The rule is the one Qwen3.8-Flash-Next uses (docs/DETAILS.md "Images (vision)", terminal/speedy_control/vision_reader.py default_mode):
 //   * NVIDIA and AMD with under 24 GB of memory: the CPU reader, so the experts keep all of the card.
 //   * 24 GB or more (23.5 GiB reported: a "24 GB" card reports 23.5 to 24 GiB): the card's reader.  On NVIDIA with one GPU the engine puts the reader on
 //     the card with the first picture and takes it off again after vision_idle_s seconds (default 120) without one (Qwen's elastic reader).
 //   * A Mac: the GPU (Metal), whatever its memory.
 //   * Intel Arc: the CPU reader unless asked (Qwen: INTEL_GPU_READER_BY_DEFAULT = False), at any memory size.
 //   * Unified-memory machines (Strix Halo, DGX Spark): the same number rule on the memory the card reports, which there is the shared pool, so they read on the GPU.
-//   * Asked for: `--vision-reader gpu|cpu` (and STRATA_INK_VISION_READER) wins, with a one-line note on a small card.  The product's `--vision gpu|cpu|no`
-//     (Terminal, `strata launch`, the app) becomes this flag, or leaves the Vision file out for `no`.
-// The Control side (strata_control/vision_reader.py) holds the same constants; terminal/tests keep the two the same.
+//   * Asked for: `--vision-reader gpu|cpu` (and SPEEDY_INK_VISION_READER) wins, with a one-line note on a small card.  The product's `--vision gpu|cpu|no`
+//     (Terminal, `speedy launch`, the app) becomes this flag, or leaves the Vision file out for `no`.
+// The Control side (speedy_control/vision_reader.py) holds the same constants; terminal/tests keep the two the same.
 #pragma once
 
 #include <cstdio>
@@ -19,11 +19,11 @@
 
 namespace ink2 {
 
-// Same number as strata_control/vision_reader.py GPU_MIN_VRAM_GB.
+// Same number as speedy_control/vision_reader.py GPU_MIN_VRAM_GB.
 constexpr double kVisionGpuMinGiB = 23.5;
 // Qwen's idle time before the elastic reader gives its VRAM back.
 constexpr int kVisionIdleSecondsDefault = 120;
-// Same as strata_control/vision_reader.py INTEL_GPU_READER_BY_DEFAULT.
+// Same as speedy_control/vision_reader.py INTEL_GPU_READER_BY_DEFAULT.
 constexpr bool kVisionIntelGpuByDefault = false;
 
 enum class VisionAsk { Auto, Gpu, Cpu };

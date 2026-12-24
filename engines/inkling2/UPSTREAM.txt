@@ -1,9 +1,9 @@
 engines/inkling2 - origin of this tree
 ======================================
 
-Taken from Strata (https://github.com/Niko1221/Strata, MIT, (c) 2026 Niko1221 and the Strata contributors),
-base commit 8db8753d5 (strata-inkling 0.1.71), plus the Speedy contributors' Inkling changes up to 5259d3711.
-Only the files the strata-inkling target compiles are here (engine/src/inkling2 whole, plus the headers, quant
+Taken from Speedy (https://github.com/Niko1221/Strata, MIT, (c) 2026 Niko1221 and the Strata contributors),
+base commit 8db8753d5 (speedy-inkling 0.1.71), plus the Speedy contributors' Inkling changes up to 5259d3711.
+Only the files the speedy-inkling target compiles are here (engine/src/inkling2 whole, plus the headers, quant
 library, reader, third-party decoders and registered tests it needs). Paths are the upstream engine/ paths.
 
 Changed by the Speedy contributors relative to 8db8753d5 (all switches default off in code):
@@ -16,7 +16,7 @@ Changed by the Speedy contributors relative to 8db8753d5 (all switches default o
 
 Build-isolation edits made when importing into Speedy:
   src/inkling2/CMakeLists.txt: engine root pinned to this tree in both standalone and integrated mode; private
-    target names strata_ink_quant / strata_ink_zstd_dec (never reuse an outer target).
+    target names speedy_ink_quant / speedy_ink_zstd_dec (never reuse an outer target).
   src/inkling2/{cuda,metal,sycl}/CMakeLists.txt: the same target renames.
   src/inkling2/hip/ink_hip_df2.hip.h: notice path in a comment points at the shipped notice file.
   notices/*.txt: file paths updated to engines/inkling2/src/...

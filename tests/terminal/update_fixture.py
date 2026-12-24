@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "packaging"))
 
 import feed_tool  # noqa: E402
 import package_engine  # noqa: E402
-from strata_control import components, signing  # noqa: E402
+from speedy_control import components, signing  # noqa: E402
 
 WINDOWS = os.name == "nt"
 
@@ -54,11 +54,11 @@ def build_package(parent: Path, version: str, *, engine_source: str = GOOD_ENGIN
     src.mkdir(parents=True)
     (src / "engine_main.py").write_text(engine_source, encoding="utf-8")
     if WINDOWS:
-        entry = "strata.cmd"
+        entry = "speedy.cmd"
         (src / entry).write_bytes(f'@echo off\r\n"{sys.executable}" "%~dp0engine_main.py" %*\r\n'.encode())
         library = "cudart64_13.dll"
     else:
-        entry = "strata"
+        entry = "speedy"
         (src / entry).write_text(f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/engine_main.py" "$@"\n')
         (src / entry).chmod(0o755)
         library = "libcudart.so.13"

@@ -112,7 +112,7 @@ int main() {
     const int64_t n_expert = 4;
     const auto write = [&](const std::string& col1) {
         std::ofstream o(dir / "native_experts.txt", std::ios::binary);
-        o << "# strata native experts v3: layer gu_type d_type offset blob_bytes gate_off up_off down_off (n_expert "
+        o << "# speedy native experts v3: layer gu_type d_type offset blob_bytes gate_off up_off down_off (n_expert "
           << n_expert << ", total 0; absolute offsets in x.gguf)\n";
         o << "0 " << G << " " << (int) GGML_TYPE_IQ4_NL << " 0 " << l0.bytes << " 64 128 256\n";
         o << "1 " << col1 << " " << (int) GGML_TYPE_IQ4_NL << " " << l0.bytes * n_expert << " " << l1.bytes

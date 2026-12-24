@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import components, engine_component as ec, signing
+from speedy_control import components, engine_component as ec, signing
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "packaging"))
@@ -21,7 +21,7 @@ import package_engine  # noqa: E402
 
 WINDOWS = os.name == "nt"
 HERE = components.host_platform()
-EXE = "strata.exe" if WINDOWS else "strata"
+EXE = "speedy.exe" if WINDOWS else "speedy"
 LIB = "cudart64_13.dll" if WINDOWS else "libcudart.so.13"
 
 
@@ -94,16 +94,16 @@ class Manifest(unittest.TestCase):
         import feed_tool
         folder = self.package()
         elf = bytes([0x7f]) + b"ELF" + bytes(60)
-        for name in ("strata-dsv41", "strata-vision"):                    # ELF programs without execute bits (copied over from Windows)
+        for name in ("speedy-dsv41", "speedy-vision"):                    # ELF programs without execute bits (copied over from Windows)
             (folder / name).write_bytes(elf)
             os.chmod(folder / name, 0o644)
         (folder / "libx.so").write_bytes(elf)
         if WINDOWS:                                                       # a Linux package packed on Windows: the ELF header decides
-            self.assertEqual(feed_tool._mode(folder / "strata-dsv41", "strata-dsv41", "strata"), 0o755)
-            self.assertEqual(feed_tool._mode(folder / "strata-vision", "strata-vision", "strata"), 0o755)
+            self.assertEqual(feed_tool._mode(folder / "speedy-dsv41", "speedy-dsv41", "speedy"), 0o755)
+            self.assertEqual(feed_tool._mode(folder / "speedy-vision", "speedy-vision", "speedy"), 0o755)
 
-    def test_strata_dsv41_travels_beside_the_engine_and_can_be_required(self):
-        dsv = "strata-dsv41.exe" if WINDOWS else "strata-dsv41"
+    def test_speedy_dsv41_travels_beside_the_engine_and_can_be_required(self):
+        dsv = "speedy-dsv41.exe" if WINDOWS else "speedy-dsv41"
         with self.assertRaises(SystemExit):
             self.package(require_dsv41=True)                                  # a package without it is refused when it is required
         self.assertNotIn(dsv, {f[0] for f in ec.read_manifest(self.package()).files})   # optional by default (Intel, Mac, Pascal ...)
@@ -230,7 +230,7 @@ class Arch(unittest.TestCase):
         """#3935: the build scripts and the CMake default name sm_89, the manifest list a build of them gets covers an sm_89 card
         with its own image, and the engine picker takes it for an RTX 4090 with no refusal and prefers it to a package without it."""
         import re
-        from strata_control import feed
+        from speedy_control import feed
 
         def package_archs(spec):
             """CMAKE_CUDA_ARCHITECTURES to the package's archs list: N-real = sm_N, N = sm_N + compute_N."""
@@ -268,7 +268,7 @@ class Arch(unittest.TestCase):
 
     def test_the_packages_of_each_engine(self):
         """The Qwen engine (sm_86 + PTX 89) and the DeepSeek engine (sm_86 + sm_120 + PTX 120) on the RTX 20 to 50 families."""
-        from strata_control import feed
+        from speedy_control import feed
 
         def package(archs):
             return feed.EnginePackage(version="0.1.49.1", platform="linux-x86_64", backend="cuda", variant="cuda13", archs=tuple(archs),

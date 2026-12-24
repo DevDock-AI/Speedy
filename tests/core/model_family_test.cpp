@@ -11,7 +11,7 @@
 // verdict and the layout check over every shard.
 #include "gguf_fixture.hpp"
 
-#include "strata/core/family_layout.hpp"
+#include "speedy/core/family_layout.hpp"
 
 #include <array>
 #include <chrono>
@@ -33,7 +33,7 @@ struct TempDir {
     fs::path path;
     TempDir() {
         path = fs::temp_directory_path() /
-               ("strata-model-family-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+               ("speedy-model-family-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(path);
     }
     ~TempDir() {
@@ -91,29 +91,29 @@ std::vector<Kv> metadata(const char* arch, const Dims& d, uint64_t vocab) {
 }
 
 /// The tensors the layout table of `g` names, as F32 fixtures.
-std::vector<Tensor> tensors_of(const strata::core::ModelGeometry& g) {
+std::vector<Tensor> tensors_of(const speedy::core::ModelGeometry& g) {
     std::vector<Tensor> ts;
     uint8_t seed = 1;
     auto add = [&](const std::string& name, const std::vector<int64_t>& shape) {
         std::vector<uint64_t> s(shape.begin(), shape.end());
         ts.push_back({name, s, F32, seed++});
     };
-    for (const auto& w : strata::core::global_tensors(g)) add(w.name, w.shape);
+    for (const auto& w : speedy::core::global_tensors(g)) add(w.name, w.shape);
     for (int64_t l = 0; l < g.n_layers + g.n_mtp_layers; ++l)
-        for (const auto& w : strata::core::layer_tensors(g, l)) add("blk." + std::to_string(l) + "." + w.name, w.shape);
+        for (const auto& w : speedy::core::layer_tensors(g, l)) add("blk." + std::to_string(l) + "." + w.name, w.shape);
     return ts;
 }
 
-bool geometry_of(const fs::path& p, strata::core::ModelGeometry& g, int64_t& k, std::string& err) {
-    const strata::GgufFile f(p.string());
-    return strata::core::geometry_from_gguf(f, g, k, err);
+bool geometry_of(const fs::path& p, speedy::core::ModelGeometry& g, int64_t& k, std::string& err) {
+    const speedy::GgufFile f(p.string());
+    return speedy::core::geometry_from_gguf(f, g, k, err);
 }
 
 std::string layout_error(const fs::path& dir, const char* arch, const Dims& d, uint64_t vocab,
                          void (*mutate)(std::vector<Tensor>&)) {
     const fs::path meta = dir / "meta.gguf";
     fixture::write(meta, metadata(arch, d, vocab), {});
-    strata::core::ModelGeometry g;
+    speedy::core::ModelGeometry g;
     int64_t k = 0;
     std::string err;
     if (std::string(arch) == "qwen35moe") {
@@ -144,41 +144,41 @@ std::string layout_error(const fs::path& dir, const char* arch, const Dims& d, u
     if (mutate) mutate(ts);
     const fs::path model = dir / (std::string(arch) + "-tiny.gguf");
     fixture::write(model, metadata(arch, d, vocab), ts);
-    const strata::GgufModel m({model.string()});
+    const speedy::GgufModel m({model.string()});
     size_t n = 0;
-    if (!strata::core::check_gguf_layout(m, g, err, &n)) return err;
+    if (!speedy::core::check_gguf_layout(m, g, err, &n)) return err;
     return {};
 }
 
 int real_model(const std::string& any) {
     try {
-        const strata::GgufModel m = strata::GgufModel::open(any);
-        const std::string arch = strata::check_architecture(m.meta());
+        const speedy::GgufModel m = speedy::GgufModel::open(any);
+        const std::string arch = speedy::check_architecture(m.meta());
         std::printf("  %zu shard(s); architecture guard: %s; engine guard: %s\n", m.size(),
                     arch.empty() ? "ok" : arch.c_str(),
-                    strata::check_engine_architecture(m.meta()).empty() ? "runs"
-                                                                         : strata::check_engine_architecture(m.meta()).c_str());
+                    speedy::check_engine_architecture(m.meta()).empty() ? "runs"
+                                                                         : speedy::check_engine_architecture(m.meta()).c_str());
         if (!arch.empty()) return 1;
-        strata::core::ModelGeometry g;
+        speedy::core::ModelGeometry g;
         int64_t k = 0;
         std::string err;
-        if (!strata::core::geometry_from_gguf(m.meta(), g, k, err)) {
+        if (!speedy::core::geometry_from_gguf(m.meta(), g, k, err)) {
             std::printf("  geometry: %s\n", err.c_str());
             return 1;
         }
         std::printf("  family %s: layers %lld (+%lld MTP), hidden %lld, attention %lld/%lld x %lld every %lld, GDN K %lld"
                     " V %lld x %lld conv %lld (%lld), MoE %lld experts top-%lld FF %lld shared %lld, hc %lld, indexer"
                     " %lld, vocab %lld\n",
-                    strata::model_family_title(g.family), (long long) g.n_layers, (long long) g.n_mtp_layers,
+                    speedy::model_family_title(g.family), (long long) g.n_layers, (long long) g.n_mtp_layers,
                     (long long) g.n_embd, (long long) g.n_head, (long long) g.n_head_kv, (long long) g.head_dim,
                     (long long) g.qsa_interval, (long long) g.ssm_k_heads, (long long) g.ssm_v_heads,
                     (long long) g.ssm_state_size, (long long) g.ssm_conv_channels, (long long) g.ssm_d_conv,
                     (long long) g.n_expert, (long long) k, (long long) g.n_ff, (long long) g.n_ff_shexp,
                     (long long) g.hc, (long long) g.idx_q_heads, (long long) g.n_vocab);
-        const std::string mm = strata::core::compiled_geometry_mismatch(g);
+        const std::string mm = speedy::core::compiled_geometry_mismatch(g);
         std::printf("  compiled kernels: %s\n", mm.empty() ? "match" : mm.c_str());
         size_t n = 0;
-        const bool ok = strata::core::check_gguf_layout(m, g, err, &n);
+        const bool ok = speedy::core::check_gguf_layout(m, g, err, &n);
         std::printf("  layout: %s (%zu tensors checked)\n", ok ? "ok" : err.c_str(), n);
         return ok ? 0 : 1;
     } catch (const std::exception& e) {
@@ -198,25 +198,25 @@ int main(int argc, char** argv) {
         fixture::write(q36, metadata("qwen35moe", kQwen36, 8), {});
         fixture::write(fn, metadata("qwen4exp", kFlashNext, 8), {});
         fixture::write(other, {fixture::str("general.architecture", "llama")}, {});
-        const strata::GgufFile a(q36.string()), b(fn.string()), c(other.string());
-        check(strata::model_family(a) == strata::ModelFamily::Qwen35Moe &&
-                  strata::model_family(b) == strata::ModelFamily::Qwen4Exp &&
-                  strata::model_family(c) == strata::ModelFamily::Unknown,
+        const speedy::GgufFile a(q36.string()), b(fn.string()), c(other.string());
+        check(speedy::model_family(a) == speedy::ModelFamily::Qwen35Moe &&
+                  speedy::model_family(b) == speedy::ModelFamily::Qwen4Exp &&
+                  speedy::model_family(c) == speedy::ModelFamily::Unknown,
               "model_family: qwen35moe, qwen4exp, unknown");
-        check(strata::check_architecture(a).empty(), "the architecture guard accepts qwen35moe");
-        check(strata::check_architecture(b).empty(), "the architecture guard accepts qwen4exp");
-        check(strata::check_architecture(c).find("'llama'") != std::string::npos, "and refuses llama, naming it");
-        const std::string e = strata::check_engine_architecture(a);
+        check(speedy::check_architecture(a).empty(), "the architecture guard accepts qwen35moe");
+        check(speedy::check_architecture(b).empty(), "the architecture guard accepts qwen4exp");
+        check(speedy::check_architecture(c).find("'llama'") != std::string::npos, "and refuses llama, naming it");
+        const std::string e = speedy::check_engine_architecture(a);
         check(e.find("Qwen3.6-35B-A3B") != std::string::npos && e.find("does not run it yet") != std::string::npos,
               "the engine guard refuses Qwen3.6: recognised, not supported yet");
-        if (strata::core::kCompiledShapeIndex == 0) check(strata::check_engine_architecture(b).empty(), "the engine guard runs qwen4exp");
-        else check(!strata::check_engine_architecture(b).empty(), "the Qwen4-35B build's engine guard refuses Flash-Next");
+        if (speedy::core::kCompiledShapeIndex == 0) check(speedy::check_engine_architecture(b).empty(), "the engine guard runs qwen4exp");
+        else check(!speedy::check_engine_architecture(b).empty(), "the Qwen4-35B build's engine guard refuses Flash-Next");
         std::vector<Kv> kv = metadata("qwen35moe", kQwen36, 8);
         for (auto it = kv.begin(); it != kv.end(); ++it)
             if (it->key == "qwen35moe.ssm.time_step_rank") { kv.erase(it); break; }
         const fs::path miss = d.path / "miss.gguf";
         fixture::write(miss, kv, {});
-        check(strata::check_architecture(strata::GgufFile(miss.string())).find("ssm.time_step_rank") != std::string::npos,
+        check(speedy::check_architecture(speedy::GgufFile(miss.string())).find("ssm.time_step_rank") != std::string::npos,
               "a qwen35moe file without ssm.time_step_rank is refused, naming the key");
     }
     {
@@ -224,15 +224,15 @@ int main(int argc, char** argv) {
         const fs::path q36 = d.path / "q36g.gguf", fn = d.path / "fng.gguf";
         fixture::write(q36, metadata("qwen35moe", kQwen36, 248320), {});
         fixture::write(fn, metadata("qwen4exp", kFlashNext, 248320), {});
-        strata::core::ModelGeometry g;
+        speedy::core::ModelGeometry g;
         int64_t k = 0;
         std::string err;
         const bool ok = geometry_of(q36, g, k, err);
         check(ok, "Qwen3.6 geometry reads" + (ok ? std::string() : ": " + err));
-        check(g.family == strata::ModelFamily::Qwen35Moe && g.n_layers == 40 && g.n_mtp_layers == 1 && g.n_embd == 2048,
+        check(g.family == speedy::ModelFamily::Qwen35Moe && g.n_layers == 40 && g.n_mtp_layers == 1 && g.n_embd == 2048,
               "Qwen3.6: 40 trunk layers + 1 MTP block, hidden 2048");
-        check(g.n_qsa_layers() == 10 && g.n_gdn_layers() == 30 && strata::core::layer_kind(g, 3) ==
-                  strata::core::LayerKind::Attention && strata::core::layer_kind(g, 40) == strata::core::LayerKind::Mtp,
+        check(g.n_qsa_layers() == 10 && g.n_gdn_layers() == 30 && speedy::core::layer_kind(g, 3) ==
+                  speedy::core::LayerKind::Attention && speedy::core::layer_kind(g, 40) == speedy::core::LayerKind::Mtp,
               "Qwen3.6: 10 attention / 30 GDN layers, layer 40 is the MTP block");
         check(g.ssm_k_heads == 16 && g.ssm_v_heads == 32 && g.ssm_conv_channels == 8192 && g.ssm_value_dim == 4096,
               "Qwen3.6 GDN: 16 K groups, 32 V heads, conv 8192, inner 4096");
@@ -240,18 +240,18 @@ int main(int argc, char** argv) {
               "Qwen3.6 attention: 16 Q / 2 KV x 256, no indexer, no hyper-connections");
         check(g.n_expert == 256 && k == 8 && g.n_ff == 512 && g.n_ff_shexp == 512 && g.n_vocab == 248320,
               "Qwen3.6 MoE: 256 experts top-8, FF 512, shared 512; vocab 248320");
-        check(!strata::core::compiled_geometry_mismatch(g).empty(), "Qwen3.6 does not match the compiled kernels");
-        strata::core::ModelGeometry f;
+        check(!speedy::core::compiled_geometry_mismatch(g).empty(), "Qwen3.6 does not match the compiled kernels");
+        speedy::core::ModelGeometry f;
         const bool okf = geometry_of(fn, f, k, err);
-        const strata::core::ModelGeometry c;
-        check(okf && strata::core::compiled_geometry_mismatch(f, c).empty() && k == 10 && f.n_expert == c.n_expert &&
+        const speedy::core::ModelGeometry c;
+        check(okf && speedy::core::compiled_geometry_mismatch(f, c).empty() && k == 10 && f.n_expert == c.n_expert &&
                   f.ssm_conv_channels == c.ssm_conv_channels && f.n_vocab == c.n_vocab && f.hc_dim() == c.hc_dim(),
               "Flash-Next's metadata gives exactly the compiled geometry");
         Dims coder = kFlashNext;
         coder.experts = 256;
         const fs::path cp = d.path / "coder.gguf";
         fixture::write(cp, metadata("qwen4exp", coder, 8), {});
-        check(geometry_of(cp, f, k, err) && f.n_expert == 256 && strata::core::compiled_geometry_mismatch(f, c).empty(),
+        check(geometry_of(cp, f, k, err) && f.n_expert == 256 && speedy::core::compiled_geometry_mismatch(f, c).empty(),
               "the Coder's 256 experts are a run-time size, not a kernel mismatch");
         Dims wrong = kQwen36;
         wrong.inner = 4000;
@@ -318,43 +318,43 @@ int main(int argc, char** argv) {
             }
             return kv;
         };
-        auto read35 = [&](const std::string& name, const std::vector<Kv>& kv, strata::core::ModelGeometry& g, int64_t& k,
+        auto read35 = [&](const std::string& name, const std::vector<Kv>& kv, speedy::core::ModelGeometry& g, int64_t& k,
                           std::string& err) {
             const fs::path pth = d.path / name;
             fixture::write(pth, kv, {});
             return geometry_of(pth, g, k, err);
         };
-        const strata::core::ModelGeometry& want = strata::core::kQwen4_35BGeometry;
-        strata::core::ModelGeometry g;
+        const speedy::core::ModelGeometry& want = speedy::core::kQwen4_35BGeometry;
+        speedy::core::ModelGeometry g;
         int64_t k = 0;
         std::string err;
         bool ok = read35("q4.gguf", meta35("qwen4exp", q4, false, true, 128), g, k, err);
         check(ok, "Qwen4-35B geometry reads (in any build: the shape set)" + (ok ? std::string() : ": " + err));
-        check(g.family == strata::ModelFamily::Qwen4Exp && g.n_layers == 40 && g.n_mtp_layers == 1 && g.n_embd == 2048 &&
-                  g.n_qsa_layers() == 10 && strata::core::layer_kind(g, 40) == strata::core::LayerKind::Mtp,
+        check(g.family == speedy::ModelFamily::Qwen4Exp && g.n_layers == 40 && g.n_mtp_layers == 1 && g.n_embd == 2048 &&
+                  g.n_qsa_layers() == 10 && speedy::core::layer_kind(g, 40) == speedy::core::LayerKind::Mtp,
               "Qwen4-35B: 40 trunk layers (10 QSA) + 1 MTP block, hidden 2048");
         check(g.n_head / g.n_head_kv == 8 && g.head_dim == 256 && g.hc == 4 && g.hc_lr == 256 && g.idx_q_heads == 4 &&
                   g.idx_key_dim == 128 && g.n_expert == 256 && k == 8 && g.n_ff == 512 && g.n_ff_shexp == 512,
               "Qwen4-35B: GQA 8 x 256, HC 4 x 256, indexer 4 x 128, 256 experts top-8, FF 512");
         check(g.ple_layer == 1 && g.ple_head_dim == 128 && g.ple_embed_dim() == 2048 && g.ple_ngram == 3 && g.ple_conv == 4,
               "Qwen4-35B PLE: layer 1 from ple.layers, 16 heads x 128 = 2048");
-        check(strata::core::compiled_shape_of(g) == 1 && strata::core::compiled_geometry_mismatch(g, want).empty(),
+        check(speedy::core::compiled_shape_of(g) == 1 && speedy::core::compiled_geometry_mismatch(g, want).empty(),
               "Qwen4-35B is shape 1 of the compiled set");
-        check(strata::core::compiled_shape_of(strata::core::kFlashNextGeometry) == 0, "Flash-Next is shape 0");
+        check(speedy::core::compiled_shape_of(speedy::core::kFlashNextGeometry) == 0, "Flash-Next is shape 0");
         {
-            const strata::GgufFile f((d.path / "q4.gguf").string());
-            strata::core::ModelGeometry rg;
-            const std::string re = strata::read_geometry(f, rg);
-            check(re.empty() && strata::known_compiled_shape(rg) == 1 && rg.n_layers == 40 && rg.ple_head_dim == 128,
+            const speedy::GgufFile f((d.path / "q4.gguf").string());
+            speedy::core::ModelGeometry rg;
+            const std::string re = speedy::read_geometry(f, rg);
+            check(re.empty() && speedy::known_compiled_shape(rg) == 1 && rg.n_layers == 40 && rg.ple_head_dim == 128,
                   "read_geometry (the guard's reader) agrees: shape 1" + (re.empty() ? std::string() : ": " + re));
-            check(strata::check_architecture(f).empty(), "the architecture guard accepts the Qwen4-35B shape");
-            const std::string eg = strata::check_engine_architecture(f);
-            if (strata::core::kCompiledShapeIndex == 0)
+            check(speedy::check_architecture(f).empty(), "the architecture guard accepts the Qwen4-35B shape");
+            const std::string eg = speedy::check_engine_architecture(f);
+            if (speedy::core::kCompiledShapeIndex == 0)
                 check(eg.find("qwen4_35b") != std::string::npos,
                       "the Flash-Next build's engine guard refuses it and names the build that runs it");
             else
                 check(eg.empty(), "the Qwen4-35B build's engine guard accepts it");
-            check(strata::core::compiled_geometry_mismatch(g).empty() == (strata::core::kCompiledShapeIndex == 1),
+            check(speedy::core::compiled_geometry_mismatch(g).empty() == (speedy::core::kCompiledShapeIndex == 1),
                   "compiled_geometry_mismatch is this build's shape only");
         }
         // without the PLE keys the head width follows n_embd / 16
@@ -362,16 +362,16 @@ int main(int argc, char** argv) {
         check(ok && g.ple_head_dim == 128 && g.ple_layer == 1, "no PLE keys: head width 2048 / 16 = 128, layer 1");
         // the arch alias
         ok = read35("q4-alias.gguf", meta35("qwen4moe", q4, false, true, 128), g, k, err);
-        check(ok && g.family == strata::ModelFamily::Qwen4Exp && strata::core::compiled_shape_of(g) == 1,
+        check(ok && g.family == speedy::ModelFamily::Qwen4Exp && speedy::core::compiled_shape_of(g) == 1,
               "general.architecture 'qwen4moe' reads as the same family, keys under its own prefix" +
                   (ok ? std::string() : ": " + err));
         // the fused shared expert (aiter's E = 257, top-9 incl. shared)
         ok = read35("q4-fused.gguf", meta35("qwen4exp", q4, true, true, 128), g, k, err);
         check(ok && g.shexp_fused && g.n_expert == 256 && k == 8 && g.n_ff_shexp == 512 &&
-                  strata::core::compiled_shape_of(g) == 1,
+                  speedy::core::compiled_shape_of(g) == 1,
               "a fused shared expert (257 experts, top-9) reads as 256 + shared, top-8" + (ok ? std::string() : ": " + err));
         {
-            const strata::core::FusedSharedSlice sl = strata::core::fused_shared_slice(g, 257ull * 1000);
+            const speedy::core::FusedSharedSlice sl = speedy::core::fused_shared_slice(g, 257ull * 1000);
             check(sl.bytes == 1000 && sl.offset == 256000, "the shared expert is the last 1/257 of the fused tensor");
         }
         // strict: one field of the other shape is refused, naming the key
@@ -381,15 +381,15 @@ int main(int argc, char** argv) {
         check(!ok && err.find("low_rank") != std::string::npos,
               "hidden 2048 with HC low-rank 320 is no compiled shape, refused naming hyper_connection.low_rank");
         {
-            const strata::GgufFile f((d.path / "q4-bad.gguf").string());
-            check(strata::check_architecture(f).find("low_rank") != std::string::npos,
+            const speedy::GgufFile f((d.path / "q4-bad.gguf").string());
+            check(speedy::check_architecture(f).find("low_rank") != std::string::npos,
                   "and the architecture guard refuses it, naming the key");
         }
         ok = read35("q4-badple.gguf", meta35("qwen4exp", q4, false, true, 160), g, k, err);
         check(!ok && err.find("embedding_length_per_layer_input") != std::string::npos,
               "a PLE head width that does not flatten to n_embd is refused");
         // the layout table: a tiny Qwen4-35B-like file with an MTP block carrying HC + QSA, and a fused shared expert
-        strata::core::ModelGeometry t;
+        speedy::core::ModelGeometry t;
         t.n_layers = 8; t.n_mtp_layers = 1; t.n_embd = 64; t.n_head = 4; t.n_head_kv = 1; t.head_dim = 16;
         t.n_expert = 4; t.n_ff = 32; t.n_ff_shexp = 32; t.ssm_state_size = 8; t.ssm_k_heads = 2; t.ssm_v_heads = 4;
         t.ssm_value_dim = 32; t.ssm_conv_channels = 2 * 8 * 2 + 32; t.hc = 2; t.hc_lr = 8; t.idx_q_heads = 2;
@@ -404,16 +404,16 @@ int main(int argc, char** argv) {
         check(!has_shexp && mtp_hc && mtp_attn, "fused layout: no *_shexp matrices; the MTP block has HC + attention");
         const fs::path tp = d.path / "q4-tiny.gguf";
         fixture::write(tp, {fixture::str("general.architecture", "qwen4exp")}, ts);
-        const strata::GgufModel m({tp.string()});
+        const speedy::GgufModel m({tp.string()});
         size_t n = 0;
         err.clear();
-        check(strata::core::check_gguf_layout(m, t, err, &n), "a complete tiny fused / MTP file passes " + err);
+        check(speedy::core::check_gguf_layout(m, t, err, &n), "a complete tiny fused / MTP file passes " + err);
         for (auto& x : ts)
             if (x.name == "blk.8.indexer.k_proj.weight") x.shape[1] += 1;   // the optional MTP indexer, wrong shape
         const fs::path tp2 = d.path / "q4-tiny-badidx.gguf";   // own files: Windows cannot rewrite a mapped one
         fixture::write(tp2, {fixture::str("general.architecture", "qwen4exp")}, ts);
-        const strata::GgufModel m2({tp2.string()});
-        check(!strata::core::check_gguf_layout(m2, t, err, &n) && err.find("blk.8.indexer.k_proj") != std::string::npos,
+        const speedy::GgufModel m2({tp2.string()});
+        check(!speedy::core::check_gguf_layout(m2, t, err, &n) && err.find("blk.8.indexer.k_proj") != std::string::npos,
               "an MTP indexer tensor, optional, is still shape-checked when present");
         // the reader splits a fused shared expert when the metadata declares it (expert_count 5 = 2^2 + 1, no shared
         // width): the routed tensors become [.., .., 4] at the same offset and the last expert's bytes read as 2-D
@@ -423,31 +423,31 @@ int main(int argc, char** argv) {
         const fs::path tp3 = d.path / "q4-tiny-fused.gguf";
         fixture::write(tp3, {fixture::str("general.architecture", "qwen4exp"), fixture::u32("qwen4exp.expert_count", 5)}, ts);
         {
-            const strata::GgufFile raw(tp3.string());
-            const strata::GgufModel m3({tp3.string()});
-            const strata::TensorInfo* ex = m3.find("blk.2.ffn_up_exps.weight");
-            const strata::TensorInfo* sh = m3.find("blk.2.ffn_up_shexp.weight");
+            const speedy::GgufFile raw(tp3.string());
+            const speedy::GgufModel m3({tp3.string()});
+            const speedy::TensorInfo* ex = m3.find("blk.2.ffn_up_exps.weight");
+            const speedy::TensorInfo* sh = m3.find("blk.2.ffn_up_shexp.weight");
             size_t nsh = 0;
             for (int64_t l = 0; l < t.n_layers + t.n_mtp_layers; ++l)
                 for (const char* r : {"gate", "up", "down"})
                     nsh += m3.find("blk." + std::to_string(l) + ".ffn_" + r + "_shexp.weight") != nullptr;
             check(raw.fused_shared_routed_count() == 4 && ex && sh && ex->shape.size() == 3 && ex->shape[2] == 4 &&
                       sh->shape.size() == 2 && sh->shape[0] == ex->shape[0] && sh->shape[1] == ex->shape[1] &&
-                      sh->offset == ex->offset + strata::tensor_payload_bytes(*sh) * 4 &&
+                      sh->offset == ex->offset + speedy::tensor_payload_bytes(*sh) * 4 &&
                       nsh == (size_t) (3 * (t.n_layers + t.n_mtp_layers)),
                   "a fused shared expert is split at read: routed [.., .., 4] + 2-D *_shexp over the last expert");
             if (sh && ex) {
                 const uint8_t* a = raw.tensor_data(*sh);
-                const uint8_t* b = raw.tensor_data(*ex) + strata::tensor_payload_bytes(*sh) * 4;
+                const uint8_t* b = raw.tensor_data(*ex) + speedy::tensor_payload_bytes(*sh) * 4;
                 check(a == b, "the shared expert's bytes are the fused tensor's last slice");
             }
             err.clear();
-            check(strata::core::check_gguf_layout(m3, t, err, &n), "the split view passes the fused layout check " + err);
+            check(speedy::core::check_gguf_layout(m3, t, err, &n), "the split view passes the fused layout check " + err);
         }
         // llama.cpp's merged qwen4exp tensors (the Unsloth Qwen4-35B-A3B files): attn_qkv_gate, ssm_beta_alpha and
         // hc_{attn,ffn}_down_inject are split at read along ne1, in llama.cpp's order, into the tensors the table names
         {
-            strata::core::ModelGeometry u = t;
+            speedy::core::ModelGeometry u = t;
             u.shexp_fused = false;
             std::vector<Tensor> sep = tensors_of(u), merged;
             auto take = [&](const std::string& nm) {
@@ -480,21 +480,21 @@ int main(int argc, char** argv) {
                                         fixture::u32("qwen4exp.hyper_connection.low_rank", u.hc_lr)};
             const fs::path mp = d.path / "q4-merged.gguf";
             fixture::write(mp, mk, merged);
-            const strata::GgufFile raw(mp.string());
-            const strata::GgufModel mm({mp.string()});
-            const strata::TensorInfo* q = mm.find("blk.0.attn_qkv.weight");
-            const strata::TensorInfo* gt = mm.find("blk.0.attn_gate.weight");
+            const speedy::GgufFile raw(mp.string());
+            const speedy::GgufModel mm({mp.string()});
+            const speedy::TensorInfo* q = mm.find("blk.0.attn_qkv.weight");
+            const speedy::TensorInfo* gt = mm.find("blk.0.attn_gate.weight");
             check(raw.directory_count() == merged.size() && !mm.find("blk.0.attn_qkv_gate.weight") && q && gt &&
                       q->shape[1] == (uint64_t) u.ssm_conv_channels && gt->shape[1] == (uint64_t) u.ssm_value_dim &&
-                      gt->offset == q->offset + strata::tensor_payload_bytes(*q),
+                      gt->offset == q->offset + speedy::tensor_payload_bytes(*q),
                   "attn_qkv_gate reads as attn_qkv (conv channels) then attn_gate (value dim), byte slices");
-            const strata::TensorInfo* dn = mm.find("blk.3.hc_ffn_down.weight");
-            const strata::TensorInfo* in = mm.find("blk.3.hc_ffn_inject.weight");
+            const speedy::TensorInfo* dn = mm.find("blk.3.hc_ffn_down.weight");
+            const speedy::TensorInfo* in = mm.find("blk.3.hc_ffn_inject.weight");
             check(dn && in && dn->shape[1] == (uint64_t) u.hc_lr && in->shape[1] == (uint64_t) u.hc &&
-                      in->offset == dn->offset + strata::tensor_payload_bytes(*dn),
+                      in->offset == dn->offset + speedy::tensor_payload_bytes(*dn),
                   "hc_ffn_down_inject reads as hc_ffn_down (low rank) then hc_ffn_inject (hc)");
             err.clear();
-            check(strata::core::check_gguf_layout(mm, u, err, &n), "the merged file's split view passes the layout " + err);
+            check(speedy::core::check_gguf_layout(mm, u, err, &n), "the merged file's split view passes the layout " + err);
             // a merged width that does not match the metadata is refused, naming the tensor
             for (auto& x : merged)
                 if (x.name == "blk.1.ssm_beta_alpha.weight") x.shape[1] += 1;
@@ -502,7 +502,7 @@ int main(int argc, char** argv) {
             const fs::path bp = d.path / "q4-merged-bad.gguf";
             fixture::write(bp, mk, merged);
             bool threw = false;
-            try { const strata::GgufFile bad(bp.string()); } catch (const std::exception& e) {
+            try { const speedy::GgufFile bad(bp.string()); } catch (const std::exception& e) {
                 threw = std::string(e.what()).find("blk.1.ssm_beta_alpha") != std::string::npos;
             }
             check(threw, "a merged tensor of the wrong width is refused, naming it");

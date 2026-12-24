@@ -8,14 +8,14 @@ import { join, parse } from 'node:path';
 import { alignModels, dataFolderFromPick, isDriveRoot, libraryFolderFromPick, makeFolder, rememberDataFolder, syncDataFolder, readDataFolder, terminalSettingsFile } from '../server/model-folder.mjs';
 import { nativeFixture } from './helpers/native-fixture.mjs';
 
-const scratch = t => { const dir = realpathSync(mkdtempSync(join(tmpdir(), 'strata-folder-'))); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
+const scratch = t => { const dir = realpathSync(mkdtempSync(join(tmpdir(), 'speedy-folder-'))); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 
-test('a whole drive is not filled with models: it becomes Strata (data) and Strata/Models (library)', () => {
+test('a whole drive is not filled with models: it becomes Speedy (data) and Speedy/Models (library)', () => {
   const root = parse(tmpdir()).root;
   assert.equal(isDriveRoot(root), true);
   assert.equal(isDriveRoot(tmpdir()), false);
-  assert.deepEqual(dataFolderFromPick(root), { path: join(root, 'Strata'), note: `${root} is a whole drive, so the models go in ${join(root, 'Strata')}.` });
-  assert.equal(libraryFolderFromPick(root).path, join(root, 'Strata', 'Models'));
+  assert.deepEqual(dataFolderFromPick(root), { path: join(root, 'Speedy'), note: `${root} is a whole drive, so the models go in ${join(root, 'Speedy')}.` });
+  assert.equal(libraryFolderFromPick(root).path, join(root, 'Speedy', 'Models'));
   assert.deepEqual(dataFolderFromPick(tmpdir()), { path: tmpdir(), note: null });
   assert.deepEqual(libraryFolderFromPick(tmpdir()), { path: tmpdir(), note: null });
 });
@@ -23,9 +23,9 @@ test('a whole drive is not filled with models: it becomes Strata (data) and Stra
 test('a folder that cannot be made is said in words', t => {
   const dir = scratch(t);
   writeFileSync(join(dir, 'a-file'), 'x');
-  assert.throws(() => makeFolder(join(dir, 'a-file', 'Strata')), /Strata could not create .*Choose another folder\./);
-  assert.equal(makeFolder(join(dir, 'new', 'Strata')), join(dir, 'new', 'Strata'));
-  assert.equal(existsSync(join(dir, 'new', 'Strata')), true);
+  assert.throws(() => makeFolder(join(dir, 'a-file', 'Speedy')), /Speedy could not create .*Choose another folder\./);
+  assert.equal(makeFolder(join(dir, 'new', 'Speedy')), join(dir, 'new', 'Speedy'));
+  assert.equal(existsSync(join(dir, 'new', 'Speedy')), true);
 });
 
 test('models and Models are one folder; a disk that cannot hold the link gets a plain models folder', t => {
@@ -45,17 +45,17 @@ test('models and Models are one folder; a disk that cannot hold the link gets a 
 
 test('the data folder is written into the Control settings file, merged and only when it changes', t => {
   const dir = scratch(t), file = join(dir, 'config', 'app-settings.json');
-  assert.equal(rememberDataFolder(file, 'D:\\Strata'), true);
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).data_dir, 'D:\\Strata');
+  assert.equal(rememberDataFolder(file, 'D:\\Speedy'), true);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).data_dir, 'D:\\Speedy');
   writeFileSync(file, JSON.stringify({ installs: ['C:\\x'], data_dir: 'C:\\old' }));
-  assert.equal(rememberDataFolder(file, 'D:\\Strata'), true);
+  assert.equal(rememberDataFolder(file, 'D:\\Speedy'), true);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).installs, ['C:\\x']);
-  assert.equal(rememberDataFolder(file, 'D:\\Strata'), false);
-  writeFileSync(file, '\uFEFF{"data_dir":"E:\\\\Strata","installs":[]}');
-  assert.equal(rememberDataFolder(file, 'E:\\Strata'), false);
+  assert.equal(rememberDataFolder(file, 'D:\\Speedy'), false);
+  writeFileSync(file, '\uFEFF{"data_dir":"E:\\\\Speedy","installs":[]}');
+  assert.equal(rememberDataFolder(file, 'E:\\Speedy'), false);
   writeFileSync(file, 'not json');
-  assert.equal(rememberDataFolder(file, 'F:\\Strata'), true);
-  assert.equal(rememberDataFolder('', 'F:\\Strata'), false);
+  assert.equal(rememberDataFolder(file, 'F:\\Speedy'), true);
+  assert.equal(rememberDataFolder('', 'F:\\Speedy'), false);
 });
 
 test('choosing a folder that is gone or cannot be written says so in words', async t => {
@@ -66,7 +66,7 @@ test('choosing a folder that is gone or cannot be written says so in words', asy
   assert.throws(() => f.control.setDownloadDirectory(join(f.repo, 'setup.py')), /Choose a folder, not a file\./);
 });
 
-test('Windows: a drive picked as D:\\ becomes D:\\Strata, and the person is not asked for a different folder', { skip: process.platform !== 'win32' }, async t => {
+test('Windows: a drive picked as D:\\ becomes D:\\Speedy, and the person is not asked for a different folder', { skip: process.platform !== 'win32' }, async t => {
   const dir = scratch(t);
   const letter = 'QRSTUVWXYZ'.split('').find(l => !existsSync(`${l}:\\`));
   assert.ok(letter, 'a free drive letter');
@@ -77,14 +77,14 @@ test('Windows: a drive picked as D:\\ becomes D:\\Strata, and the person is not 
   await f.control.refresh();
   f.control.setDownloadDirectory(`${letter}:\\`);
   const shown = f.control.state().downloadDirectory;
-  assert.equal(shown.toLowerCase(), `${letter}:\\Strata`.toLowerCase());
-  assert.equal(existsSync(join(dir, 'Strata')), true);
-  assert.equal(readdirNames(dir).includes('Strata'), true);
+  assert.equal(shown.toLowerCase(), `${letter}:\\Speedy`.toLowerCase());
+  assert.equal(existsSync(join(dir, 'Speedy')), true);
+  assert.equal(readdirNames(dir).includes('Speedy'), true);
 });
 
 function readdirNames(dir) { return execFileSync('cmd', ['/c', 'dir', '/b', dir]).toString().split(/\r?\n/).filter(Boolean); }
 
-test('Windows: the model library on a whole drive goes to X:\\Strata\\Models', { skip: process.platform !== 'win32' }, t => {
+test('Windows: the model library on a whole drive goes to X:\\Speedy\\Models', { skip: process.platform !== 'win32' }, t => {
   const dir = scratch(t), home = scratch(t);
   const letter = 'QRSTUVWXYZ'.split('').find(l => !existsSync(`${l}:\\`));
   execFileSync('subst', [`${letter}:`, dir]);
@@ -92,10 +92,10 @@ test('Windows: the model library on a whole drive goes to X:\\Strata\\Models', {
   const cwd = fileURLToPath(new URL('..', import.meta.url));
   const drive = `${letter}:\\`;
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', `const store=await import('./server/store.mjs');console.log(store.validateModelsDirectory(${JSON.stringify(drive)}));`],
-    { cwd, env: { ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models') }, encoding: 'utf8' });
+    { cwd, env: { ...process.env, SPEEDY_HOME: home, SPEEDY_MODELS_DIR: join(home, 'models') }, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
-  assert.equal(run.stdout.trim().toLowerCase(), `${drive}Strata\\Models`.toLowerCase());
-  assert.equal(existsSync(join(dir, 'Strata', 'Models')), true);
+  assert.equal(run.stdout.trim().toLowerCase(), `${drive}Speedy\\Models`.toLowerCase());
+  assert.equal(existsSync(join(dir, 'Speedy', 'Models')), true);
 });
 
 test('the app and the Terminal share one models folder: the one changed last wins, the other file follows, nothing moves', t => {
@@ -129,7 +129,7 @@ test('the app and the Terminal share one models folder: the one changed last win
 const readdirSyncSafe = folder => execFileSync(process.execPath, ['-e', `console.log(require('fs').readdirSync(${JSON.stringify(folder)}).length)`]).toString().trim() * 1;
 
 test('the Terminal settings file is where setup.py and Control keep it', () => {
-  assert.equal(terminalSettingsFile({ APPDATA: 'C:\R' }, 'win32'), join('C:\R', 'Strata', 'settings.json'));
-  assert.equal(terminalSettingsFile({ XDG_CONFIG_HOME: '/x' }, 'linux'), join('/x', 'strata', 'settings.json'));
-  assert.equal(terminalSettingsFile({ STRATA_TERMINAL_SETTINGS_FILE: '/t.json' }, 'linux'), '/t.json');
+  assert.equal(terminalSettingsFile({ APPDATA: 'C:\R' }, 'win32'), join('C:\R', 'Speedy', 'settings.json'));
+  assert.equal(terminalSettingsFile({ XDG_CONFIG_HOME: '/x' }, 'linux'), join('/x', 'speedy', 'settings.json'));
+  assert.equal(terminalSettingsFile({ SPEEDY_TERMINAL_SETTINGS_FILE: '/t.json' }, 'linux'), '/t.json');
 });

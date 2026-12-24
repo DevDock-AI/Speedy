@@ -8,7 +8,7 @@
 //   - WS8 (Exact & Fast): BM=16, BN=64, BK=32 Grouped Wave32 WMMA MoE (zero BM=128 padding waste
 //     at C64 B=64..256!) + non-temporal weight loads preserving 32 MiB IOD MALL.
 //
-// Strictly opt-in (gated by STRATA_INK_STRIXHALO=1 on verified gfx1151). Zero effect on default path.
+// Strictly opt-in (gated by SPEEDY_INK_STRIXHALO=1 on verified gfx1151). Zero effect on default path.
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
 #pragma once
 
@@ -35,7 +35,7 @@
 #include <windows.h>
 #endif
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
 // =================================================================================================
 // Coalesced load helpers (IMPORTANT: on Strix Halo gfx1151 UMA, __builtin_nontemporal_load bypasses
@@ -1564,4 +1564,4 @@ inline void pin_zen5_physical_core_high_qos(int phys_core_idx) noexcept {
 #endif
 }
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

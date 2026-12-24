@@ -121,6 +121,11 @@ class Build(unittest.TestCase):
     def test_thinking_flag_becomes_the_initial_state(self):
         self.assertEqual(_parse(tnc.build(_Tok(), ["write"], thinking=False))[1], "0")
 
+    def test_a_pass_after_the_thinking_starts_outside_it(self):
+        rec = tnc.build(_Tok(), ["Bash", "Read"], thinking=True)
+        self.assertEqual(tnc.for_pass(rec, False), tnc.build(_Tok(), ["Bash", "Read"], thinking=False))
+        self.assertEqual(tnc.for_pass(rec, True), rec)
+
     def test_no_names_disables(self):
         for names in ([], [""], [None], [1], ["", None]):
             self.assertIsNone(tnc.build(_Tok(), names, True))
@@ -168,19 +173,19 @@ class Setting(unittest.TestCase):
     def test_off_unless_named(self):
         import os
         from serve.server import tool_name_constraint_setting
-        old = os.environ.pop("STRATA_TOOL_NAME_CONSTRAINT", None)
+        old = os.environ.pop("SPEEDY_TOOL_NAME_CONSTRAINT", None)
         try:
             self.assertFalse(tool_name_constraint_setting({}))
             self.assertTrue(tool_name_constraint_setting({"tool_name_constraint": True}))
-            os.environ["STRATA_TOOL_NAME_CONSTRAINT"] = "1"
+            os.environ["SPEEDY_TOOL_NAME_CONSTRAINT"] = "1"
             self.assertTrue(tool_name_constraint_setting({}))
             self.assertFalse(tool_name_constraint_setting({"tool_name_constraint": False}))   # the config wins
             with self.assertRaises(SystemExit):
                 tool_name_constraint_setting({"tool_name_constraint": "yes"})
         finally:
-            os.environ.pop("STRATA_TOOL_NAME_CONSTRAINT", None)
+            os.environ.pop("SPEEDY_TOOL_NAME_CONSTRAINT", None)
             if old is not None:
-                os.environ["STRATA_TOOL_NAME_CONSTRAINT"] = old
+                os.environ["SPEEDY_TOOL_NAME_CONSTRAINT"] = old
 
 
 
@@ -188,10 +193,10 @@ class EngineKey(unittest.TestCase):
     """Speedy port: the record reaches the engine's request line only when Service._run put it in the sampling."""
 
     def test_key_only_when_built(self):
-        from serve.server import StrataEngine
-        self.assertNotIn("tool_name_constraint=", StrataEngine.sampling_keys({"temperature": 0.6}))
+        from serve.server import SpeedyEngine
+        self.assertNotIn("tool_name_constraint=", SpeedyEngine.sampling_keys({"temperature": 0.6}))
         rec = "v2|1|1|2|3|4|#5|6,7"
-        self.assertIn(" tool_name_constraint=" + rec, StrataEngine.sampling_keys({"temperature": 0.6, "_tool_name_constraint": rec}))
+        self.assertIn(" tool_name_constraint=" + rec, SpeedyEngine.sampling_keys({"temperature": 0.6, "_tool_name_constraint": rec}))
 
 
 if __name__ == "__main__":

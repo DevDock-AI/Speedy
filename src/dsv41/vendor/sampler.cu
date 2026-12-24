@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/kernels/cuda/sampler.cu - P2.S2: the sampler chain, in llama.cpp's order.
 //
 //     penalties -> top_k -> top_p -> min_p -> temperature -> pick
@@ -15,15 +15,15 @@
 // Both kernels put ONE BLOCK per token over the vocabulary: `sampler_greedy_kernel` is the plain argmax,
 // `sampler_kernel` runs the sampled chain as `top_k` block-argmax rounds followed by the top_p / temperature /
 // draw chain (its header says why the selection must be parallel and why the tie rule keeps the semantics).
-#include "../ds4_launch.h"   // strata_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
-#include "strata/dsv41/sampler.hpp"
-#if defined(STRATA_METAL)
+#include "../ds4_launch.h"   // speedy_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
+#include "speedy/dsv41/sampler.hpp"
+#if defined(SPEEDY_METAL)
 #include <ds4_metal_host.h>
 #endif
 
 #include <cuda_runtime.h>
-#if defined(STRATA_METAL)
-#include <strata/gpu/runtime.hpp>
+#if defined(SPEEDY_METAL)
+#include <speedy/gpu/runtime.hpp>
 #endif
 
 #include <algorithm>
@@ -32,7 +32,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::dsv41k {
+namespace speedy::dsv41k {
 namespace {
 
 // Philox 4x32-10, the counter-based generator the phase asks for.  Counter-based matters because it makes the
@@ -521,7 +521,7 @@ __global__ void __launch_bounds__(1024) sampler_kernel(const float* __restrict__
 }  // namespace
 
 
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
 // ---- Metal: the sampled chain on the host (unified memory: the logits are read where the GPU wrote them).  The same function of
 // (row, params, t) as sampler_kernel above, in the same order and the same double arithmetic: penalties -> top_k (descending by
 // penalised logit, ties to the lower index) -> top_p -> min_p -> temperature -> one Philox draw; MODE 1 / 2 are the speculative
@@ -551,12 +551,12 @@ template <int MODE>
 void host_sample(const float* dlogits, int n_tokens, int n_vocab, const int* dhistory, int history_len, const SamplerParams& p,
                  int* dout, SpecList* dql, const int* ddraft) {
     cudaDeviceSynchronize();   // (the GPU's logits are complete, in the shared memory)
-    const float* logits = (const float*) strata::gpu::host_view((void*) dlogits);
-    const int* history = dhistory ? (const int*) strata::gpu::host_view((void*) dhistory) : nullptr;
-    int* out = (int*) strata::gpu::host_view(dout);
-    SpecList* ql = dql ? (SpecList*) strata::gpu::host_view(dql) : nullptr;
-    const int* draft = ddraft ? (const int*) strata::gpu::host_view((void*) ddraft) : nullptr;
-    const float* bias = p.logit_bias ? (const float*) strata::gpu::host_view((void*) p.logit_bias) : nullptr;
+    const float* logits = (const float*) speedy::gpu::host_view((void*) dlogits);
+    const int* history = dhistory ? (const int*) speedy::gpu::host_view((void*) dhistory) : nullptr;
+    int* out = (int*) speedy::gpu::host_view(dout);
+    SpecList* ql = dql ? (SpecList*) speedy::gpu::host_view(dql) : nullptr;
+    const int* draft = ddraft ? (const int*) speedy::gpu::host_view((void*) ddraft) : nullptr;
+    const float* bias = p.logit_bias ? (const float*) speedy::gpu::host_view((void*) p.logit_bias) : nullptr;
     if (logits == nullptr || out == nullptr) {
         std::fprintf(stderr, "sample (host): no host view of the logits / output\n");
         std::exit(1);
@@ -699,23 +699,23 @@ void sample_tokens(const float* logits, int n_tokens, int n_vocab, const int* hi
     if (p.greedy || p.temperature <= 0.0f) {
         // One block per token, 1,024 threads over the vocabulary.  See `sampler_greedy_kernel`.
         const int gthreads = 1024;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         // sampler_greedy_kernel on the Metal dispatch; the launch below is the fallback
-        if (::strata::dsv41::metal_host::sample_greedy(logits, n_tokens, n_vocab, history, history_len,
+        if (::speedy::dsv41::metal_host::sample_greedy(logits, n_tokens, n_vocab, history, history_len,
                                                        p.penalty_last_n, p.penalty_repeat, p.penalty_freq,
                                                        p.penalty_present, p.logit_bias, out))
             return;
 #endif
-        strata_ds4_launch(sampler_greedy_kernel, (unsigned) n_tokens, gthreads, shmem, (cudaStream_t) stream, 
+        speedy_ds4_launch(sampler_greedy_kernel, (unsigned) n_tokens, gthreads, shmem, (cudaStream_t) stream, 
             logits, n_vocab, history, history_len, p, p.penalty_last_n, p.penalty_last_n, out);
     } else {
         // The same block-per-token shape: the selection's k argmax rounds reduce inside the block.  See
         // `sampler_kernel`'s header for what the old one-thread-per-token launch cost.
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         host_sample<0>(logits, n_tokens, n_vocab, history, history_len, p, out, nullptr, nullptr);
         return;
 #endif
-        strata_ds4_launch(sampler_kernel<0>, (unsigned) n_tokens, 1024, shmem, (cudaStream_t) stream, 
+        speedy_ds4_launch(sampler_kernel<0>, (unsigned) n_tokens, 1024, shmem, (cudaStream_t) stream, 
             logits, n_vocab, n_tokens, history, history_len, p, out, nullptr, nullptr);
     }
     const cudaError_t e = cudaGetLastError();
@@ -749,11 +749,11 @@ void sample_draft(const float* logits, int n_tokens, int n_vocab, const SamplerP
                   void* stream) {
     if (n_tokens <= 0) return;
     spec_check("sample_draft", n_tokens, n_vocab, p);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     host_sample<1>(logits, n_tokens, n_vocab, nullptr, 0, p, out, q, nullptr);
     return;
 #endif
-    strata_ds4_launch(sampler_kernel<1>, (unsigned) n_tokens, 1024, 0, (cudaStream_t) stream, logits, n_vocab, n_tokens, nullptr, 0,
+    speedy_ds4_launch(sampler_kernel<1>, (unsigned) n_tokens, 1024, 0, (cudaStream_t) stream, logits, n_vocab, n_tokens, nullptr, 0,
                                                                                 p, out, q, nullptr);
     spec_launched("sample_draft", stream);
 }
@@ -762,13 +762,13 @@ void sample_verify(const float* logits, int n_tokens, int n_vocab, const Sampler
                    const int* draft, int* out, void* stream) {
     if (n_tokens <= 0) return;
     spec_check("sample_verify", n_tokens, n_vocab, p);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     host_sample<2>(logits, n_tokens, n_vocab, nullptr, 0, p, out, const_cast<SpecList*>(q), draft);
     return;
 #endif
-    strata_ds4_launch(sampler_kernel<2>, (unsigned) n_tokens, 1024, 0, (cudaStream_t) stream, logits, n_vocab, n_tokens, nullptr, 0,
+    speedy_ds4_launch(sampler_kernel<2>, (unsigned) n_tokens, 1024, 0, (cudaStream_t) stream, logits, n_vocab, n_tokens, nullptr, 0,
                                                                                 p, out, const_cast<SpecList*>(q), draft);
     spec_launched("sample_verify", stream);
 }
 
-}  // namespace strata::dsv41k
+}  // namespace speedy::dsv41k

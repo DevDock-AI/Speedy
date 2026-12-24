@@ -1,5 +1,5 @@
 # glm-dsa wave 6 (gaps): B3.7 slow-path expert size classes; the B7.4a / B7.5 / B7.6 / B12.7 / B5.3 tools are Python
-# (tools/strata/*, tools/glm_dsa_mtp_probe.py) and are discovered by the Python CI job; their unittest suites are also
+# (tools/speedy/*, tools/glm_dsa_mtp_probe.py) and are discovered by the Python CI job; their unittest suites are also
 # registered here as CPU ctests when a python3 with numpy is found.
 #
 # B3.7: Maya-owned glm_model.cu calls glm_pool_merge_classes on every GPU backend, so the source joins maya_engine.
@@ -48,13 +48,13 @@ if((MAYA_ENABLE_CUDA OR MAYA_ENABLE_HIP) AND TARGET maya_engine)
   endif()
 endif()
 
-# The Python suites of this wave as CPU ctests (the strata-tools.yml job runs them too)
+# The Python suites of this wave as CPU ctests (the speedy-tools.yml job runs them too)
 if(NOT MAYA_PYTHON3)
   find_program(MAYA_PYTHON3 python3)
 endif()
 if(MAYA_PYTHON3)
-  foreach(_py IN ITEMS tools/strata/test_parity_compare.py tools/strata/test_seam_bisect.py tools/strata/test_parity_run.py tools/strata/test_soak_run.py
-                       tools/strata/test_type_coverage.py
+  foreach(_py IN ITEMS tools/speedy/test_parity_compare.py tools/speedy/test_seam_bisect.py tools/speedy/test_parity_run.py tools/speedy/test_soak_run.py
+                       tools/speedy/test_type_coverage.py
                        tools/test_glm_dsa_slice_oracle.py)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_py}")
       get_filename_component(_name "${_py}" NAME_WE)

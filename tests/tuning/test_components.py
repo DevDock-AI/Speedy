@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from strata_control import components as C  # noqa: E402
+from speedy_control import components as C  # noqa: E402
 
 
 def manifest(**over) -> dict:
@@ -72,7 +72,7 @@ def tar_bytes(entries: list[tuple[str, bytes]], *, links: list[tuple[str, str]] 
 
 class StoreCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="strata-components-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="speedy-components-"))
         self.store = C.ComponentStore(self.tmp / "store")
 
     def tearDown(self):
@@ -196,8 +196,8 @@ class TestSafeExtraction(StoreCase):
         self.assertEqual(present, [], f"a refusal must leave nothing behind, found {present}")
 
     def test_a_normal_archive_extracts(self):
-        out = self.extract(tar_bytes([("bin/strata", b"#!/bin/sh\n"), ("README", b"hi")]))
-        self.assertEqual((out / "bin/strata").read_bytes(), b"#!/bin/sh\n")
+        out = self.extract(tar_bytes([("bin/speedy", b"#!/bin/sh\n"), ("README", b"hi")]))
+        self.assertEqual((out / "bin/speedy").read_bytes(), b"#!/bin/sh\n")
         self.assertEqual((out / "README").read_bytes(), b"hi")
 
     def test_a_parent_segment_is_refused(self):
@@ -259,14 +259,14 @@ class TestSafeExtraction(StoreCase):
 
 class TestInstall(StoreCase):
     def test_a_verified_component_installs_into_the_cache(self):
-        component, payloads = self.payload(tar_bytes([("bin/strata", b"engine")]))
+        component, payloads = self.payload(tar_bytes([("bin/speedy", b"engine")]))
         path = self.store.install(component, payloads=payloads, target="macos-arm64")
         self.assertTrue((path / ".complete").exists())
-        self.assertEqual((path / "bin/strata").read_bytes(), b"engine")
+        self.assertEqual((path / "bin/speedy").read_bytes(), b"engine")
         self.assertEqual(path.name, component.cache_key)
 
     def test_a_digest_mismatch_installs_nothing(self):
-        data = tar_bytes([("bin/strata", b"engine")])
+        data = tar_bytes([("bin/speedy", b"engine")])
         component, _ = self.payload(data)
         wrong = b"different bytes entirely"
         with self.assertRaises(C.ComponentError) as ctx:

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def cli(env, *args):
-    out = subprocess.run([sys.executable, str(ROOT / "strata.py"), *args, "--output", "json"], capture_output=True, text=True,
+    out = subprocess.run([sys.executable, str(ROOT / "speedy.py"), *args, "--output", "json"], capture_output=True, text=True,
                          env=env, cwd=str(ROOT), timeout=120)
     return json.loads(out.stdout[out.stdout.index("{"):]), out
 
@@ -40,13 +40,13 @@ class PersistenceTest(unittest.TestCase):
                     "args": ["--native", str(t / "model.gguf"), "--expert-cache", "auto", "--spec", "4", "--max-context", "65536",
                              "--kv", "int8", "--kv-resident", "32768"]}
         self.cfg_path.write_text(json.dumps(self.cfg))
-        self.env = dict(os.environ, STRATA_PRESET_DIR=str(t / "presets"), PYTHONPATH=str(ROOT), STRATA_NO_PRESET="")
-        self.env.pop("STRATA_NO_PRESET")
-        # the tune's result, saved as a preset by the library, the way `strata tune auto` does
+        self.env = dict(os.environ, SPEEDY_PRESET_DIR=str(t / "presets"), PYTHONPATH=str(ROOT), SPEEDY_NO_PRESET="")
+        self.env.pop("SPEEDY_NO_PRESET")
+        # the tune's result, saved as a preset by the library, the way `speedy tune auto` does
         sys.path.insert(0, str(ROOT))
-        os.environ["STRATA_PRESET_DIR"] = str(t / "presets")
-        self.addCleanup(lambda: os.environ.pop("STRATA_PRESET_DIR", None))
-        from strata_control import presets
+        os.environ["SPEEDY_PRESET_DIR"] = str(t / "presets")
+        self.addCleanup(lambda: os.environ.pop("SPEEDY_PRESET_DIR", None))
+        from speedy_control import presets
         self.presets = presets
         ident = presets.current_identity(self.cfg, exe=self.cfg["exe"])
         result = {"outcome": "improved", "seconds": 900, "settings": {"args": {"--kv-resident": 65536}, "env": {}, "per_request": {}},
@@ -69,7 +69,7 @@ class PersistenceTest(unittest.TestCase):
         self.assertEqual(json.loads(self.cfg_path.read_text())["args"], self.cfg["args"])    # the saved run config itself never changes
 
     def test_a_tune_worker_measures_the_configuration_as_given(self):
-        env = dict(self.env, STRATA_NO_PRESET="1")
+        env = dict(self.env, SPEEDY_NO_PRESET="1")
         args = fresh_process(env, self.CODE % str(self.cfg_path))
         self.assertEqual(args[args.index("--kv-resident") + 1], "32768")
 
@@ -110,7 +110,7 @@ class PersistenceTest(unittest.TestCase):
 
 class OutcomeCodesTest(unittest.TestCase):
     def test_codes_and_values(self):
-        from strata_control import autotune
+        from speedy_control import autotune
         mk = autotune.TuneResult
         r = mk(outcome="improved", gain_pct=7.2, seconds=1200, waited_s=120, pairs=5, faster_pairs=4)
         r.base, r.chosen = {"decode_tok_s": 50.0}, {"decode_tok_s": 53.6}

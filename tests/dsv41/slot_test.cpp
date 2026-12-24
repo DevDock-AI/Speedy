@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace sm = strata::ds4::slotmeta;
+namespace sm = speedy::ds4::slotmeta;
 namespace fs = std::filesystem;
 
 static int fails = 0;
@@ -36,7 +36,7 @@ static void patch(const std::string& p, size_t off, uint8_t b) {
 }
 
 static void meta_tests(const fs::path& dir) {
-    const std::string id = "strata-ds4-session-2 engine=test", path = (dir / "slot-1.meta").string();
+    const std::string id = "speedy-ds4-session-2 engine=test", path = (dir / "slot-1.meta").string();
     const std::vector<int32_t> toks = seq(100, 50);
     const std::vector<int64_t> cks = {40, 33, 7};
     CHECK(sm::write(path, id, toks, 123456789ull, cks));

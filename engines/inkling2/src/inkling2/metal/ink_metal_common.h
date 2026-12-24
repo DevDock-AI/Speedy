@@ -22,8 +22,8 @@
 
 #include "hy4_json.h"
 #include "mtl_rt.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/artifact/strata_layout.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
+#include "speedy/artifact/speedy_layout.hpp"
 #ifdef INK_METAL_WITH_MODEL_FILE
 #include "../ink_gguf_transcode.h"
 #endif
@@ -329,7 +329,7 @@ struct InkMetalModel {
     uint64_t sec1_off = 0, sec1_bytes = 0;
     uint64_t sec4_off = 0, sec4_bytes = 0;
     uint8_t format_minor = 0;
-    bool page16k = false;                  // the 16 KiB-aligned .strata layout (SQ-20 v2 and later): the only pack DFlash 2 is validated on (strata_layout.hpp)
+    bool page16k = false;                  // the 16 KiB-aligned .strata layout (SQ-20 v2 and later): the only pack DFlash 2 is validated on (speedy_layout.hpp)
     static constexpr size_t kMaxSec4Chunks = 4;
     mtl::Buffer sec1_buf;                  // zero-copy wrap over Section 1 (trunk + DSpark)
     uint64_t sec1_map_off = 0;
@@ -373,27 +373,27 @@ struct InkMetalModel {
         }
         fsize = (size_t)st.st_size;
 
-        // Use StrataFileReader for Section 0 ZSTD manifest decompression (works for both v1.0 and v1.1 headers;
-        // note stock v1.0 StrataFileReader rejects 34 B Section 3 entries, so read header/sec0/sec3 manually with zstd!)
+        // Use SpeedyFileReader for Section 0 ZSTD manifest decompression (works for both v1.0 and v1.1 headers;
+        // note stock v1.0 SpeedyFileReader rejects 34 B Section 3 entries, so read header/sec0/sec3 manually with zstd!)
         uint8_t frame[4096];
         if (::pread(fd, frame, 4096, 0) != 4096) {
             err = "short read on 4 KiB header frame";
             return false;
         }
-        // magic, 6 sections, and which header layout (4 KiB or 16 KiB aligned) this file has: strata_layout.hpp
-        strata::artifact::StrataHeader shdr;
-        if (!strata::artifact::strata_parse_header_frame(frame, 4096, (uint64_t)fsize, shdr, err)) {
+        // magic, 6 sections, and which header layout (4 KiB or 16 KiB aligned) this file has: speedy_layout.hpp
+        speedy::artifact::SpeedyHeader shdr;
+        if (!speedy::artifact::speedy_parse_header_frame(frame, 4096, (uint64_t)fsize, shdr, err)) {
             return false;
         }
         format_minor = (uint8_t)(shdr.flags & 0xFFu);
-        page16k = (shdr.layout == strata::artifact::StrataLayout::Page16K);
-        const strata::artifact::StrataSectionEntry* secs = shdr.sections;
+        page16k = (shdr.layout == speedy::artifact::SpeedyLayout::Page16K);
+        const speedy::artifact::SpeedySectionEntry* secs = shdr.sections;
         sec1_off = secs[1].file_offset;
         sec1_bytes = secs[1].byte_length;
         sec4_off = secs[4].file_offset;
         sec4_bytes = secs[4].byte_length;
 
-        // Decompress Section 0 manifest via StrataFileReader helper or ZSTD
+        // Decompress Section 0 manifest via SpeedyFileReader helper or ZSTD
         std::string manifest_json;
         if (!read_section0_json(fd, secs[0].file_offset, secs[0].byte_length, manifest_json, err)) {
             return false;
@@ -402,7 +402,7 @@ struct InkMetalModel {
             return false;
         }
 
-        // Read Section 3 (v1.1: 32 B StrataExpertEntry + 2 B uint16 vram_load_order when flags & 1)
+        // Read Section 3 (v1.1: 32 B SpeedyExpertEntry + 2 B uint16 vram_load_order when flags & 1)
         const size_t n_total = (size_t)man.c.n_phys * (size_t)man.c.n_experts;
         experts.assign(n_total, InkExpertDev{0, 0, 0, 0, 0});
         std::vector<uint64_t> exp_body_bytes(n_total, 0);
@@ -416,12 +416,12 @@ struct InkMetalModel {
             const bool has_order = (secs[3].flags & 1u) != 0;
             // the 16 KiB layout pads Section 3: the entry count is then the manifest's (layers x experts), not length / 34
             size_t n_ent = 0;
-            if (!strata::artifact::strata_section3_entry_count(shdr, s3.size(), has_order,
-                                                               shdr.layout == strata::artifact::StrataLayout::Page16K ? n_total : 0, n_ent, err)) {
+            if (!speedy::artifact::speedy_section3_entry_count(shdr, s3.size(), has_order,
+                                                               shdr.layout == speedy::artifact::SpeedyLayout::Page16K ? n_total : 0, n_ent, err)) {
                 return false;
             }
             const size_t dir_bytes = n_ent * 32;
-            const auto* ents = reinterpret_cast<const strata::artifact::StrataExpertEntry*>(s3.data());
+            const auto* ents = reinterpret_cast<const speedy::artifact::SpeedyExpertEntry*>(s3.data());
             for (size_t i = 0; i < std::min(n_ent, n_total); ++i) {
                 const size_t layer = i / (size_t)man.c.n_experts;
                 const size_t gid = layer * (size_t)man.c.n_experts + ents[i].expert_id;
@@ -652,7 +652,7 @@ struct InkMetalModel {
         const size_t n_total = (size_t)man.c.n_phys * (size_t)man.c.n_experts;
         const bool force_sk = (std::getenv("INK_METAL_FORCE_SK_TRANSCODE") && std::getenv("INK_METAL_FORCE_SK_TRANSCODE")[0] == '1');
         const auto& raw_dir = mf.expert_directory();
-        std::vector<strata::artifact::StrataExpertEntry> adj_dir;
+        std::vector<speedy::artifact::SpeedyExpertEntry> adj_dir;
         ink2::transcode::plan_transcoded_expert_directory(mf, adj_dir);
         std::vector<uint8_t> keep_native(n_total, 0);
         size_t n_native_gguf = 0;

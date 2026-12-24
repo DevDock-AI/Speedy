@@ -1,6 +1,6 @@
 node_modules/
-.strata/
-.strata-ui-preview/
+.speedy/
+.speedy-ui-preview/
 .localhost-*/
 .shots/
 tmp/

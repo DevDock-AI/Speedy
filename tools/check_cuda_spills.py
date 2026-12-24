@@ -12,12 +12,12 @@ the stack frame (STACK: with CUDA 13 spills and local arrays both live there), t
 Every kernel must have STACK 0 and LOCAL 0 on every sm_ in the library, unless ALLOWED below carries an entry for it
 with the measured allowance: the kernels that keep a per-thread array on purpose, one line each saying what the array
 is.  A byte over the allowance fails; a kernel that is not listed fails with any of either.  Kernels vendored from
-llama.cpp (ggml-cuda's mmq.cuh and quantize.cu, fetched at configure time and instantiated in strata_mmq, strata_kq
-and strata_mmq_w4a4) are skipped: they are the only kernels at global scope with no namespace at all, so a kernel
-whose demangled name carries no `::` is one of theirs, and they are llama.cpp's to gate - every kernel Strata wrote
-sits in `strata::` or in an anonymous namespace.  The report line counts what was skipped.
+llama.cpp (ggml-cuda's mmq.cuh and quantize.cu, fetched at configure time and instantiated in speedy_mmq, speedy_kq
+and speedy_mmq_w4a4) are skipped: they are the only kernels at global scope with no namespace at all, so a kernel
+whose demangled name carries no `::` is one of theirs, and they are llama.cpp's to gate - every kernel Speedy wrote
+sits in `speedy::` or in an anonymous namespace.  The report line counts what was skipped.
 
-  check_cuda_spills.py libstrata_kernels.a [libstrata_core.a ...]   (needs cuobjdump, and cu++filt or c++filt)
+  check_cuda_spills.py libspeedy_kernels.a [libspeedy_core.a ...]   (needs cuobjdump, and cu++filt or c++filt)
   check_cuda_spills.py --list LIB ...   the full table (library, object, sm, REG, STACK, LOCAL, SHARED, kernel,
                                         gated) as CSV, every kernel on every sm_ - the vendored ones too, gated 0 -
                                         nothing judged: this is how the numbers in ALLOWED were produced
@@ -38,8 +38,8 @@ import sys
 # CUDA 13.0 keep theirs (another toolkit may spill where this one does not).  New: the DFlash2 kernels gemm8_kernel and
 # rope_table_kernel (a kernel parameter struct indexed in a loop), native_gu_swiglu_kernel on sm_86.
 # 0.6.2: re-measured for sm_86 with CUDA 13.4 (cuobjdump --dump-resource-usage, spill bytes from -Xptxas -v). Raised:
-# dequant_gu_kernel and the fused prefill native_kernel (the opt-in STRATA_PF_FUSED_NT=256 instances of types 17 / 22).
-# New: native_mmvq_il_pf_kernel (STRATA_MMVQ_IL_PF variants, never listed before), hcp::persist_kernel<6, true>,
+# dequant_gu_kernel and the fused prefill native_kernel (the opt-in SPEEDY_PF_FUSED_NT=256 instances of types 17 / 22).
+# New: native_mmvq_il_pf_kernel (SPEEDY_MMVQ_IL_PF variants, never listed before), hcp::persist_kernel<6, true>,
 # gemm_iq_f16_grouped_kernel and gdn_conv_w_kernel. Each line says whether it is a spill (a finding to fix later) or a frame.
 # Kernels with a stack frame at 011c9e60 (v0.2.2), measured with CUDA 13.1 (V13.1.80) for sm_86 and sm_120 (Release): the ones
 # that keep a per-thread array in local memory, and the ones ptxas spills.  Key: the demangled kernel name without its
@@ -52,145 +52,145 @@ ALLOWED = {
     # float values[V] (V = NE / 32 = 8): the lane's logits for the top-k selection (no spill)
     "q36k::k_route_group": {"sm_86": (32, 0)},
     # spill 4 B stores / 4 B loads at 64 registers under __launch_bounds__(256); its w[4] / o[4] stay in registers
-    "strata::kernels::native_down_amd_kernel": {"sm_120": (8, 0)},
+    "speedy::kernels::native_down_amd_kernel": {"sm_120": (8, 0)},
     # spill 12 / 12 at 80 registers under __launch_bounds__(256)
-    "strata::kernels::native_gu_amd_kernel": {"sm_120": (16, 0)},
+    "speedy::kernels::native_gu_amd_kernel": {"sm_120": (16, 0)},
     # spill 12 / 24 (sm_86), 16 / 32 (sm_120) at 64 registers under __launch_bounds__(256), no local array
-    "strata::kernels::native_gu_fused_kernel": {"sm_120": (8, 0), "sm_86": (8, 0)},
+    "speedy::kernels::native_gu_fused_kernel": {"sm_120": (8, 0), "sm_86": (8, 0)},
     # spill 8 / 4 at 48 registers (sm_86), 8 / 8 at 80 (sm_120) under __launch_bounds__(256), no local array
-    "strata::kernels::native_gu_lds_kernel": {"sm_120": (8, 0), "sm_86": (8, 0)},
+    "speedy::kernels::native_gu_lds_kernel": {"sm_120": (8, 0), "sm_86": (8, 0)},
     # int32_t my[10]: the lane's selected expert ids (no spill)
-    "strata::kernels::route_resident_k": {"sm_86": (40, 0)},
+    "speedy::kernels::route_resident_k": {"sm_86": (40, 0)},
     # float a[HPT][32] (HPT = 3): the thread's score tile (no spill; sm_120 keeps it in 142 registers)
-    "strata::kernels::{anonymous}::attn_chunk_kernel": {"sm_86": (384, 0)},
+    "speedy::kernels::{anonymous}::attn_chunk_kernel": {"sm_86": (384, 0)},
     # spill 4 / 4 at 64 registers under __launch_bounds__(THREADS = 256); its cc[NC] / kk[NC][8] / pp[NC][16] / acc[G]
     # stay in registers
-    "strata::kernels::{anonymous}::attn_chunk_kernel_pre75": {"sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::attn_chunk_kernel_pre75": {"sm_86": (8, 0)},
     # float qr[G][8] (G = 12): the thread's query rows (no spill; sm_120 keeps them in registers)
-    "strata::kernels::{anonymous}::attn_chunk_slots_kernel": {"sm_86": (384, 0)},
+    "speedy::kernels::{anonymous}::attn_chunk_slots_kernel": {"sm_86": (384, 0)},
     # spill 4 / 4 at 80 registers under __launch_bounds__(SCORE_WARPS * 32 = 256); its qr[NQ][IDX_HEADS] /
     # qv[IDX_HEADS][8] stay in registers
-    "strata::kernels::{anonymous}::block_scores_rows_kernel": {"sm_120": (8, 0)},
+    "speedy::kernels::{anonymous}::block_scores_rows_kernel": {"sm_120": (8, 0)},
     # spill 4 / 4 at 80 registers under __launch_bounds__(256); its acc[8][TN] / qr[8] / kr[TN] stay in registers
-    "strata::kernels::{anonymous}::block_scores_simt_kernel": {"sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::block_scores_simt_kernel": {"sm_86": (8, 0)},
     # spill 92 / 288 (sm_86), 172 / 260 (sm_120) at the 64-register cap of __launch_bounds__(TK_T = 1024); its
     # uint32_t key[PER] stays in registers
-    "strata::kernels::{anonymous}::block_topk_reg_kernel": {"sm_120": (88, 0), "sm_86": (96, 0)},
+    "speedy::kernels::{anonymous}::block_topk_reg_kernel": {"sm_120": (88, 0), "sm_86": (96, 0)},
     # the Runs parameter (src[4], dst[4], len[4], n) copied to the stack to index it with the run loop variable
     # (no spill)
-    "strata::kernels::{anonymous}::copy_kernel": {"sm_120": (88, 0), "sm_86": (88, 0)},
+    "speedy::kernels::{anonymous}::copy_kernel": {"sm_120": (88, 0), "sm_86": (88, 0)},
     # 16-byte stack frame on sm_86 and sm_120, no spill; per-thread array not located in the source
     # 0.6.2, CUDA 13.4: sm_86 frame 32 bytes, still no spill (ptxas -v: 0 / 0 at 44 registers)
-    "strata::kernels::{anonymous}::dequant_gu_kernel": {"sm_120": (16, 0), "sm_86": (32, 0)},
+    "speedy::kernels::{anonymous}::dequant_gu_kernel": {"sm_120": (16, 0), "sm_86": (32, 0)},
     # 32-byte stack frame on sm_86 at 241 registers, no spill (ptxas -v: 0 / 0); the <256, false, false> instance
-    "strata::kernels::{anonymous}::gemm_iq_f16_grouped_kernel": {"sm_86": (32, 0)},
+    "speedy::kernels::{anonymous}::gemm_iq_f16_grouped_kernel": {"sm_86": (32, 0)},
     # spill 12 / 12 at 64 registers on sm_86, the <6, true> instance only (six-token launches); no local array
-    "strata::kernels::{anonymous}::hcp::persist_kernel": {"sm_86": (16, 0)},
+    "speedy::kernels::{anonymous}::hcp::persist_kernel": {"sm_86": (16, 0)},
     # the TYPE 11 (Q3_K) instantiations: uint32_t aux[4], the block's unpacked scales (16 B); on sm_86 also the
     # TYPE 14 (Q6_K) vectorised instantiation's T buf[32] flush buffer (64 B); no spill
     # f-027-int, CUDA 13.0: sm_120 allowance raised from STACK 16 to 128 (measured)
-    "strata::kernels::{anonymous}::dequant_kernel": {"sm_120": (128, 0), "sm_86": (64, 0)},
+    "speedy::kernels::{anonymous}::dequant_kernel": {"sm_120": (128, 0), "sm_86": (64, 0)},
     # float s[R][NC]: the entry group's partial sums, plus spill 428 / 600 (sm_86), 200 / 328 (sm_120) at the
-    # 64-register cap of __launch_bounds__(256, STRATA_EXPDEC_MINB = 4)
-    "strata::kernels::{anonymous}::expdec_down_kernel": {"sm_120": (136, 0), "sm_86": (272, 0)},
+    # 64-register cap of __launch_bounds__(256, SPEEDY_EXPDEC_MINB = 4)
+    "speedy::kernels::{anonymous}::expdec_down_kernel": {"sm_120": (136, 0), "sm_86": (272, 0)},
     # float s[R][NC] / s8[R][NC]: the entry group's partial sums, plus spill 60 / 92 (sm_86), 52 / 88 (sm_120) at the
     # 64-register cap of __launch_bounds__(256, MINB)
     # f-027-int, CUDA 13.0: sm_120 allowance raised from STACK 40 to 112 (measured)
-    "strata::kernels::{anonymous}::expdec_gu_kernel": {"sm_120": (112, 0), "sm_86": (56, 0)},
+    "speedy::kernels::{anonymous}::expdec_gu_kernel": {"sm_120": (112, 0), "sm_86": (56, 0)},
     # the DBG instantiation only: the printf argument buffer, two ints (no spill)
-    "strata::kernels::{anonymous}::gdn_step_commit_kernel": {"sm_120": (8, 0), "sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::gdn_step_commit_kernel": {"sm_120": (8, 0), "sm_86": (8, 0)},
     # spill 4 / 4 at 64 registers under __launch_bounds__(S * RG = 512), no local array (sm_120: no frame any more)
-    "strata::kernels::{anonymous}::gdn_step_norm_multi_kernel": {"sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::gdn_step_norm_multi_kernel": {"sm_86": (8, 0)},
     # on f-027-int (CUDA 13.0): a stack frame, measured; no spill or local array located in the source yet
-    "strata::kernels::{anonymous}::gemm8_kernel": {"sm_120": (136, 0), "sm_86": (104, 0)},
+    "speedy::kernels::{anonymous}::gemm8_kernel": {"sm_120": (136, 0), "sm_86": (104, 0)},
     # float gw[HC] / ss[HC] (no spill)
-    "strata::kernels::{anonymous}::gr_down_kernel": {"sm_120": (16, 0)},
+    "speedy::kernels::{anonymous}::gr_down_kernel": {"sm_120": (16, 0)},
     # spill 8 / 24 at 80 registers under __launch_bounds__(THREADS = 256); its acc[MAX_T] / s[MAX_T] / wv[TQ] stay in
     # registers
-    "strata::kernels::{anonymous}::gr_down_multi_kernel": {"sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::gr_down_multi_kernel": {"sm_86": (8, 0)},
     # spill 4 / 8 at 128 registers under __launch_bounds__(THREADS = 256), no local array
-    "strata::kernels::{anonymous}::gr_down_q8_fast_kernel": {"sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::gr_down_q8_fast_kernel": {"sm_86": (8, 0)},
     # spill 12 / 24 at 128 registers under __launch_bounds__(THREADS = 256), no local array (sm_120: 206 registers,
     # no spill)
-    "strata::kernels::{anonymous}::gr_down_q8_kernel": {"sm_86": (16, 0)},
+    "speedy::kernels::{anonymous}::gr_down_q8_kernel": {"sm_86": (16, 0)},
     # spill 16 / 16 at 80 (sm_86) / 64 (sm_120) registers under __launch_bounds__(THREADS = 256); its acc[MAX_T] /
     # s[MAX_T] stay in registers
-    "strata::kernels::{anonymous}::gr_down_staged_kernel": {"sm_120": (8, 0), "sm_86": (16, 0)},
+    "speedy::kernels::{anonymous}::gr_down_staged_kernel": {"sm_120": (8, 0), "sm_86": (16, 0)},
     # spill 12 / 8 at 48 registers under __launch_bounds__(THREADS = 256), no local array
-    "strata::kernels::{anonymous}::gr_down_v3_kernel": {"sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::gr_down_v3_kernel": {"sm_86": (8, 0)},
     # spill 16 / 48 at the 64-register cap of __launch_bounds__(THREADS = 256, 4); its mine[RPW] / rv[RPW] / wn[RPW] /
     # bo[RPW] (RPW = 8) stay in registers
-    "strata::kernels::{anonymous}::gr_up75_kernel": {"sm_120": (16, 0)},
+    "speedy::kernels::{anonymous}::gr_up75_kernel": {"sm_120": (16, 0)},
     # spill 8 / 16 at 48 registers under __launch_bounds__(THREADS = 256), no local array
-    "strata::kernels::{anonymous}::gr_up_q8_fast_kernel": {"sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::gr_up_q8_fast_kernel": {"sm_86": (8, 0)},
     # spill 4 / 4 at 40 registers under __launch_bounds__(THREADS = 256), no local array
-    "strata::kernels::{anonymous}::gr_up_v3_kernel": {"sm_120": (8, 0)},
+    "speedy::kernels::{anonymous}::gr_up_v3_kernel": {"sm_120": (8, 0)},
     # spill 4 / 4 at 48 registers under __launch_bounds__(256), no local array
-    "strata::kernels::{anonymous}::native_down_kernel": {"sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::native_down_kernel": {"sm_86": (8, 0)},
     # int off[GRP_NC] / float s[GRP_NC] (GRP_NC = 4): per-entry token offsets and partial sums, plus spill 16 / 16
     # (sm_86), 12 / 12 (sm_120)
-    "strata::kernels::{anonymous}::native_down_multi_kernel": {"sm_120": (48, 0), "sm_86": (64, 0)},
+    "speedy::kernels::{anonymous}::native_down_multi_kernel": {"sm_120": (48, 0), "sm_86": (64, 0)},
     # spill 4 / 4 at 80 (sm_86) / 48 (sm_120) registers under __launch_bounds__(256), no local array
-    "strata::kernels::{anonymous}::native_gu_kernel": {"sm_120": (8, 0), "sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::native_gu_kernel": {"sm_120": (8, 0), "sm_86": (8, 0)},
     # const int off[1..4] / float s[1..4] per entry group; since v0.2.2 the 8-lane trellis rows (TG 144 / 145, STAGE_GRID)
     # keep row_dot_160_sub8's float p[4][NC] too: 144 B at 77-80 registers with no spill, or 128 B with spill 28 / 32 at
     # 48 (sm_86); the other instantiations spill 56 / 64 (sm_86), 52 / 64 (sm_120)
-    "strata::kernels::{anonymous}::native_gu_multi_kernel": {"sm_120": (112, 0), "sm_86": (144, 0)},
+    "speedy::kernels::{anonymous}::native_gu_multi_kernel": {"sm_120": (112, 0), "sm_86": (144, 0)},
     # const int off[1..3] / float a[1..3] / b[1..3] per entry group and gv[GRP_NC] / uv[GRP_NC], plus spill 88 / 140 at
     # the 64-register cap of __launch_bounds__(512)
     # f-027-int, CUDA 13.0: sm_120 allowance raised from STACK 64 to 72 (measured)
-    "strata::kernels::{anonymous}::native_gu_swiglu_kernel": {"sm_120": (72, 0), "sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::native_gu_swiglu_kernel": {"sm_120": (72, 0), "sm_86": (8, 0)},
     # float o[NC] plus spill 60 / 60 at 56 registers under __launch_bounds__(4 * WARP)
-    "strata::kernels::{anonymous}::native_mmvq_il_kernel": {"sm_120": (24, 0)},
+    "speedy::kernels::{anonymous}::native_mmvq_il_kernel": {"sm_120": (24, 0)},
     # REAL SPILLS, all 279 sm_86 instances (IQ4_XS / Q4_K / Q5_K / Q6_K): up to 2772 / 2800 bytes at the 128 / 96-register
-    # caps of __launch_bounds__(4 * WARP, MINB = 4 / 5), frames up to 1336 bytes. Opt-in only: used when STRATA_MMVQ_IL_PF
+    # caps of __launch_bounds__(4 * WARP, MINB = 4 / 5), frames up to 1336 bytes. Opt-in only: used when SPEEDY_MMVQ_IL_PF
     # is set (its table is sm_80 only); the default decode path is native_mmvq_il_kernel above
-    "strata::kernels::{anonymous}::native_mmvq_il_pf_kernel": {"sm_86": (1336, 0)},
+    "speedy::kernels::{anonymous}::native_mmvq_il_pf_kernel": {"sm_86": (1336, 0)},
     # 16-byte stack frame on sm_86 and sm_120, no spill; per-thread array not located in the source
-    "strata::kernels::{anonymous}::pair_kernel": {"sm_120": (16, 0), "sm_86": (16, 0)},
+    "speedy::kernels::{anonymous}::pair_kernel": {"sm_120": (16, 0), "sm_86": (16, 0)},
     # spill 24 / 24 at 168 registers under __launch_bounds__(THREADS = 128, 3); its qa[3][2][4] / x[2][2][2][4] stay in
     # registers
     # f-027-int, CUDA 13.0: sm_120 allowance raised from STACK 24 to 40 (measured)
-    # sm_86 STACK 48: the -DSTRATA_SHAPE=qwen4_35b build only (the Flash-Next build measures 0 there)
-    "strata::kernels::{anonymous}::prompt_attn_i8v3_kernel": {"sm_120": (40, 0), "sm_86": (48, 0)},
+    # sm_86 STACK 48: the -DSPEEDY_SHAPE=qwen4_35b build only (the Flash-Next build measures 0 there)
+    "speedy::kernels::{anonymous}::prompt_attn_i8v3_kernel": {"sm_120": (40, 0), "sm_86": (48, 0)},
     # spill 4 / 12 at 72 registers under __launch_bounds__(THREADS = 128), no local array
-    "strata::kernels::{anonymous}::prompt_attn_kernel": {"sm_86": (8, 0)},
+    "speedy::kernels::{anonymous}::prompt_attn_kernel": {"sm_86": (8, 0)},
     # on f-027-int (CUDA 13.0): a stack frame, measured; no spill or local array located in the source yet
-    "strata::kernels::{anonymous}::rope_table_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
+    "speedy::kernels::{anonymous}::rope_table_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
     # float values[16]: the lane's 16 logits for the top-k selection (no spill)
-    "strata::kernels::{anonymous}::route": {"sm_86": (64, 0)},
+    "speedy::kernels::{anonymous}::route": {"sm_86": (64, 0)},
     # float values[16]: the lane's 16 logits for the top-k selection (no spill)
-    "strata::kernels::{anonymous}::route_multi": {"sm_86": (64, 0)},
+    "speedy::kernels::{anonymous}::route_multi": {"sm_86": (64, 0)},
     # float p[16] / s[16]: s[] is cleared at the selected index (no spill)
-    "strata::kernels::{anonymous}::route_prior_k": {"sm_86": (64, 0)},
+    "speedy::kernels::{anonymous}::route_prior_k": {"sm_86": (64, 0)},
     # float values[V] (V = 8): the lane's logits for the top-k selection (no spill)
-    "strata::kernels::{anonymous}::route_topk": {"sm_86": (32, 0)},
+    "speedy::kernels::{anonymous}::route_topk": {"sm_86": (32, 0)},
     # const uint8_t* wr[RPW] / float s[RPW][GRP_NC]: per-row pointers and partial sums (no spill)
-    "strata::kernels::{anonymous}::s26_gu_l_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
+    "speedy::kernels::{anonymous}::s26_gu_l_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
     # spill 12 / 12 at 64 registers under __launch_bounds__(256); its wr[RPW] / s[RPW][GRP_NC] stay in registers
-    "strata::kernels::{anonymous}::s27_down_kernel": {"sm_86": (16, 0)},
+    "speedy::kernels::{anonymous}::s27_down_kernel": {"sm_86": (16, 0)},
     # const uint8_t* wr[RPW] / float s[RPW][GRP_NC]: per-row pointers and partial sums; sm_120 also spills 20 / 20 at
     # 80 registers
-    "strata::kernels::{anonymous}::s27_gu_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
+    "speedy::kernels::{anonymous}::s27_gu_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
     # spill 36 / 52 (sm_86), 32 / 32 (sm_120) at the 128-register cap of __launch_bounds__(THREADS = 512, 1); its q[8]
     # / raw[5] / bq[4] / a[4] / d[4] stay in registers
-    # 0.6.2, CUDA 13.4: sm_86 raised to 48 for the opt-in STRATA_PF_FUSED_NT=256 instances <17 / 22, true, 2, 256>
+    # 0.6.2, CUDA 13.4: sm_86 raised to 48 for the opt-in SPEEDY_PF_FUSED_NT=256 instances <17 / 22, true, 2, 256>
     # (spill 48 / 52 and 52 / 56 at 128 registers); the default 512-thread instances stay at 32
     # 0.7.1: sm_86 raised to 80 for the 512-thread instances of types 12 / 13 / 14 (Strata 0.2.28 fused int8 port, on by
     # default for sm_86+ Qwen4 configs): STACK 56-80 at the 128-register cap
-    "strata::prefill::fused::{anonymous}::native_kernel": {"sm_120": (32, 0), "sm_86": (80, 0)},
-    # spill 24 / 36 at 56 registers on sm_86, no local array; the opt-in single-pass conv (STRATA_GDN_CONVL2=2, added after 0.2.7)
-    "strata::prefill::{anonymous}::gdn_conv_w_kernel": {"sm_86": (24, 0)},
+    "speedy::prefill::fused::{anonymous}::native_kernel": {"sm_120": (32, 0), "sm_86": (80, 0)},
+    # spill 24 / 36 at 56 registers on sm_86, no local array; the opt-in single-pass conv (SPEEDY_GDN_CONVL2=2, added after 0.2.7)
+    "speedy::prefill::{anonymous}::gdn_conv_w_kernel": {"sm_86": (24, 0)},
     # float x[GRW_PER] (GRW_PER = 10): the thread's rows for the norm (no spill)
-    "strata::prefill::{anonymous}::gr_write_cvec_norm_rs_kernel": {"sm_86": (40, 0)},
+    "speedy::prefill::{anonymous}::gr_write_cvec_norm_rs_kernel": {"sm_86": (40, 0)},
     # float v[GRW_PER] (GRW_PER = 10): the thread's rows for the norm (no spill)
-    "strata::prefill::{anonymous}::gr_write_norm_rs_kernel": {"sm_86": (40, 0)},
-    # 32-byte stack frame at 27 registers on sm_86, no spill: the fused QSA norm + rotary (STRATA_QSA_FUSE_NR, Strata 0.2.28)
-    "strata::prefill::{anonymous}::rms_rope_rows_kernel": {"sm_86": (32, 0)},
+    "speedy::prefill::{anonymous}::gr_write_norm_rs_kernel": {"sm_86": (40, 0)},
+    # 32-byte stack frame at 27 registers on sm_86, no spill: the fused QSA norm + rotary (SPEEDY_QSA_FUSE_NR, Strata 0.2.28)
+    "speedy::prefill::{anonymous}::rms_rope_rows_kernel": {"sm_86": (32, 0)},
     # 32-byte stack frame on sm_86 and sm_120, no spill; per-thread array not located in the source
-    "strata::prefill::{anonymous}::rope_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
+    "speedy::prefill::{anonymous}::rope_kernel": {"sm_120": (32, 0), "sm_86": (32, 0)},
     # float v[REG] (REG = 16): the lane's logits for the top-k selection (no spill)
-    "strata::prefill::{anonymous}::route_kernel": {"sm_86": (64, 0)},
+    "speedy::prefill::{anonymous}::route_kernel": {"sm_86": (64, 0)},
     # 32-byte stack frame on sm_86 and sm_120, no spill; per-thread array not located in the source
     "{anonymous}::k_attn_prep": {"sm_120": (32, 0), "sm_86": (32, 0)},
 }
@@ -342,7 +342,7 @@ def main():
         print("check_cuda_spills: cuobjdump not found (put the CUDA toolkit's bin/ on PATH, or pass --cuobjdump)")
         return 77
     if demangler is None:
-        # without a demangler every Strata kernel would read as a no-namespace (vendored) one and be skipped: the
+        # without a demangler every Speedy kernel would read as a no-namespace (vendored) one and be skipped: the
         # check cannot run, and a pass with nothing counted is not a pass
         print("check_cuda_spills: no demangler found (cu++filt beside %s, or cu++filt / c++filt on PATH)" % cuobjdump)
         return 77

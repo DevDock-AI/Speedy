@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/speedy-logo.webp" alt="Speedy LLM inference" width="520">
+<img src="docs/assets/speedy-logo-xmas.webp" alt="Speedy LLM inference" width="520">
 
 ### Speed you can feel. Answers you can trust. Agents that don't get stuck.
 
@@ -17,13 +17,14 @@ Run strong open models at home, on gaming cards or a Mac, and plug them into the
 
 </div>
 
-## New in 0.7.4
+## New in this release
 
-- 🔄 **Updates that really update.** `./speedy-update` now also replaces the Qwen4 engine; before, it kept the old one.
-- ⚡ **Qwen4 writes 2-3% faster** on our RTX 3080 cards (UD-Q4_K_XL).
-- 🔍 **[What is lossy](docs/QWEN4.md#what-is-lossy-besides-the-quant)**: one honest list, and how to turn the settings off.
+- ⚡ **A new engine core for Qwen4** (Linux, RTX 30, 40 and 50): **694 tok/s** writing code on one RTX 5090, about 300 on two RTX 3080 cards (227 before).
+- 👥 **Many chats at once:** 16 coding chats write **1,804 tok/s** together on one RTX 5090.
+- 🧠 **Two new models:** Muse Glimmer 1.5 and Mistral 5 Nano (both experimental, Linux).
+- 🚀 **Qwen3.8-Flash-Next is 22% faster, DeepSeek-V4.1-Flash 20-28%** on two RTX 3080 cards.
 
-<sub>New in 0.7.3: Apple Silicon Macs, GLM-5.3-Flash (experimental), more accurate Qwen4 on small cards.</sub>
+<sub>Updating is `./speedy-update`. Windows and Mac keep the engine of 0.7.4 for now. [Everything that changed](CHANGELOG.md)</sub>
 
 ## Speed
 
@@ -31,17 +32,22 @@ Tokens per second, measured by us. *Writing* is how fast the answer appears, *re
 
 | Model | Hardware | Writing | Reading |
 |:---|:---|---:|---:|
-| **Qwen4-35B-A3B** | RTX 3080 20 GB + 10 GB | **~227** | ~7,000 |
+| **Qwen4-35B-A3B** | one RTX 5090 (rented) | **694** | 25,950 |
+| **Qwen4-35B-A3B** | one RTX 4090 (rented) | **340** | ~12,700 |
+| **Qwen4-35B-A3B** | RTX 3080 20 GB + 10 GB | **~300** | ~7,000 |
 | **Qwen4-35B-A3B** | one RTX 3080 20 GB | **~150** | |
 | **Qwen4-35B-A3B** | Mac, M2 Pro, 32 GB | **47** | 325 |
 | **Qwen3.8-Flash-Next** (125B) | RTX 3080 20 GB + 10 GB | **187-218** | ~3,000 |
 | **Inkling 2 Mini** | RTX 3080 20 GB + 10 GB | **132-221** | |
+| **Muse Glimmer 1.5** (30B, experimental) | RTX 3080 20 GB + 10 GB | **185-250** | ~2,130 |
+| **DeepSeek-V4.1-Flash** (experimental) | RTX 3080 20 GB + 10 GB | **~35** | |
+| **Mistral 5 Nano** (95B, experimental) | RTX 3080 20 GB + 10 GB, ~45 GB of RAM | **~213** | ~3,970 |
 | **GLM-5.3-Flash** (experimental) | RTX 3080 20 GB + 10 GB, ~82 GB of RAM | **~30** | ~1,000 |
 
-<sub>Speed depends on the text, the file size and the length of the chat. Qwen4 on two cards: 40 real coding-agent requests with OrcaRouter's file
-(`--quant orca`), reading at 32K-128K tokens. One card: UD-Q4_K_XL, short prompt. Mac: UD-Q3_K_XL, 1,200-token coding answer, 190K-token prompt.
-Qwen3.8: AP-Q4_K_XL, chat and code, 110K-token prompt. Inkling: SQ-10 with drafter. GLM: UD-Q2_K_XL, 7K-token prompt.
-All tables and methods: <a href="docs/QWEN4.md">Qwen4</a>, <a href="docs/MAC.md">Mac</a>, <a href="docs/BENCHMARKS.md">Qwen3.8</a>, <a href="docs/INKLING.md">Inkling</a>, <a href="docs/GLM53.md">GLM</a>.</sub>
+<sub>Speed depends on the text, the file size and the length of the chat. Qwen4: UD-Q4_K_XL. Two RTX 3080 cards: 40 recorded coding-agent requests, reading an 11K prompt.
+RTX 5090 and 4090: writing code with a short prompt, reading at 32K tokens, two runs. One RTX 3080: the earlier engine, short prompt. Mac: UD-Q3_K_XL, 1,200-token coding answer, 190K-token prompt.
+Qwen3.8: AP-Q4_K_XL, chat and code, 110K-token prompt. Inkling: SQ-10 with drafter. GLM: UD-Q2_K_XL, 7K-token prompt. Mistral: UD-Q4_K_XL, 106K-token prompt.
+All tables and methods: <a href="docs/QWEN4.md">Qwen4</a>, <a href="docs/MAC.md">Mac</a>, <a href="docs/BENCHMARKS.md">Qwen3.8</a>, <a href="docs/INKLING.md">Inkling</a>, <a href="docs/GLM53.md">GLM</a>, <a href="docs/MISTRAL5.md">Mistral</a>.</sub>
 
 **Long chats stay fast.** Qwen4-35B-A3B, same PC, same UD-Q4_K_XL file:
 
@@ -126,6 +132,8 @@ Every default can be turned off ([list](docs/SPEEDY_DEFAULTS.md)). Scores are si
 | **Qwen3.8-Flash-Next** | bigger (125B), needs up to ~128 GB of RAM | `./setup.sh` ([build first](docs/BUILD-LINUX.md), [sizes](docs/MODELS.md)) |
 | **DeepSeek-V4.1-Flash** | very large: a 239-274 GB download | `./setup.sh --family deepseek41` ([guide](docs/DEEPSEEK41.md)) |
 | **Inkling 2 Mini** | many requests at once | manual ([guide](docs/INKLING.md)) |
+| **Mistral 5 Nano** | 95B with pictures on 64 GB of RAM; Linux, [own licence](docs/MISTRAL5.md) | `./setup.sh --family mistral5`, experimental ([guide](docs/MISTRAL5.md)) |
+| **Muse Glimmer 1.5** | 30B with pictures, up to eight long chats (32 short ones) at once or one chat of up to 1M tokens; Linux, two cards (measured on 20 GB + 10 GB; 16 + 8 or 12 + 12 GB is the least) | `./setup.sh --family muse`, experimental ([guide](docs/MUSE.md)) |
 | **GLM-5.3-Flash** | trying something new; Linux, ~128 GB of RAM | `tools/setup_glm53.py`, experimental ([guide](docs/GLM53.md)) |
 
 ## Make it faster on your hardware
@@ -135,7 +143,7 @@ tune it further for you. Paste this:
 
 ```text
 Read AGENTS.md and docs/TUNING.md in this repository. Detect my GPUs and RAM, run the setup (with --generate if no
-measured preset fits), then tune context, expert cache, layer split and the MTP drafter with tools/strata_bench.py and
+measured preset fits), then tune context, expert cache, layer split and the MTP drafter with tools/speedy_bench.py and
 tools/needle_bench.py until decode tok/s is best without losing recall. Work on a copy of the config, change one thing
 at a time, and keep a log of every run.
 ```
@@ -145,7 +153,7 @@ at a time, and keep a log of every run.
 | I want to... | Read |
 |:---|:---|
 | install or build it | [Linux](docs/BUILD-LINUX.md) · [Windows and source](docs/SOURCE_INSTALL.md) · [Mac](docs/MAC.md) |
-| run a model | [Qwen4](docs/QWEN4.md) · [GLM-5.3](docs/GLM53.md) · [Inkling](docs/INKLING.md) · [DeepSeek](docs/DEEPSEEK41.md) · [all models](docs/MODELS.md) |
+| run a model | [Qwen4](docs/QWEN4.md) · [GLM-5.3](docs/GLM53.md) · [Mistral 5](docs/MISTRAL5.md) · [Muse](docs/MUSE.md) · [Inkling](docs/INKLING.md) · [DeepSeek](docs/DEEPSEEK41.md) · [all models](docs/MODELS.md) |
 | connect an agent | [Coding agents](docs/CODING_AGENTS.md) · [API and clients](docs/DETAILS.md) |
 | tune it | [Every setting](docs/CONFIGS.md) · [Defaults](docs/SPEEDY_DEFAULTS.md) · [Tuning](docs/TUNING.md) · [Two or more cards](docs/MULTI_GPU.md) · [LoRA](docs/LORA.md) |
 | see the proof | [Benchmarks](docs/BENCHMARKS.md) · [What we tried](docs/TUNING-HISTORY.md) |
@@ -162,7 +170,7 @@ AMD support comes from Strata's HIP backend; we only check that it builds ([docs
 
 ## License
 
-Speedy Personal & Non-Commercial License v1.0 ([LICENSE](LICENSE)) for original Speedy contributions: free to run, study, modify and use for personal, non-commercial purposes (AI-assisted changes included); commercial use or public redistribution of modified versions needs written permission. That covers our Inkling changes too. Speedy is built on [Strata](https://github.com/Niko1221/Strata) (MIT, [licenses/Strata-MIT.txt](licenses/Strata-MIT.txt)); code taken from Strata and other third-party components keeps its own license and notices ([NOTICE](NOTICE), [licenses/](licenses/)). Model weights are not included and keep their own licenses.
+Speedy Personal & Non-Commercial License v1.0 ([LICENSE](LICENSE)) for original Speedy contributions: free to run, study, modify and use for personal, non-commercial purposes (AI-assisted changes included); commercial use or public redistribution of modified versions needs written permission. That covers our Inkling changes too. Speedy is built on [Strata](https://github.com/Niko1221/Strata) (MIT, [licenses/Strata-MIT.txt](licenses/Strata-MIT.txt)); code taken from Speedy and other third-party components keeps its own license and notices ([NOTICE](NOTICE), [licenses/](licenses/)). Model weights are not included and keep their own licenses.
 
 ---
 
@@ -172,7 +180,7 @@ Speedy Personal & Non-Commercial License v1.0 ([LICENSE](LICENSE)) for original 
 merbanan (#4039), havok2-htwo (#3559), cobra91, chimpera, moses-sun, wannagoxuf, ruibeikaa, Klaus Friedel, Gopi, Jackwwg83 (#4567),
 Zac Chen / xyzzing (#3919), sergqwer (#2968, #2964), gopinath87607 (#3307, #3309, #3310), G0-0000 (#4226).
 Ideas: StrataFast, architectds (IMMA attention), Cloudflare Code Mode.
-Inkling engine: Strata's strata-inkling, Project Maya (two-card hand-off design; the GLM-5.3 engine, MIT), tjm8874 (DFlash 2 kernels), Inco AI / z-lab (DFlash 2 drafter).
+Inkling engine: Speedy's speedy-inkling, Project Maya (two-card hand-off design; the GLM-5.3 engine, MIT), tjm8874 (DFlash 2 kernels), Inco AI / z-lab (DFlash 2 drafter).
 Optional: <a href="https://github.com/Zagitta/gpu-unlock">gpu-unlock</a> (Zagitta). Kernels derived from <a href="https://github.com/ggml-org/llama.cpp">llama.cpp / ggml</a>.
 Models: <a href="https://huggingface.co/Qwen">Qwen</a>, <a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling 2 Mini</a>, <a href="https://huggingface.co/unsloth">Unsloth</a> UD quants,
 <a href="https://huggingface.co/ISTA-DASLab">ISTA-DASLab</a> GSQ-RCO quants. Benchmarks: <a href="https://github.com/allenai/IFBench">IFBench</a>, LiveCodeBench.

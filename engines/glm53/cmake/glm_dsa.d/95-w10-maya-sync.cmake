@@ -1,4 +1,4 @@
-# glm-dsa wave 10: the Maya v1.1.3 merge (docs/strata/engine/MAYA-SYNC.md).  glm_maya_sync.cpp holds the arch gates
+# glm-dsa wave 10: the Maya v1.1.3 merge (docs/speedy/engine/MAYA-SYNC.md).  glm_maya_sync.cpp holds the arch gates
 # of Maya's new features (EXL3, DFlash2, --parallel's batched rows) and the expert profile's glm-dsa hint; its tests
 # check them and the profile at the glm-dsa layout (79 x 256).  Sorted after 90-ci-tests.cmake, so it also labels the
 # device-only tests v1.1.3 brought (they fail, not skip, without a GPU).
@@ -21,14 +21,14 @@ if(TARGET maya_engine)
   set_tests_properties(glm_maya_sync_test PROPERTIES TIMEOUT 60)
 endif()
 
-# W10 (Python, CPU): tools/strata/maya_sync.py, tools/strata/glm_dsa_profile.py and maya.py's profile / draft hooks;
+# W10 (Python, CPU): tools/speedy/maya_sync.py, tools/speedy/glm_dsa_profile.py and maya.py's profile / draft hooks;
 # the engine's reader reads the tool's profile through glm_maya_sync_test.
 if(NOT MAYA_PYTHON3)
   find_program(MAYA_PYTHON3 python3)
 endif()
 if(MAYA_PYTHON3)
   add_test(NAME maya_py_test_glm_dsa_profile
-           COMMAND ${MAYA_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/strata/test_glm_dsa_profile.py
+           COMMAND ${MAYA_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/speedy/test_glm_dsa_profile.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(maya_py_test_glm_dsa_profile PROPERTIES TIMEOUT 120)
   if(TARGET glm_maya_sync_test)

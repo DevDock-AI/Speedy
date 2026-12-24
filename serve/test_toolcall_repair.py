@@ -1,4 +1,4 @@
-"""Tool call repair (opt-in, STRATA_TOOLCALL_REPAIR): an answer whose `<tool_call>` block does not read as a call of a
+"""Tool call repair (opt-in, SPEEDY_TOOLCALL_REPAIR): an answer whose `<tool_call>` block does not read as a call of a
 declared tool is written again from that `<tool_call>`, with `<function=` forced.
 
 Live (an agent on Speedy 0.4.4, Qwen3.8-Flash-Next, 12 tools declared): the `<function=NAME>` line of the final reply came
@@ -65,7 +65,7 @@ class Repair(unittest.TestCase):
         self.logdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.logdir.cleanup)
         self.failog = os.path.join(self.logdir.name, "logs", "toolcall-failures.jsonl")
-        env = mock.patch.dict(os.environ, {"STRATA_TOOLCALL_FAIL_LOG": self.failog})
+        env = mock.patch.dict(os.environ, {"SPEEDY_TOOLCALL_FAIL_LOG": self.failog})
         env.start()
         self.addCleanup(env.stop)
         self.tok = CallTokenizer()
@@ -117,7 +117,7 @@ class Repair(unittest.TestCase):
                          [("list", {"path": "/Users/bubu/.t3/projects/3d-horse-bench"})])
         self.assertNotIn("<4>", m.get("content") or "")
         self.assertNotIn("<tool_call>", m.get("content") or "")
-        self.assertIn("[strata] tool call repaired: list", self.log)
+        self.assertIn("[speedy] tool call repaired: list", self.log)
 
     def test_streaming_never_sends_the_broken_text(self):
         self.start(THINK + "Let me look.\n\n" + BROKEN, FIXED)
@@ -128,7 +128,7 @@ class Repair(unittest.TestCase):
         self.assertTrue(r["content"].startswith("Let me look."))
         self.assertEqual([(c["name"], json.loads(c["arguments"])) for c in r["calls"]],
                          [("list", {"path": "/Users/bubu/.t3/projects/3d-horse-bench"})])
-        self.assertIn("[strata] tool call repaired: list", self.log)
+        self.assertIn("[speedy] tool call repaired: list", self.log)
 
     def test_a_retry_that_fails_again_returns_the_first_reply_as_before(self):
         for stream in (False, True):
@@ -209,7 +209,7 @@ class Repair(unittest.TestCase):
         self.start(THINK + "Let me look.\n\n" + BROKEN, FIXED)
         blocker = os.path.join(self.logdir.name, "file")
         open(blocker, "w").close()
-        with mock.patch.dict(os.environ, {"STRATA_TOOLCALL_FAIL_LOG": os.path.join(blocker, "x.jsonl")}):
+        with mock.patch.dict(os.environ, {"SPEEDY_TOOLCALL_FAIL_LOG": os.path.join(blocker, "x.jsonl")}):
             c = self.post(False)
         self.assertEqual(c["finish_reason"], "tool_calls")
         self.assertIn("failure log not written", self.log)

@@ -9,7 +9,7 @@
 #include <cstring>
 #include <vector>
 
-using namespace strata::metal_engine;
+using namespace speedy::metal_engine;
 
 static int failures = 0;
 static void check(bool ok, const char* what) {

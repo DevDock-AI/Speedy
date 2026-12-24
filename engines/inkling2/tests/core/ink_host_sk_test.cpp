@@ -1,4 +1,4 @@
-// strata-inkling host S_K kernels (ink_host_avx2.cpp): the whole-row SIMD kernels give the same sums as the per-group kernel (bit for bit,
+// speedy-inkling host S_K kernels (ink_host_avx2.cpp): the whole-row SIMD kernels give the same sums as the per-group kernel (bit for bit,
 // same order of float adds) and agree with a plain scalar reference. Random payloads, scales and activations; the formats 2 .. 6; T = 1, 3, 16 tokens.
 // No GPU. On a CPU without AVX2 (or a build without the AVX2 unit) the kernels are unavailable and the test passes by skipping.
 #include "ink_host_avx2.h"
@@ -9,7 +9,7 @@
 #include <cstring>
 #include <vector>
 
-using namespace strata::ink;
+using namespace speedy::ink;
 
 namespace {
 int failed = 0;

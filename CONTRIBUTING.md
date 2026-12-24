@@ -44,8 +44,8 @@ Docs-only and tooling PRs skip steps 2-3. Say so in the template.
 
 ```bash
 # Linux
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 \
-      -DSTRATA_MMQ_KQUANTS=ON -DSTRATA_MMQ_TQ_OVERLAY=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_Q6K_EXPERTS=ON -DSTRATA_BUILD_TESTS=ON
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 \
+      -DSPEEDY_MMQ_KQUANTS=ON -DSPEEDY_MMQ_TQ_OVERLAY=ON -DSPEEDY_NATIVE_EXPERTS=ON -DSPEEDY_Q6K_EXPERTS=ON -DSPEEDY_BUILD_TESTS=ON
 cmake --build build -j
 ctest --test-dir build -j 1 --output-on-failure      # serial: GPU parity tests each need most of a 10 GB card
 ```

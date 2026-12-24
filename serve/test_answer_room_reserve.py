@@ -1,5 +1,5 @@
 """CPU-only tests for the answer-room reserve (llamAmpere v0.7.2 idea, Speedy 0.5.0; default on,
-STRATA_ANSWER_ROOM=0 or "answer_room": false turns it off): python -m unittest serve.test_answer_room_reserve."""
+SPEEDY_ANSWER_ROOM=0 or "answer_room": false turns it off): python -m unittest serve.test_answer_room_reserve."""
 import unittest
 
 from serve.server import (ANSWER_RESERVE_MIN, NUDGE_TEXT, REASONING_WRAP_UP, answer_reserve,
@@ -20,9 +20,9 @@ class ReserveFormula(unittest.TestCase):
 
     def test_env_switch(self):
         self.assertFalse(answer_room_env_off({}))
-        self.assertFalse(answer_room_env_off({"STRATA_ANSWER_ROOM": "1"}))
+        self.assertFalse(answer_room_env_off({"SPEEDY_ANSWER_ROOM": "1"}))
         for v in ("0", "false", "OFF", "no"):
-            self.assertTrue(answer_room_env_off({"STRATA_ANSWER_ROOM": v}))
+            self.assertTrue(answer_room_env_off({"SPEEDY_ANSWER_ROOM": v}))
 
 
 class AnswerRoomSmallCap(ThinkingBudget):

@@ -10,7 +10,7 @@ precision.  The engine's lead time for these reads is a whole step (the SSD is i
 import argparse
 import collections
 import sys
-sys.path.insert(0, r'C:\Users\AI-Server\Desktop\Strata\GitHub\wt-dsv41-win\tools\dsv41\win')
+sys.path.insert(0, r'C:\Users\AI-Server\Desktop\Speedy\GitHub\wt-dsv41-win\tools\dsv41\win')
 import cachesim as cs
 
 

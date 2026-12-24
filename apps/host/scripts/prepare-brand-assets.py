@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare local web assets from the supplied Strata logo masters.
+"""Prepare local web assets from the supplied Speedy logo masters.
 
 Requires fontTools only while preparing the outlined wordmark. The checked-in
 exports have no font or Python dependency at app runtime. Source files stay
@@ -19,7 +19,7 @@ from fontTools.ttLib import TTFont
 
 
 APP = Path(__file__).resolve().parent.parent
-MASTERS = APP.parent / "Strata-Logo-DesignFiles"
+MASTERS = APP.parent / "Speedy-Logo-DesignFiles"
 PUBLIC = APP / "public"
 BRAND = PUBLIC / "brand"
 FONT = PUBLIC / "fonts" / "GTWalsheimPro-Bold.woff2"
@@ -75,7 +75,7 @@ def outlined_wordmark(font: TTFont) -> str:
     tracking_units = 1.54 / scale
     cursor = 0.0
     paths = []
-    letters = "strata"
+    letters = "speedy"
     names = [cmap[ord(letter)] for letter in letters]
     for index, name in enumerate(names):
         pen = SVGPathPen(glyphs)
@@ -122,8 +122,8 @@ def pair_kerning(font: TTFont, left: str, right: str) -> int:
 
 
 def prepare_lockup(entries: list[dict[str, str]], theme: str, font: TTFont) -> None:
-    master = f"logo/strata-lockup-{theme}.svg"
-    output = BRAND / f"strata-lockup-{theme}.svg"
+    master = f"logo/speedy-lockup-{theme}.svg"
+    output = BRAND / f"speedy-lockup-{theme}.svg"
     output.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="182" height="48" '
         'viewBox="0 0 182 48" role="img">\n'
@@ -172,7 +172,7 @@ def main() -> None:
     BRAND.mkdir(parents=True, exist_ok=True)
     entries: list[dict[str, str]] = []
     for theme in ("light", "dark"):
-        copy(entries, f"logo/strata-mark-{theme}.svg", BRAND / f"strata-mark-{theme}.svg")
+        copy(entries, f"logo/speedy-mark-{theme}.svg", BRAND / f"speedy-mark-{theme}.svg")
     font = TTFont(FONT)
     for theme in ("light", "dark"):
         prepare_lockup(entries, theme, font)

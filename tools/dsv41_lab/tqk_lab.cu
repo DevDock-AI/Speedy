@@ -7,7 +7,7 @@
 #include "tqk_gemv_c.cuh"
 #include "tqk_repack.hpp"
 #include "../trellis/tqenc.hpp"
-#include "strata/kernels/cpu/tq_cpu.hpp"
+#include "speedy/kernels/cpu/tq_cpu.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -208,12 +208,12 @@ int main(int argc, char** argv) {
                     for (int i = 0; i < 32; ++i) { const int qv = (int) std::lround(x[(size_t) c * in + b * 32 + i] * id); blk[2 + i] = (uint8_t) (int8_t) qv; xq[(size_t) c * in + b * 32 + i] = qv * dr; }
                 }
                 std::vector<float> ycpu_s((size_t) nb * rows), ycpu_a((size_t) nb * rows);
-                const bool have_avx2 = strata::kernels::cpu::tq_isa_ok(strata::kernels::cpu::TqIsa::avx2);
+                const bool have_avx2 = speedy::kernels::cpu::tq_isa_ok(speedy::kernels::cpu::TqIsa::avx2);
                 { const void* act[8]; float* os[8]; float* oa[8];
                   for (int c = 0; c < nb; ++c) { act[c] = &q8[(size_t) c * (in / 32) * 34]; os[c] = &ycpu_s[(size_t) c * rows]; oa[c] = &ycpu_a[(size_t) c * rows]; }
                   const size_t row_bytes = (size_t) nblk * bsz;
-                  strata::kernels::cpu::tq_rows(strata::kernels::cpu::TqIsa::scalar, type, mw.data(), row_bytes, in, act, nb, os, 0, rows);
-                  if (have_avx2) strata::kernels::cpu::tq_rows(strata::kernels::cpu::TqIsa::avx2, type, mw.data(), row_bytes, in, act, nb, oa, 0, rows); }
+                  speedy::kernels::cpu::tq_rows(speedy::kernels::cpu::TqIsa::scalar, type, mw.data(), row_bytes, in, act, nb, os, 0, rows);
+                  if (have_avx2) speedy::kernels::cpu::tq_rows(speedy::kernels::cpu::TqIsa::avx2, type, mw.data(), row_bytes, in, act, nb, oa, 0, rows); }
                 std::vector<float> yq = gpu_run(xq);
                 std::vector<double> refq((size_t) nb * rows);
                 for (int c = 0; c < nb; ++c) for (int r = 0; r < rows; ++r) { double s = 0, sa = 0; for (int i = 0; i < in; ++i) { const double t = (double) dec[(size_t) r * in + i] * xq[(size_t) c * in + i]; s += t; sa += std::fabs(t); } refq[(size_t) c * rows + r] = s; refabs[(size_t) c * rows + r] = sa; }
@@ -288,7 +288,7 @@ int main(int argc, char** argv) {
 }
 
 // tq_cpu.cpp needs these probes from expert_layout.cpp: answer from the CPU itself
-namespace strata::kernels::cpu {
+namespace speedy::kernels::cpu {
 bool cpu_avx2_ok() { return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma") && __builtin_cpu_supports("f16c"); }
 bool cpu_avx512_ok() { return false; }
 }

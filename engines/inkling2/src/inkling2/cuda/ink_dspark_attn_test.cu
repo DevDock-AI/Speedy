@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <vector>
 
-using namespace strata::ink;
+using namespace speedy::ink;
 
 static __device__ __forceinline__ uint32_t mix32(uint64_t x) {
     x += 0x9E3779B97F4A7C15ull;

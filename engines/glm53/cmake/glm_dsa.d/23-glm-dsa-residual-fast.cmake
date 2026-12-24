@@ -1,7 +1,7 @@
 # B2.3 plain residual seams (src/core/glm_residual.cu) and B2.4 glm-dsa fast binder + arena (src/core/glm_dsa_fast.cu,
 # host half src/core/glm_dsa_fast_plan.cpp).
 #
-# Maya-owned src/core/glm_fast_path.cu calls into these (one-line hooks, STRATA-EDITS.txt), and on a HIP build every
+# Maya-owned src/core/glm_fast_path.cu calls into these (one-line hooks, SPEEDY-EDITS.txt), and on a HIP build every
 # src/*.cu compiles as HIP (cmake/hip_backend.cmake), so they join maya_engine on any GPU backend: they use only
 # portable runtime calls (no cuda_fp16, no warp intrinsics) and do nothing on glm5-next.
 if(TARGET maya_engine)

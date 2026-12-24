@@ -1,5 +1,5 @@
-"""serve/test_effort_floor.py - reasoning effort floor (STRATA_REASONING_EFFORT_FLOOR / "reasoning_effort_floor",
-STRATA_REASONING_EFFORT_FLOOR_CTX_TOKENS / "reasoning_effort_floor_ctx_tokens"): tool requests (and, opt-in, long
+"""serve/test_effort_floor.py - reasoning effort floor (SPEEDY_REASONING_EFFORT_FLOOR / "reasoning_effort_floor",
+SPEEDY_REASONING_EFFORT_FLOOR_CTX_TOKENS / "reasoning_effort_floor_ctx_tokens"): tool requests (and, opt-in, long
 prompts) whose thinking level is below the floor get the floor.
 
     python -m unittest serve.test_effort_floor -v
@@ -39,12 +39,12 @@ class Resolve(unittest.TestCase):
         self.assertEqual(resolve_effort_floor({"reasoning_effort_floor": "medium"}, {}), ("medium", 0, "config"))
         self.assertEqual(resolve_effort_floor({"reasoning_effort_floor": "off"}, {}), (None, 0, "off"))
         self.assertEqual(resolve_effort_floor({"reasoning_effort_floor": "medium"},
-                                              {"STRATA_REASONING_EFFORT_FLOOR": "high"}), ("high", 0, "env"))
+                                              {"SPEEDY_REASONING_EFFORT_FLOOR": "high"}), ("high", 0, "env"))
         # the config's env block counts for the server process too, the process environment first
-        cfg = {"reasoning_effort_floor": "medium", "env": {"STRATA_REASONING_EFFORT_FLOOR": "none",
-                                                            "STRATA_REASONING_EFFORT_FLOOR_CTX_TOKENS": "5000"}}
+        cfg = {"reasoning_effort_floor": "medium", "env": {"SPEEDY_REASONING_EFFORT_FLOOR": "none",
+                                                            "SPEEDY_REASONING_EFFORT_FLOOR_CTX_TOKENS": "5000"}}
         self.assertEqual(resolve_effort_floor(cfg, {}), (None, 5000, "off"))
-        self.assertEqual(resolve_effort_floor(cfg, {"STRATA_REASONING_EFFORT_FLOOR": "low"}), ("low", 5000, "env"))
+        self.assertEqual(resolve_effort_floor(cfg, {"SPEEDY_REASONING_EFFORT_FLOOR": "low"}), ("low", 5000, "env"))
         self.assertEqual(resolve_effort_floor({"reasoning_effort_floor_ctx_tokens": 32768}, {}), ("low", 32768, "default"))
         for bad in ({"reasoning_effort_floor": "max"}, {"reasoning_effort_floor": "huge"},
                     {"reasoning_effort_floor_ctx_tokens": "lots"}):

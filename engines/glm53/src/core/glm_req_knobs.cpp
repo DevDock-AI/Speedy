@@ -1,6 +1,6 @@
 // src/core/glm_req_knobs.cpp - glm-dsa (speed plan, code change 2): a request's decode knobs, applied between
 // requests (include/maya/core/glm_req_knobs.hpp), and the speculative head's own CPU-lane split.  generate.cpp's GEN
-// line calls apply() after set_pcie_share / set_cpu_lane_threads / set_read_chunks (one-line hooks, STRATA-EDITS.txt).
+// line calls apply() after set_pcie_share / set_cpu_lane_threads / set_read_chunks (one-line hooks, SPEEDY-EDITS.txt).
 #include "maya/core/glm_req_knobs.hpp"
 
 #include "glm_fast_state.hpp"

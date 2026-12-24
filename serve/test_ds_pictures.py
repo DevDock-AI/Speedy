@@ -211,7 +211,7 @@ class Serve(unittest.TestCase):
         self.assertEqual((n, w, h), (1, 672, 672))
         self.assertEqual(self.engine.seen_ids[start], self.img)
         self.assertEqual(len(raw), 24 + 672 * 672 * 3)
-        left = [p for p in Path(self.svc.vision.dir).glob("strata-ds-pics-*.dsi")]
+        left = [p for p in Path(self.svc.vision.dir).glob("speedy-ds-pics-*.dsi")]
         self.assertEqual(left, [], "the picture file is removed after the run")
 
     def test_text_requests_are_the_same_with_pictures_on(self):

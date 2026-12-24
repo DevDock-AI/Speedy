@@ -5,10 +5,10 @@
     python3 docker/fetch-engines.py --source /path/to/release-folder --flavors cuda13 --out ./pkgs
     python3 docker/fetch-engines.py --release-tag v0.2.7 --list
 
-What it does, in the same order and with the same code as `strata update`:
+What it does, in the same order and with the same code as `speedy update`:
 
 1. reads strata-feed.json and strata-feed.json.sig from the release (GitHub release assets, or a folder / URL given with --source)
-   and checks the Ed25519 signature against the public key in strata_control/update_keys.json;
+   and checks the Ed25519 signature against the public key in speedy_control/update_keys.json;
 2. for each flavor picks the linux-x86_64 engine package the feed lists for it (see FLAVORS);
 3. downloads the archive and checks its size and SHA-256 against the signed feed (a mismatch deletes the file and stops);
 4. unpacks it (the archive's names and links are checked, its size may not exceed what the feed declares), checks that the
@@ -27,7 +27,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from strata_control import engine_component as ec, feed as feedmod, signing, transfer, updater  # noqa: E402
+from speedy_control import engine_component as ec, feed as feedmod, signing, transfer, updater  # noqa: E402
 
 #: image flavor (the tag suffix) -> (feed backend, feed variant or None for any, docker/build.sh --flavor)
 FLAVORS = {

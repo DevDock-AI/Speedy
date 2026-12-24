@@ -1,17 +1,17 @@
-# Strata on an Intel Arc card (A-series or B-series, including Arc Pro B70). Needs the xe or i915 kernel driver on the host.
+# Speedy on an Intel Arc card (A-series or B-series, including Arc Pro B70). Needs the xe or i915 kernel driver on the host.
 # The Level Zero loader and Intel's compute runtime are in the image (Ubuntu 26.04 based).
 #
 #   cp .env.example .env
 #   docker compose -f docker-compose.intel.yml up -d
 #
-# Images: ghcr.io/niko1221/strata (published from 0.2.1 on). To use one you built yourself: STRATA_IMAGE=strata:0.2.7-<flavor> docker compose up -d
+# Images: ghcr.io/niko1221/strata (published from 0.2.1 on). To use one you built yourself: SPEEDY_IMAGE=speedy:0.2.7-<flavor> docker compose up -d
 services:
-  strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata:0.2.7-sycl}
-    container_name: strata
+  speedy:
+    image: ${SPEEDY_IMAGE:-ghcr.io/niko1221/strata:0.2.7-sycl}
+    container_name: speedy
     restart: unless-stopped
     ports:
-      - "${STRATA_BIND:-127.0.0.1}:${STRATA_PORT:-8080}:8080"
+      - "${SPEEDY_BIND:-127.0.0.1}:${SPEEDY_PORT:-8080}:8080"
     environment:
       MODEL: ${MODEL:-}
       MODEL_PATH: ${MODEL_PATH:-}            # GGUF files you already have, as seen inside the container (mount them below)

@@ -1,6 +1,6 @@
 // engine/src/inkling2/ink_host_avx512.cpp - Per-TU AVX-512 host dot kernels for InkHybridEngine (SF4, MX8, S1.5..S8_K sub-groups)
-// Compiled ONLY with -mavx512f -mavx512bw -mavx512vl -mavx512dq (+ -mavx2 -mfma -mf16c; MSVC /arch:AVX512) when STRATA_ISA_FLOOR allows;
-// guarded at runtime by strata::quant::caps().avx512 so a CPU without AVX-512 never executes one of these instructions.
+// Compiled ONLY with -mavx512f -mavx512bw -mavx512vl -mavx512dq (+ -mavx2 -mfma -mf16c; MSVC /arch:AVX512) when SPEEDY_ISA_FLOOR allows;
+// guarded at runtime by speedy::quant::caps().avx512 so a CPU without AVX-512 never executes one of these instructions.
 // No VNNI: u8 x s8 goes through VPMADDUBSW + VPMADDWD, which is exact for these ranges (u <= 63 for S6, |p| <= 128 for S8), so the integer sums
 // equal the AVX2 / plain C++ ones and the S_K results equal the AVX2 ones to the last bit (same float order). SF4 and MX8 sum in 16 lanes, so
 // they differ from AVX2 by float rounding only.
@@ -16,7 +16,7 @@
 #define INK_TU_HAS_AVX512 1
 #endif
 
-namespace strata::ink::host_avx512 {
+namespace speedy::ink::host_avx512 {
 
 #if defined(INK_TU_HAS_AVX512)
 
@@ -208,4 +208,4 @@ float dot_sk_sub64(const uint8_t*, int, int, const int8_t*, float, float, float,
 
 #endif
 
-}  // namespace strata::ink::host_avx512
+}  // namespace speedy::ink::host_avx512

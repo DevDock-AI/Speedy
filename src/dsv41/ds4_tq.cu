@@ -1,4 +1,4 @@
-// Strata. The trellis routed experts (TQK6 / TQK7 / TQK5X / TQK4X / TQK5T / TQK4T, ds4_iq.cuh's is_tq) on the device for the
+// Speedy. The trellis routed experts (TQK6 / TQK7 / TQK5X / TQK4X / TQK5T / TQK4T, ds4_iq.cuh's is_tq) on the device for the
 // DeepSeek-V4.1 engine path.  The weights stay as the file has them (a row of k values = k / 128 blocks of {fp16 d; 4 K stream
 // bytes}); the blob in VRAM is the file's bytes, so the expert cache, the tensor-parallel cuts and the CPU lane read the same
 // layout.  Arithmetic as the CPU lane's (ds4_tq_cpu.cpp): the activations are int8 with an F32 scale per 32 values (the
@@ -10,7 +10,7 @@
 // block scale d is the lane's own.  Lane l = r + 16 kg owns row r and the 16 steps 16 kg .. 16 kg + 15 of every block, whose
 // 15-bit states are one 128-bit window of the stream (the tile code of tools/dsv41_lab/wmma_emu.hpp, checked there against a
 // double reference and on the card by tests/dsv41/tqw_hip_test.cpp).  Elsewhere the same lane mapping in plain FMAs.
-#include "ds4_launch.h"   // strata_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
+#include "ds4_launch.h"   // speedy_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
 #include "ds4_iq.cuh"
 
 #include <cuda_fp16.h>
@@ -22,14 +22,14 @@
 #include <cstdio>
 #include <cstdlib>
 
-#if defined(STRATA_USE_HIP) && !defined(DS4_TQ_PORTABLE) && (defined(__GFX12__) || defined(__gfx1200__) || defined(__gfx1201__))
+#if defined(SPEEDY_USE_HIP) && !defined(DS4_TQ_PORTABLE) && (defined(__GFX12__) || defined(__gfx1200__) || defined(__gfx1201__))
 #define DS4_TQ_WMMA 1
 #endif
 
-#if !defined(STRATA_USE_HIP) && defined(__CUDACC__)   // (HIP's non-sync shuffle name, for the portable lane on CUDA)
+#if !defined(SPEEDY_USE_HIP) && defined(__CUDACC__)   // (HIP's non-sync shuffle name, for the portable lane on CUDA)
 #define __shfl_xor(v, m) __shfl_xor_sync(0xffffffffu, (v), (m))
 #endif
-namespace strata::ds4::gguf::iq::tq {
+namespace speedy::ds4::gguf::iq::tq {
 namespace {
 
 constexpr int kWaves = 4, kThreads = kWaves * 32;   // a block: 4 waves, a wave = one 16-row tile of each matrix
@@ -467,10 +467,10 @@ __global__ void __launch_bounds__(kThreads) mv_kernel(const MvJob j) {
         default: return false;                      \
     }
 
-// 32-bit stream loads (STRATA_DS4_TQ_WORDS=1) or the 16-bit ones (default)
+// 32-bit stream loads (SPEEDY_DS4_TQ_WORDS=1) or the 16-bit ones (default)
 bool use_words() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_DS4_TQ_WORDS");
+        const char* e = std::getenv("SPEEDY_DS4_TQ_WORDS");
         return e != nullptr && std::atoi(e) != 0;   // (no gain measured on the R9700: 13.8 vs 14.2 ms a token)
     }();
     return on;
@@ -487,7 +487,7 @@ bool gate_up(const Args& a, int groups, int ne_max, cudaStream_t s) {
     (void) ne_max;
     if (a.n_embd % 128 != 0 || a.n_ff % (kWaves * kTileRows) != 0) return bad("gate_up: geometry not covered");
     const dim3 grid((unsigned) (a.n_ff / (kWaves * kTileRows)), (unsigned) groups);
-#define GU_(K, C) { if (w) strata_ds4_launch(gate_up_kernel<K, C, true>, grid, kThreads, 0, s, a); else strata_ds4_launch(gate_up_kernel<K, C, false>, grid, kThreads, 0, s, a); }
+#define GU_(K, C) { if (w) speedy_ds4_launch(gate_up_kernel<K, C, true>, grid, kThreads, 0, s, a); else speedy_ds4_launch(gate_up_kernel<K, C, false>, grid, kThreads, 0, s, a); }
     DS4_TQ_SWITCH(a.tg, GU_)
 #undef GU_
     return true;
@@ -498,7 +498,7 @@ bool down(const Args& a, int groups, int ne_max, cudaStream_t s) {
     (void) ne_max;
     if (a.n_ff % 128 != 0 || a.n_embd % (kWaves * kTileRows) != 0) return bad("down: geometry not covered");
     const dim3 grid((unsigned) (a.n_embd / (kWaves * kTileRows)), (unsigned) groups);
-#define DN_(K, C) { if (w) strata_ds4_launch(down_kernel<K, C, true>, grid, kThreads, 0, s, a); else strata_ds4_launch(down_kernel<K, C, false>, grid, kThreads, 0, s, a); }
+#define DN_(K, C) { if (w) speedy_ds4_launch(down_kernel<K, C, true>, grid, kThreads, 0, s, a); else speedy_ds4_launch(down_kernel<K, C, false>, grid, kThreads, 0, s, a); }
     DS4_TQ_SWITCH(a.td, DN_)
 #undef DN_
     return true;
@@ -508,7 +508,7 @@ bool set_gate_up(const SetArgs& a, cudaStream_t s) {
     const bool w = use_words();
     if (a.n_embd % 128 != 0 || a.n_ff % (kWaves * kTileRows) != 0) return bad("set_gate_up: geometry not covered");
     const dim3 grid((unsigned) (a.n_ff / (kWaves * kTileRows)), (unsigned) ((a.max_rows + kMaxEnt - 1) / kMaxEnt), (unsigned) a.n_exp);
-#define SG_(K, C) { if (w) strata_ds4_launch(set_kernel<K, C, true, true>, grid, kThreads, 0, s, a); else strata_ds4_launch(set_kernel<K, C, true, false>, grid, kThreads, 0, s, a); }
+#define SG_(K, C) { if (w) speedy_ds4_launch(set_kernel<K, C, true, true>, grid, kThreads, 0, s, a); else speedy_ds4_launch(set_kernel<K, C, true, false>, grid, kThreads, 0, s, a); }
     DS4_TQ_SWITCH(a.tg, SG_)
 #undef SG_
     return true;
@@ -518,7 +518,7 @@ bool set_down(const SetArgs& a, cudaStream_t s) {
     const bool w = use_words();
     if (a.n_ff % 128 != 0 || a.n_embd % (kWaves * kTileRows) != 0) return bad("set_down: geometry not covered");
     const dim3 grid((unsigned) (a.n_embd / (kWaves * kTileRows)), (unsigned) ((a.max_rows + kMaxEnt - 1) / kMaxEnt), (unsigned) a.n_exp);
-#define SD_(K, C) { if (w) strata_ds4_launch(set_kernel<K, C, false, true>, grid, kThreads, 0, s, a); else strata_ds4_launch(set_kernel<K, C, false, false>, grid, kThreads, 0, s, a); }
+#define SD_(K, C) { if (w) speedy_ds4_launch(set_kernel<K, C, false, true>, grid, kThreads, 0, s, a); else speedy_ds4_launch(set_kernel<K, C, false, false>, grid, kThreads, 0, s, a); }
     DS4_TQ_SWITCH(a.td, SD_)
 #undef SD_
     return true;
@@ -530,11 +530,11 @@ bool mv(const MvJob* jobs, int n, cudaStream_t s) {
         const bool w = use_words();
         if (j.k % 128 != 0 || j.n % kTileRows != 0 || j.ncol < 1 || j.ncol > kMaxEnt) return bad("mv: geometry not covered");
         const dim3 grid((unsigned) ((j.n + kWaves * kTileRows - 1) / (kWaves * kTileRows)));
-#define MV_(K, C) { if (w) strata_ds4_launch(mv_kernel<K, C, true>, grid, kThreads, 0, s, j); else strata_ds4_launch(mv_kernel<K, C, false>, grid, kThreads, 0, s, j); }
+#define MV_(K, C) { if (w) speedy_ds4_launch(mv_kernel<K, C, true>, grid, kThreads, 0, s, j); else speedy_ds4_launch(mv_kernel<K, C, false>, grid, kThreads, 0, s, j); }
         DS4_TQ_SWITCH(j.type, MV_)
 #undef MV_
     }
     return true;
 }
 
-}  // namespace strata::ds4::gguf::iq::tq
+}  // namespace speedy::ds4::gguf::iq::tq

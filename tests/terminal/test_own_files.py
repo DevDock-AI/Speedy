@@ -1,6 +1,6 @@
 """0.2.2: "use my own model files" accepts every layout 0.1.45's `setup.py --gguf-dir` accepted (issues #3316 #3292 #3190 #3209 #3331).
 
-The checker in front of setup (strata_control/models.plan_import) used to be stricter than setup itself: a split set whose first shard
+The checker in front of setup (speedy_control/models.plan_import) used to be stricter than setup itself: a split set whose first shard
 holds only the metadata (Unsloth's), a link to the file (Hugging Face cache, Ollama), a folder holding several sizes, a folder above the
 model folder (a whole repository, a 0.1.45 data folder), more than 128 files in a folder. Tiny GGUF files with the real shard names
 stand for the real ones (the shard names and the expert types are what the table checks)."""
@@ -14,8 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import gguf_preflight, models
-from strata_control.profiles import ProfileError
+from speedy_control import gguf_preflight, models
+from speedy_control.profiles import ProfileError
 from tools.gguf_reader import BLOCK_GEOMETRY
 
 TYPE_IDS = {"Q8_0": 8, "IQ3_S": 21, "IQ4_NL": 20, "IQ4_XS": 23, "IQ3_XXS": 18, "Q2_0": 42, "IQ2_S": 22, "IQ2_XS": 17}
@@ -50,7 +50,7 @@ IQ3XXS = ["Qwen3.8-Flash-Next-GSQ-RCO-IQ3_XXS-0000%d-of-00002.gguf" % i for i in
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="strata-own-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="speedy-own-")
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
 
@@ -235,12 +235,12 @@ class Folders(Base):
 
 
 class Launcher(Base):
-    """`strata launch --model-path` and the TUI's "use my own files" (strata_cli/launch/runner.py, screens.py)."""
+    """`speedy launch --model-path` and the TUI's "use my own files" (speedy_cli/launch/runner.py, screens.py)."""
 
     def runner(self, **kw):
-        from strata_cli.launch import settings as S
-        from strata_cli.launch.catalog import Catalog
-        from strata_cli.launch.runner import Runner
+        from speedy_cli.launch import settings as S
+        from speedy_cli.launch.catalog import Catalog
+        from speedy_cli.launch.runner import Runner
         from tests.terminal.launch_support import HW_12
         return Runner(S.LaunchSettings(**kw), catalog=Catalog(hardware=HW_12))
 
@@ -271,7 +271,7 @@ class Launcher(Base):
         self.assertEqual(Path(r.s.model_path), repo / "IQ3_XXS")
 
     def test_two_models_and_none_named_says_which_in_plain_words(self):
-        from strata_cli.launch.runner import LaunchError
+        from speedy_cli.launch.runner import LaunchError
         repo = self.base / "repo"
         self.gsq(repo / "Q2_0", Q2, "Q2_0")
         self.gsq(repo / "IQ3_XXS", IQ3XXS, "IQ3_XXS")
@@ -295,7 +295,7 @@ class Words(unittest.TestCase):
         self.assertEqual(models.plain_issue("model-00002-of-00002.gguf: GGUF metadata is truncated"),
                          "model-00002-of-00002.gguf: the file is cut short (a download or copy that did not finish)")
         self.assertIn("shorter than its own header", models.plain_issue("a.gguf: GGUF tensor payload is shorter than its directory requires"))
-        self.assertIn("old format (version 2)", models.plain_issue("a.gguf: Strata metadata preflight requires GGUF v3"))
+        self.assertIn("old format (version 2)", models.plain_issue("a.gguf: Speedy metadata preflight requires GGUF v3"))
         self.assertEqual(models.plain_issue("incomplete_or_invalid_shard_set"), "some parts of the model are missing")
 
     def test_the_plan_carries_the_words(self):
@@ -311,7 +311,7 @@ class Table(unittest.TestCase):
     def test_every_size_setup_installs_is_in_the_table(self):
         """Setup can install it from --gguf-dir, so the checker in front of it must know it too (0.2.0 knew 7 of 10)."""
         import importlib.util
-        spec = importlib.util.spec_from_file_location("strata_setup_for_test", models.ROOT / "setup.py")
+        spec = importlib.util.spec_from_file_location("speedy_setup_for_test", models.ROOT / "setup.py")
         setup = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(setup)
         table = json.loads((models.ROOT / "data" / "gguf_fingerprints.json").read_text(encoding="utf-8"))

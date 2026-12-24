@@ -9,7 +9,7 @@
 
 #include "ink_hip_common.hip.h"
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
 // requires K % 32 == 0 (the caller checks); any M, N
 __global__ void __launch_bounds__(256) k_bf16_fdot2_tiled64(
@@ -94,4 +94,4 @@ __global__ void __launch_bounds__(256) k_bf16_fdot2_tiled64(
     }
 }
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

@@ -8,7 +8,7 @@ int main() {
     return 77;
 }
 #else
-#include "strata/core/device_lost_exit.hpp"
+#include "speedy/core/device_lost_exit.hpp"
 
 #include <cerrno>
 #include <chrono>
@@ -23,9 +23,9 @@ int main() {
 using namespace std::chrono_literals;
 
 static int child_case(const char* name) {
-    using strata::core::arm_device_lost_exit;
+    using speedy::core::arm_device_lost_exit;
     if (std::strcmp(name, "disabled") == 0) {
-        if (setenv("STRATA_LOST_EXIT_S", "0", 1) != 0) return 91;
+        if (setenv("SPEEDY_LOST_EXIT_S", "0", 1) != 0) return 91;
         arm_device_lost_exit("FIRST_REASON");
         std::this_thread::sleep_for(1400ms);
         return 0;
@@ -124,7 +124,7 @@ int main(int argc, char** argv) {
         if (disabled) {
             ok = ok && result.text.empty();
         } else {
-            ok = ok && result.text.find("strata: fatal GPU error (FIRST_REASON)") != std::string::npos &&
+            ok = ok && result.text.find("speedy: fatal GPU error (FIRST_REASON)") != std::string::npos &&
                  result.text.find("ERR fatal GPU error: FIRST_REASON") != std::string::npos &&
                  result.text.find("LATER_REASON") == std::string::npos;
         }

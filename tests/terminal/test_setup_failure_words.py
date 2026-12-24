@@ -1,17 +1,17 @@
-"""When setup.py stops with a Python error, `strata launch` says what it was and where the rest of the output is (#3613, #3467)."""
+"""When setup.py stops with a Python error, `speedy launch` says what it was and where the rest of the output is (#3613, #3467)."""
 
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import runner
-from strata_cli.launch.runner import LaunchError, Runner, missing_file, python_failure, setup_failure
+from speedy_cli.launch import runner
+from speedy_cli.launch.runner import LaunchError, Runner, missing_file, python_failure, setup_failure
 
 TRACEBACK = [
-    "  [..] Tuning Strata for this PC",
+    "  [..] Tuning Speedy for this PC",
     "Traceback (most recent call last):",
-    '  File "C:\\Strata\\setup.py", line 6414, in calibrate_config',
+    '  File "C:\\Speedy\\setup.py", line 6414, in calibrate_config',
     "    import calibrate as CAL",
     "ModuleNotFoundError: No module named 'calibrate'",
 ]
@@ -44,9 +44,9 @@ class SetupFailureWords(unittest.TestCase):
         error = setup_failure(TRACEBACK, "", "", r"C:\Users\x\launch\a.setup.log", False)
         self.assertIsInstance(error, LaunchError)
         self.assertIn("The model could not be installed.", error.text)
-        self.assertIn("missing from this Strata install", error.text)
+        self.assertIn("missing from this Speedy install", error.text)
         self.assertIn("No module named 'calibrate'", error.text)
-        self.assertIn("strata update", error.next)
+        self.assertIn("speedy update", error.next)
         self.assertIn(r"C:\Users\x\launch\a.setup.log", error.next)
 
     def test_another_python_error_keeps_its_line_and_the_path(self):
@@ -83,7 +83,7 @@ class SetupFailureWords(unittest.TestCase):
 
 
     def test_a_message_that_ends_with_a_full_stop_does_not_get_a_second_one(self):
-        error = setup_failure(TRACEBACK, "Strata can't reach GitHub to download the DeepSeek engine.", "Check the internet connection.", "/tmp/a.setup.log", False)
+        error = setup_failure(TRACEBACK, "Speedy can't reach GitHub to download the DeepSeek engine.", "Check the internet connection.", "/tmp/a.setup.log", False)
         self.assertIn("DeepSeek engine. Check", error.text + " " + error.next)
         self.assertNotIn("engine..", error.text)
 

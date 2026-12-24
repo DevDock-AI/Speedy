@@ -1,6 +1,6 @@
-// The one-engine dispatcher's rule (include/strata/program/engine_pick.hpp): synthetic GGUF / .strata headers written to
+// The one-engine dispatcher's rule (include/speedy/program/engine_pick.hpp): synthetic GGUF / .strata headers written to
 // a temporary file, read back header-only, and the engine each one picks.  CPU only, no model.
-#include "strata/program/engine_pick.hpp"
+#include "speedy/program/engine_pick.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::program;
+using namespace speedy::program;
 
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
@@ -90,7 +90,7 @@ int main() {
     {
         std::vector<unsigned char> s = {'S', 'T', 'R', 'A', 'T', 'A', 0, 1, 1, 0, 0, 0, 0, 0, 6, 0};
         const ModelHeader h = read_model_header(write(s, "ep.strata"));
-        CHECK(h.kind == ModelFileKind::Strata && pick_engine_part(h) == EnginePart::Inkling);
+        CHECK(h.kind == ModelFileKind::Speedy && pick_engine_part(h) == EnginePart::Inkling);
     }
     CHECK(pick_engine_part(read_model_header("/x/model.safetensors")) == EnginePart::Inkling);
     // missing / junk / truncated files go to the default engine (which then reports the problem itself)
@@ -117,11 +117,19 @@ int main() {
     }
     CHECK(pick_engine_part(read_model_header(gguf("ep_glm2.gguf", "glm5next", 4096, 288, 45, false))) == EnginePart::Glm53);
     CHECK(pick_engine_part(read_model_header(gguf("ep_glm3.gguf", "glm4moe", 4096, 128, 46, false))) == EnginePart::FlashNext);
+    // Mistral 5 Nano (engines/mistral5): GGUF arch nemochonk -> mistral5
+    CHECK(pick_engine_part(read_model_header(gguf("ep_mistral.gguf", "nemochonk", 3072, 512, 40, true))) == EnginePart::Mistral5);
+    CHECK(engine_part_from_name("mistral5", e) && e == EnginePart::Mistral5);
+    CHECK(engine_part_from_name("mistral5_nc", e) && e == EnginePart::Mistral5Nc);
+    CHECK(std::string(engine_part_name(EnginePart::Mistral5Nc)) == "mistral5_nc");
+    CHECK(engine_part_from_name(engine_part_name(EnginePart::Mistral5), e) && e == EnginePart::Mistral5);
+    CHECK(engine_part_from_name("muse", e) && e == EnginePart::Muse && std::string(engine_part_name(e)) == "muse");
     CHECK(engine_part_from_name("glm53", e) && e == EnginePart::Glm53);
     CHECK(engine_part_from_name("glm", e) && e == EnginePart::Glm53);
     {
         EnginePart back{};
         CHECK(std::string(engine_part_name(EnginePart::Glm53)) == "glm53");
+        CHECK(std::string(engine_part_name(EnginePart::Fastcore)) == "fastcore");
         CHECK(engine_part_from_name(engine_part_name(EnginePart::Glm53), back) && back == EnginePart::Glm53);
     }
     if (failures) { std::fprintf(stderr, "engine_pick_test: %d failure(s)\n", failures); return 1; }

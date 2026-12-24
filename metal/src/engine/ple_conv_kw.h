@@ -13,7 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace strata::metal_engine {
+namespace speedy::metal_engine {
 
 enum class PleConvKw { file_f16, narrow_f32, narrow_bf16, unsupported };
 
@@ -51,4 +51,4 @@ inline bool ple_conv_kw_narrow(int type, const void* src, size_t n, uint16_t* ds
     return false;
 }
 
-}  // namespace strata::metal_engine
+}  // namespace speedy::metal_engine

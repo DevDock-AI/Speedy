@@ -15,7 +15,7 @@
 
 #include "ref_quant.h"
 
-namespace strata::metal_engine {
+namespace speedy::metal_engine {
 
 // the kernel-name suffix of a routed GEMM tile, and the output columns one of its threadgroups writes
 struct MoeTile { const char* name; int tn; };
@@ -41,4 +41,4 @@ constexpr int DN3_TN = 64, DN3_SG = 2;    // mm_down3_<type>_16_64_32_2
 // the indirect grid x of a routed GEMM: the output-column blocks the launch covers
 inline int moe_grid_x(int n_out, int tn, int sg = 1) { return n_out / (tn * sg); }
 
-}  // namespace strata::metal_engine
+}  // namespace speedy::metal_engine

@@ -13,13 +13,13 @@ full tables: [BENCHMARKS.md](BENCHMARKS.md).
 | `--spec 4 --spec-min-p 0.5` + MTP head | best measured speculative depth (3/5/6 and no-MTP rejected) |
 | `--expert-cache auto --prefill auto --adapt-async 1 --adapt-swaps 80` | upstream auto planner, async cache adaptation |
 | `--pool-affinity measure` | measured worker placement on the 32-core Threadripper |
-| `STRATA_ROUTE_TAIL_SKIP=0` | the route-tail skip is lossy: off for quality |
-| `STRATA_PREFILL_CPU_SHARE=0` | GPU + PCIe beats a CPU share in prefill here |
-| `STRATA_PIN_BY_NEED=1`, `STRATA_EXPDEC=1`, `STRATA_EXCHANGE_ROTATE=1`, `STRATA_ATTN_DAILY=1` | upstream speed options, each measured on/neutral-or-better |
-| `STRATA_VERIFY_DEFER_CPU=1`, `_BELOW=0.1` | Strata PR #2689/#2690 (patch 0001): defer CPU experts in verify |
-| `STRATA_PROMPT_ATTN_IMMA=1` | A4 IMMA prompt attention: 32K prefill +2.0 %, decode +2.1 %, suite + needle 3/3 PASS (2026-10-29) |
-| `STRATA_KV_PREFETCH=1` | KV prefetch: Q2 prefill +1.5 % (32K) / +1.4 % (128K) (2026-10-29) |
-| UD-Q4 / UD-IQ4: `STRATA_HC_Q8=1`, `--resident-budget-gib 80` | hc projections in Q8; budget 80 = decode +25 % over 60 (J01) |
+| `SPEEDY_ROUTE_TAIL_SKIP=0` | the route-tail skip is lossy: off for quality |
+| `SPEEDY_PREFILL_CPU_SHARE=0` | GPU + PCIe beats a CPU share in prefill here |
+| `SPEEDY_PIN_BY_NEED=1`, `SPEEDY_EXPDEC=1`, `SPEEDY_EXCHANGE_ROTATE=1`, `SPEEDY_ATTN_DAILY=1` | upstream speed options, each measured on/neutral-or-better |
+| `SPEEDY_VERIFY_DEFER_CPU=1`, `_BELOW=0.1` | Speedy PR #2689/#2690 (patch 0001): defer CPU experts in verify |
+| `SPEEDY_PROMPT_ATTN_IMMA=1` | A4 IMMA prompt attention: 32K prefill +2.0 %, decode +2.1 %, suite + needle 3/3 PASS (2026-10-29) |
+| `SPEEDY_KV_PREFETCH=1` | KV prefetch: Q2 prefill +1.5 % (32K) / +1.4 % (128K) (2026-10-29) |
+| UD-Q4 / UD-IQ4: `SPEEDY_HC_Q8=1`, `--resident-budget-gib 80` | hc projections in Q8; budget 80 = decode +25 % over 60 (J01) |
 
 ## Results by stage (Q2_0 med config)
 | Stage | 16K prefill / decode | Notes |
@@ -44,25 +44,25 @@ llama.cpp-based engines (no GDN+QSA+PLE at 200K on sm_86).
 
 ## Speedy engineering items (2026-10-29/30)
 Adopted: A4 IMMA prompt attention, KV prefetch, J01 resident budget 80, J13 slot pricing, C4 PSI shedding (opt-in),
-v0.2.7.1 rebase (decode +14-26 % on Q2, +13-24 % on IQ4_XS), Strata PR #4039 as a default (prefill IQ4_XS +29-33 %,
+v0.2.7.1 rebase (decode +14-26 % on Q2, +13-24 % on IQ4_XS), Speedy PR #4039 as a default (prefill IQ4_XS +29-33 %,
 IQ3_S +22-24 %, Q2 +5 %) and PR #4283 in the UD-IQ4_XS preset (+41-44 % together with #4039).
 
-Rejected on the v0.2.7.1 base: `STRATA_MMVQ_IL_PF=1` and `STRATA_GRAPH_PRIO=1` (no gain beyond noise); #4283 on
+Rejected on the v0.2.7.1 base: `SPEEDY_MMVQ_IL_PF=1` and `SPEEDY_GRAPH_PRIO=1` (no gain beyond noise); #4283 on
 Q2_0 and IQ3_S (no gain: they stream little).
 
 Rejected or closed, with the reason:
 - J02 arm 2 (per-expert gate/up -> down readiness in the CPU pool): bitwise and TSan-clean, but decode
   +0.8 % (noise) and -0.9 % at 2K. Decode is bound by RAM bandwidth, not by pool scheduling.
 - C3 pinned bounce buffer for checkpoint saves: warm TTFT unchanged, park 110 vs 98 ms. Superseded by upstream
-  `STRATA_CKPT_ASYNC` in 0.2.7.
+  `SPEEDY_CKPT_ASYNC` in 0.2.7.
 - C01 chunk / ring / lend planner: `--prefill auto` already takes the largest chunk the VRAM allows; explicit
   6144/8192 chunks are clamped to 3072/4096 and are slower (IQ3_S 1309/1714 vs 1794 auto). The only lever left is
   fewer chunk bytes per token (#4039).
 - S08 F16 WMMA expert kernels: at most +4 % on IQ3_S after the unlock and ~0 on Q2; not built.
-- J03 `STRATA_PREFILL_STREAM_MIN` per pack: Q4 8192 gave cold +5.8 %, IQ3 2048 gave a 1K suffix -16 % (0.1.45 base,
+- J03 `SPEEDY_PREFILL_STREAM_MIN` per pack: Q4 8192 gave cold +5.8 %, IQ3 2048 gave a 1K suffix -16 % (0.1.45 base,
   not ABBA). Not adopted before a re-measurement on 0.2.7.1.
 - D1 `--lookup-chain 3` (x0.90 on agent turns), `--suffix-draft 7` (x0.997): MTP-only stays.
-- KQ256 (Q4 budget 80, repeat): no gain. `STRATA_QSA_ROWS=1`: no gain at 128K. `STRATA_MMQ_DIRECT`: needs a
+- KQ256 (Q4 budget 80, repeat): no gain. `SPEEDY_QSA_ROWS=1`: no gain at 128K. `SPEEDY_MMQ_DIRECT`: needs a
   pointer-table build, not pursued.
 - B5 AVX2 row-kernel audit: already a multi-row design; the only extra idea is an AVX-VNNI build (Zen 3 has
   none).

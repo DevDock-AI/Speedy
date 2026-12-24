@@ -11,19 +11,19 @@
 #include <cuda_runtime.h>
 #include <cstdint>
 
-#include "strata/core/ink_sm120_table.hpp"
+#include "speedy/core/ink_sm120_table.hpp"
 
-namespace strata::ink {
+namespace speedy::ink {
 
 /// The MoE tile size and kernel variants for a batch of M tokens, from the card's table row (ink_sm120_cfg.cuh: sm120_moe_sel). `active` false means
 /// the shipped dispatch (every other field is then the shipped value).
 struct Sm120MoeSel {
     bool active = false;
     int tile_rows = 0;
-    strata::core::Sm120Tc sf4 = strata::core::Sm120Tc::Base;
-    strata::core::Sm120Tc mx8 = strata::core::Sm120Tc::Base;
-    int pf_gu = -1;   // L2 prefetch window per weight row, gate/up: -1 = the shipped rule (STRATA_INK_SM120_PF, default 128)
-    int pf_dn = -1;   // down: -1 = the shipped rule (STRATA_INK_SM120_PFD, default 0); also the MX8 window
+    speedy::core::Sm120Tc sf4 = speedy::core::Sm120Tc::Base;
+    speedy::core::Sm120Tc mx8 = speedy::core::Sm120Tc::Base;
+    int pf_gu = -1;   // L2 prefetch window per weight row, gate/up: -1 = the shipped rule (SPEEDY_INK_SM120_PF, default 128)
+    int pf_dn = -1;   // down: -1 = the shipped rule (SPEEDY_INK_SM120_PFD, default 0); also the MX8 window
     bool row_quant = false;   // the SF4 variant reads per-row global-scale activation slots (quantize_act_fp4 with per_row = true)
 };
 
@@ -52,7 +52,7 @@ namespace sm120 {
 /// True when binary includes sm_120a / sm_121a mxf4nvf4 / mxf8f6f4 kernels and active GPU is sm_120 / sm_121.
 bool available();
 
-/// -1 = follow STRATA_INK_SM120_PFQ (default: on), 0 = the shipped TR=128 SF4 expert kernels, 1 = the K256 kernels (test hook for the teacher-forced KL harness; not an end-user switch).
+/// -1 = follow SPEEDY_INK_SM120_PFQ (default: on), 0 = the shipped TR=128 SF4 expert kernels, 1 = the K256 kernels (test hook for the teacher-forced KL harness; not an end-user switch).
 int& pfq_override();
 
 /// Quantize FP32 [rows, cols] (cols % 64 == 0) -> packed SF4 activation slots (40 B per 64 values: 32B E2M1x2 + 4B UE4M3 + 4B g_blk).
@@ -68,10 +68,10 @@ void quantize_act_fp4_row(const float* x, int rows, int cols, uint8_t* xa, cudaS
 /// Quantize FP32 [rows, cols] (cols % 32 == 0) -> packed MX8 activation slots (32B E4M3 + 1B UE8M0, stored as separate planes).
 void quantize_act_mx8(const float* x, int rows, int cols, uint8_t* xq, uint8_t* xsc, cudaStream_t stream);
 
-/// True when the SF4 variant (a strata::core::Sm120Tc value) reads the per-row activation slots.
+/// True when the SF4 variant (a speedy::core::Sm120Tc value) reads the per-row activation slots.
 inline bool sf4_variant_row_quant(int variant) {
-    const strata::core::Sm120Tc v = (strata::core::Sm120Tc)variant;
-    return v == strata::core::Sm120Tc::Bk128 || v == strata::core::Sm120Tc::Direct || v == strata::core::Sm120Tc::Tr128 || v == strata::core::Sm120Tc::Tr128Bk128;
+    const speedy::core::Sm120Tc v = (speedy::core::Sm120Tc)variant;
+    return v == speedy::core::Sm120Tc::Bk128 || v == speedy::core::Sm120Tc::Direct || v == speedy::core::Sm120Tc::Tr128 || v == speedy::core::Sm120Tc::Tr128Bk128;
 }
 
 /// Blackwell sm_120a native mxf4nvf4 fused Gate+Up+SITU(4.0, 25.0)+FP4-requant (for SF4 experts, L0..19).
@@ -129,4 +129,4 @@ void test_mx8_gemm_tc(const uint8_t* w_u8, const uint8_t* w_sc,
 void register_pdl_kernels(void (*add_fn)(const char*, const void*));
 
 }  // namespace sm120
-}  // namespace strata::ink
+}  // namespace speedy::ink

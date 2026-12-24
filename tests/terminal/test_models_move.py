@@ -1,4 +1,4 @@
-"""Moving the models to another folder (strata models move): same drive, another drive, stop, a failed check, disk full, resume."""
+"""Moving the models to another folder (speedy models move): same drive, another drive, stop, a failed check, disk full, resume."""
 from __future__ import annotations
 
 import hashlib
@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import models_move as mm
+from speedy_control import models_move as mm
 
 
 def sha(data: bytes) -> str:
@@ -19,7 +19,7 @@ def sha(data: bytes) -> str:
 
 class MoveCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="strata-move-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="speedy-move-")
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
         self.old = self.base / "old"
@@ -37,7 +37,7 @@ class MoveCase(unittest.TestCase):
             f.write_bytes(data)
         # a finished download carries the pinned checksum in its mark
         (self.old / "models/gyro-s/a.gguf.done").write_text(f"done sha256 {sha(self.files['models/gyro-s/a.gguf'])}\n")
-        (self.old / "notes.txt").write_text("not a model file")        # Strata moves its own folders only
+        (self.old / "notes.txt").write_text("not a model file")        # Speedy moves its own folders only
         self.install = self.base / "install"
         self.install.mkdir()
         self.config = self.install / "strata-gyro-s.json"
@@ -119,7 +119,7 @@ class MoveTests(MoveCase):
         self.assertEqual({k for k in self.tree(self.new) if not k.endswith(".done")}, set(self.files))
         for rel, data in self.files.items():
             self.assertEqual((self.new / rel).read_bytes(), data)
-        self.assertEqual(self.tree(self.old), {"notes.txt"})                       # only what is not Strata's own is left
+        self.assertEqual(self.tree(self.old), {"notes.txt"})                       # only what is not Speedy's own is left
         cfg = json.loads(self.config.read_text())
         self.assertEqual(Path(cfg["args"][1]), self.new / "models/gyro-s/a.gguf")
         self.assertEqual(Path(cfg["mtp"]), self.new / "mtp/rt")
@@ -247,7 +247,7 @@ class MoveTests(MoveCase):
         self.assertEqual(mm.interrupted(self.old)["state"], "running")
 
     def test_a_move_that_is_running_now_is_not_interrupted(self):
-        from strata_control import procs
+        from speedy_control import procs
         mm._write_state(self.old, state="running", pid=os.getpid() + 7, token="t", **{"from": str(self.old), "to": str(self.new)})
         with mock.patch.object(procs, "start_token", return_value="t"):
             self.assertIsNone(mm.interrupted(self.old))
@@ -307,9 +307,9 @@ class MoveTests(MoveCase):
             self.run_move()
         self.assertEqual(json.loads(self.config.read_text())["args"][1], str(self.old / "models/gone.gguf"))
 
-    @unittest.skipUnless(os.environ.get("STRATA_TEST_OTHER_VOLUME"), "set STRATA_TEST_OTHER_VOLUME to a folder on another volume (e.g. a subst or USB drive)")
+    @unittest.skipUnless(os.environ.get("SPEEDY_TEST_OTHER_VOLUME"), "set SPEEDY_TEST_OTHER_VOLUME to a folder on another volume (e.g. a subst or USB drive)")
     def test_a_real_second_volume(self):
-        other = Path(os.environ["STRATA_TEST_OTHER_VOLUME"]) / f"strata-move-{os.getpid()}"
+        other = Path(os.environ["SPEEDY_TEST_OTHER_VOLUME"]) / f"speedy-move-{os.getpid()}"
         self.addCleanup(shutil.rmtree, other, True)
         self.new = other
         summary, _ = self.run_move()
@@ -319,7 +319,7 @@ class MoveTests(MoveCase):
 
 class CommandLineTests(MoveCase):
     def test_json_plan_and_run(self):
-        from strata_cli import cli
+        from speedy_cli import cli
         import contextlib
         import io
         out = io.StringIO()
@@ -337,8 +337,8 @@ class CommandLineTests(MoveCase):
         self.assertTrue((self.new / "models/coder/c.gguf").exists())
 
     def run_cli(self, *argv):
-        from strata_cli import cli
-        from strata_control import discovery
+        from speedy_cli import cli
+        from speedy_control import discovery
         import contextlib
         import io
         out = io.StringIO()
@@ -365,8 +365,8 @@ class CommandLineTests(MoveCase):
         self.assertFalse((self.old / "models/coder/c.gguf").exists())
 
     def test_launch_says_it_in_one_line(self):
-        from strata_cli.launch import cmd
-        from strata_control import discovery
+        from speedy_cli.launch import cmd
+        from speedy_control import discovery
         import contextlib
         import io
         self.cut_off(1)
@@ -383,7 +383,7 @@ class CommandLineTests(MoveCase):
             self.assertEqual(out.getvalue(), "")
 
     def test_the_cancel_file_stops_the_run(self):
-        from strata_cli import cli
+        from speedy_cli import cli
         import contextlib
         import io
         cancel = self.base / "cancel"

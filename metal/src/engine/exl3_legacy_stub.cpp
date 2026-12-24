@@ -7,13 +7,13 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include <strata/dsv41/exl3.hpp>   // MvJob, MoeArgs, WinArgs
+#include <speedy/dsv41/exl3.hpp>   // MvJob, MoeArgs, WinArgs
 
-namespace strata::dsv41k::exl3::legacy {
+namespace speedy::dsv41k::exl3::legacy {
 
 [[noreturn]] static void missing(const char* what) {
     std::fprintf(stderr,
-                 "strata metal: exl3::legacy::%s has no Metal implementation (v1.1.8's EXL3 kernels; the 2.25bpw text model "
+                 "speedy metal: exl3::legacy::%s has no Metal implementation (v1.1.8's EXL3 kernels; the 2.25bpw text model "
                  "does not use EXL3)\n", what);
     std::abort();
 }
@@ -26,4 +26,4 @@ void moe_gate_up(const MoeArgs&, const float*, float*, cudaStream_t) { missing("
 void moe_down(const MoeArgs&, const float*, const float*, float*, cudaStream_t) { missing("moe_down"); }
 bool win_experts(const WinArgs&, cudaStream_t) { missing("win_experts"); }
 
-}   // namespace strata::dsv41k::exl3::legacy
+}   // namespace speedy::dsv41k::exl3::legacy

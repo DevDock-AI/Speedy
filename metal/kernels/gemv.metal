@@ -180,7 +180,7 @@ GP_ROW(T_Q4_K) GP_ROW(T_Q5_K) GP_ROW(T_Q6_K) GP_ROW(T_Q8_0) GP_ROW(T_NVFP4)
 // Q2_0 with raw activations (the shared expert's down reading the pair's raw h)
 GV_SET(T_Q2_0R)
 
-#ifdef STRATA_METAL_F16   // window.cpp compiles it in only under STRATA_METAL_F16=1
+#ifdef SPEEDY_METAL_F16   // window.cpp compiles it in only under SPEEDY_METAL_F16=1
 // gemv16: gemv over the window's half plane with the fp16 decode and combine (units.metal Dec16 / X16 / unit_combine16)
 template <int F, int LPR, int NR, int SG, int KS>
 kernel void gemv16(device const uchar* W [[buffer(0)]], device const half* xp [[buffer(1)]],
@@ -242,7 +242,7 @@ kernel void gemv16(device const uchar* W [[buffer(0)]], device const half* xp [[
                     GV16(F, 2, 1, 4, 1) GV16(F, 2, 2, 4, 1) GV16(F, 1, 1, 4, 1)
 GV16_SET(T_Q2_K) GV16_SET(T_Q3_K) GV16_SET(T_Q4_K) GV16_SET(T_Q5_K) GV16_SET(T_Q6_K) GV16_SET(T_Q8_0)
 GV16_SET(T_IQ4_XS) GV16_SET(T_IQ3_XXS) GV16_SET(T_IQ3_S) GV16_SET(T_Q2_0) GV16_SET(T_NVFP4)
-#endif   // STRATA_METAL_F16
+#endif   // SPEEDY_METAL_F16
 
 // gemv_cat: two matrices of the same format and n_in over the same x in one dispatch - rows [0, n_split) are W's
 // (into y), rows [n_split, n_out) are W2's (into y2, from its row 0).  Each row's arithmetic is gemv's (KS = 1), so the

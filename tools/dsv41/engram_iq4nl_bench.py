@@ -343,7 +343,7 @@ int main(int argc, char ** argv) {
 
 def build_ggml_dump(build_dir: str, out: str | None = None) -> str:
     """Compile the dumper against a built llama.cpp tree (ggml headers + libggml-base.a)."""
-    src_root = os.path.join(build_dir, "_deps", "strata_llamacpp-src", "ggml")
+    src_root = os.path.join(build_dir, "_deps", "speedy_llamacpp-src", "ggml")
     lib = os.path.join(build_dir, "ggml", "src", "libggml-base.a")
     for p in (src_root, lib):
         if not os.path.exists(p):
@@ -533,7 +533,7 @@ def main(argv=None) -> int:
     ap.add_argument("--verify-rows", type=int, default=8, help="rows checked bit-exactly against ggml")
     ap.add_argument("--ggml-dump", help="a compiled ggml IQ4_NL dequant dumper (see --build-ggml-dump)")
     ap.add_argument("--build-ggml-dump", action="store_true", help="compile the dumper from the source embedded here")
-    ap.add_argument("--ggml-build-dir", default="/data/dsv41-build", help="a Strata build tree with ggml built")
+    ap.add_argument("--ggml-build-dir", default="/data/dsv41-build", help="a Speedy build tree with ggml built")
     ap.add_argument("--make-synthetic", metavar="PATH", help="write a synthetic IQ4_NL GGUF and exit (unless --gguf)")
     ap.add_argument("--size-gb", type=float, default=1.0)
     ap.add_argument("--n-embd", type=int, default=4096)

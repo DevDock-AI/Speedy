@@ -1,4 +1,4 @@
-"""serve/test_malloc_arena.py - MALLOC_ARENA_MAX for the engine from the config or STRATA_MALLOC_ARENA_MAX; default off.
+"""serve/test_malloc_arena.py - MALLOC_ARENA_MAX for the engine from the config or SPEEDY_MALLOC_ARENA_MAX; default off.
 
     python -m unittest serve.test_malloc_arena -v
 """
@@ -21,8 +21,8 @@ class MallocArena(unittest.TestCase):
 
     def test_config_and_env(self):
         self.assertEqual(server.malloc_arena_max({"malloc_arena_max": 2}, {}), 2)
-        self.assertEqual(server.malloc_arena_max({"malloc_arena_max": 2}, {"STRATA_MALLOC_ARENA_MAX": "0"}), 0)
-        self.assertEqual(server.malloc_arena_max({}, {"STRATA_MALLOC_ARENA_MAX": "x"}), 0)
+        self.assertEqual(server.malloc_arena_max({"malloc_arena_max": 2}, {"SPEEDY_MALLOC_ARENA_MAX": "0"}), 0)
+        self.assertEqual(server.malloc_arena_max({}, {"SPEEDY_MALLOC_ARENA_MAX": "x"}), 0)
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "glibc only")
     def test_engine_env(self):

@@ -5,7 +5,7 @@
 # glm_tier_plan.cpp is the pure host arithmetic (segments, split layout and offsets, THP plans, pool modes);
 # glm_tier_lane.cpp the node-split lane's half-expert math over ggml-cpu; glm_tier_numa.cu the run-time side (pinning,
 # split-aware device pulls and copies, the per-node pools).  Maya-owned glm_fast_path.cu calls into them through
-# one-line hooks (STRATA-EDITS.txt), so they join maya_engine on any GPU backend (a HIP build compiles src/*.cu as
+# one-line hooks (SPEEDY-EDITS.txt), so they join maya_engine on any GPU backend (a HIP build compiles src/*.cu as
 # HIP); every entry point falls through to Maya's code when its feature is off.
 if(TARGET maya_engine)
   target_sources(maya_engine PRIVATE

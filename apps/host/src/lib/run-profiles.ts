@@ -17,7 +17,7 @@ export interface RunProfiles {
   profiles: RunProfile[];
   defaults: Record<string, string>;
 }
-export const RUN_PROFILES_KEY = 'strata.run-profiles.v1';
+export const RUN_PROFILES_KEY = 'speedy.run-profiles.v1';
 export const emptyProfiles = (): RunProfiles => ({ schema: 1, profiles: [], defaults: {} });
 
 export function computerIdentity(hardware: Hardware) {

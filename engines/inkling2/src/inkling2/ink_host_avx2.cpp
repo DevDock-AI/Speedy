@@ -1,10 +1,10 @@
 // engine/src/inkling2/ink_host_avx2.cpp - Per-TU AVX2+FMA host dot kernels for InkHybridEngine
-// Compiled ONLY with -mavx2 -mfma -mf16c (MSVC /arch:AVX2) when STRATA_ISA_FLOOR allows AVX2;
-// guarded at runtime by strata::quant::caps().avx2 so non-AVX2 CPUs (e.g. Ivy Bridge Xeon E5 v2, #6618)
+// Compiled ONLY with -mavx2 -mfma -mf16c (MSVC /arch:AVX2) when SPEEDY_ISA_FLOOR allows AVX2;
+// guarded at runtime by speedy::quant::caps().avx2 so non-AVX2 CPUs (e.g. Ivy Bridge Xeon E5 v2, #6618)
 // never execute an AVX2/FMA instruction.
 // MIT License - Copyright (c) 2026 Strata contributors
 #include "ink_host_avx2.h"
-#include "strata/quant/isa.hpp"
+#include "speedy/quant/isa.hpp"
 
 #include <cmath>
 #include <cstring>
@@ -14,11 +14,11 @@
 #define INK_TU_HAS_AVX2 1
 #endif
 
-namespace strata::ink::host_avx2 {
+namespace speedy::ink::host_avx2 {
 
 bool available() noexcept {
 #if defined(INK_TU_HAS_AVX2)
-    static const bool ok = strata::quant::caps().avx2;
+    static const bool ok = speedy::quant::caps().avx2;
     return ok;
 #else
     return false;
@@ -517,4 +517,4 @@ float dot_sk_sub64(const uint8_t*, int, int, const int8_t*, float, float, float,
 
 #endif
 
-}  // namespace strata::ink::host_avx2
+}  // namespace speedy::ink::host_avx2

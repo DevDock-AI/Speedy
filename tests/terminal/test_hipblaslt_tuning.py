@@ -1,5 +1,5 @@
 """The hipBLASLt tuning tables in the AMD engine packages: what a package holds per card family, and the one rule that decides at a start
-whether a table is used (strata_control/hipblaslt_tuning.py). Folders are throwaways; no GPU tool is run.
+whether a table is used (speedy_control/hipblaslt_tuning.py). Folders are throwaways; no GPU tool is run.
 
 The packages' hipBLASLt versions below are the ones the 0.2.x release packages bundle (docs/AMD_HIP.md, Ready-made packages): Windows ROCm
 10.2.0a20260930 carries 1.5.0 (100500), the Linux 7.10.0a20251120 wheels 1.2.0 (100200), Linux Strix Halo's 7.14.1 1.4.1 (100401)."""
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import hipblaslt_tuning as ht
+from speedy_control import hipblaslt_tuning as ht
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLES = ROOT / "tools" / "hip"
@@ -170,14 +170,14 @@ class Decision(TempDir):
 class Apply(TempDir):
     def test_apply_puts_the_table_in_a_copy_of_the_config_and_says_so_once(self):
         pkg = fake_package(self.root)
-        cfg = {"backend": "hip", "env": {"STRATA_RESIDENT_PIN": "0"}}
+        cfg = {"backend": "hip", "env": {"SPEEDY_RESIDENT_PIN": "0"}}
         lines = []
         out = ht.apply(cfg, pkg, ["gfx1201"], environ=ON, say=lines.append)
         self.assertEqual(out["env"][ht.ENGINE_VAR], str(pkg / "tuning" / "gfx1201-hipblaslt-100500.txt"))
-        self.assertEqual(out["env"]["STRATA_RESIDENT_PIN"], "0")
+        self.assertEqual(out["env"]["SPEEDY_RESIDENT_PIN"], "0")
         self.assertNotIn(ht.ENGINE_VAR, cfg["env"])        # the caller's config is untouched
         self.assertEqual(len(lines), 1)
-        self.assertTrue(lines[0].startswith("[strata] hipBLASLt tuning table"))
+        self.assertTrue(lines[0].startswith("[speedy] hipBLASLt tuning table"))
 
     def test_apply_with_a_mismatch_leaves_the_config_alone_and_warns(self):
         pkg = fake_package(self.root, version=100200)
@@ -202,10 +202,10 @@ class Apply(TempDir):
     def test_the_server_start_applies_it_for_a_component_engine(self):
         from serve import server
         pkg = fake_package(self.root)
-        (pkg / "strata").write_text("x", encoding="utf-8")
+        (pkg / "speedy").write_text("x", encoding="utf-8")
         cfg = {"exe": "component:strata-engine", "backend": "hip"}
         out = io.StringIO()
-        with mock.patch.object(server.engine_component, "expand", return_value=str(pkg / "strata")), \
+        with mock.patch.object(server.engine_component, "expand", return_value=str(pkg / "speedy")), \
                 mock.patch.object(ht, "present_archs", return_value=["gfx1201"]), \
                 mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(out):
             os.environ.pop(ht.SWITCH, None)
@@ -220,7 +220,7 @@ class Apply(TempDir):
         self.assertIn("hipBLASLt tuning table", out.getvalue())
 
     def test_present_archs_picks_the_configured_card_on_linux(self):
-        with mock.patch("strata_control.engine_component.hip_archs_present", return_value=["gfx1100", "gfx1201"]):
+        with mock.patch("speedy_control.engine_component.hip_archs_present", return_value=["gfx1100", "gfx1201"]):
             if os.name != "nt":
                 self.assertEqual(ht.present_archs({"gpu": 1}), ["gfx1201"])
                 self.assertEqual(ht.present_archs({"gpu": [1, 0]}), ["gfx1201", "gfx1100"])
@@ -291,7 +291,7 @@ class PackagedAndHashed(TempDir):
     def stage(self, **kw):
         src = self.root / "src"
         src.mkdir()
-        (src / "strata").write_bytes(b"engine" * 100)
+        (src / "speedy").write_bytes(b"engine" * 100)
         (src / "libamdhip64.so.7").write_bytes(b"hip" * 100)
         (src / "BUILD.json").write_text(json.dumps({"version": "0.2.1", **kw}), encoding="utf-8")
         return src
@@ -300,7 +300,7 @@ class PackagedAndHashed(TempDir):
         out = self.root / "out"
         out.mkdir(exist_ok=True)
         with mock.patch.object(package_engine, "_bundle_missing_libraries", return_value=[]):
-            return package_engine.build(src, "hip", "0.2.1", "linux-x86_64", out, entry="strata", archs=archs, build_id="t", tree=tree,
+            return package_engine.build(src, "hip", "0.2.1", "linux-x86_64", out, entry="speedy", archs=archs, build_id="t", tree=tree,
                                         variant="rx9070")
 
     def test_the_tables_are_listed_and_hashed_in_the_manifest_even_without_tree(self):
@@ -311,7 +311,7 @@ class PackagedAndHashed(TempDir):
         self.assertIn("tuning/gfx1201-hipblaslt-100500.txt", listed)
         self.assertEqual(len(listed["tuning/gfx1201-hipblaslt-100500.txt"]["sha256"]), 64)
         (folder / "tuning" / "gfx1201-hipblaslt-100500.txt").write_text("changed", encoding="utf-8")   # a swapped table fails the start's hash check
-        from strata_control import engine_component as ec
+        from speedy_control import engine_component as ec
         with self.assertRaises(ec.ComponentProblem):
             ec.verify(ec.read_manifest(folder), full=True)
 
@@ -331,11 +331,11 @@ class PackagedAndHashed(TempDir):
         other.mkdir()
         src2 = other / "src"
         src2.mkdir()
-        (src2 / "strata").write_bytes(b"e")
+        (src2 / "speedy").write_bytes(b"e")
         (src2 / "BUILD.json").write_text(json.dumps({"hipblaslt_version": 100500}), encoding="utf-8")
         fake_table(src2 / "tuning", "gfx1100", 100500)
         with mock.patch.object(package_engine, "_bundle_missing_libraries", return_value=[]), self.assertRaises(SystemExit) as caught:
-            package_engine.build(src2, "hip", "0.2.1", "linux-x86_64", other / "out", entry="strata", archs=("gfx1201",), build_id="t")
+            package_engine.build(src2, "hip", "0.2.1", "linux-x86_64", other / "out", entry="speedy", archs=("gfx1201",), build_id="t")
         self.assertIn("gfx1100", str(caught.exception))
 
     def test_a_cuda_package_needs_no_hipblaslt_version(self):
@@ -343,7 +343,7 @@ class PackagedAndHashed(TempDir):
         out = self.root / "out"
         out.mkdir()
         with mock.patch.object(package_engine, "_bundle_missing_libraries", return_value=[]):
-            package_engine.build(src, "cuda", "0.2.1", "linux-x86_64", out, entry="strata", archs=("sm_86",), build_id="t")
+            package_engine.build(src, "cuda", "0.2.1", "linux-x86_64", out, entry="speedy", archs=("sm_86",), build_id="t")
 
 
 class SetupFindsThePackageTable(TempDir):

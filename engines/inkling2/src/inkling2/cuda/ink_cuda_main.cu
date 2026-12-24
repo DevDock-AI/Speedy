@@ -4,13 +4,13 @@
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
 // Usage:
-//   strata-inkling-cuda --model Inkling-2-Mini-SQ-20.strata [--gen 128] [--prompt-len 512] [--parallel 1|4|8|32|64]
+//   speedy-inkling-cuda --model Inkling-2-Mini-SQ-20.strata [--gen 128] [--prompt-len 512] [--parallel 1|4|8|32|64]
 //                       [--draft on|off] [--parity] [--kv-fp8] [--no-graph] [--dump-logits path.bin]
 #include "ink_cuda.cuh"
 #include "ink_dspark.cuh"
 #include "ink_runner.cuh"
 #include "ink_spec.cuh"
-#include "strata/core/volta_forever.hpp"
+#include "speedy/core/volta_forever.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ink;
+using namespace speedy::ink;
 
 static std::vector<int32_t> parse_ids_arg(const std::string& s_in) {
     std::vector<int32_t> ids;
@@ -46,7 +46,7 @@ static std::vector<int32_t> parse_ids_arg(const std::string& s_in) {
 }
 
 int main(int argc, char** argv) {
-    if (strata::core::apply_default_cuda_module_loading()) {
+    if (speedy::core::apply_default_cuda_module_loading()) {
         std::fprintf(stderr, "[inkling-cuda] volta-forever detected: setting CUDA_MODULE_LOADING=LAZY\n");
     }
     std::string model_path;
@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
         else if (a == "--dump-logits") dump_logits_path = next_s();
     }
     if (model_path.empty()) {
-        std::fprintf(stderr, "Usage: %s --model FILE.strata [--gen 128] [--prompt-len 512] [--parallel 1|4|8|32|64] [--draft on|off] [--parity] [--kv-fp8]\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s --model FILE.speedy [--gen 128] [--prompt-len 512] [--parallel 1|4|8|32|64] [--draft on|off] [--parity] [--kv-fp8]\n", argv[0]);
         return 1;
     }
 

@@ -12,9 +12,9 @@
 //   8. Multi-adapter additive stacking + negative scale + scale=0.0 exact no-op
 //   9. `verify_all_applied()` catches any unapplied target and passes once all are consumed
 
-#include "strata/core/lora.hpp"
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/f16_bits.hpp"
+#include "speedy/core/lora.hpp"
+#include "speedy/kernels/bf16_bits.hpp"
+#include "speedy/kernels/f16_bits.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -98,13 +98,13 @@ std::string write_gguf(const std::filesystem::path& path, const std::vector<Synt
         } else if (t.ggml_type == 1) {
             raw.resize(t.values.size() * 2);
             for (size_t i = 0; i < t.values.size(); ++i) {
-                const uint16_t h = strata::kernels::f16_from_f32(t.values[i]);
+                const uint16_t h = speedy::kernels::f16_from_f32(t.values[i]);
                 std::memcpy(raw.data() + i * 2, &h, 2);
             }
         } else if (t.ggml_type == 30) {
             raw.resize(t.values.size() * 2);
             for (size_t i = 0; i < t.values.size(); ++i) {
-                const uint16_t h = strata::kernels::bf16_from_f32(t.values[i]);
+                const uint16_t h = speedy::kernels::bf16_from_f32(t.values[i]);
                 std::memcpy(raw.data() + i * 2, &h, 2);
             }
         }
@@ -128,9 +128,9 @@ std::string write_gguf(const std::filesystem::path& path, const std::vector<Synt
     return path.string();
 }
 
-strata::core::ModelGeometry small_qwen4_geom() {
-    strata::core::ModelGeometry g{};
-    g.family = strata::ModelFamily::Qwen4Exp;
+speedy::core::ModelGeometry small_qwen4_geom() {
+    speedy::core::ModelGeometry g{};
+    g.family = speedy::ModelFamily::Qwen4Exp;
     g.n_embd = 8;
     g.n_layers = 4;
     g.n_vocab = 10;
@@ -153,12 +153,12 @@ bool approx_near(float a, float b, float tol = 1e-4f) { return std::fabs(a - b) 
 
 int main() {
     namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / "strata_lora_test_tmp";
+    const fs::path dir = fs::temp_directory_path() / "speedy_lora_test_tmp";
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir, ec);
 
-    const strata::core::ModelGeometry g = small_qwen4_geom();
+    const speedy::core::ModelGeometry g = small_qwen4_geom();
     std::string err;
 
     // 1. Metadata guards
@@ -168,7 +168,7 @@ int main() {
             {{"general.type", 8, "model", 0, 0}, {"adapter.type", 8, "lora", 0, 0}},
             {{"blk.0.attn_q.weight.lora_a", {8, 2}, 0, std::vector<float>(16, 1.0f)},
              {"blk.0.attn_q.weight.lora_b", {2, 6}, 0, std::vector<float>(12, 1.0f)}});
-        strata::core::LoraSet ls;
+        speedy::core::LoraSet ls;
         CHECK(!ls.load({{bad_type, 1.0f}}, g, err), "must reject general.type != adapter");
 
         const std::string bad_arch = write_gguf(
@@ -242,7 +242,7 @@ int main() {
              {"blk.1.ffn_down_exps.weight.lora_a", {4, 2, 3}, 1, a_exp},
              {"blk.1.ffn_down_exps.weight.lora_b", {2, 8, 3}, 1, b_exp}});
 
-        strata::core::LoraSet ls;
+        speedy::core::LoraSet ls;
         CHECK(ls.load({{p1, 0.5f}}, g, err), ("load adapter1: " + err).c_str());
         CHECK(ls.stats().adapters == 1, "adapters == 1");
         CHECK(ls.stats().raw_pairs == 5, "raw_pairs == 5");
@@ -316,7 +316,7 @@ int main() {
         CHECK(ls.verify_all_applied(err), ("verify_all_applied: " + err).c_str());
 
         // 3. Scale = 0.0 exact no-op + additive stacking (+1.0 and -1.0 cancel exactly)
-        strata::core::LoraSet ls_zero;
+        speedy::core::LoraSet ls_zero;
         CHECK(ls_zero.load({{p1, 0.0f}}, g, err), err.c_str());
         CHECK(!ls_zero.has_nonzero("blk.0.attn_q.weight"), "scale 0 has_nonzero == false");
         CHECK(!ls_zero.has_nonzero_experts(), "scale 0 has_nonzero_experts == false");
@@ -325,7 +325,7 @@ int main() {
         CHECK(ls_zero.apply_2d_f32("blk.0.attn_q.weight", w_copy.data(), 8, 4, err), err.c_str());
         CHECK(w_copy == w_orig, "scale 0 produces bitwise-identical weights");
 
-        strata::core::LoraSet ls_stack;
+        speedy::core::LoraSet ls_stack;
         CHECK(ls_stack.load({{p1, 0.75f}, {p1, -0.75f}}, g, err), err.c_str());
         std::vector<float> w_cancel(4 * 8, 2.5f);
         CHECK(ls_stack.apply_2d_f32("blk.0.attn_q.weight", w_cancel.data(), 8, 4, err), err.c_str());

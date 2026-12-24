@@ -1,4 +1,4 @@
-// Strata. Part of ds4_iq_hip.inc (included from it): the weights straight into the matrix cores' registers.
+// Speedy. Part of ds4_iq_hip.inc (included from it): the weights straight into the matrix cores' registers.
 // One lane of the B operand of a 16x16x16 step holds 8 consecutive k of one weight row: exactly one 8-value group of a 32-value
 // sub-block of an i-quant block (the grid entry, its signs).  grp_dec decodes that group alone: 8 int8 codes (two words) and the
 // scale (weight = scale * code), so a wave needs no shared memory for the weights and no barrier: every wave decodes its own
@@ -215,8 +215,8 @@ inline bool runr(const SetArgs& a, cudaStream_t s) {
     if (N % BN != 0) return false;
     const dim3 grid((unsigned) ((a.max_rows + BM - 1) / BM), (unsigned) (N / BN), (unsigned) a.n_exp);
     static const int dbg = std::getenv("HIPK_DBG") ? std::atoi(std::getenv("HIPK_DBG")) : 0;
-    static const bool x16 = [] {   // STRATA_DS4_X16=0: gate / up read the F32 rows as before (A/B)
-        const char* v = std::getenv("STRATA_DS4_X16");
+    static const bool x16 = [] {   // SPEEDY_DS4_X16=0: gate / up read the F32 rows as before (A/B)
+        const char* v = std::getenv("SPEEDY_DS4_X16");
         return !(v != nullptr && v[0] == '0');
     }();
     if constexpr (GU) {

@@ -1,6 +1,6 @@
-"""16 tokens of a fixed prompt through strata-dsv41 and a check of the TEXT (setup runs this once after the pack is built).
+"""16 tokens of a fixed prompt through speedy-dsv41 and a check of the TEXT (setup runs this once after the pack is built).
 
-    python tools/dsv41/smoke.py --exe strata-dsv41 --pack <pack> [--gpus 0] [--tokens 16]
+    python tools/dsv41/smoke.py --exe speedy-dsv41 --pack <pack> [--gpus 0] [--tokens 16]
 
 A pack that loads can still give garbage (a wrong pack recipe does exactly that), so the answer is read, not just the exit code:
 the model is asked for the capital of France and the reply must be words, with "Paris" in it.  Exit 0 and the text on success; exit 1
@@ -24,7 +24,7 @@ PROMPT = "<｜begin▁of▁sentence｜><｜User｜>What is the capital of France
 
 
 def tokenizer(pack: Path):
-    import strata_tokenizer as ST
+    import speedy_tokenizer as ST
     tpath = pack / "tokenizer"
     vocab = json.loads((tpath / "vocab.json").read_text(encoding="utf-8"))
     tokens = [None] * len(vocab)

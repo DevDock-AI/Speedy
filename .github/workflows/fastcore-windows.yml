@@ -1,0 +1,41 @@
+# The fast core as a Windows program (speedy-fastcore.exe), with the toolchain of release.yml's windows-qwen4 job. Started by
+# hand: a build and the tests that need no card; nothing is released. For a release, its two cmake lines go into windows-qwen4
+# and the .exe into tools/ci/package_release.py's qwen4 files.
+name: fastcore-windows
+on:
+  workflow_dispatch:
+    inputs:
+      family:
+        description: "card family"
+        type: choice
+        options: [rtx30, rtx20, rtx40, rtx50]
+        default: rtx30
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 340
+    env:
+      ARCHS: ${{ fromJSON('{"rtx20":"75","rtx30":"86","rtx40":"89","rtx50":"120"}')[inputs.family || 'rtx30'] }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      # first what takes a minute: the system layer on a real Windows
+      - name: Tests without a card
+        shell: cmd
+        run: |
+          cl /nologo /std:c++20 /EHsc /O2 /utf-8 /Zc:__cplusplus /Zc:preprocessor /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Iinclude tests\fastcore\os_test.cpp src\fastcore\os_windows.cpp /Fe:fastcore_os_test.exe /link /MANIFEST:EMBED /MANIFESTINPUT:cmake\speedy-utf8.manifest || exit /b 1
+          fastcore_os_test.exe . || exit /b 1
+          cl /nologo /std:c++20 /EHsc /O2 /utf-8 /Zc:__cplusplus /Zc:preprocessor /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Iinclude src\core\fastcore_disk_test.cpp src\fastcore\os_windows.cpp /Fe:fastcore_disk_test.exe /link /MANIFEST:EMBED /MANIFESTINPUT:cmake\speedy-utf8.manifest || exit /b 1
+          fastcore_disk_test.exe || exit /b 1
+      - uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: "13.0.3"
+          method: local
+      - run: cmake -S src/fastcore -B build-fastcore -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_PORTABLE=ON "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
+      - run: cmake --build build-fastcore --target speedy-fastcore -j 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: speedy-fastcore-windows-${{ inputs.family || 'rtx30' }}
+          path: build-fastcore/speedy-fastcore.exe

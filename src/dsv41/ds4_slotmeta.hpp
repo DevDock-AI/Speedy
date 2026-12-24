@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::ds4::slotmeta {
+namespace speedy::ds4::slotmeta {
 
 constexpr uint64_t kMagic = 0x324154454d345344ull;   // "DS4META2"
 
@@ -95,4 +95,4 @@ inline size_t pick(const std::vector<Cand>& slots, const std::vector<int>& promp
     return best;
 }
 
-}  // namespace strata::ds4::slotmeta
+}  // namespace speedy::ds4::slotmeta

@@ -14,7 +14,7 @@ test('a tool is described by what it does to what, in the person\'s words', () =
   assert.equal(toolStatusText('update_goal', {}), 'Updating the goal…');
   assert.equal(toolStatusText('web_fetch', { url: 'https://example.com/a' }), 'Opening example.com…');
   assert.equal(toolStatusText('mcp__browser__browser_navigate', { url: 'https://example.com' }), 'Opening https://example.com…');
-  assert.equal(toolStatusText('mcp__strata-commands__x', {}), 'Running your tool…');
+  assert.equal(toolStatusText('mcp__speedy-commands__x', {}), 'Running your tool…');
   assert.equal(toolStatusText('mcp__other__thing', {}), 'Using a tool…');
 });
 
@@ -132,11 +132,11 @@ import { startScriptedWorker } from './helpers/scripted-worker.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 
-const skip = !process.env.STRATA_HARNESS_DIR || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const skip = !process.env.SPEEDY_HARNESS_DIR || !resolveHarness({ env: process.env }).ok ? 'SPEEDY_HARNESS_DIR is not set to a built Harness' : false;
 
 test('real Harness: a turn that writes a file says what it is doing, in order, and ends with the status cleared before done', { skip }, async (t) => {
   const worker = await startScriptedWorker({});
-  const dir = mkdtempSync(join(tmpdir(), 'strata-status-'));
+  const dir = mkdtempSync(join(tmpdir(), 'speedy-status-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   const local = [{ id: 'inst-1', label: 'Scripted', baseUrl: worker.url, modelId: 'scripted-model', context: 32768, slots: 2 }];
   const bridge = createAgentBridge({ dataDir: dir, localInstances: () => local, connections: () => [], env: process.env, startTimeoutMs: 90_000 });

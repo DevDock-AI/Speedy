@@ -168,7 +168,7 @@ def arena_path(cfg: dict, spec: dict) -> tuple[str | None, str]:
         return None, (f"/dev/shm has {free / 2**30:.1f} GiB free and the experts are {need / 2**30:.1f} GiB: each engine "
                       "keeps its own copy of the experts in RAM (two copies). To share one copy name a file in "
                       "\"shared_arena\" (a file on disk works, it is written once) or make /dev/shm bigger")
-    return "/dev/shm/strata-split-arena.bin", f"one shared expert arena in /dev/shm ({need / 2**30:.1f} GiB)"
+    return "/dev/shm/speedy-split-arena.bin", f"one shared expert arena in /dev/shm ({need / 2**30:.1f} GiB)"
 
 
 def session_dir(spec: dict) -> str:
@@ -179,10 +179,10 @@ def session_dir(spec: dict) -> str:
     shm = "/dev/shm"
     try:
         if os.name != "nt" and os.path.isdir(shm) and os.access(shm, os.W_OK) and shutil.disk_usage(shm).free > (6 << 30):
-            return tempfile.mkdtemp(prefix="strata-split-", dir=shm)
+            return tempfile.mkdtemp(prefix="speedy-split-", dir=shm)
     except OSError:
         pass
-    return tempfile.mkdtemp(prefix="strata-split-")
+    return tempfile.mkdtemp(prefix="speedy-split-")
 
 
 def common_prefix(a, b) -> int:
@@ -205,7 +205,7 @@ class SplitEngine:
         d["prefill"], d["decode"] = prefill, decode
         d["cur"] = decode                      # the engine the request is on now (progress, last)
         d["min_tokens"] = int(min_tokens)
-        d["work_dir"] = work_dir or tempfile.mkdtemp(prefix="strata-split-")
+        d["work_dir"] = work_dir or tempfile.mkdtemp(prefix="speedy-split-")
         d["arena_file"] = arena_file
         d["say"] = say
         d["held"] = []                         # the tokens the decode engine's session holds (an estimate: ids + answer)
@@ -303,7 +303,7 @@ class SplitEngine:
         if "decode" in errors:
             raise errors["decode"]
         for name, x in errors.items():
-            self.say(f"[strata] the {name} engine of the split did not start ({x}); the other one serves")
+            self.say(f"[speedy] the {name} engine of the split did not start ({x}); the other one serves")
         self.__dict__["held"] = []
 
     def unload(self):
@@ -319,7 +319,7 @@ class SplitEngine:
             except BaseException as x:           # noqa: BLE001
                 err = err or x
         shutil.rmtree(self.work_dir, ignore_errors=True)
-        if self.arena_file and self.arena_file.startswith("/dev/shm/strata-split-"):
+        if self.arena_file and self.arena_file.startswith("/dev/shm/speedy-split-"):
             try:
                 os.unlink(self.arena_file)       # RAM until it is gone
             except OSError:
@@ -338,11 +338,11 @@ class SplitEngine:
 
         def run():
             try:
-                self.say("[strata] split: the prefill engine had stopped; starting it again")
+                self.say("[speedy] split: the prefill engine had stopped; starting it again")
                 e.restart()
-                self.say("[strata] split: the prefill engine is running again")
+                self.say("[speedy] split: the prefill engine is running again")
             except BaseException as x:           # noqa: BLE001
-                self.say(f"[strata] split: the prefill engine did not start again: {x}")
+                self.say(f"[speedy] split: the prefill engine did not start again: {x}")
             finally:
                 self.__dict__["healing"] = False
         threading.Thread(target=run, daemon=True).start()
@@ -391,7 +391,7 @@ class SplitEngine:
                 for _ in P.generate(ids, 0, {}, cancel, prefill_only=True):
                     yield None
             except (EngineDied, ValueError) as e:
-                self.say(f"[strata] split: the prefill engine failed ({e}); the decode engine reads the prompt itself")
+                self.say(f"[speedy] split: the prefill engine failed ({e}); the decode engine reads the prompt itself")
                 self.heal()
                 return
             if cancel.is_set():
@@ -404,19 +404,19 @@ class SplitEngine:
                 self.__dict__["cur"] = D
                 restored = yield from self._wait(lambda: D.session_file("restore", path))
             except SessionRefused as e:
-                self.say(f"[strata] split: the session file was refused ({e}); the decode engine reads the prompt itself")
+                self.say(f"[speedy] split: the session file was refused ({e}); the decode engine reads the prompt itself")
                 return
             except EngineDied as e:
                 if not D.alive():
                     raise
-                self.say(f"[strata] split: the prefill engine failed while saving ({e}); the decode engine reads the prompt "
+                self.say(f"[speedy] split: the prefill engine failed while saving ({e}); the decode engine reads the prompt "
                          "itself")
                 self.heal()
                 return
             rec.update(save_ms=float(saved["ms"]), restore_ms=float(restored["ms"]), bytes=int(saved["bytes"]),
                        tokens=int(restored["tokens"]), ok=restored["tokens"] == n - 1)
             if not rec["ok"]:
-                self.say(f"[strata] split: the decode engine restored {restored['tokens']} tokens, not the {n - 1} the "
+                self.say(f"[speedy] split: the decode engine restored {restored['tokens']} tokens, not the {n - 1} the "
                          "prompt needs; it reads the rest itself")
                 rec["ok"] = restored["tokens"] > 0
         finally:
@@ -483,6 +483,6 @@ class SplitEngine:
                     split_restore_ms=round(rec["restore_ms"], 1), split_bytes=rec["bytes"])
         D.last = last
         self.stats["last"] = {k: last[k] for k in last if k.startswith("split_")}
-        self.say(f"[strata] split: prompt {len(ids)} tokens read on the prefill card in {rec['prefill_ms'] / 1000:.1f} s, "
+        self.say(f"[speedy] split: prompt {len(ids)} tokens read on the prefill card in {rec['prefill_ms'] / 1000:.1f} s, "
                  f"session {rec['bytes'] / 2**20:.0f} MiB saved in {rec['save_ms'] / 1000:.2f} s and restored in "
                  f"{rec['restore_ms'] / 1000:.2f} s; the decode card makes the answer")

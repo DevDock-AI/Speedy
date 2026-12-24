@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/ds4/ds4_model.cu - DeepSeek-V4.1-Flash on Maya (see ds4_model.hpp).
 //
 // The layer, for one token at position p (DeepSeek's inference/model.py, Block.forward with the lagged pre-mix):
@@ -12,10 +12,12 @@
 //   moe(x): 6 of 384 routed experts (sqrt-softplus scores, biased top-k) + the shared expert
 //   h = post * moe + comb^T h;  pre = f_pre
 // and after the last layer logits = head(rmsnorm(sum_s pre[s] h[s])).
-#include "ds4_launch.h"   // strata_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
+#include "ds4_launch.h"   // speedy_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
 #include "ds4_model.hpp"
 #include "ds4_pick_rule.hpp"
 #include "ds4_experts_rule.hpp"
+#include "ds4_tier_rule.hpp"
+#include "ds4_cut_rule.hpp"
 #include "ds4_engram_io.hpp"
 
 #include "ds4_gguf.cuh"
@@ -26,19 +28,19 @@
 #include "ds4_pool.hpp"
 #include "ds4_store.hpp"
 #include "ds4_vision.cuh"
-#include "strata/dsv41/exl3_cpu.hpp"
-#include "strata/dsv41/exl3.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/dsv41/moe_win.hpp"
-#include "strata/dsv41/sampler.hpp"
-#if defined(STRATA_USE_HIP)
-#include "wmma_gemm.h"   // strata_pf_gemm_f16_ld: the RDNA3 WMMA dense GEMM (gemm() prefers it over hipBLAS on gfx11; -Isrc/prefill)
+#include "speedy/dsv41/exl3_cpu.hpp"
+#include "speedy/dsv41/exl3.hpp"
+#include "speedy/kernels/f16_bits.hpp"
+#include "speedy/dsv41/moe_win.hpp"
+#include "speedy/dsv41/sampler.hpp"
+#if defined(SPEEDY_USE_HIP)
+#include "wmma_gemm.h"   // speedy_pf_gemm_f16_ld: the RDNA3 WMMA dense GEMM (gemm() prefers it over hipBLAS on gfx11; -Isrc/prefill)
 #endif
 
 #include <cublas_v2.h>
 #include <cuda_runtime.h>
 
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
 extern "C" void ds4_busy_begin();
 extern "C" void ds4_busy_end();
 #include <sys/sysctl.h>
@@ -70,11 +72,11 @@ extern "C" void ds4_busy_end();
 #define strtok_r strtok_s
 #endif
 
-namespace strata::ds4 {
-namespace x3 = strata::dsv41k::exl3;
-namespace kc = strata::dsv41k::cpu;
-namespace gf = strata::dsv41k::glmf;
-namespace gg = strata::ds4::gguf;
+namespace speedy::ds4 {
+namespace x3 = speedy::dsv41k::exl3;
+namespace kc = speedy::dsv41k::cpu;
+namespace gf = speedy::dsv41k::glmf;
+namespace gg = speedy::ds4::gguf;
 
 #define CK(call)                                                                            \
     do {                                                                                    \
@@ -104,7 +106,7 @@ double now_ms() {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 // rows past the chunk that the Metal expert tile may read (its 16-row load of the last partial tile); CUDA and HIP allocate none
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
 constexpr size_t kH16Pad = 16;
 #else
 constexpr size_t kH16Pad = 0;
@@ -112,7 +114,7 @@ constexpr size_t kH16Pad = 0;
 // the embedding rows' upload: asynchronous on the device's stream; on Metal a synchronous copy (the batched dispatches read the rows when
 // they are committed, and h_emb is written again by the next window)
 inline cudaError_t emb_upload(void* dst, const void* src, size_t n, cudaStream_t s) {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     (void) s;
     return cudaMemcpy(dst, src, n, cudaMemcpyHostToDevice);
 #else
@@ -183,7 +185,7 @@ std::vector<std::vector<int>> node_cores() {
     return nodes;
 }
 // anonymous memory on one NUMA node (node < 0: wherever the first touch puts it), transparent huge pages
-void* node_map(size_t bytes, int node, int n_nodes) { return os::anon_alloc(bytes, node, n_nodes); }
+void* node_map(size_t bytes, int node, int n_nodes, bool want_huge = true) { return os::anon_alloc(bytes, node, n_nodes, want_huge); }
 void pin_self(int cpu) { os::pin_self(cpu); }
 // the RAM this process can still get: MemAvailable, and below it the tightest cgroup v2 limit on the way to the root
 // (its limit less what is charged, the page cache counted as free: the kernel takes it back); ~0: not known
@@ -234,7 +236,7 @@ uint64_t ram_avail() {
 // (measured on a GB10: 55 GB "free" with 115 GB available).  Not on HIP: a Strix Halo's GPU memory is its carve-out plus
 // the GTT pool, which hipMemGetInfo already counts and MemAvailable may exceed
 size_t uma_free(int dev, size_t fr) {
-#if !defined(_WIN32) && !defined(STRATA_USE_HIP)
+#if !defined(_WIN32) && !defined(SPEEDY_USE_HIP)
     int integrated = 0;
     if (cudaDeviceGetAttribute(&integrated, cudaDevAttrIntegrated, dev) != cudaSuccess) {
         (void) cudaGetLastError();
@@ -739,6 +741,7 @@ struct Layer {
     int n_slots = 0, spare_vram = -1;
     std::array<uint8_t*, 4> spare_host = {nullptr, nullptr, nullptr, nullptr};
     std::vector<float> heat;
+    TierCounts tier;                            // (DS4_TIER: the counts that choose, instead of the heat)
     std::vector<int> cpu_hits;                  // CPU-lane experts used since the cache last looked
     bool swap_pending = false;
     unsigned long long* tab_pin = nullptr;      // pinned: the table entries a swap writes
@@ -882,7 +885,7 @@ struct Model::Impl {
     bool rdna4() const {
         if (all_gfx12 < 0) {
             bool yes = false;
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
             yes = !devs.empty();
             for (const auto& d : devs) {
                 cudaDeviceProp prop{};
@@ -990,8 +993,8 @@ struct Model::Impl {
     // a sampled round's drafts: the distribution q each one was drawn from (its kept list, on the head device) for
     // verify()'s rule - a point at the draft for the drafter's argmax; and the chain they were drawn with (verify()
     // checks it is its own)
-    strata::dsv41k::SpecList* d_specq = nullptr;
-    std::vector<strata::dsv41k::SpecList> h_specq = std::vector<strata::dsv41k::SpecList>(kWin);
+    speedy::dsv41k::SpecList* d_specq = nullptr;
+    std::vector<speedy::dsv41k::SpecList> h_specq = std::vector<speedy::dsv41k::SpecList>(kWin);
     bool drafts_q = false;
     float dq_temp = 0.0f, dq_top_p = 1.0f, dq_min_p = 0.0f;
     int dq_top_k = 0;
@@ -1069,7 +1072,7 @@ struct Model::Impl {
     std::thread service;
     std::atomic<bool> quit{false};
     std::thread store_bg;   // the RAM store's fill beyond the first 48 GB, read after the model is ready (preload_store)
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     // (the async decode has the GPU wait on flags the CPU lane sets while it runs: the Metal queue cannot be waited on in the
     // middle of a command buffer, so a decode step takes the host-routed path, as the prompt windows do)
     bool sync_decode = std::getenv("DS4_ASYNC") == nullptr;
@@ -1111,12 +1114,18 @@ struct Model::Impl {
     static float env_f(const char* k, float d) { return std::getenv(k) ? (float) std::atof(std::getenv(k)) : d; }
     const float c_margin = env_f("DS4_CACHE_MARGIN", 1.25f), c_bonus = env_f("DS4_CACHE_BONUS", 1.0f),
                 c_decay = env_f("DS4_CACHE_DECAY", 0.9f);
-    const int c_inflight = std::max(1, (int) env_f("DS4_CACHE_INFLIGHT", (float) kMaxSwaps));
+    bool ram_tier = std::getenv("SPEEDY_DS4_RAM_TIER") != nullptr && std::atoi(std::getenv("SPEEDY_DS4_RAM_TIER")) != 0;
+    // (DS4_TIER=0: off) the experts in VRAM follow the picks of the written tokens alone (ds4_tier_rule.hpp), more moves at once and
+    // none after a prompt; the written picks are kept beside the profile (<profile>.written) and choose the start
+    const bool tier_on = speedy::ds4::tier_default(env_tri("DS4_TIER"), ram_tier, defaults_026());
+    int drafter_max = 1 << 30;      // the drafter's experts in VRAM at most (set for cards of unequal memory)
+    std::vector<uint32_t> prof_w;   // [layer][expert]: picks of the small windows (decode)
+    const int c_inflight = std::max(1, (int) env_f("DS4_CACHE_INFLIGHT", (float) (tier_on ? kTierInflight : kMaxSwaps)));
     // the RAM tier (a GGUF's in-place experts, as GLM's: the hottest in VRAM, the next hottest here, the coldest in the
     // files): RAM slots of one expert blob each, filled at load with the hottest experts VRAM does not hold, so the
     // CPU lane reads them from RAM; between windows (cache_tick) a hotter expert from the files takes the place of the
     // layer's coldest held one - read into a free slot by ram_th, switched while nothing reads them.  Opt-in
-    // (STRATA_DS4_RAM_TIER=1): on a V100 with 64 GB of RAM it was slower than the page cache alone (1.4 against 2.2-2.4
+    // (SPEEDY_DS4_RAM_TIER=1): on a V100 with 64 GB of RAM it was slower than the page cache alone (1.4 against 2.2-2.4
     // tokens/s sampled) - the cache follows a conversation's experts at once, the tier's moves lag behind.
     struct RamSwap {
         int layer = 0, in = -1, out = -1, slot = -1;
@@ -1131,19 +1140,18 @@ struct Model::Impl {
     std::condition_variable ram_cv;
     std::thread ram_th;
     int ram_inflight = 0, ram_held = 0;
-    bool ram_tier = std::getenv("STRATA_DS4_RAM_TIER") != nullptr && std::atoi(std::getenv("STRATA_DS4_RAM_TIER")) != 0;
-    // STRATA_DS4_DISK_SKIP_W (experimental opt-in, CHANGES THE ANSWERS; 0 = off): on the small windows (decode, a
+    // SPEEDY_DS4_DISK_SKIP_W (experimental opt-in, CHANGES THE ANSWERS; 0 = off): on the small windows (decode, a
     // draft's check - never the prompt path) the CPU lane leaves out a routed expert whose share of its token's route
     // weights is below this and whose pages are not in RAM now (the page cache or the RAM tier; os::in_ram - Linux every
     // page, Windows sampled pages of the working set), so a token waits on the SSD only for the experts that weigh; the
-    // weight it carried is lost (no renormalisation).  On layers from STRATA_DS4_DISK_SKIP_FROM (0) on.  An expert left
+    // weight it carried is lost (no renormalisation).  On layers from SPEEDY_DS4_DISK_SKIP_FROM (0) on.  An expert left
     // out still counts as used (the expert cache, the profile).
     const float disk_skip_w = [] {
-        const char* v = std::getenv("STRATA_DS4_DISK_SKIP_W");
+        const char* v = std::getenv("SPEEDY_DS4_DISK_SKIP_W");
         return v != nullptr ? std::max(0.0f, (float) std::atof(v)) : 0.0f;
     }();
     const int disk_skip_from = [] {
-        const char* v = std::getenv("STRATA_DS4_DISK_SKIP_FROM");
+        const char* v = std::getenv("SPEEDY_DS4_DISK_SKIP_FROM");
         return v != nullptr ? std::max(0, std::atoi(v)) : 0;
     }();
     // the RAM store (--ssd-cache): the CPU lane's experts in slots a policy owns, read unbuffered (null: off)
@@ -1360,7 +1368,7 @@ struct Model::Impl {
     void dump_layer(Dev& d, const float* h, int il, int64_t p0, int T) {
         std::vector<float> v((size_t) T * g.hc * g.dim);
         cudaSetDevice(d.id);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         ds4_metal_flush();   // (the residual stream is read back here: commit the batched dispatches first)
         cudaDeviceSynchronize();
 #endif
@@ -1387,7 +1395,7 @@ struct Model::Impl {
         if (!dump_s_on(il) || !dump_s_name(name)) return;
         std::vector<uint8_t> v(nbytes);
         cudaSetDevice(d.id);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         ds4_metal_flush();
         cudaDeviceSynchronize();   // (the batched dispatches have finished before the read)
 #endif
@@ -1774,7 +1782,7 @@ struct Model::Impl {
                 if (t->dtype == "F32") std::memcpy(&v, raw.data() + i * 4, 4);
                 else if (t->dtype == "Q8_0") v = q[i];
                 else v = bf16_to_f32(((const uint16_t*) raw.data())[i]);
-                h[i] = strata::kernels::f16_from_f32(v);
+                h[i] = speedy::kernels::f16_from_f32(v);
             }
             if (!dalloc(d, p, n, err, acct)) return false;
             cudaSetDevice(d.id);
@@ -1821,7 +1829,7 @@ struct Model::Impl {
             float amax = 0.0f;
             for (int i = 0; i < 32; ++i) amax = std::max(amax, std::fabs(s[i]));
             const float dd = amax > 0.0f ? amax / 127.0f : 0.0f;
-            const uint16_t dh = strata::kernels::f16_from_f32(dd);
+            const uint16_t dh = speedy::kernels::f16_from_f32(dd);
             std::memcpy(q.data() + b * 34, &dh, 2);
             int8_t* o = (int8_t*) (q.data() + b * 34 + 2);
             for (int i = 0; i < 32; ++i) {
@@ -1900,7 +1908,7 @@ struct Model::Impl {
         for (int r = 0; r < 3; ++r)
             if (!gg::type_on_device(l.lay.K[r])) {
                 l.cpu_only = true;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
                 static bool said = false;   // (a mixed pack has many such layers: one line, not one a layer)
                 if (!said) {
                     said = true;
@@ -2157,7 +2165,7 @@ struct Model::Impl {
         prompt_par = par || o.tp > 1 ||
                      ((o.prefill_chunk > 0 || (o.prefill_chunk < 0 && kChunkedPromptDefault)) &&
                       std::getenv("DS4_WINDOWS") == nullptr);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         if (std::getenv("DS4_NO_CHUNKS") == nullptr) prompt_par = true;   // the chunked prompt path on one device, the decode steps stay on the host-routed path
 #endif
         const bool tp_all = tp > 1 && tp == (int) devs.size();
@@ -2208,7 +2216,7 @@ struct Model::Impl {
         // 1024 200, 2048 277, 4096 353, 8192 431 tok/s; RTX 5070 / 3060 12 GB in place: 8192 244 / 228 against 1024 186 / 175); where they hold
         // most (4 x R9700: 8192 214, 1024 370) the small one wins; with the experts copied into RAM (--mmap-experts off) 4096 beats 8192 by 7-9%
         // (H100 32 GiB: 2048 502, 4096 538, 8192 495).  A GGUF pack always has file_experts set (copied only by --mmap-experts off).
-        const bool own_default = !(par || o.tp > 1);   // (a run with tp 1 and no --threads: `strata launch` writes --tp 1 for 4+ AMD cards, --tp 2 for 2-3 and nothing for one card = the engine's tp 2)
+        const bool own_default = !(par || o.tp > 1);   // (a run with tp 1 and no --threads: `speedy launch` writes --tp 1 for 4+ AMD cards, --tp 2 for 2-3 and nothing for one card = the engine's tp 2)
         const bool multi_tp = rdna4() && !own_default && !o.threads && devs.size() >= 2;   // (the 4-card default-tp run the 1024 chunk was also measured on; an explicit --prefill-chunk below wins over the rule)
         const bool gguf_copy = pk.gguf && (o.mmap_experts == 0 || (store_gb() <= 0.0 && auto_copy_all));
         uint64_t vmin_bytes = ~0ull;
@@ -2252,7 +2260,7 @@ struct Model::Impl {
         if (o.vision_only) return true;
 
         // layers: roles and the sources they read
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         // On a Mac the drafter is off unless it is asked for outright: it gave the same answers and no speed-up there, and the head of its
         // quantised Markov bias has no Metal kernel (the engine stopped with "kernel launch with no Metal dispatch" on the setup test).
         if (o.dspark && g.n_mtp > 0) {
@@ -2458,7 +2466,22 @@ struct Model::Impl {
                     b = a;
                 }
             }
-            // DS4_SPLIT=a,b,..: the trunk layers each group takes (the drafter stays with the first)
+            // with the expert tier and cards of unequal memory, one a group: the drafter on the largest one, its most used
+            // experts in VRAM (ds4_cut_rule.hpp); the trunk's cut above stays.  Without the tier: on the first, with all its experts
+            bool one_each = groups.size() > 1;
+            for (const auto& gr : groups) one_each = one_each && gr.mem.size() == 1;
+            if (const int dc = drafter_card(tier_on, one_each, avail); dc >= 0) {
+                drafter_max = kDrafterExpertsUneven;
+                for (Layer& l : L)
+                    if (l.mtp) l.grp = dc;
+            }
+            // DS4_DRAFTER_GPU=N: the group whose lead card holds the drafter's blocks (default: the first; with the expert tier and cards of unequal memory: the largest)
+            if (const char* dg = std::getenv("DS4_DRAFTER_GPU")) {
+                const int gi = std::max(0, std::min((int) groups.size() - 1, std::atoi(dg)));
+                for (Layer& l : L)
+                    if (l.mtp) l.grp = gi;
+            }
+            // DS4_SPLIT=a,b,..: the trunk layers each group takes (the drafter stays where it is)
             if (const char* sp = std::getenv("DS4_SPLIT")) {
                 std::vector<int> n;
                 for (const char* q = sp; *q;) {
@@ -2780,7 +2803,7 @@ struct Model::Impl {
 #endif
             const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
             int nth = (int) std::min(16u, std::max(4u, hw / 2));
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
             // A Mac reads the Engram rows with two threads: with more, a decode of the same prompt gave slightly different words run to run
             // (3 to 9 runs of 16 differed from the serial reference, against none of 24 with one or two threads; the cause is not found yet).  DS4_ENGRAM_THREADS=N sets another number.
             nth = 2;
@@ -2861,6 +2884,13 @@ struct Model::Impl {
                              nth, (unsigned long long) mb, eg_cache.capacity());
         }
         prof.assign((size_t) (g.nl + g.n_mtp) * g.n_exp, 0u);
+        prof_w.assign(prof.size(), 0u);
+        if (tier_on && !o.profile.empty())
+            if (std::FILE* f = std::fopen((o.profile + ".written").c_str(), "rb")) {
+                std::vector<uint32_t> p(prof_w.size());
+                if (std::fread(p.data(), 4, p.size(), f) == p.size()) prof_w = p;
+                std::fclose(f);
+            }
         if (!o.profile.empty()) {
             std::FILE* f = std::fopen(o.profile.c_str(), "rb");
             if (f != nullptr) {
@@ -3022,7 +3052,7 @@ struct Model::Impl {
                     if (!fl) continue;
                     cudaSetDevice(devs[di].id);
                     cp->flow = true;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
                     cp->direct = std::getenv("DS4_FLOW_DIRECT") == nullptr || std::atoi(std::getenv("DS4_FLOW_DIRECT")) != 0;
 #endif
                     cp->dev = (int) di;
@@ -3087,7 +3117,7 @@ struct Model::Impl {
         if (o.expert_cache) {
             size_t maxb = 0;
             for (const Layer& l : L) maxb = std::max(maxb, l.blob);
-            const int nt = std::max(1, std::min(c_inflight, std::getenv("DS4_CACHE_THREADS") ? std::atoi(std::getenv("DS4_CACHE_THREADS")) : 1));
+            const int nt = std::max(1, std::min(c_inflight, std::getenv("DS4_CACHE_THREADS") ? std::atoi(std::getenv("DS4_CACHE_THREADS")) : tier_on ? kTierThreads : 1));
             sw_bufs.resize((size_t) nt);
             for (SwapBufs& B : sw_bufs) {
                 if (!halloc(B.a, maxb, err) || !halloc(B.b, maxb, err) || !halloc(B.h, maxb, err)) return false;
@@ -3205,7 +3235,7 @@ struct Model::Impl {
             cudaDeviceProp ip{};
             if (cudaGetDeviceProperties(&ip, d.id) == cudaSuccess && ip.integrated != 0) unified = true;
         }
-        const size_t mb = (size_t) strata::ds4::staging_ring_mb(exp_b > 0 ? share : 0.0, room, (int) devs.size(), unified, rdna4(), defaults_026());
+        const size_t mb = (size_t) speedy::ds4::staging_ring_mb(exp_b > 0 ? share : 0.0, room, (int) devs.size(), unified, rdna4(), defaults_026());
         if (o.verbose)
             std::fprintf(stderr, "ds4: staging ring: experts %.1f GB, VRAM room %.1f GB, dense %.1f GB -> %d MB\n", exp_b / 1e9,
                          room / 1e9, other_b / 1e9, (int) mb);
@@ -3228,21 +3258,21 @@ struct Model::Impl {
             split128(g.ff, nm, 0, ff0_, FF);   // (the widest member's share: member 0 takes the odd blocks)
             const size_t C = (size_t) chunk;
             c.C = chunk;
-            // the base slab: STRATA_DS4_A_MB megabytes of q.  Every dense GEMM of a layer is issued once a slab, so the slab width divides
+            // the base slab: SPEEDY_DS4_A_MB megabytes of q.  Every dense GEMM of a layer is issued once a slab, so the slab width divides
             // the prompt's dense weight traffic.  A unified-memory GPU (Strix Halo, main 3133160ed) takes 32 MB: measured 8 -> 32 MB took
             // its 32K prompt 325.89 -> 357.78 tok/s, 16K 315.01 -> 328.04, 8K +1.6%, 4K flat, decode unmoved.  A discrete card keeps 8 MB
             // (the 0.2.6 slab): its VRAM is the expert tier's, and on the RTX 5070 a bigger slab bought +2% prompt for -3% decode.
-            // STRATA_DS4_A_MB overrides the base on any GPU (8 restores the old slab).
+            // SPEEDY_DS4_A_MB overrides the base on any GPU (8 restores the old slab).
             bool unified = false;
             {
                 cudaDeviceProp ip{};
                 unified = cudaGetDeviceProperties(&ip, d.id) == cudaSuccess && ip.integrated != 0;
             }
             static const size_t a_mb_env = [] {
-                const char* v = std::getenv("STRATA_DS4_A_MB");
+                const char* v = std::getenv("SPEEDY_DS4_A_MB");
                 return (size_t) (v != nullptr ? std::max(1, std::atoi(v)) : 0);
             }();
-            const size_t a_mb = strata::ds4::attn_slab_base_mb(unified, a_mb_env, defaults_026());
+            const size_t a_mb = speedy::ds4::attn_slab_base_mb(unified, a_mb_env, defaults_026());
             c.A = std::max(64, (int) ((a_mb << 20) / (size_t) HQ) / 64 * 64);
             // DS4_ATTN_SLAB=N: the attention slab's rows.  The dense projections (q_b, wo_a/b) are dequantized and GEMM'd
             // once a slab, so a slab of 256 rows dequantizes the same weights 32 times for an 8K prompt (measured: the
@@ -3252,7 +3282,7 @@ struct Model::Impl {
             {
                 int env = -1;
                 if (const char* v = std::getenv("DS4_ATTN_SLAB")) env = std::max(0, std::atoi(v));
-                if ((slab_force_base_ || unified || a_mb_env != 0) && env < 0) env = 0;   // (no automatic growth on a unified-memory GPU, or when STRATA_DS4_A_MB chose the base)
+                if ((slab_force_base_ || unified || a_mb_env != 0) && env < 0) env = 0;   // (no automatic growth on a unified-memory GPU, or when SPEEDY_DS4_A_MB chose the base)
                 // per row: c.q + c.o (float), c.o16 (half), c.oa (float), c.oa16 (half)
                 const double bpr = (double) HQ * 10.0 + (double) OG * (double) g.o_lora * 6.0;
                 double spare = 1e18;   // the expert tier off (--vram-experts 0): the buffers cost no expert
@@ -3265,7 +3295,7 @@ struct Model::Impl {
                 const int base = c.A;
                 // one rule (ds4_experts_rule.hpp: attn_slab_rows): the chunk's whole slab (<= 1024 rows) where the cards hold half the
                 // experts or more (4 x R9700, +9% prompt), up to 2048 rows where the VRAM is spare, the base otherwise
-                c.A = strata::ds4::attn_slab_rows(env, chunk, base, spare, bpr, rdna4() ? share : 0.0, defaults_026());
+                c.A = speedy::ds4::attn_slab_rows(env, chunk, base, spare, bpr, rdna4() ? share : 0.0, defaults_026());
                 if (env < 0 && c.A > base) {
                     slab_auto_grew_ = true;
                     if (di == 0 && o.verbose) {
@@ -3350,22 +3380,22 @@ struct Model::Impl {
     // The product prefers the engine's own RDNA3 WMMA kernel (src/prefill/wmma_gemm.cu) over hipBLAS: on gfx1151 hipBLAS
     // measures 4.97 TFLOPS at this call convention while that kernel measures 20-40 (BM 128 x BN 256, grouped tile order), and
     // the chunked prompt's dense GEMM is 11.1 s of a 4K prompt at the library's rate.  Same operands and the same values (the
-    // k order differs, so it is rounding-level: the quality gate and the acceptance gate cover it); STRATA_DENSE_PFGEMM=0 keeps
+    // k order differs, so it is rounding-level: the quality gate and the acceptance gate cover it); SPEEDY_DENSE_PFGEMM=0 keeps
     // hipBLAS for an A/B.
     bool gemm(Dev& d, Chunk& c, const x3::Mat& m, const uint16_t* x16, int ldx, int rows, float* y, int ldy, float beta,
               std::string& err) {
         if (rows <= 0) return true;
-#if defined(STRATA_USE_HIP)   // (wmma_gemm.cu is part of the AMD builds only: a CUDA build has no such kernel and keeps cuBLAS)
-        static const bool pf = strata::ds4::dense_pfgemm_default(env_tri("STRATA_DENSE_PFGEMM"), defaults_026());
+#if defined(SPEEDY_USE_HIP)   // (wmma_gemm.cu is part of the AMD builds only: a CUDA build has no such kernel and keeps cuBLAS)
+        static const bool pf = speedy::ds4::dense_pfgemm_default(env_tri("SPEEDY_DENSE_PFGEMM"), defaults_026());
 #endif
         const int cols = std::max(128, (int) std::min<size_t>((size_t) m.n, c.w16_elems / (size_t) m.k) / 128 * 128);
         for (int c0 = 0; c0 < m.n; c0 += cols) {
             const int nc = std::min(cols, m.n - c0);
             if (m.fmt != 0) gg::rows(nc == m.n ? m : gg::view(m, c0, nc), c.w16, false, d.st);   // (a GGUF's)
             else x3::reconstruct_rows(nc == m.n ? m : x3::view(m, c0, nc), c.w16, false, d.st);
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
             if (pf && rows >= 64 && ((uintptr_t) x16 & 15u) == 0 &&
-                strata_pf_gemm_f16_ld(x16, ldx, c.w16, m.k, y + c0, rows, nc, m.k, ldy, beta, d.st))
+                speedy_pf_gemm_f16_ld(x16, ldx, c.w16, m.k, y + c0, rows, nc, m.k, ldy, beta, d.st))
                 continue;
 #endif
             const float one = 1.0f;
@@ -3395,7 +3425,7 @@ struct Model::Impl {
     // hc_mix over a chunk: the dots by an F32 GEMM, then the rms scale
     bool hc_mix_chunk(Dev& d, Chunk& c, const float* h, const float* fn, int T, float* mixes, std::string& err) {
         const int hcd = g.hc * g.dim, n_mix = (2 + g.hc) * g.hc;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         if (!std::getenv("DS4_CHUNK_SGEMM")) {   // the window path's fused kernel: no F32 GEMM, no second pass
             hc_mix(h, fn, hcd, n_mix, T, g.eps, mixes, d.st);
             return true;
@@ -3841,8 +3871,8 @@ struct Model::Impl {
                     CK(cudaEventSynchronize(c.ring_free[r]));
                 }
                 const Layer& l = L[(size_t) it.il];
-#if defined(STRATA_METAL)
-                uint8_t* dst = (uint8_t*) strata::gpu::host_view(c.ring + r * c.ring_stride);   // (device addresses are the GPU's: the CPU writes through the host view)
+#if defined(SPEEDY_METAL)
+                uint8_t* dst = (uint8_t*) speedy::gpu::host_view(c.ring + r * c.ring_stride);   // (device addresses are the GPU's: the CPU writes through the host view)
 #else
                 uint8_t* dst = c.ring + r * c.ring_stride;
 #endif
@@ -4035,7 +4065,7 @@ struct Model::Impl {
                 sa.bounds = d_bounds + i0;
                 sa.row0 = a;
                 sa.max_rows = max_rows;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
                 sa.hbounds = b + i0;
                 sa.total_rows = nrows;
 #endif
@@ -4044,7 +4074,7 @@ struct Model::Impl {
                 sa.limit = g.lim;
                 // gate / up read the layer's F16 copy of the activations (the same rounding the tiles make for their
                 // shared tile): with 18-36 column blocks an expert the F32 rows were read that many times
-                sa.x16 = strata::ds4::gate_up_x16_default(defaults_026()) ? c.x16 : nullptr;
+                sa.x16 = speedy::ds4::gate_up_x16_default(defaults_026()) ? c.x16 : nullptr;
                 EkMark ek{};
                 const bool ekp = prof_chunk;
                 if (ekp) {
@@ -4196,7 +4226,7 @@ struct Model::Impl {
                         return false;
                     }
                     if (th->dtype == "BF16")
-                        for (uint16_t& h : rows) h = strata::kernels::f16_from_f32(bf16_to_f32(h));
+                        for (uint16_t& h : rows) h = speedy::kernels::f16_from_f32(bf16_to_f32(h));
                     if (!dalloc(d, d.mk_share, rows.size(), err, acct) || !dalloc(d, d.mk_erow, (size_t) R, err) ||
                         !dalloc(d, d.mk_ints, (size_t) kWin + 2, err))
                         return false;
@@ -4219,7 +4249,7 @@ struct Model::Impl {
                     return false;
                 }
                 if (!dalloc(d, d_mk_embed, te->bytes / 2, err, acct) || !upload(d, *te, d_mk_embed, err) ||
-                    (strata::ds4::markov_head_q8_default(defaults_026())
+                    (speedy::ds4::markov_head_q8_default(defaults_026())
                          ? !mk_head_q8(d, Z + "markov_head.head.weight", d_mk_head_q8, err, acct)
                          : !f16raw(d, Z + "markov_head.head.weight", d_mk_head, err, acct)))   // (0.2.6: the head as F16)
                     return false;
@@ -4233,7 +4263,7 @@ struct Model::Impl {
         return true;
     }
 
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     // The most the VRAM experts may add on a Mac: the engine's anonymous memory (Metal buffers + host memory, all counted) stays
     // under the cap metal/src/engine/arena_budget.h derived from the freezes of the 128 GB M5 Max (macOS keeps a file-cache floor and
     // compresses / swaps anonymous memory past it): max(15% of the RAM, 40% of the RAM, the floor + 12 GB) left to macOS, at most
@@ -4250,9 +4280,9 @@ struct Model::Impl {
         cudaMemGetInfo(&fr, &tot);
         const double gb = 1e9, P = (double) phys;
         double keep = std::max(7.0 * gb, 0.15 * P);
-        if (const char* e = std::getenv("STRATA_METAL_KEEP_FREE_GB")) keep = std::atof(e) * gb;
+        if (const char* e = std::getenv("SPEEDY_METAL_KEEP_FREE_GB")) keep = std::atof(e) * gb;
         double share = 0.40;
-        if (const char* e = std::getenv("STRATA_METAL_LEAVE_SHARE")) share = std::atof(e);
+        if (const char* e = std::getenv("SPEEDY_METAL_LEAVE_SHARE")) share = std::atof(e);
         double leave = keep;
         if (P >= 64.0 * gb) leave = std::max({leave, share * P, floor_b > 0 ? floor_b + 12.0 * gb : 0.0});
         const double cap = std::min((double) tot, P - leave);
@@ -4263,9 +4293,9 @@ struct Model::Impl {
         // Other programs' anonymous memory (a browser, another model's server).  The cap above was measured with a small server beside
         // the engine (NEIGHBOUR_ALLOWANCE); with more anonymous memory held elsewhere the same share leaves macOS too little and the Mac
         // pages (a 128 GB M5 Max froze twice with a 60 GB Qwen server running next to this engine).  The rest comes off the experts, so
-        // they stream from the SSD a little more.  STRATA_METAL_NEIGHBOURS=0 turns it off.
+        // they stream from the SSD a little more.  SPEEDY_METAL_NEIGHBOURS=0 turns it off.
         double neighbours = 0;
-        const char* ne = std::getenv("STRATA_METAL_NEIGHBOURS");
+        const char* ne = std::getenv("SPEEDY_METAL_NEIGHBOURS");
         if (ne == nullptr || std::atoi(ne) != 0) {
             vm_statistics64_data_t vs;
             mach_msg_type_number_t vc = HOST_VM_INFO64_COUNT;
@@ -4280,7 +4310,7 @@ struct Model::Impl {
         return std::max(4.0 * gb, cap - foot - 1.0 * gb - neighbours);
     }
 #endif
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     // Metal (unified memory): a CPU-lane expert's matrices through no-copy buffers over the model's own pages, so the GPU computes it
     // like a VRAM one (no CPU lane, no second pass).  false: not mappable / the cap is reached (the CPU lane has it).
     bool zc_try(Layer& l, int e) {
@@ -4289,7 +4319,7 @@ struct Model::Impl {
         if (l.vm[(size_t) e][0].raw != nullptr) return true;
         uint64_t a[3];
         for (int r = 0; r < 3; ++r) {
-            a[r] = ::strata::dsv41::metal_host::zc_map(mx_mat(l, e, r), mx_part_bytes(l, r));
+            a[r] = ::speedy::dsv41::metal_host::zc_map(mx_mat(l, e, r), mx_part_bytes(l, r));
             if (a[r] == 0) return false;
         }
         for (int r = 0; r < 3; ++r) {
@@ -4428,7 +4458,7 @@ struct Model::Impl {
                 }
                 budget = std::min(budget, std::max(0.0, ((double) fr - (double) ((size_t) o.reserve_mib << 20) - uma_extra)) *
                                               o.vram_experts);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
                 if (o.vram_experts_auto && std::getenv("DS4_NO_AUTO_VX") == nullptr) {
                     const double cap = metal_expert_cap();
                     if (cap < budget) {
@@ -4450,9 +4480,18 @@ struct Model::Impl {
                 room = std::max(0.0, room - std::min(budget, all) * nm);
             }
             double budget_t = budget;   // the drafter's experts first, all of them (every draft uses its blocks)
+            // (DS4_DRAFTER_EXPERTS=N: at most N of them in all, the rest on the CPU lane)
+            int d_left = std::getenv("DS4_DRAFTER_EXPERTS") ? std::max(0, std::atoi(std::getenv("DS4_DRAFTER_EXPERTS"))) : drafter_max;
+            const bool d_capped = d_left < 1 << 30;
+            int d_layers = g.n_mtp;
             for (Layer& l : L)
                 if (l.grp == (int) gi && l.mtp) {
                     l.n_vram = std::min(l.n_exp, (int) std::floor(budget_t / (double) ucount(l)));
+                    if (d_left < 1 << 30) {   // (spread over its blocks)
+                        l.n_vram = std::min(l.n_vram, d_left / std::max(1, d_layers));
+                        d_left -= l.n_vram;
+                        --d_layers;
+                    }
                     budget_t -= (double) l.n_vram * ucount(l);
                 }
             double want = 0;
@@ -4474,7 +4513,7 @@ struct Model::Impl {
                 if (l.grp == (int) gi) used += (double) ucount(l) * l.n_vram;
             // what the floors left: whole experts, layer by layer
             for (Layer& l : L) {
-                if (l.grp != (int) gi || l.cpu_only) continue;
+                if (l.grp != (int) gi || l.cpu_only || (l.mtp && d_capped)) continue;
                 while (l.n_vram < l.n_exp && used + (double) ucount(l) <= budget) {
                     ++l.n_vram;
                     used += (double) ucount(l);
@@ -4502,6 +4541,12 @@ struct Model::Impl {
             std::vector<int> order((size_t) l.n_exp);
             std::iota(order.begin(), order.end(), 0);
             const uint32_t* p = prof.data() + (size_t) l.il * g.n_exp;
+            if (tier_on) {   // (no answer yet on record: the profile's order)
+                const uint32_t* w = prof_w.data() + (size_t) l.il * g.n_exp;
+                l.tier.init(w, l.n_exp, l.k_exp);
+                if (std::any_of(w, w + l.n_exp, [](uint32_t v) { return v != 0; })) p = w;
+                else l.tier.init(p, l.n_exp, l.k_exp);
+            }
             std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return p[a] > p[b]; });
             l.slot.assign((size_t) l.n_exp, -1);
             l.host.assign((size_t) l.n_exp, nullptr);
@@ -4788,7 +4833,7 @@ struct Model::Impl {
         // 0.2.7: DS4_COPY_HUGETLB unset = ON when the reserved pool already holds the whole copy (HugePages_Free), else the
         // ordinary arena exactly as before; =0 is the off switch, =1 asks for it anyway (a smaller pool is used, the rest warns).
         const uint64_t pool_free = os::huge_free_bytes();
-        const bool huge_arena = strata::ds4::copy_hugetlb_default(env_tri("DS4_COPY_HUGETLB"), (double) pool_free, all, defaults_026());
+        const bool huge_arena = speedy::ds4::copy_hugetlb_default(env_tri("DS4_COPY_HUGETLB"), (double) pool_free, all, defaults_026());
         if (huge_arena && std::getenv("DS4_COPY_HUGETLB") == nullptr)
             std::fprintf(stderr, "ds4: the reserved huge-page pool (%.1f GB free) holds the whole copy (%.1f GB): the arena on 2 MB pages "
                                  "(DS4_COPY_HUGETLB=0 keeps the ordinary arena)\n", (double) pool_free / 1e9, all / 1e9);
@@ -4845,6 +4890,9 @@ struct Model::Impl {
             ++n_copy[(size_t) l.il];
         }
         // each layer's slots: one block per node of (copies + spare) parts
+        // (DS4_COPY_THP=0: no 2 MB page made by moving other memory about - on a PC whose free RAM is in small pieces that took
+        // minutes for 120 GB)
+        const bool copy_thp = env_tri("DS4_COPY_THP") != 0;
         std::vector<int> first(L.size(), -1);
         copy_spare.assign(L.size(), -1);
         for (Layer& l : L) {
@@ -4860,7 +4908,7 @@ struct Model::Impl {
             bool ok = true;
             for (int X = 0; X < NH && ok; ++X) {
                 size_t got = bytes;
-                base[(size_t) X] = (uint8_t*) (huge ? os::huge_alloc(bytes, &got) : node_map(bytes, X, NH));
+                base[(size_t) X] = (uint8_t*) (huge ? os::huge_alloc(bytes, &got) : node_map(bytes, X, NH, copy_thp));
                 if (huge && base[(size_t) X] == nullptr) {   // no pool on this machine: the ordinary arena instead
                     static bool warned = false;
                     if (!warned) {
@@ -4921,6 +4969,8 @@ struct Model::Impl {
                             if (!pk.read_at(l.mx_file[r], l.mx_off[r] + (uint64_t) j.e * l.mx_stride[r] + (uint64_t) X * nb, nb,
                                             ram_part[(size_t) j.slot][(size_t) X] + cp_lay[(size_t) l.il][(size_t) r]))
                                 bad.store(true);
+                        // (one copy of it in RAM: 120 GB of file pages beside the copies made the system swap other memory out)
+                        os::advise(pk.fds[(size_t) l.mx_file[r]], l.mx_off[r] + (uint64_t) j.e * l.mx_stride[r], mx_part_bytes(l, r), false);
                     }
                     const int64_t db = done_b.fetch_add((int64_t) l.blob) + (int64_t) l.blob;
                     if (o.verbose && i % 2048 == 0)
@@ -4954,7 +5004,7 @@ struct Model::Impl {
         // THP arena registers 4 KB pages and the DMA rate was erratic on the 12 GB cell: 11.9 s one prompt, 30.4 s the next), or (b) the
         // cards hold at least half the routed experts on RDNA4 (4 x R9700: the pin was reliable in 4/4 runs there, see above).  =0 is the off
         // switch, =1 pins any arena.
-        const bool pin_copies = strata::ds4::copy_pin_default(env_tri("DS4_COPY_PIN"), arena_all_huge, rdna4(), gpu_expert_share(),
+        const bool pin_copies = speedy::ds4::copy_pin_default(env_tri("DS4_COPY_PIN"), arena_all_huge, rdna4(), gpu_expert_share(),
                                                               !ram_chunks.empty(), defaults_026());
         if (pin_copies) {
             const bool ro = std::getenv("DS4_COPY_PIN_RO") != nullptr && std::atoi(std::getenv("DS4_COPY_PIN_RO")) != 0;
@@ -5267,7 +5317,7 @@ struct Model::Impl {
             cfg.map_chunk = [dev0](void* h, size_t n) -> void* {
                 cudaSetDevice(dev0);
                 unsigned reg_flags = cudaHostRegisterMapped | cudaHostRegisterPortable;
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
                 // (test arm: DS4_ZC_COARSE=1, hipExtHostRegisterCoarseGrained, which ROCm Core SDK 10.1 honors on Windows; the store is read-only to the GPU)
                 if (std::getenv("DS4_ZC_COARSE") && std::atoi(std::getenv("DS4_ZC_COARSE")) != 0) reg_flags |= 0x8u;
 #endif
@@ -5355,7 +5405,7 @@ struct Model::Impl {
         // up its coldest to the CPU lane, and a store without them reads each from the SSD while the CPU lane waits - 1.8 misses a
         // token on the 251 GB R9700 box, 2.9 ms of a 49 ms token), then the lane's experts the profile never saw.  Last in the list: they
         // take only the slots the likely ones left.  DS4_STORE_SPARE=0: off.
-        if (strata::ds4::store_feature_default(env_tri("DS4_STORE_SPARE"), defaults_026())) {
+        if (speedy::ds4::store_feature_default(env_tri("DS4_STORE_SPARE"), defaults_026())) {
             std::vector<std::pair<double, std::pair<int, int>>> vr, zero;
             for (const Layer& l : L) {
                 if (l.il >= g.nl) continue;
@@ -5371,7 +5421,7 @@ struct Model::Impl {
         }
         const double t0 = now_ms();
         // (with the spare experts in the list the reserve is theirs: last in the list, so the oldest ticks, so the first a demand read replaces)
-        const bool spare_on = strata::ds4::store_feature_default(env_tri("DS4_STORE_SPARE"), defaults_026());
+        const bool spare_on = speedy::ds4::store_feature_default(env_tri("DS4_STORE_SPARE"), defaults_026());
         const size_t leave = spare_on ? 0 : (size_t) (std::getenv("DS4_STORE_RESERVE") ? std::atoi(std::getenv("DS4_STORE_RESERVE")) : 192) + 64;
         // The first 48 GB (what a store held before it could take every expert) are read before the first token; the rest of the
         // hottest-first list is read after it, in pieces of 128 experts on a thread of its own, behind the model's own reads (a
@@ -5443,7 +5493,7 @@ struct Model::Impl {
             for (size_t i = 0; i < all.size(); ++i) cs[i * (size_t) NH / all.size()].push_back(all[i]);
         }
         static const int lane_free = [] {
-            const char* v = std::getenv("STRATA_DS4_LANE_FREE");
+            const char* v = std::getenv("SPEEDY_DS4_LANE_FREE");
             return v != nullptr ? std::max(0, std::atoi(v)) : 2;
         }();
         size_t lane_cpus = 0;
@@ -5458,7 +5508,7 @@ struct Model::Impl {
             // (and waits on the device) and whatever else the PC runs: with a worker spinning on every other logical CPU
             // that thread waits for a core (Project Maya #359, a 20-core Windows 11 PC: decode 28.3 -> 55.5 tok/s).  Only
             // when the lane would take every logical CPU and --cpu-threads is not given.
-            // STRATA_DS4_LANE_FREE: the cores left free (2 by default, 0: as before)
+            // SPEEDY_DS4_LANE_FREE: the cores left free (2 by default, 0: as before)
             if (X == 0 && o.cpu_threads <= 0 && lane_free > 0 && (int) c.size() > lane_free + 1 && lane_takes_all)
                 c.resize(c.size() - (size_t) lane_free);
             int nw = (int) c.size();
@@ -5926,7 +5976,7 @@ struct Model::Impl {
             return ec ? 0ull : (unsigned long long) s;
         };
         std::ostringstream id;
-        id << "strata-ds4-session-3 engine=" << STRATA_VERSION << " mtp=" << g.n_mtp << " dim=" << g.dim << " hd=" << g.hd
+        id << "speedy-ds4-session-3 engine=" << SPEEDY_VERSION << " mtp=" << g.n_mtp << " dim=" << g.dim << " hd=" << g.hd
            << " win=" << g.win << " ratios=";
         for (int r : g.ratios) id << r << ",";
         id << " kv=";
@@ -6191,7 +6241,7 @@ struct Model::Impl {
                 for (size_t i = 0; i < b.reads.size(); ++i) {
                     const EgRead& r = b.reads[i];
                     if (!b.ok[i]) {   // (a failed read: zeros, its gate adds nothing; not kept)
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
                         std::fprintf(stderr, "ds4: WARNING: an Engram row could not be read (file %d, offset %llu, %u bytes): it counts as zeros\n", r.file,
                                      (unsigned long long) r.off, r.n);
 #endif
@@ -6346,7 +6396,7 @@ struct Model::Impl {
     }
     // ... the low-bit ones (ds4_iq's types): as above, through ggml-cpu's dots (gg::iq_cpu_*) - each token's input
     // quantized once to the weight type's activation (Q8_K) in its c_xh row's bytes, then (h whole) its h the same
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
     // The CPU lane's cold reads were 78% of its time (a madvise(WILLNEED) of a range that is not in the page cache blocks while the SSD
     // reads it).  Stale-router lookahead (no training): the GPU applies layer L+a's gate (+ bias, the router's own rule) to layer L's FFN
     // input (a gemv and a route a layer, queued behind the shared expert) and the host reads the guessed picks with the real ones; the
@@ -6890,7 +6940,7 @@ struct Model::Impl {
             }
             if (got) blob_to_ram(l, sw_b, sw.ram);
             else sw.ram = -1;   // (back to the file's pages then)
-        } else if (ok && store && l.nm == 1 && l.lay.fmt == gg::kFmtMXFP4 && strata::ds4::store_feature_default(env_tri("DS4_STORE_PUT"), defaults_026())) {
+        } else if (ok && store && l.nm == 1 && l.lay.fmt == gg::kFmtMXFP4 && speedy::ds4::store_feature_default(env_tri("DS4_STORE_PUT"), defaults_026())) {
             // `out` goes back to the CPU lane: its blob is in VRAM, so it is copied into a store slot now - the lane would otherwise read it from
             // the SSD and wait for it (1-2 misses a token on the 251 GB R9700 box).  DS4_STORE_PUT=0: off.
             uint8_t* dst = store->put_begin(l.il, sw.out);
@@ -6935,7 +6985,7 @@ struct Model::Impl {
     // follows finds the hot experts in VRAM.  Rounds of the ordinary swap rule (the hottest CPU-lane pick of each layer
     // in, its coldest VRAM expert out) until nothing is worth moving or DS4_SETTLE_MS (6000) is spent
     void cache_settle() {
-        if (!o.expert_cache || cache_ths.empty()) return;
+        if (!o.expert_cache || cache_ths.empty() || tier_on) return;
         static const double budget = env_f("DS4_SETTLE_MS", 6000.0f);
         if (budget <= 0.0) return;
         const double t0 = now_ms();
@@ -6954,7 +7004,7 @@ struct Model::Impl {
         // The RAM store's preload after a chunked prompt is off by default: measured on Strix Halo (code fixture, prompt +
         // 256 tokens, 3 runs a side) it costs the prompt 4.7 s and the decode that follows gains nothing (13.9/14.4 s with it
         // against 14.2 s without).  The swaps above are what the decode actually uses; DS4_SETTLE_STORE=1 restores it.
-        if (store && env_f("DS4_SETTLE_STORE", strata::ds4::settle_store_default(defaults_026())) != 0.0f) {   // the RAM store too: a window prompt fills it through the CPU
+        if (store && env_f("DS4_SETTLE_STORE", speedy::ds4::settle_store_default(defaults_026())) != 0.0f) {   // the RAM store too: a window prompt fills it through the CPU
             // lane's picks, a chunked one streams past it - the hottest CPU-lane experts of the prompt into its free slots
             // (copy_mode: an expert already in the CPU lane's RAM copy gains nothing from a second copy of the same bytes -
             // measured on the R9700 12 GB cell: 4152 such experts, 40 GB read at 6.4 GB/s, 6.2 s of an 8K prompt, 0.0 store
@@ -6963,7 +7013,7 @@ struct Model::Impl {
             for (const Layer& l : L) {
                 if (l.mtp) continue;
                 for (int e = 0; e < l.n_exp; ++e)
-                    if (l.slot[(size_t) e] < 0 && !(strata::ds4::settle_skips_copy_experts(defaults_026()) && copy_mode && !l.ram.empty() && l.ram[(size_t) e] >= 0) &&
+                    if (l.slot[(size_t) e] < 0 && !(speedy::ds4::settle_skips_copy_experts(defaults_026()) && copy_mode && !l.ram.empty() && l.ram[(size_t) e] >= 0) &&
                         l.heat[(size_t) e] >= 4.0f) hot.push_back({l.heat[(size_t) e], {l.il, e}});
             }
             std::sort(hot.begin(), hot.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
@@ -6996,6 +7046,43 @@ struct Model::Impl {
         const size_t chunks = 1 + (size_t) (((5ull << 30) - avail) / (700ull << 20));
         const size_t n = store->shrink_chunks(chunks);
         if (n > 0) std::fprintf(stderr, "ds4: RAM store: %.1f GB free: gave back %zu chunks (%zu slots left)\n", avail / 1e9, n, store->slots_allocated());
+    }
+    void tier_use(Layer& l, int e) {
+        l.tier.use(e);
+        ++prof_w[(size_t) l.il * g.n_exp + (size_t) e];
+    }
+    // the next moves, the ones worth most first: at most one a layer and c_inflight in all under way
+    void tier_tick(int T) {
+        struct Move {
+            float gain;
+            int layer, in, out;
+        };
+        std::vector<Move> mv;
+        for (Layer& l : L) {
+            int in = -1, out = -1;
+            if (!l.cpu_hits.empty() && l.spare_vram >= 0 && !l.swap_pending) {
+                const float gain = l.tier.best(l.slot, l.cpu_hits, in, out);
+                if (gain > 0.0f) mv.push_back({gain, l.il, in, out});
+            }
+            l.cpu_hits.clear();
+            l.tier.age(T);
+        }
+        std::sort(mv.begin(), mv.end(), [](const Move& a, const Move& b) { return a.gain > b.gain; });
+        bool queued = false;
+        {
+            std::lock_guard<std::mutex> lk(sw_mu);
+            for (const Move& v : mv) {
+                if (sw_inflight >= c_inflight) break;
+                Layer& l = L[(size_t) v.layer];
+                l.swap_pending = true;
+                ++sw_inflight;
+                Swap sw{v.layer, v.in, v.out};
+                if (copy_mode && l.ram[(size_t) v.in] >= 0) sw.ram = copy_spare[(size_t) v.layer];
+                sw_queue.push_back(sw);
+                queued = true;
+            }
+        }
+        if (queued) sw_cv.notify_all();
     }
     void cache_tick_swaps(int T) {
         if (!o.expert_cache || cache_ths.empty()) return;
@@ -7083,6 +7170,10 @@ struct Model::Impl {
                 for (float& h : l.heat) h *= c_decay;
         }
         bool queued = false, rqueued = false;
+        if (tier_on) {
+            tier_tick(T > kWin ? 0 : T);   // (a chunked prompt ages nothing)
+            return;
+        }
         for (Layer& l : L) {
             if (l.cpu_hits.empty()) continue;
             std::vector<int> hits;
@@ -7201,6 +7292,20 @@ struct Model::Impl {
         pf_cv.notify_one();
     }
 
+    // the CPU lane's work of one layer: its time, routed picks, experts touched and their bytes (trunk [0], drafter [1])
+    void lane_count(const Layer& l, double ms, int picks, const std::vector<Ent>& ents) {
+        Stats::Lane& q = st.lane[l.mtp ? 1 : 0];
+        q.ms += ms;
+        q.picks += picks;
+        int last = -1;
+        for (const Ent& en : ents) {
+            if (en.e == last) continue;   // (an expert with many rows: several entries in a row)
+            last = en.e;
+            ++q.experts;
+            q.bytes += (int64_t) l.blob;
+        }
+    }
+
     // the decode path's host side: each published routing in turn - its CPU lane experts (if any) into the answer's
     // part, then the answer's seq.  Spins while requests come (a token's 40 layers), naps after 2 ms without one.
     void serve_lane() {
@@ -7233,7 +7338,9 @@ struct Model::Impl {
                 int tok_of[kWin * kPicks];
                 int nslots = 0;
                 std::vector<std::pair<int, int>> picks;   // (expert, t * kPicks + i), CPU-lane only
-                if (trace_f != nullptr && !l.mtp) {   // DS4_TRACE=file: one record a route request: u8 layer, u8 T, T x k int16 expert ids
+                st.lane[l.mtp ? 1 : 0].routed += (int64_t) T * l.k_exp;
+                static const bool trace_all = std::getenv("DS4_TRACE_DRAFTER") != nullptr;   // (the drafter's blocks too: layers 40 ..)
+                if (trace_f != nullptr && (!l.mtp || trace_all)) {   // DS4_TRACE=file: one record a route request: u8 layer, u8 T, T x k int16 expert ids
                     // DS4_TRACE_AHEAD=1: T has bit 7 set and the guesses follow: u8 na1, u8 na2, T x (na1 + na2) int16 (the
                     // next layer's likely picks by rank, then the one after's), as the lookahead made them for THIS layer's
                     // predecessors (the request carries the guesses for the layers after it)
@@ -7271,6 +7378,7 @@ struct Model::Impl {
                         if (e < 0 || e >= l.n_exp) continue;
                         ++pr[e];
                         l.heat[(size_t) e] += 1.0f;
+                        if (tier_on) tier_use(l, e);
                         if (fl != nullptr) {
                             ++st.ahead_picks;
                             st.ahead_hit_k += fl[e] & 1;
@@ -7357,8 +7465,10 @@ struct Model::Impl {
                         }
                         rp.cpu[t] = 1;
                     }
-                    st.cpu_ms += now_ms() - tc;
+                    const double tl = now_ms() - tc;
+                    st.cpu_ms += tl;
                     st.cpu_experts += nslots;
+                    lane_count(l, tl, nslots, ents);
                 }
             }
             std::atomic_thread_fence(std::memory_order_release);
@@ -7595,7 +7705,7 @@ struct Model::Impl {
             cudaSetDevice(hd.id);
         } else {
             CK(cudaMemcpyAsync(d_ints, h_idx, 4, cudaMemcpyHostToDevice, hd.st));
-            strata::dsv41k::SamplerParams sp;
+            speedy::dsv41k::SamplerParams sp;
             sp.greedy = true;
             sp.temperature = 0.0f;
             if (drafts_q) {   // the request's own chain: draft i drawn as the model's token i would be (verify's counter + i)
@@ -7611,15 +7721,15 @@ struct Model::Impl {
                 else markov_add(hd.logits + (size_t) i * V, d_mk_embed, d_mk_head, d_ints + i, V, R, hd.st);
                 if (drafts_q) {
                     sp.counter = dq_counter + (uint64_t) i;
-                    strata::dsv41k::sample_draft(hd.logits + (size_t) i * V, 1, V, sp, d_specq + i, d_ints + i + 1, hd.st);
+                    speedy::dsv41k::sample_draft(hd.logits + (size_t) i * V, 1, V, sp, d_specq + i, d_ints + i + 1, hd.st);
                 } else
-                    strata::dsv41k::sample_tokens(hd.logits + (size_t) i * V, 1, V, nullptr, 0, sp, d_ints + i + 1, hd.st);
+                    speedy::dsv41k::sample_tokens(hd.logits + (size_t) i * V, 1, V, nullptr, 0, sp, d_ints + i + 1, hd.st);
             }
         }
         confidence(hd.x, d_mk_embed, d_ints, d_conf, T, D, R, d_confv, hd.st);
         int tok[kWin + 1];
         float cf[kWin];
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         ds4_metal_flush();   // (a host read of a device result: commit the batched dispatches first)
 #endif
         CK(cudaMemcpyAsync(h_idx, d_ints, (size_t) (T + 1) * 4, cudaMemcpyDeviceToHost, hd.st));
@@ -7655,7 +7765,7 @@ struct Model::Impl {
                    const float* bias) {
         Dev& d = devs[(size_t) head_dev];
         cudaSetDevice(d.id);
-        strata::dsv41k::SamplerParams sp;
+        speedy::dsv41k::SamplerParams sp;
         sp.temperature = temperature;
         sp.greedy = temperature <= 0.0f;
         sp.top_p = top_p;
@@ -7664,9 +7774,9 @@ struct Model::Impl {
         sp.seed = seed;
         sp.counter = counter;
         sp.logit_bias = bias;
-        strata::dsv41k::sample_tokens(d.logits + (size_t) row * g.vocab, 1, g.vocab, nullptr, 0, sp, d.tok, d.st);
+        speedy::dsv41k::sample_tokens(d.logits + (size_t) row * g.vocab, 1, g.vocab, nullptr, 0, sp, d.tok, d.st);
         int t = -1;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         ds4_metal_flush();   // (a host read of a device result: commit the batched dispatches first)
 #endif
         cudaMemcpyAsync(&t, d.tok, 4, cudaMemcpyDeviceToHost, d.st);
@@ -7697,11 +7807,11 @@ struct Model::Impl {
         cudaSetDevice(hd.id);
         int m = 0;
         if (temperature <= 0.0f) {
-            strata::dsv41k::SamplerParams sp;
+            speedy::dsv41k::SamplerParams sp;
             sp.greedy = true;
             sp.temperature = 0.0f;
-            strata::dsv41k::sample_tokens(hd.logits, T, V, nullptr, 0, sp, d_ints + 16, hd.st);   // (the T rows at once)
-#if defined(STRATA_METAL)
+            speedy::dsv41k::sample_tokens(hd.logits, T, V, nullptr, 0, sp, d_ints + 16, hd.st);   // (the T rows at once)
+#if defined(SPEEDY_METAL)
         ds4_metal_flush();   // (a host read of a device result: commit the batched dispatches first)
 #endif
             CK(cudaMemcpyAsync(h_idx, d_ints + 16, (size_t) T * 4, cudaMemcpyDeviceToHost, hd.st));
@@ -7721,12 +7831,12 @@ struct Model::Impl {
                     h_specq[(size_t) i].ids[0] = drafts[(size_t) i];
                     h_specq[(size_t) i].p[0] = 1.0;
                 }
-                CK(cudaMemcpyAsync(d_specq, h_specq.data(), (size_t) n * sizeof(strata::dsv41k::SpecList),
+                CK(cudaMemcpyAsync(d_specq, h_specq.data(), (size_t) n * sizeof(speedy::dsv41k::SpecList),
                                    cudaMemcpyHostToDevice, hd.st));
             }
             for (int i = 0; i < n; ++i) h_idx[i] = drafts[(size_t) i];
             CK(cudaMemcpyAsync(d_ints + 32, h_idx, (size_t) n * 4, cudaMemcpyHostToDevice, hd.st));
-            strata::dsv41k::SamplerParams sp;
+            speedy::dsv41k::SamplerParams sp;
             sp.greedy = false;
             sp.temperature = temperature;
             sp.top_p = top_p;
@@ -7734,8 +7844,8 @@ struct Model::Impl {
             sp.min_p = min_p;
             sp.seed = seed;
             sp.counter = counter;
-            strata::dsv41k::sample_verify(hd.logits, n, V, sp, d_specq, d_ints + 32, d_ints + 16, hd.st);
-#if defined(STRATA_METAL)
+            speedy::dsv41k::sample_verify(hd.logits, n, V, sp, d_specq, d_ints + 32, d_ints + 16, hd.st);
+#if defined(SPEEDY_METAL)
         ds4_metal_flush();   // (a host read of a device result: commit the batched dispatches first)
 #endif
             CK(cudaMemcpyAsync(h_idx, d_ints + 16, (size_t) n * 4, cudaMemcpyDeviceToHost, hd.st));
@@ -7837,7 +7947,7 @@ struct Model::Impl {
         }
         prof_mark(d, 4);
         // attention
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         // the mix and the split in one dispatch (hc_mix + hc_split were two, back to back on the same token)
         hc_mix_split(c.h, l.hca_fn, g.hc * g.dim, (2 + g.hc) * g.hc, T, g.eps, c.mix, l.hca_scale, l.hca_base, H,
                      g.sinkhorn, g.hc_eps, c.a_pre, c.a_post, c.a_comb, s);
@@ -8067,7 +8177,7 @@ struct Model::Impl {
         if (dump_l != nullptr && mi == 0) dump_layer(d, c.h, 1000 + l.il, p0, T);   // (after the attention, as the window path)
         prof_mark(d, 1);
         // the MoE
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         // the FFN half of the same fusion: mix and split in one dispatch
         hc_mix_split(c.h, l.hcf_fn, g.hc * g.dim, (2 + g.hc) * g.hc, T, g.eps, c.mix, l.hcf_scale, l.hcf_base, H,
                      g.sinkhorn, g.hc_eps, c.f_pre, c.f_post, c.f_comb, s);
@@ -8134,7 +8244,7 @@ struct Model::Impl {
             if (pred_f != nullptr) {
                 float* dp = nullptr;
                 CK(cudaMalloc(&dp, (size_t) T * 256 * 4));
-                strata_ds4_launch(pred_proj_k, T, 256, 0, s, c.x, (int) D, dp);
+                speedy_ds4_launch(pred_proj_k, T, 256, 0, s, c.x, (int) D, dp);
                 std::vector<float> hp((size_t) T * 256), hl((size_t) T * l.n_exp);
                 CK(cudaMemcpyAsync(hp.data(), dp, hp.size() * 4, cudaMemcpyDeviceToHost, s));
                 CK(cudaMemcpy2DAsync(hl.data(), (size_t) l.n_exp * 4, c.glog, 1024 * 4, (size_t) l.n_exp * 4, (size_t) T,
@@ -8142,8 +8252,8 @@ struct Model::Impl {
                 CK(cudaStreamSynchronize(s));
                 CK(cudaFree(dp));
                 std::vector<uint16_t> o(hp.size() + hl.size());
-                for (size_t i = 0; i < hl.size(); ++i) o[i] = strata::kernels::f16_from_f32(hl[i]);
-                for (size_t i = 0; i < hp.size(); ++i) o[hl.size() + i] = strata::kernels::f16_from_f32(hp[i]);
+                for (size_t i = 0; i < hl.size(); ++i) o[i] = speedy::kernels::f16_from_f32(hl[i]);
+                for (size_t i = 0; i < hp.size(); ++i) o[hl.size() + i] = speedy::kernels::f16_from_f32(hp[i]);
                 const uint8_t hd[3] = {(uint8_t) l.il, (uint8_t) (T & 255), (uint8_t) (T >> 8)};
                 std::fwrite(hd, 1, 3, pred_f);
                 std::fwrite(o.data(), 2, o.size(), pred_f);
@@ -8180,7 +8290,7 @@ struct Model::Impl {
                 pr[e] += (uint32_t) cnt;
                 if (cnt > 0) {   // (the expert cache learns from a chunked prompt as from windows: heat, and the CPU lane's hits)
                     l.heat[(size_t) e] += (float) cnt;
-                    if (l.slot[(size_t) e] < 0) l.cpu_hits.push_back(e);
+                    if (l.slot[(size_t) e] < 0 && !tier_on) l.cpu_hits.push_back(e);
                 }
             }
             st.experts += (int64_t) T * l.k_exp;
@@ -8981,13 +9091,13 @@ struct Model::Impl {
 
     // the first layer of a long prompt's second half (forward_chunks' two passes), or -1: the first with compress ratio 1
     // (V4.1: 20), every one after it ratio 1 too and owning no compressed KV or index keys of its own (they read its),
-    // every trunk layer on one GPU.  The settings' MAYA_DS4_PROMPT_SKIP (STRATA_DS4_PROMPT_SKIP; DS4_YOCO for tests):
+    // every trunk layer on one GPU.  The settings' MAYA_DS4_PROMPT_SKIP (SPEEDY_DS4_PROMPT_SKIP; DS4_YOCO for tests):
     // 1 (the default) the skip, 2 DeepSeek's own serving's (the last 128 rows only: faster, the answers shift a
     // little), 0 off
     static int yoco_mode() {
         static const int m = [] {
             const char* v = std::getenv("DS4_YOCO");
-            if (v == nullptr) v = std::getenv("STRATA_DS4_PROMPT_SKIP");
+            if (v == nullptr) v = std::getenv("SPEEDY_DS4_PROMPT_SKIP");
             return v != nullptr ? std::atoi(v) : 1;
         }();
         return m;
@@ -9344,10 +9454,10 @@ struct Model::Impl {
         // <= kWin = 8) walks the head once instead of twice - measured on the drafter's fixed T=5: 4.55 -> 2.83 ms, its
         // round 14.49 -> 13.46; the verify window's head 3.48 -> 2.68 ms, the same logits.  DS4_HEAD_PER overrides.)
         const int per = d.head.fmt != 0 ? (std::getenv("DS4_HEAD_PER") ? std::atoi(std::getenv("DS4_HEAD_PER")) :
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
                                                                                    4   // (8 columns a pass on Metal moved the KL by +0.002: the mvn8 kernel sums in another order)
 #else
-                                                                                   strata::ds4::head_per_default(defaults_026())
+                                                                                   speedy::ds4::head_per_default(defaults_026())
 #endif
                                                                                    )
                                         : std::max(1, x3::mv_cols(d.head));
@@ -9412,7 +9522,7 @@ struct Model::Impl {
     }
 
     bool forward(const int* tk, int T, int logits_rows, std::string& err, int seed_rows = -1) {
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         struct BusyAll {   // DS4_BUSY_ALL: the GPU is held busy for the whole step (the host gaps between its bursts too)
             bool on;
             BusyAll() : on(std::getenv("DS4_BUSY_ALL") != nullptr) { if (on) ds4_busy_begin(); }
@@ -9479,14 +9589,14 @@ struct Model::Impl {
     // one thread: the layers device after device, the hand-offs through pinned memory and events
     void dbg_nf(const char* tag, int il, const float* dev, size_t n) {   // DBG: non-finite count of a device buffer
         ds4_metal_flush();
-        const float* hp = (const float*) strata::gpu::host_view(dev);
+        const float* hp = (const float*) speedy::gpu::host_view(dev);
         size_t nf = 0, first = 0; float mx = 0.0f;
         for (size_t i = 0; i < n; ++i) { const float v = hp[i]; if (!(v == v)) { if (!nf) first = i; ++nf; } else if (std::fabs(v) > mx) mx = std::fabs(v); }
         std::fprintf(stderr, "DBG nf il=%d %s n=%zu nonfinite=%zu first=%zu max=%.4g\n", il, tag, n, nf, first, mx);
     }
     void dbg_h(const char* tag, Dev& d, int T) {   // DBG: max |h| of the window's residual stream, after the queue drains
         ds4_metal_flush();
-        const float* hp = (const float*) strata::gpu::host_view(d.h);
+        const float* hp = (const float*) speedy::gpu::host_view(d.h);
         float mx = 0.0f; size_t nf = 0;
         const size_t n = (size_t) T * g.hc * g.dim;
         for (size_t i = 0; i < n; ++i) { const float v = hp[i]; if (!(v == v)) ++nf; else if (std::fabs(v) > mx) mx = std::fabs(v); }
@@ -9695,7 +9805,7 @@ struct Model::Impl {
                 if (l.slot[(size_t) e] < 0) continue;
                 std::vector<uint8_t> want(l.blob, 0);
                 read_mx_file(l, e, want.data());
-                const uint8_t* have = (const uint8_t*) strata::gpu::host_view(l.vram_base + (size_t) l.slot[(size_t) e] * unit(l));
+                const uint8_t* have = (const uint8_t*) speedy::gpu::host_view(l.vram_base + (size_t) l.slot[(size_t) e] * unit(l));
                 size_t bad = 0, first = 0;
                 for (size_t i = 0; i < l.blob; ++i)
                     if (want[i] != have[i]) { if (!bad) first = i; ++bad; }
@@ -9709,7 +9819,7 @@ struct Model::Impl {
             cudaSetDevice(d.id);
             ds4_metal_flush();
             {
-                const float* hvp = (const float*) strata::gpu::host_view(d.h);
+                const float* hvp = (const float*) speedy::gpu::host_view(d.h);
                 if (hvp) std::memcpy(hv.data(), hvp, hv.size() * 4);
             }
             int nf = 0, nzv = 0;
@@ -9744,11 +9854,11 @@ struct Model::Impl {
             dump_sub(d, "eg_x", l.il, p0, T, d.eg_x, (size_t) T * cols * ehd * 4);
             if (ds4_dbg("DS4_DBG_EG")) {
                 dbg_nf("eg_x", l.il, d.eg_x, (size_t) T * cols * ehd);
-                const float* xv = (const float*) strata::gpu::host_view(d.eg_x);
+                const float* xv = (const float*) speedy::gpu::host_view(d.eg_x);
                 for (size_t i = 0; i < (size_t) T * cols * ehd; ++i)
                     if (!std::isfinite(xv[i])) {
                         const size_t t = i / ((size_t) cols * ehd), c = (i / ehd) % cols;
-                        const uint8_t* dv = (const uint8_t*) strata::gpu::host_view(d.eg_rows) + (t * cols + c) * ehd;
+                        const uint8_t* dv = (const uint8_t*) speedy::gpu::host_view(d.eg_rows) + (t * cols + c) * ehd;
                         const uint8_t* hv = src + t * per + c * ehd;
                         std::fprintf(stderr, "DBG eg bad x: t=%zu c=%zu e=%zu | dev/host row bytes:", t, c, i % ehd);
                         for (int b = 0; b < 80; ++b) std::fprintf(stderr, "%s%02x/%02x", b % 18 == 0 ? " |" : " ", dv[b], hv[b]);
@@ -9768,7 +9878,7 @@ struct Model::Impl {
         dump_sub(d, "h_in", l.il, p0, T, d.h, (size_t) T * H * D * 4);
         dump_sub(d, "ring_in", l.il, p0, T, l.win, (size_t) g.win * kv_row_bytes(kKvFp8, HD));
         // attention
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         hc_mix_split(d.h, l.hca_fn, H * D, (2 + H) * H, T, g.eps, d.mix, l.hca_scale, l.hca_base, H,
                      g.sinkhorn, g.hc_eps, d.a_pre, d.a_post, d.a_comb, s);
 #else
@@ -10007,7 +10117,7 @@ struct Model::Impl {
         dump_sub(d, "h_attn", l.il, p0, T, d.h, (size_t) T * H * D * 4);
         prof_mark(d, 1);
         // the MoE
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         hc_mix_split(d.h, l.hcf_fn, H * D, (2 + H) * H, T, g.eps, d.mix, l.hcf_scale, l.hcf_base, H,
                      g.sinkhorn, g.hc_eps, d.f_pre, d.f_post, d.f_comb, s);
 #else
@@ -10150,7 +10260,7 @@ struct Model::Impl {
         CK(cudaEventRecord(d.ev, s));
         // the shared expert while the host looks at the picks
         if (!mv(d, {job(l.s1, d.x, d.sg, T, D, g.ff), job(l.s3, d.x, d.su, T, D, g.ff)}, err)) return false;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         int la_n = 0;   // the next layers' guessed picks (their gate on this FFN input), on the GPU: a gemv and a route a layer
         if (T == 1 && la_enabled()) {
             for (int a = 1; a <= la_depth(); ++a) {
@@ -10201,6 +10311,7 @@ struct Model::Impl {
                 }
                 ++pr[e];
                 l.heat[(size_t) e] += 1.0f;
+                if (tier_on) tier_use(l, e);
                 if (l.slot[(size_t) e] < 0) l.cpu_hits.push_back(e);
                 per[(size_t) e].push_back({t, i});
             }
@@ -10209,7 +10320,7 @@ struct Model::Impl {
         for (int e = 0; e < l.n_exp; ++e) {
             const auto& pe = per[(size_t) e];
             if (pe.empty()) continue;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
             const bool on_gpu = l.slot[(size_t) e] >= 0 || (T == 1 && zc_try(l, e));
 #else
             const bool on_gpu = l.slot[(size_t) e] >= 0;
@@ -10245,7 +10356,7 @@ struct Model::Impl {
         }
         st.experts += (int64_t) T * l.k_exp;
         st.cpu_experts += nslots;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         if (T == 1) lookahead_prefetch(l, d.ev2, la_n, ents);
 #endif
         if (nrows > 0) {
@@ -10275,14 +10386,14 @@ struct Model::Impl {
         const double ph3 = phases ? now_ms() : 0.0;
         if (!ents.empty()) {
             const double tc = now_ms();
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
             ds4_metal_kick();   // (the VRAM experts run on the GPU while the CPU lane works)
             ds4_busy_begin();   // (and the GPU is kept out of its idle clocks until the lane is done)
 #endif
             static const bool skip_cpu = ds4_dbg("DS4_SKIP_CPU");   // (timing only: the CPU lane's experts left out)
             if (!skip_cpu) cpu_experts(l, h_x, ents);
             else if (ds4_dbg("DS4_FAKE_CPU_US")) std::this_thread::sleep_for(std::chrono::microseconds(std::atoi(std::getenv("DS4_FAKE_CPU_US"))));   // (timing only)
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
             ds4_busy_end();
 #endif
             std::fill(h_part, h_part + (size_t) T * D, 0.0f);
@@ -10297,6 +10408,7 @@ struct Model::Impl {
               if (ds4_dbg("DS4_CPU_LOG") && !reg) { reg = true; std::atexit([] { std::fprintf(stderr, "cpu lane calls: %ld, experts %ld, %.1f ms (%.3f ms a call, %.3f ms an expert)%c", calls, exps, ms, ms / (double) calls, ms / (double) exps, 10); }); }
               (void) 0; (void) ms; }
             st.cpu_ms += now_ms() - tc;
+            lane_count(l, now_ms() - tc, nslots, ents);
             dump_sub_host("cpu_part", l.il, p0, T, h_part, (size_t) T * D * 4);
             CK(cudaMemcpyAsync(d.cpu_part, h_part, (size_t) T * D * 4, cudaMemcpyHostToDevice, s));
         }
@@ -10327,7 +10439,7 @@ struct Model::Impl {
     int sample(float temperature, float top_p, int top_k, float min_p, uint64_t seed, uint64_t counter) {
         Dev& d = devs[(size_t) head_dev];
         cudaSetDevice(d.id);
-        strata::dsv41k::SamplerParams sp;
+        speedy::dsv41k::SamplerParams sp;
         sp.temperature = temperature;
         sp.greedy = temperature <= 0.0f;
         sp.top_p = top_p;
@@ -10335,10 +10447,10 @@ struct Model::Impl {
         sp.min_p = min_p;
         sp.seed = seed;
         sp.counter = counter;
-        strata::dsv41k::sample_tokens(d.logits + (size_t) std::max(0, n_logits - 1) * g.vocab, 1, g.vocab, nullptr, 0,
+        speedy::dsv41k::sample_tokens(d.logits + (size_t) std::max(0, n_logits - 1) * g.vocab, 1, g.vocab, nullptr, 0,
                                        sp, d.tok, d.st);
         int t = -1;
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         ds4_metal_flush();   // (a host read of a device result: commit the batched dispatches first)
 #endif
         cudaMemcpyAsync(&t, d.tok, 4, cudaMemcpyDeviceToHost, d.st);
@@ -10354,7 +10466,7 @@ struct Model::Impl {
         Dev& d = devs[(size_t) head_dev];
         cudaSetDevice(d.id);
         out.resize((size_t) std::max(1, n_logits) * g.vocab);
-#if defined(STRATA_METAL)
+#if defined(SPEEDY_METAL)
         ds4_metal_flush();   // (a host read of a device result: commit the batched dispatches first)
 #endif
         return cudaMemcpy(out.data(), d.logits, out.size() * 4, cudaMemcpyDeviceToHost) == cudaSuccess;
@@ -10362,14 +10474,18 @@ struct Model::Impl {
 
     void save_profile() const {
         if (o.profile.empty() || o.profile_readonly) return;   // (--profile-readonly: a test keeps the file it read)
-        const std::string tmp = o.profile + ".tmp";
+        write_counts(o.profile, prof);
+        if (tier_on) write_counts(o.profile + ".written", prof_w);
+    }
+    static void write_counts(const std::string& path, const std::vector<uint32_t>& v) {
+        const std::string tmp = path + ".tmp";
         std::FILE* f = std::fopen(tmp.c_str(), "wb");
         if (f == nullptr) return;
-        const bool ok = std::fwrite(prof.data(), 4, prof.size(), f) == prof.size();
+        const bool ok = std::fwrite(v.data(), 4, v.size(), f) == v.size();
         std::fclose(f);
         // (the old profile replaced: std::rename does not replace an existing file on Windows, so there the profile
         // never moved on and only .tmp files were left)
-        if (!ok || !os::replace_file(tmp, o.profile)) std::remove(tmp.c_str());
+        if (!ok || !os::replace_file(tmp, path)) std::remove(tmp.c_str());
     }
 
     std::vector<std::string> info_lines() const {
@@ -10467,6 +10583,7 @@ void Model::set_images(std::vector<Image> images) {
     std::sort(images.begin(), images.end(), [](const Image& a, const Image& b) { return a.start < b.start; });
     p_->imgs = std::move(images);
 }
+bool Model::verbose() const { return p_->o.verbose; }
 int Model::draft_block() const { return p_->g.n_mtp > 0 ? p_->g.d_block : 0; }
 bool Model::gpus_are_gfx12() const { return p_->rdna4(); }
 bool Model::draft(int y, std::vector<int>& d, std::vector<float>& c, std::string& err, float t, float tp, int tk,
@@ -10516,4 +10633,4 @@ const Stats& Model::stats() const {
 std::string Model::describe() const { return p_->describe(); }
 std::vector<std::string> Model::info_lines() const { return p_->info_lines(); }
 
-}  // namespace strata::ds4
+}  // namespace speedy::ds4

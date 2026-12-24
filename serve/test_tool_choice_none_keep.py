@@ -1,4 +1,4 @@
-"""tool_choice "none" (STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS on by default): the tools stay in the prompt (the conversation's
+"""tool_choice "none" (SPEEDY_TOOL_CHOICE_NONE_KEEP_TOOLS on by default): the tools stay in the prompt (the conversation's
 cached prefix), no call is read from the reply, and the `<tool_call>` token is banned where the engine samples."""
 import json
 import os
@@ -31,7 +31,7 @@ class KeepToolsForNone(unittest.TestCase):
 
     def setUp(self):
         ts.ForcedToolChoice.setUp(self)
-        self.env = mock.patch.dict(os.environ, {"STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS": "1"})
+        self.env = mock.patch.dict(os.environ, {"SPEEDY_TOOL_CHOICE_NONE_KEEP_TOOLS": "1"})
         self.env.start()
         self.addCleanup(self.env.stop)
 
@@ -53,7 +53,7 @@ class KeepToolsForNone(unittest.TestCase):
     def test_on_by_default(self):
         self.env.stop()
         with mock.patch.dict(os.environ):
-            os.environ.pop("STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS", None)
+            os.environ.pop("SPEEDY_TOOL_CHOICE_NONE_KEEP_TOOLS", None)
             self.openai(tool_choice="auto")
             self.openai(tool_choice="none")
         auto, none = self.engine.prompts
@@ -61,7 +61,7 @@ class KeepToolsForNone(unittest.TestCase):
         self.env.start()
 
     def test_zero_turns_it_off(self):
-        with mock.patch.dict(os.environ, {"STRATA_TOOL_CHOICE_NONE_KEEP_TOOLS": "0"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_TOOL_CHOICE_NONE_KEEP_TOOLS": "0"}):
             self.openai(tool_choice="auto")
             self.openai(tool_choice="none")
         auto, none = self.engine.prompts
@@ -131,6 +131,13 @@ class BanIds(unittest.TestCase):
     def test_no_bias_support_or_batch_no_ban(self):
         self.assertEqual(self.svc({}).tool_call_ban_ids(), ())
         self.assertEqual(self.svc({"logit_bias": 1}, batch=4).tool_call_ban_ids(), ())
+        self.assertFalse(self.svc({"logit_bias": 1}, batch=4)._constrain_supported())
+
+    def test_batch_slots_with_rules_of_their_own_get_the_ban(self):
+        s = self.svc({"logit_bias": 1, "slot_rules": 1}, batch=4)
+        self.assertEqual(s.tool_call_ban_ids(), (42,))
+        self.assertTrue(s._constrain_supported())
+        self.assertFalse(self.svc({"slot_rules": 1}, batch=4)._constrain_supported())
 
     def test_the_ban_reaches_the_engine(self):
         tok = ts.ByteTokenizer()

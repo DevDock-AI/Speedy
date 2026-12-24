@@ -1,7 +1,8 @@
 # Per-request token biases
 
 `POST /v1/chat/completions` accepts `logit_bias` with a supporting CUDA or HIP
-engine, without continuous batching. The same bias applies to every generated
+engine, one request at a time or, with the fast core, also with `--batch` (each slot
+has its own). The same bias applies to every generated
 token in the request, including tokens checked together during speculative
 decoding. It does not force single-token verification windows.
 
@@ -66,7 +67,7 @@ Malformed entries, duplicate IDs in pair lists, IDs outside the vocabulary,
 out-of-range biases, or banning the entire vocabulary return HTTP 400. Validation
 on the chat route occurs before SSE streaming headers are sent. Nonempty biases
 also return HTTP 400 with older engines, the current SYCL engine, or continuous
-batching (`--batch`), rather than being silently ignored. The engine advertises
+batching (`--batch`) on an engine that does not advertise `slot_rules=1`, rather than being silently ignored. The engine advertises
 `logit_bias=1` in its `INFO` response when this implementation is present.
 
 MTP target verification applies the bias; the draft model is not biased, so a

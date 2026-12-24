@@ -11,7 +11,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from strata_control import feed as feedmod, updater
+from speedy_control import feed as feedmod, updater
 from tests.terminal import test_updater
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,8 +39,8 @@ def stub_release(folder: Path, body: str) -> str:
     folder.mkdir(parents=True)
     archive = folder / "terminal.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("strata-terminal-0.1.48-windows-x86_64/bin/strata.cmd", body)
-        z.writestr("strata-terminal-0.1.48-windows-x86_64/strata.py", "# stub\n")
+        z.writestr("speedy-terminal-0.1.48-windows-x86_64/bin/speedy.cmd", body)
+        z.writestr("speedy-terminal-0.1.48-windows-x86_64/speedy.py", "# stub\n")
     (folder / "install-manifest.txt").write_text(
         f"windows-x86_64 0.1.48 terminal.zip {hashlib.sha256(archive.read_bytes()).hexdigest()} {archive.stat().st_size}\n")
     return "file:///" + folder.as_posix()
@@ -49,14 +49,14 @@ def stub_release(folder: Path, body: str) -> str:
 @unittest.skipUnless(POWERSHELL, "the Windows installer runs only on Windows")
 class WindowsInstaller(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-inst-")
+        self.temp = tempfile.TemporaryDirectory(prefix="speedy-inst-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
     def run_installer(self, feed: str, data: Path):
         runner = self.root / "run.ps1"
         runner.write_text("$ErrorActionPreference = 'Continue'\n"
-                          f"$env:STRATA_FEED = '{feed}'; $env:STRATA_DATA_DIR = '{data}'; $env:STRATA_NO_PATH = '1'\n"
+                          f"$env:SPEEDY_FEED = '{feed}'; $env:SPEEDY_DATA_DIR = '{data}'; $env:SPEEDY_NO_PATH = '1'\n"
                           f"try {{ Invoke-Expression (Get-Content -Raw -LiteralPath '{INSTALL_PS1}') }} catch {{ Write-Host \"STOPPED\" }}\n",
                           encoding="utf-8-sig")
         done = subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(runner)], capture_output=True, text=True,
@@ -67,12 +67,12 @@ class WindowsInstaller(unittest.TestCase):
         feed = stub_release(self.root / "feed", "@echo off\r\nexit /b 0\r\n")
         data = self.root / "Ünï test"
         out = self.run_installer(feed, data)
-        self.assertIn("Installed. Run: strata launch", out, out)
-        self.assertTrue((data / "terminal" / "0.1.48" / "bin" / "strata.cmd").is_file())
+        self.assertIn("Installed. Run: speedy launch", out, out)
+        self.assertTrue((data / "terminal" / "0.1.48" / "bin" / "speedy.cmd").is_file())
         self.assertEqual([p.name for p in (data / "terminal").iterdir() if p.name.startswith("u") and p.suffix in ("", ".zip")], [])
 
     def test_the_whole_cause_is_printed_not_the_first_six_lines(self):
-        lines = ["echo strata update: this update source is older than the one already accepted (its sequence is 107, the accepted one is 108)."]
+        lines = ["echo speedy update: this update source is older than the one already accepted (its sequence is 107, the accepted one is 108)."]
         lines += [f"echo detail {i}" for i in range(2, 9)] + ["echo the last line of the cause"]
         feed = stub_release(self.root / "feed2", "@echo off\r\n" + "\r\n".join(lines) + "\r\nexit /b 5\r\n")
         out = self.run_installer(feed, self.root / "data")

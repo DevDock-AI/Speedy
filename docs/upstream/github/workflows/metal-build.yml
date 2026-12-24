@@ -48,6 +48,6 @@ jobs:
       - name: Configure
         run: |
           cmake -S metal -B build-metal -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DMETAL_CPP_DIR="$PWD/_mcpp/metal-cpp" -DSTRATA_GGML_DIR="$PWD/llama.cpp"
+            -DMETAL_CPP_DIR="$PWD/_mcpp/metal-cpp" -DSPEEDY_GGML_DIR="$PWD/llama.cpp"
       - name: Build and link the engine
-        run: cmake --build build-metal --target strata
+        run: cmake --build build-metal --target speedy

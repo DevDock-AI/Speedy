@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y ninja-build
       - run: python3 tools/check_card_configs.py
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_BUILD_TESTS=ON
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_BUILD_TESTS=ON
       - run: cmake --build build -j 4
       # tests that need a GPU or a model file are not built or skip in a CPU-only build.
       # Serial (-j 1): stage_pool_test is timing-sensitive. expert_parity and pool_test need a real model pack
@@ -108,8 +108,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: apt-get update && apt-get install -y cmake ninja-build git python3
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 -DSTRATA_MMQ_KQUANTS=ON -DSTRATA_MMQ_TQ_OVERLAY=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_Q6K_EXPERTS=ON
-      - run: cmake --build build --target strata -j 4
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 -DSPEEDY_MMQ_KQUANTS=ON -DSPEEDY_MMQ_TQ_OVERLAY=ON -DSPEEDY_NATIVE_EXPERTS=ON -DSPEEDY_Q6K_EXPERTS=ON
+      - run: cmake --build build --target speedy -j 4
 
   cuda-sm120:
     name: CUDA sm_120 compile-only (manual; the RTX 50 peer tier / arch gate path, no GPU)
@@ -119,11 +119,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: apt-get update && apt-get install -y cmake ninja-build git python3
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120 -DSTRATA_MMQ_KQUANTS=ON -DSTRATA_MMQ_TQ_OVERLAY=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_Q6K_EXPERTS=ON -DSTRATA_BUILD_TESTS=ON
-      - run: cmake --build build --target strata arch_defaults_test -j 4
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120 -DSPEEDY_MMQ_KQUANTS=ON -DSPEEDY_MMQ_TQ_OVERLAY=ON -DSPEEDY_NATIVE_EXPERTS=ON -DSPEEDY_Q6K_EXPERTS=ON -DSPEEDY_BUILD_TESTS=ON
+      - run: cmake --build build --target speedy arch_defaults_test -j 4
       - run: ./build/arch_defaults_test
 
-  # The one-engine strata (engines/one): every engine part built (one cheap arch), localised (tools/one/part_link.py),
+  # The one-engine speedy (engines/one): every engine part built (one cheap arch), localised (tools/one/part_link.py),
   # linked into one binary (tools/one/final_link.py), then run on CPU: the dispatcher's flags, the engine each model
   # header picks, and the symbol isolation (no global definition besides the part entries and the dispatcher's own).
   one-engine:
@@ -135,7 +135,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: apt-get update && apt-get install -y cmake ninja-build git python3
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - run: cmake -S engines/one -B build-one -G Ninja -DCMAKE_CUDA_ARCHITECTURES=86 -DSTRATA_ONE_JOBS=$(nproc)
+      - run: cmake -S engines/one -B build-one -G Ninja -DCMAKE_CUDA_ARCHITECTURES=86 -DSPEEDY_ONE_JOBS=$(nproc)
       - run: cmake --build build-one
       - name: Dispatcher runs on CPU (--engines, --version, --which-engine on header fixtures)
         shell: bash
@@ -144,10 +144,10 @@ jobs:
           # no driver on a hosted runner: the CUDA stub satisfies libcuda.so.1 if the binary links it (never called here)
           mkdir -p /tmp/stub && ln -sf /usr/local/cuda/lib64/stubs/libcuda.so /tmp/stub/libcuda.so.1
           export LD_LIBRARY_PATH=/tmp/stub${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-          S=build-one/strata
-          test -L build-one/strata-inkling
+          S=build-one/speedy
+          test -L build-one/speedy-inkling
           $S --engines | tee /tmp/engines.txt
-          for e in flash_next qwen4_35b inkling dsv41 glm53; do grep -q "$e" /tmp/engines.txt; done
+          for e in flash_next qwen4_35b inkling dsv41 glm53 mistral5; do grep -q "$e" /tmp/engines.txt; done
           $S --version
           python3 - <<'PY'
           import struct
@@ -161,18 +161,20 @@ jobs:
           gguf('/tmp/fn.gguf', 'qwen4exp', 2560, 512, 48)
           gguf('/tmp/ink.gguf', 'inkling2', 3072, 64, 30)
           gguf('/tmp/ds.gguf', 'deepseek41', 5120, 384, 40)
-          open('/tmp/m.strata', 'wb').write(b'STRATA\0' + bytes(32))
+          gguf('/tmp/m5.gguf', 'nemochonk', 3072, 512, 40)
+          open('/tmp/m.speedy', 'wb').write(b'STRATA\0' + bytes(32))
           PY
           check() { got=$("$S" --which-engine "${@:2}" | cut -f1); echo "$* -> $got"; test "$got" = "$1"; }
           check qwen4_35b --model /tmp/q4.gguf
           check flash_next --model /tmp/fn.gguf
           check inkling --model /tmp/ink.gguf
-          check inkling --model /tmp/m.strata
+          check inkling --model /tmp/m.speedy
           check dsv41 --model /tmp/ds.gguf
           check glm53 --glm-pack /tmp/pack
+          check mistral5 --native /tmp/m5.gguf
           check flash_next
           check qwen4_35b --engine qwen4 --model /tmp/fn.gguf
-          got=$(build-one/strata-inkling --which-engine --model /tmp/q4.gguf | cut -f1); test "$got" = inkling
+          got=$(build-one/speedy-inkling --which-engine --model /tmp/q4.gguf | cut -f1); test "$got" = inkling
       - name: Symbol isolation (only the part entries and the dispatcher's own globals)
         shell: bash
         run: |
@@ -182,11 +184,11 @@ jobs:
             printf '%s\n' _start _init _fini __bss_start _edata _end __data_start data_start _IO_stdin_used __dso_handle \
               __libc_csu_init __libc_csu_fini __TMC_END__ __GNU_EH_FRAME_HDR \
               __cpu_model __cpu_features2; } | sort -u > /tmp/allowed.txt
-          nm -g --defined-only build-one/strata | awk '{print $NF}' | sort -u > /tmp/globals.txt
-          for e in strata_entry_flash_next strata_entry_qwen4_35b strata_entry_inkling strata_entry_dsv41 strata_entry_glm53; do
+          nm -g --defined-only build-one/speedy | awk '{print $NF}' | sort -u > /tmp/globals.txt
+          for e in speedy_entry_flash_next speedy_entry_qwen4_35b speedy_entry_inkling speedy_entry_dsv41 speedy_entry_glm53 speedy_entry_mistral5; do
             grep -qx "$e" /tmp/globals.txt || { echo "missing entry $e"; exit 1; }; echo "$e" >> /tmp/allowed.txt
           done
-          extra=$(comm -23 /tmp/globals.txt <(sort -u /tmp/allowed.txt) | grep -v '@' | grep -vE '^__(start|stop)_strata_' || true)
+          extra=$(comm -23 /tmp/globals.txt <(sort -u /tmp/allowed.txt) | grep -v '@' | grep -vE '^__(start|stop)_speedy_' || true)
           if [ -n "$extra" ]; then echo "unexpected global symbols:"; echo "$extra" | head -50; echo "$(echo "$extra" | wc -l) total"; exit 1; fi
           echo "symbols ok: $(wc -l < /tmp/globals.txt) globals, all entries/dispatcher/crt"
 
@@ -196,7 +198,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_BUILD_TESTS=ON
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_BUILD_TESTS=ON
       - run: cmake --build build -j 4 -- -k 0
       - run: ctest --test-dir build -j 1 --output-on-failure -E "^(isa_guard_check|expert_parity|pool_test)$"
 
@@ -212,12 +214,12 @@ jobs:
           method: network
           sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "visual_studio_integration"]'
       - uses: ilammy/msvc-dev-cmd@v1
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 -DSTRATA_MMQ_KQUANTS=ON -DSTRATA_MMQ_TQ_OVERLAY=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_Q6K_EXPERTS=ON -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
-      - run: cmake --build build --target strata -j 4
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86 -DSPEEDY_MMQ_KQUANTS=ON -DSPEEDY_MMQ_TQ_OVERLAY=ON -DSPEEDY_NATIVE_EXPERTS=ON -DSPEEDY_Q6K_EXPERTS=ON -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
+      - run: cmake --build build --target speedy -j 4
       - uses: actions/upload-artifact@v4
         with:
-          name: strata-windows-x64-sm86
-          path: build/strata.exe
+          name: speedy-windows-x64-sm86
+          path: build/speedy.exe
 
   hip:
     name: HIP build (manual)
@@ -227,8 +229,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: apt-get update && apt-get install -y cmake ninja-build git python3
-      - run: cmake -S . -B build-hip -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_HIP=ON -DSTRATA_ENABLE_CUDA=OFF -DCMAKE_HIP_ARCHITECTURES=gfx1100 -DCMAKE_PREFIX_PATH=/opt/rocm -DCMAKE_HIP_COMPILER=/opt/rocm/llvm/bin/clang++
-      - run: cmake --build build-hip --target strata -j 4
+      - run: cmake -S . -B build-hip -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_HIP=ON -DSPEEDY_ENABLE_CUDA=OFF -DCMAKE_HIP_ARCHITECTURES=gfx1100 -DCMAKE_PREFIX_PATH=/opt/rocm -DCMAKE_HIP_COMPILER=/opt/rocm/llvm/bin/clang++
+      - run: cmake --build build-hip --target speedy -j 4
 
   windows-smoke:
     name: Windows fresh-install smoke (release zips, no GPU)
@@ -253,8 +255,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force "C:\Speedy Test" | Out-Null
           Copy-Item -Recurse src $env:SP
-          gh run download ${{ inputs.windows_smoke_run_id }} -R $env:GITHUB_REPOSITORY -n strata-windows-x64-rtx30.zip -D "C:\Speedy Test\z1"
-          gh run download ${{ inputs.windows_smoke_run_id }} -R $env:GITHUB_REPOSITORY -n strata-windows-x64-rtx30-qwen4.zip -D "C:\Speedy Test\z2"
+          gh run download ${{ inputs.windows_smoke_run_id }} -R $env:GITHUB_REPOSITORY -n speedy-windows-x64-rtx30.zip -D "C:\Speedy Test\z1"
+          gh run download ${{ inputs.windows_smoke_run_id }} -R $env:GITHUB_REPOSITORY -n speedy-windows-x64-rtx30-qwen4.zip -D "C:\Speedy Test\z2"
           Get-ChildItem -Recurse "C:\Speedy Test\z1","C:\Speedy Test\z2" -Filter *.zip | ForEach-Object {
             Expand-Archive $_.FullName -DestinationPath (Join-Path "C:\Speedy Test\eng" $_.BaseName) -Force }
           Get-ChildItem -Recurse "C:\Speedy Test\eng" -Include *.exe | Select-Object -ExpandProperty FullName
@@ -292,7 +294,7 @@ jobs:
       - name: Qwen4 dry runs (default, Q8_0, orca, generated) with the zip engine
         working-directory: ${{ env.SP }}
         run: |
-          $exe = (Get-ChildItem -Recurse "C:\Speedy Test\eng" -Filter strata-qwen4.exe | Select-Object -First 1).FullName
+          $exe = (Get-ChildItem -Recurse "C:\Speedy Test\eng" -Filter speedy-qwen4.exe | Select-Object -First 1).FullName
           foreach ($a in @(@(), @("--quant","Q8_0"), @("--quant","orca"), @("--quant","Q2_K_XL","--generate"))) {
             $out = & .venv\Scripts\python.exe tools\setup_qwen4.py --dry-run --gpus GPU-a,GPU-b --vram-gb 20,10 --engine $exe --models-dir $env:MD @a 2>&1 | Out-String
             Write-Host $out

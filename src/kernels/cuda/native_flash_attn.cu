@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "strata/kernels/native_flash_attn.hpp"
-#include "strata/core/geometry.hpp"
+#include "speedy/kernels/native_flash_attn.hpp"
+#include "speedy/core/geometry.hpp"
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
 #include <cfloat>
@@ -29,11 +29,11 @@
 #include <stdexcept>
 #include <string>
 
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 // query heads and query heads a K/V head, from the compiled shape (Flash-Next 24 / 12, Qwen4-35B 16 / 8)
-constexpr int FA_QH = (int) strata::core::kCompiledGeometry.n_head,
-              FA_G = (int) (strata::core::kCompiledGeometry.n_head / strata::core::kCompiledGeometry.n_head_kv);
+constexpr int FA_QH = (int) speedy::core::kCompiledGeometry.n_head,
+              FA_G = (int) (speedy::core::kCompiledGeometry.n_head / speedy::core::kCompiledGeometry.n_head_kv);
 template<int Width> __device__ __forceinline__ float warp_sum(float x) {
 #pragma unroll
     for (int offset = Width / 2; offset; offset >>= 1)
@@ -213,4 +213,4 @@ void native_flash_attn_short_step(const float* q, const uint16_t* k, const uint1
     if (result != cudaSuccess)
         throw std::runtime_error(std::string("native FlashAttention launch: ") + cudaGetErrorString(result));
 }
-} // namespace strata::kernels
+} // namespace speedy::kernels

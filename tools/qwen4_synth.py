@@ -1,5 +1,5 @@
 """A tiny RANDOM-WEIGHT GGUF with the Qwen4-35B-A3B shapes (pre-release information, unconfirmed), for the loader and the
-layout / geometry checks of the Qwen4-35B edition (-DSTRATA_SHAPE=qwen4_35b).
+layout / geometry checks of the Qwen4-35B edition (-DSPEEDY_SHAPE=qwen4_35b).
 
 Every kernel-pinned dimension is the 35B shape's (core/geometry.hpp kQwen4_35BGeometry): hidden 2048, 40 trunk layers
 (3 GDN + 1 QSA), QSA 16 q / 2 kv heads of 256, indexer 4 x 128, HC 4 x low-rank 256, expert FFN 512, PLE 16 x 128 at
@@ -10,7 +10,7 @@ matrices are Q2_0, vectors F32.  Values are random (seeded): this file checks sh
     python tools/qwen4_synth.py OUT.gguf [--experts 16] [--vocab 1024] [--fused-shexp] [--arch qwen4exp] [--seed 1]
     build/model_family_test --real OUT.gguf      # layout ok; "compiled kernels: match" only in the qwen4_35b build
 
-The tensor table mirrors include/strata/core/family_layout.hpp (layer_tensors / global_tensors).
+The tensor table mirrors include/speedy/core/family_layout.hpp (layer_tensors / global_tensors).
 """
 from __future__ import annotations
 

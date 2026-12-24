@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const delay = ms => new Promise(r => setTimeout(r, ms));
 /** Wait until `done()` is true, polling every 10 ms for up to `ms` (a busy PC can hold a timer back by far more than a fixed 20 ms sleep). */
 const until = async (done, ms = 5000) => { const end = Date.now() + ms; while (!done() && Date.now() < end) await delay(10); return done(); };
-const bridgeEnv = { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:5555', STRATA_SHELL_TOKEN: 'a'.repeat(32) };
+const bridgeEnv = { SPEEDY_SHELL_BRIDGE: 'http://127.0.0.1:5555', SPEEDY_SHELL_TOKEN: 'a'.repeat(32) };
 
 test('a host nobody started has no window mode, no Quit and no updater', () => {
   const ui = createAppUi({ env: {} });
@@ -24,7 +24,7 @@ test('a host nobody started has no window mode, no Quit and no updater', () => {
 });
 
 test('window mode: no Quit entry (closing the window ends everything), the updater waits for the window process', async () => {
-  const ui = createAppUi({ env: { STRATA_UI_MODE: 'window' } });
+  const ui = createAppUi({ env: { SPEEDY_UI_MODE: 'window' } });
   assert.equal(ui.state().canQuit, false);
   assert.equal(ui.state().appUpdate, 'available');
   assert.equal(ui.quit().status, 409);
@@ -37,7 +37,7 @@ test('window mode: no Quit entry (closing the window ends everything), the updat
 
 test('browser mode (chosen): Quit works once and the app updater says why it is not available', async () => {
   let stopped = 0;
-  const ui = createAppUi({ env: { STRATA_UI_MODE: 'browser' }, shutdown: () => { stopped++; } });
+  const ui = createAppUi({ env: { SPEEDY_UI_MODE: 'browser' }, shutdown: () => { stopped++; } });
   assert.deepEqual(ui.state(), { mode: 'browser', reason: 'chosen', canQuit: true, appUpdate: 'unavailable' });
   assert.equal(ui.updater.unavailable, BROWSER_UPDATE_MESSAGE);
   await assert.rejects(ui.updater.check(), error => error.code === APP_UPDATE_UNAVAILABLE && error.message === BROWSER_UPDATE_MESSAGE);
@@ -49,16 +49,16 @@ test('browser mode (chosen): Quit works once and the app updater says why it is 
 
 test('the shell moves a window host to a browser tab: opens the page, sends the notice, drops the window updater', async () => {
   const opened = [], notices = [];
-  const ui = createAppUi({ env: { STRATA_UI_MODE: 'window' }, open: async url => { opened.push(url); return true; }, notify: async text => { notices.push(text); } });
+  const ui = createAppUi({ env: { SPEEDY_UI_MODE: 'window' }, open: async url => { opened.push(url); return true; }, notify: async text => { notices.push(text); } });
   ui.setBridge({ url: 'http://127.0.0.1:6001', token: 'b'.repeat(32) });
-  const out = await ui.switchToBrowser({ url: 'http://127.0.0.1:47831/', notice: 'Strata opened in your browser because the app window couldn\'t start on this computer.' });
+  const out = await ui.switchToBrowser({ url: 'http://127.0.0.1:47831/', notice: 'Speedy opened in your browser because the app window couldn\'t start on this computer.' });
   assert.deepEqual(out, { mode: 'browser', reason: 'window-failed', opened: true });
   assert.deepEqual(opened, ['http://127.0.0.1:47831/']);
   assert.equal(notices.length, 1);
   assert.equal(ui.state().canQuit, true);
   await assert.rejects(ui.updater.check(), error => error.code === APP_UPDATE_UNAVAILABLE);
   // no browser could be opened: the shell is told, it prints the address
-  const none = createAppUi({ env: { STRATA_UI_MODE: 'window' }, open: async () => false, notify: async () => false });
+  const none = createAppUi({ env: { SPEEDY_UI_MODE: 'window' }, open: async () => false, notify: async () => false });
   assert.equal((await none.switchToBrowser({ url: 'http://127.0.0.1:1/' })).opened, false);
 });
 
@@ -80,26 +80,26 @@ test('an opener that is missing or fails fast is a failure; one still running is
 
 test('update check in browser mode: the app part says it cannot be done here, engine/component updates stay possible', async () => {
   const control = { version: '0.1.0', updateCheck: async () => ({ app: { status: 'available', offered: '0.2.0', notes: 'Faster.' }, engine: { status: 'current', installed: { version: '1' } }, control: { status: 'current' } }) };
-  const browser = createAppUi({ env: { STRATA_UI_MODE: 'browser' } });
+  const browser = createAppUi({ env: { SPEEDY_UI_MODE: 'browser' } });
   const inBrowser = await checkComponentUpdates({ control, appUpdater: browser.updater, appVersion: '0.1.0' });
-  assert.equal(inBrowser.strata.status, 'available');
-  assert.equal(inBrowser.strata.canInstall, false);
-  assert.match(inBrowser.strata.message, /can't be updated in browser mode/);
+  assert.equal(inBrowser.speedy.status, 'available');
+  assert.equal(inBrowser.speedy.canInstall, false);
+  assert.match(inBrowser.speedy.message, /can't be updated in browser mode/);
   // the same check with the window's updater in place offers the update as before
-  const windowed = createAppUi({ env: { STRATA_UI_MODE: 'window', ...bridgeEnv }, createUpdater: ({ env }) => env.STRATA_SHELL_BRIDGE ? { check: async () => ({ available: true, version: '0.2.0', notes: 'Faster.' }), install: async () => {} } : null });
+  const windowed = createAppUi({ env: { SPEEDY_UI_MODE: 'window', ...bridgeEnv }, createUpdater: ({ env }) => env.SPEEDY_SHELL_BRIDGE ? { check: async () => ({ available: true, version: '0.2.0', notes: 'Faster.' }), install: async () => {} } : null });
   const inWindow = await checkComponentUpdates({ control, appUpdater: windowed.updater, appVersion: '0.1.0' });
-  assert.equal(inWindow.strata.canInstall, true);
-  assert.doesNotMatch(inWindow.strata.message, /browser mode/);
+  assert.equal(inWindow.speedy.canInstall, true);
+  assert.doesNotMatch(inWindow.speedy.message, /browser mode/);
 });
 
 async function freePort() { const s = createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
 
 async function startHost(extraEnv) {
-  const home = await mkdtemp(join(tmpdir(), 'strata-host-appui-'));
+  const home = await mkdtemp(join(tmpdir(), 'speedy-host-appui-'));
   const port = await freePort();
   const host = spawn(process.execPath, ['server/index.mjs'], {
     cwd: root, stdio: 'ignore',
-    env: { ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_PORT: String(port), STRATA_SHARE_PORT: String(await freePort()), STRATA_TUNNEL_PORT: String(await freePort()), STRATA_NO_ACQUIRE: '1', STRATA_NO_BUNDLED_ENGINE: '1', ...extraEnv },
+    env: { ...process.env, SPEEDY_HOME: home, SPEEDY_MODELS_DIR: join(home, 'models'), SPEEDY_PORT: String(port), SPEEDY_SHARE_PORT: String(await freePort()), SPEEDY_TUNNEL_PORT: String(await freePort()), SPEEDY_NO_ACQUIRE: '1', SPEEDY_NO_BUNDLED_ENGINE: '1', ...extraEnv },
   });
   let up = false;
   for (let i = 0; i < 150 && !up; i++) { try { up = (await fetch(`http://127.0.0.1:${port}/api/health`)).ok; } catch { await delay(100); } }
@@ -109,7 +109,7 @@ async function startHost(extraEnv) {
 }
 
 test('browser-mode host over HTTP: mode, Quit needs the client header, then the host stops cleanly and only listens on 127.0.0.1', async () => {
-  const { port, host, exited, home, base } = await startHost({ STRATA_UI_MODE: 'browser' });
+  const { port, host, exited, home, base } = await startHost({ SPEEDY_UI_MODE: 'browser' });
   try {
     const mode = await (await fetch(`${base}/api/app/mode`)).json();
     assert.equal(mode.mode, 'browser'); assert.equal(mode.canQuit, true);
@@ -129,7 +129,7 @@ test('browser-mode host over HTTP: mode, Quit needs the client header, then the 
 
 test('window-mode host over HTTP: Quit is refused; the shell (with its secret) registers the bridge and can move the host to browser mode', async () => {
   const secret = 'c'.repeat(64);
-  const { host, home, base } = await startHost({ STRATA_UI_MODE: 'window', STRATA_SHUTDOWN_TOKEN: secret, STRATA_OPENER: 'record' });
+  const { host, home, base } = await startHost({ SPEEDY_UI_MODE: 'window', SPEEDY_SHUTDOWN_TOKEN: secret, SPEEDY_OPENER: 'record' });
   try {
     assert.equal((await fetch(`${base}/api/app/quit`, { method: 'POST', headers: { 'x-strata-client': 'ui' } })).status, 409);
     const as = (body, token = secret) => fetch(`${base}/api/control/ui`, { method: 'POST', headers: { 'x-strata-shutdown': token, 'content-type': 'application/json' }, body: JSON.stringify(body) });

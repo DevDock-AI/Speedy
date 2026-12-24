@@ -1,14 +1,14 @@
-// engine/src/inkling2/cuda/ink_cmp_pf_gqa3.cuh - opt-in sm_80 GQA-shared prefill attention (STRATA_INK_CMP)
+// engine/src/inkling2/cuda/ink_cmp_pf_gqa3.cuh - opt-in sm_80 GQA-shared prefill attention (SPEEDY_INK_CMP)
 //
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// STRATA_INK_CMP: GQA-shared form of rtx5090::k_ink_flash_gqa_pf_sm120 (the same per-head arithmetic, bit-identical output).
+// SPEEDY_INK_CMP: GQA-shared form of rtx5090::k_ink_flash_gqa_pf_sm120 (the same per-head arithmetic, bit-identical output).
 // Grid (8 KV heads, M/64), 384 threads = 3 query heads x 4 warps; each K/V tile is loaded and converted once, by warps 0..3,
 // for the 3 query heads. Dynamic shared memory: 3*64*128*2 + 2*BN*128*2 bytes.
 #pragma once
 #include <cstdlib>
-namespace strata { namespace ink { namespace rtx5090 {
+namespace speedy { namespace ink { namespace rtx5090 {
 template <int BN = 64, bool BF16_IO = false>
 __global__ void __launch_bounds__(384) k_ink_flash_gqa_pf_g3(
     const void* __restrict__ q_in,        // [M, 24, 128] F32 (BF16_IO=false) or FP16 (BF16_IO=true)
@@ -138,7 +138,7 @@ __global__ void __launch_bounds__(384) k_ink_flash_gqa_pf_g3(
     const bool fast_fp16 = (kv.kv_fmt == 0 && kv.host_cap == 0);
     // FP8 E4M3 KV in VRAM (global and SWA visits): the K / V tile of the next step is read with 16-byte loads into registers while the scores of the
     // current one are computed, then converted the same way as the generic loader (e4m3 -> f32, x scale, round to FP16): bit-identical, 2.5x faster at 128K
-#ifdef STRATA_PF_FP8_LEGACY   // test builds only: the old generic loader, to prove the new one bit-identical
+#ifdef SPEEDY_PF_FP8_LEGACY   // test builds only: the old generic loader, to prove the new one bit-identical
     const bool fast_fp8 = false;
 #else
     const bool fast_fp8 = (kv.kv_fmt == 1 && kv.host_cap == 0);

@@ -1,4 +1,4 @@
-"""One JSON line per finished or cancelled reply with the drafter's numbers (STRATA_DRAFT_STATS_LOG=<file>; unset: off).
+"""One JSON line per finished or cancelled reply with the drafter's numbers (SPEEDY_DRAFT_STATS_LOG=<file>; unset: off).
 
 Numbers and ids only: never prompt text, output text, token ids or keys.  The reply only puts its record on a bounded
 queue (a full queue drops it and counts the drop); a daemon thread builds the line and writes it.  A file that cannot be
@@ -23,26 +23,69 @@ try:
 except ImportError:                             # Windows: one server per file there
     fcntl = None
 
-ENV = "STRATA_DRAFT_STATS_LOG"                  # the file
-ENV_MAX_MIB = "STRATA_DRAFT_STATS_MAX_MIB"      # rotate at this size (default 64)
-ENV_KEEP = "STRATA_DRAFT_STATS_KEEP"            # rotated files kept: FILE.1 (newest) .. FILE.<keep> (default 8)
-SCHEMA = 1
+ENV = "SPEEDY_DRAFT_STATS_LOG"                  # the file
+ENV_MAX_MIB = "SPEEDY_DRAFT_STATS_MAX_MIB"      # rotate at this size (default 64)
+ENV_KEEP = "SPEEDY_DRAFT_STATS_KEEP"            # rotated files kept: FILE.1 (newest) .. FILE.<keep> (default 8)
+SCHEMA = 2                                      # 2: first token, seats, tool calls, steps, positions, expert lookups
 QUEUE_MAX = 256
 WARN_EVERY_S = 300.0
 SAMPLING_KEYS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "frequency_penalty", "repetition_penalty",
                  "penalty_last_n", "seed", "reasoning_budget_tokens", "thinking_budget_tokens")
 ENGINE_KEYS = ("generated", "finish", "prompt_read", "drafts_offered", "drafts_accepted", "lookup_accepted", "lookup_offered",
-               "suffix_accepted", "suffix_offered", "windows")
+               "suffix_accepted", "suffix_offered", "windows", "steps", "rows", "tree_steps", "hits", "lookups", "offloaded",
+               "ram_blobs", "file_blobs", "file_mb", "experts_streamed", "chunk", "offered_at", "taken_at")
+# the counts an engine may name behind the fixed fields of its DONE and BDONE lines: key=N, key=OFFERED:TAKEN, key=N,N,...
+COUNTS = ("chunk", "experts_streamed", "steps", "rows", "tree_steps", "hits", "lookups")
+PAIRS = {"drafts": ("drafts_offered", "drafts_accepted"), "lookup": ("lookup_offered", "lookup_accepted"),
+         "suffix": ("suffix_offered", "suffix_accepted")}
+LISTS = ("offered_at", "taken_at")              # drafts by their place in the step (first = the token right behind the last)
+SUMMED = ("steps", "rows", "tree_steps")
+POSITIONS_MAX = 64
 TIMING_KEYS = ("cache_n", "prompt_n", "prompt_ms", "prompt_per_second", "predicted_n", "predicted_ms",
                "predicted_per_second", "draft_n", "draft_n_accepted")
 DRAFT_FLAGS = ("--spec", "--spec-min-p", "--suffix-draft", "--lookup-chain", "--pipeline-windows", "--batch", "--batch-mtp",
                "--draft", "--drafting")
-DRAFT_ENV = ("STRATA_SPEC_PROB", "STRATA_SPEC_DEPTH", "STRATA_PIPELINE_PENALTIES", "STRATA_PIPED_MTP", "STRATA_MTP_TOP2",
-             "STRATA_SERVE_STOP_BOUND", "STRATA_BATCH_MTP", "STRATA_PIPELINE_LOOKUP_PON")
+DRAFT_ENV = ("SPEEDY_SPEC_PROB", "SPEEDY_SPEC_DEPTH", "SPEEDY_PIPELINE_PENALTIES", "SPEEDY_PIPED_MTP", "SPEEDY_MTP_TOP2",
+             "SPEEDY_SERVE_STOP_BOUND", "SPEEDY_BATCH_MTP", "SPEEDY_PIPELINE_LOOKUP_PON")
+
+
+def named_counts(fields) -> dict:
+    """The named counts of an engine line; unknown names and damaged values are left out.  Drafts named on a
+    line are the whole reply's (`drafts_whole`): the line that only ends an admission names none."""
+    out = {}
+    for tok in fields:
+        key, eq, value = tok.partition("=")
+        if not eq:
+            continue
+        try:
+            if key in COUNTS:
+                out[key] = int(value)
+            elif key in PAIRS:
+                offered, _, taken = value.partition(":")
+                out.update(zip(PAIRS[key], (int(offered), int(taken))))
+                if key == "drafts":
+                    out["drafts_whole"] = True
+            elif key in LISTS:
+                out[key] = [int(x) for x in value.split(",")[:POSITIONS_MAX]]
+        except ValueError:
+            pass
+    return out
+
+
+def add_passes(result: dict, passes: list[dict]) -> dict:
+    """The named counts of a reply made of several engine passes, added up (server.request_stats adds the others)."""
+    for k in SUMMED:
+        if any(p.get(k) is not None for p in passes):
+            result[k] = sum(p.get(k) or 0 for p in passes)
+    for k in LISTS:
+        rows = [p[k] for p in passes if p.get(k)]
+        if rows:
+            result[k] = [sum(r[i] for r in rows if i < len(r)) for i in range(max(map(len, rows)))]
+    return result
 
 
 def ids_sha256(ids) -> str | None:
-    """sha256 of exactly the text after "raw ids: " in the serve log (STRATA_DEBUG): str(list), as "[1, 2, 3]"."""
+    """sha256 of exactly the text after "raw ids: " in the serve log (SPEEDY_DEBUG): str(list), as "[1, 2, 3]"."""
     ids = list(ids)
     return hashlib.sha256(str(ids).encode()).hexdigest() if ids else None
 
@@ -129,7 +172,7 @@ class DraftStatsLog:
             fields["_size"] = size
             with self.lock:
                 if self._thread is None:
-                    self._thread = threading.Thread(target=self._loop, daemon=True, name="strata-draft-stats")
+                    self._thread = threading.Thread(target=self._loop, daemon=True, name="speedy-draft-stats")
                     self._thread.start()
                     atexit.register(self.flush, 2.0)
             self.q.put_nowait(fields)
@@ -177,7 +220,7 @@ class DraftStatsLog:
         if now - self._warned >= WARN_EVERY_S:
             self._warned = now
             try:
-                print(f"[strata] draft stats log not written: {type(e).__name__}: {e}", flush=True)
+                print(f"[speedy] draft stats log not written: {type(e).__name__}: {e}", flush=True)
             except Exception:                   # noqa: BLE001
                 pass
 
@@ -204,12 +247,14 @@ class DraftStatsLog:
                "sampling": _numbers(f.get("sampling"), SAMPLING_KEYS),
                "prompt_tokens": f.get("prompt_tokens"), "cached_tokens": t.get("cache_n"),
                "output_tokens": f.get("output_tokens"), "reasoning_tokens": f.get("reasoning_tokens"),
+               "first_token_s": f.get("first_token_s"), "seats": f.get("seats"), "seats_max": f.get("seats_max"),
+               "tool_calls": f.get("tool_calls"), "tool_calls_bad": f.get("tool_calls_bad"), "error": f.get("error"),
                "passes": f.get("passes"), "timings": {k: t[k] for k in TIMING_KEYS if k in t} or None,
                "engine_done": {k: stats[k] for k in ENGINE_KEYS if k in stats} or None,
                "draft_n": stats.get("drafts_offered"), "draft_n_accepted": stats.get("drafts_accepted"),
-               # with batch slots the engine's BDONE line has no draft counts: only the admission's window is in them
+               # a BDONE line without draft counts (an engine that does not name them): only the admission's window is in them
                "draft_scope": None if stats.get("drafts_offered") is None else
-               "admission_only" if f.get("batch") else "reply",
+               "admission_only" if f.get("batch") and not stats.get("drafts_whole") else "reply",
                "ids_n": len(ids), "ids_sha256": ids_sha256(ids), "dropped_before": dropped}
         return (json.dumps(rec, ensure_ascii=True, allow_nan=False) + "\n").encode()
 
@@ -272,7 +317,7 @@ class DraftStatsLog:
 
 
 def from_env(cfg: dict | None = None, engine_args=None, tok=None, secrets=()) -> DraftStatsLog | None:
-    """The logs STRATA_DRAFT_STATS_LOG and STRATA_CHAT_LOG_DIR name (the process environment, else the config's `env`):
+    """The logs SPEEDY_DRAFT_STATS_LOG and SPEEDY_CHAT_LOG_DIR name (the process environment, else the config's `env`):
     one writer for both, None when neither is set."""
     env = (cfg or {}).get("env") or {}
     path = str(os.environ.get(ENV) or env.get(ENV) or "").strip()
@@ -286,16 +331,16 @@ def from_env(cfg: dict | None = None, engine_args=None, tok=None, secrets=()) ->
     if chat_dir and tok is not None:
         try:
             chat = chat_log.ChatLog(chat_dir, tok, secrets)
-            print(f"[strata] chat log: FULL CHATS are kept in {chat.path} ({chat_log.ENV}; unset it to turn this off)", flush=True)
+            print(f"[speedy] chat log: FULL CHATS are kept in {chat.path} ({chat_log.ENV}; unset it to turn this off)", flush=True)
         except Exception as e:                  # noqa: BLE001
-            print(f"[strata] chat log off: {type(e).__name__}: {e}", flush=True)
+            print(f"[speedy] chat log off: {type(e).__name__}: {e}", flush=True)
     if not path and chat is None:
         return None
     try:
         log = DraftStatsLog(path or None, describe(cfg, engine_args), chat=chat)
     except Exception as e:                      # noqa: BLE001 - a bad setting never stops the server
-        print(f"[strata] draft stats log off: {type(e).__name__}: {e}", flush=True)
+        print(f"[speedy] draft stats log off: {type(e).__name__}: {e}", flush=True)
         return None
     if path:
-        print(f"[strata] draft stats: one line per reply to {log.path} ({ENV}; unset it to turn this off)", flush=True)
+        print(f"[speedy] draft stats: one line per reply to {log.path} ({ENV}; unset it to turn this off)", flush=True)
     return log

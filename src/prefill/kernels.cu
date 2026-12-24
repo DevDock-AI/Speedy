@@ -1,12 +1,12 @@
-// src/prefill/kernels.cu - see include/strata/prefill/kernels.hpp.
-#include "strata/core/geometry.hpp"
-#include "strata/prefill/kernels.hpp"
-#include "strata/prefill/gdn_chunk.hpp"
-#include "strata/prefill/gdn_probe.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/gfx_arch.hpp"
-#include "strata/kernels/router_top10.hpp"
-#include "strata/core/emulate.hpp"
+// src/prefill/kernels.cu - see include/speedy/prefill/kernels.hpp.
+#include "speedy/core/geometry.hpp"
+#include "speedy/prefill/kernels.hpp"
+#include "speedy/prefill/gdn_chunk.hpp"
+#include "speedy/prefill/gdn_probe.hpp"
+#include "speedy/kernels/mrope.hpp"
+#include "speedy/kernels/gfx_arch.hpp"
+#include "speedy/kernels/router_top10.hpp"
+#include "speedy/core/emulate.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -19,13 +19,13 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::prefill {
+namespace speedy::prefill {
 namespace {
 
-constexpr int N = (int) strata::core::kCompiledGeometry.n_embd, HC = (int) strata::core::kCompiledGeometry.hc, D = N * HC, LR = (int) strata::core::kCompiledGeometry.hc_lr;   // 2560 / 4 / 320
-constexpr int S = (int) strata::core::kCompiledGeometry.ssm_state_size, HK = (int) strata::core::kCompiledGeometry.ssm_k_heads, HV = (int) strata::core::kCompiledGeometry.ssm_v_heads,
-              C = (int) strata::core::kCompiledGeometry.ssm_conv_channels;   // 128 / 16 / 48 / 10240
-constexpr int FF = (int) strata::core::kCompiledGeometry.n_ff, TOPK = (int) strata::core::kCompiledGeometry.n_expert_used;   // 640 / 10   // 640: the expert FFN width (the Strata blob's down K)
+constexpr int N = (int) speedy::core::kCompiledGeometry.n_embd, HC = (int) speedy::core::kCompiledGeometry.hc, D = N * HC, LR = (int) speedy::core::kCompiledGeometry.hc_lr;   // 2560 / 4 / 320
+constexpr int S = (int) speedy::core::kCompiledGeometry.ssm_state_size, HK = (int) speedy::core::kCompiledGeometry.ssm_k_heads, HV = (int) speedy::core::kCompiledGeometry.ssm_v_heads,
+              C = (int) speedy::core::kCompiledGeometry.ssm_conv_channels;   // 128 / 16 / 48 / 10240
+constexpr int FF = (int) speedy::core::kCompiledGeometry.n_ff, TOPK = (int) speedy::core::kCompiledGeometry.n_expert_used;   // 640 / 10   // 640: the expert FFN width (the Speedy blob's down K)
 
 __device__ __forceinline__ float warp_sum(float v) {
 #pragma unroll
@@ -42,7 +42,7 @@ __device__ __forceinline__ uint16_t bf(float f) {
     u += 0x7fffu + ((u >> 16) & 1u);
     return (uint16_t) (u >> 16);
 }
-// The BF16 GEMMs' second operand (STRATA_PREFILL_BF16X2): what the BF16 image `hi` left out of f, itself in BF16.
+// The BF16 GEMMs' second operand (SPEEDY_PREFILL_BF16X2): what the BF16 image `hi` left out of f, itself in BF16.
 // W.hi + W.lo carries ~16 mantissa bits of the activation - the decode path's FP32 x to within ~1e-5.
 __device__ __forceinline__ uint16_t bf_lo(float f, uint16_t hi) { return bf(f - __uint_as_float((uint32_t) hi << 16)); }
 __device__ __forceinline__ float sigm(float x) { return 1.0f / (1.0f + __expf(-x)); }
@@ -50,7 +50,7 @@ __device__ __forceinline__ uint16_t hf(float f) { return __half_as_ushort(__floa
 // A SwiGLU product for an FP16 GEMM: saturated, so a token with a massive activation cannot turn into inf and then
 // NaN in the down projection (decode's q8_1 has room to ~8e6; FP16 ends at 65504).  A NaN stays NaN (fminf/fmaxf
 // would make it -65504 and hide where it came from); finite values below 65504 round exactly as before.
-// STRATA_F16_RANGE=1 (set_f16_range): what reaches FP16's range on this device - the largest |value| the activation
+// SPEEDY_F16_RANGE=1 (set_f16_range): what reaches FP16's range on this device - the largest |value| the activation
 // images converted (hf_sat is their one funnel) and how many were beyond 65504 or NaN; W and Y are counted in gemm.cu.
 // Off, the cost is one flag read per value.  The max is kept as float bits (positive floats order as unsigned ints),
 // and a thread takes the atomic only when it beats the value it read, so the atomics stop once the max has settled.
@@ -224,7 +224,7 @@ __global__ void __launch_bounds__(256) gr_write_norm_rs_kernel(float* __restrict
 // rebuilt from an LDS copy of the row in the reference's per-thread order (d = tid + 256 k, k ascending, fmaf as the
 // reference compiles) and the same block_sum: R, rs and xn16 are the same bits.  10% faster (16K 3.36 -> 3.02 ms,
 // within 6% of the same bytes moved with no reduction).  Plain BF16 images only (no xn16_lo / FP16 image);
-// STRATA_HC_WN4=0 restores the scalar kernel.
+// SPEEDY_HC_WN4=0 restores the scalar kernel.
 __global__ void __launch_bounds__(256) gr_write_norm_rs4_kernel(float* __restrict__ R, const float* __restrict__ bo,
                                                                 const float* __restrict__ inj, int64_t inj_ld,
                                                                 const float* __restrict__ w, float eps,
@@ -273,7 +273,7 @@ __global__ void __launch_bounds__(256) gr_write_norm_rs4_kernel(float* __restric
     }
 }
 #endif  // __HIPCC__ (gr_write_norm_rs4_kernel)
-// S23 (opt-in STRATA_CVEC_FUSE=1): a steered layer's FFN write, its control vector and the next half's norm in one
+// S23 (opt-in SPEEDY_CVEC_FUSE=1): a steered layer's FFN write, its control vector and the next half's norm in one
 // pass over R (was gr_write + cvec_apply + gr_norm_rs: three).  The write is gr_write_kernel's, the vector
 // cvec_kernel's (the same per-thread dot order over d = tid + 256 k, the same two-level xor reduction), the norm
 // gr_norm_rs_kernel's (the same ss order and block_sum): the same bits.
@@ -381,7 +381,7 @@ __global__ void gr_broadcast_kernel(const float* __restrict__ e, float* __restri
 }
 
 // ---------------------------------------------------------------- GDN
-// TP prefill (STRATA_TP_PREFILL, docs/STRATA_TP_PREFILL_DESIGN_20261101.txt): card r runs the GDN k-heads
+// TP prefill (SPEEDY_TP_PREFILL, docs/SPEEDY_TP_PREFILL_DESIGN_20261101.txt): card r runs the GDN k-heads
 // [r HK/2, (r+1) HK/2) and the value heads whose head % HK falls there (core/tp.cpp's split) over every token of the
 // chunk.  Its kernels take tpr = r and launch half grids: local index -> global head / channel block below; tpr < 0 is
 // the whole layer (the one-card launch, unchanged).  The buffers and the state keep the full layout: a half touches
@@ -442,7 +442,7 @@ __global__ void gdn_conv_tiled_kernel(const float* __restrict__ hist, const floa
         v0 = v1; v1 = v2; v2 = x;
     }
 }
-// Aurora (S23, opt-in STRATA_GDN_CONVL2=1): gdn_conv_tiled_kernel with gdn_l2_kernel folded in.  A block's 128 threads
+// Aurora (S23, opt-in SPEEDY_GDN_CONVL2=1): gdn_conv_tiled_kernel with gdn_l2_kernel folded in.  A block's 128 threads
 // are the 128 channels of one head, so for the q / k heads (block < 2 HK) the norm's sum of squares is the block's:
 // the same warp_sum, the same four partials added in the same order, the same v * rsqrtf(ss + eps) on the same
 // stored value - the same bits, without writing h and reading it back (16 tokens per round).
@@ -485,7 +485,7 @@ __global__ void gdn_conv_l2_kernel(const float* __restrict__ hist, const float* 
         __syncthreads();
     }
 }
-// STRATA_GDN_CONVL2=2: the conv, SiLU and q / k L2 norm in ONE pass, a warp per (head, run of CONVW_TOK tokens): a lane owns
+// SPEEDY_GDN_CONVL2=2: the conv, SiLU and q / k L2 norm in ONE pass, a warp per (head, run of CONVW_TOK tokens): a lane owns
 // four consecutive channels of the head's 128 (a float4 each way), walks the tokens keeping the three previous inputs in
 // registers, and the head's sum of squares is one 5-step warp reduction a token - no shared memory, no barrier, h written
 // once, normalised.  The conv + SiLU value is the expression of gdn_conv_tiled_kernel (same bits); the sum of squares is
@@ -568,7 +568,7 @@ constexpr int RG = 4, RPG = S / RG;
 constexpr int CB = 32, NCB = S / CB;  // value columns per block kernel / blocks per head
 // v100/gdn-chunk: Volta-only (sm_70), inside the experimental build.  Main's recurrence kernels above are
 // untouched for every other architecture; the chain-split is dispatched only when the device is cc 7.0.
-#if defined(STRATA_EXPERIMENTAL_SM60)
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
 // v100/gdn-chunk: the same recurrence with WARP-LOCAL reductions - no __syncthreads at all.  gdn_rec_cols_*'
 // per-token shape is two cross-warp reductions (k^T W and q^T W) behind two barriers each (six barriers per
 // token in the pipelined kernel); here a warp owns 8 columns and the 4 row-groups are lanes within the warp,
@@ -724,7 +724,7 @@ __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_kernel(float* __restrict
 }
 // gdn_rec_cols_kernel with the next token's inputs (q/k rows, v, gate, beta) loaded into registers while this token
 // computes (software pipelining).  The same arithmetic in the same order: the same bits, and the same CB-column split.
-// STRATA_GDN_PIPELINE=0: gdn_rec_cols_kernel.
+// SPEEDY_GDN_PIPELINE=0: gdn_rec_cols_kernel.
 __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_pipe_kernel(float* __restrict__ state, const float* __restrict__ h,
                                                                       const float* __restrict__ gate,
                                                                       const float* __restrict__ beta,
@@ -785,8 +785,8 @@ __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_pipe_kernel(float* __res
 // accumulators each.  The chain is the recurrence's per-token floor (a 32-step dependent FFMA chain is ~128
 // cycles before the barriers); the split keeps the load pattern, the barriers and the (S, h_v, S) state
 // layout untouched.  FP32-level, NOT bit-exact - the four partial sums group the 32 products differently -
-// so it is opt-in by measured benefit (STRATA_GDN_REC_WARP=2; gdn_chunk_parity bounds the error).
-#if defined(STRATA_EXPERIMENTAL_SM60)
+// so it is opt-in by measured benefit (SPEEDY_GDN_REC_WARP=2; gdn_chunk_parity bounds the error).
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
 __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_pipe_fast_kernel(float* __restrict__ state,
                                                                         const float* __restrict__ h,
                                                                         const float* __restrict__ gate,
@@ -857,33 +857,33 @@ __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_pipe_fast_kernel(float* 
 // one of a token orders every read of rkv before the next token's writes, the next token's first one every read of ro
 // before the writes after it.  64 blocks instead of 192.  Per value head and column the same arithmetic in the same
 // order: the same bits (src/prefill/gdn_rec_parity.cu checks them and times the variants: 1.41x on a 4080 Super).
-// sm_80+ cards that hold its 64 blocks at once (gdn_keyhead_ok); STRATA_GDN_KEYHEAD=0: gdn_rec_cols_pipe_kernel.
+// sm_80+ cards that hold its 64 blocks at once (gdn_keyhead_ok); SPEEDY_GDN_KEYHEAD=0: gdn_rec_cols_pipe_kernel.
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
-#define STRATA_GDN_CP_ASYNC 0   // Turing builds: plain copies (never launched there, see gdn_keyhead_ok)
+#define SPEEDY_GDN_CP_ASYNC 0   // Turing builds: plain copies (never launched there, see gdn_keyhead_ok)
 #else
-#define STRATA_GDN_CP_ASYNC 1
+#define SPEEDY_GDN_CP_ASYNC 1
 #endif
 __device__ __forceinline__ void gdn_cp4(float* smem, const float* gmem) {
-#if STRATA_GDN_CP_ASYNC
+#if SPEEDY_GDN_CP_ASYNC
     asm volatile("cp.async.ca.shared.global [%0], [%1], 4;\n" ::"r"((unsigned) __cvta_generic_to_shared(smem)), "l"(gmem));
 #else
     *smem = *gmem;
 #endif
 }
 __device__ __forceinline__ void gdn_cp16(float* smem, const float* gmem) {
-#if STRATA_GDN_CP_ASYNC
+#if SPEEDY_GDN_CP_ASYNC
     asm volatile("cp.async.cg.shared.global [%0], [%1], 16;\n" ::"r"((unsigned) __cvta_generic_to_shared(smem)), "l"(gmem));
 #else
     *reinterpret_cast<float4*>(smem) = *reinterpret_cast<const float4*>(gmem);
 #endif
 }
 __device__ __forceinline__ void gdn_cp_commit() {
-#if STRATA_GDN_CP_ASYNC
+#if SPEEDY_GDN_CP_ASYNC
     asm volatile("cp.async.commit_group;\n" ::);
 #endif
 }
 __device__ __forceinline__ void gdn_cp_wait_prev() {   // every group but the newest has landed
-#if STRATA_GDN_CP_ASYNC
+#if SPEEDY_GDN_CP_ASYNC
     asm volatile("cp.async.wait_group 1;\n" ::);
 #endif
 }
@@ -989,7 +989,7 @@ __global__ void __launch_bounds__(CB * RG) gdn_rec_kh_kernel(float* __restrict__
 // 1.28-1.31x / 1.28-1.30x at 39 to 47, 1.53-1.57x / 1.54-1.55x at 32 to 38.  Per call, from the current device (a
 // layer split can mix cards).
 bool gdn_keyhead_ok() {
-    static const bool off = [] { const char* v = std::getenv("STRATA_GDN_KEYHEAD"); return v != nullptr && std::atoi(v) == 0; }();
+    static const bool off = [] { const char* v = std::getenv("SPEEDY_GDN_KEYHEAD"); return v != nullptr && std::atoi(v) == 0; }();
     if (off) return false;
     static int known[64] = {};   // per device: 0 not asked yet, 1 yes, 2 no
     int dev = 0;
@@ -1006,7 +1006,7 @@ bool gdn_keyhead_ok() {
     }
     return known[dev] == 1;
 }
-// STRATA_GDN_CHUNKED=1 (opt-in): the recurrence in chunks of GCH tokens (the WY form of the gated delta rule, as
+// SPEEDY_GDN_CHUNKED=1 (opt-in): the recurrence in chunks of GCH tokens (the WY form of the gated delta rule, as
 // flash-linear-attention computes it), all in FP32.  Per value head, with g_t = exp(gate_t), gamma_t the gate's sum
 // from the chunk's start to t (inclusive) and S0 the state before the chunk:
 //   A[t][i] = beta_t exp(gamma_t - gamma_i) k_t.k_i (i < t),   T = (I + A)^-1 (unit lower triangular),
@@ -1018,11 +1018,11 @@ bool gdn_keyhead_ok() {
 // super-block at once (a block per chunk and key head: its three value heads share k and q); gdn_chunk_scan_kernel then
 // walks the super-block's chunks per (value head, 16 columns): the state slice in registers, the products as small
 // register-tiled matmuls from shared memory.  Every exponent is <= 0 (gates are negative), so nothing overflows.
-// STRATA_GDN_CHUNKED=1 takes prompt chunks of this many tokens and more: on an RTX 5090 the two launches cost more
+// SPEEDY_GDN_CHUNKED=1 takes prompt chunks of this many tokens and more: on an RTX 5090 the two launches cost more
 // than they save below ~100 tokens (gdn_rec_parity --bench: 32 tokens 0.58x gdn_rec_kh_kernel, 96 1.03x, 128 1.20x,
 // 512 1.67x, 2048+ 1.81x)
 constexpr int64_t kGdnChunkedMin = 128;
-constexpr int64_t kGdnTcMin = 128;        // STRATA_GDN_TC: the two launches cost ~20 us; below this the kh kernel wins
+constexpr int64_t kGdnTcMin = 128;        // SPEEDY_GDN_TC: the two launches cost ~20 us; below this the kh kernel wins
 constexpr int GCH = 32;            // tokens per chunk (the prep's solve is a lane per token)
 constexpr int GSB = 2048;          // tokens per super-block: the prep's scratch is GSB / GCH chunks of T, P and gamma
 constexpr int GDV = 16;            // value columns per scan block
@@ -1123,7 +1123,7 @@ __global__ void __launch_bounds__(256) gdn_chunk_prep_kernel(const float* __rest
 
 __device__ __forceinline__ void gdn_pf_l2(const float* p) { asm volatile("prefetch.global.L2 [%0];" ::"l"(p)); }
 __device__ __forceinline__ void gdn_cp_wait_all() {
-#if STRATA_GDN_CP_ASYNC
+#if SPEEDY_GDN_CP_ASYNC
     asm volatile("cp.async.wait_all;\n" ::);
 #endif
 }
@@ -1291,10 +1291,10 @@ __global__ void __launch_bounds__(128 * VPK) gdn_chunk_scan_kernel(float* __rest
 #pragma unroll
         for (int y = 0; y < 4; ++y) state[(size_t) (4 * rq + xx) * rs + (size_t) vh * S + c0 + vv + y] = s[xx][y];
 }
-// the same scan on the tensor cores (STRATA_GDN_TC=1, gdn_rec_tc below); src/prefill/gdn_rec_parity.cu includes the
+// the same scan on the tensor cores (SPEEDY_GDN_TC=1, gdn_rec_tc below); src/prefill/gdn_rec_parity.cu includes the
 // same text
 #include "gdn_tc.cuh"
-// STRATA_GDN_FUSED16=1: the recurrence in chunks of 16 on the tensor cores, derived from NInfer (Apache-2.0, see the file)
+// SPEEDY_GDN_FUSED16=1: the recurrence in chunks of 16 on the tensor cores, derived from NInfer (Apache-2.0, see the file)
 #include "gdn_c16.cuh"
 
 // The scratch, one a device: allocated on first use at its largest (GSB / GCH chunks of T, P and gamma: 25.6 MB) and
@@ -1333,13 +1333,13 @@ cudaError_t gdn_rec_chunked(float* state, const float* h, const float* gate, con
             cudaGetLastError();
             return cudaErrorNotSupported;
         }
-        // STRATA_GDN_CHUNKED=2 skips the SM-count test (measurement on a card under 128 SMs: the scan then runs in
+        // SPEEDY_GDN_CHUNKED=2 skips the SM-count test (measurement on a card under 128 SMs: the scan then runs in
         // several waves and is expected to be slower than the default kernel; the architecture and shared-memory
         // tests stay)
-        static const bool any_sms_env = [] { const char* v = std::getenv("STRATA_GDN_CHUNKED"); return v != nullptr && std::atoi(v) >= 2; }();
+        static const bool any_sms_env = [] { const char* v = std::getenv("SPEEDY_GDN_CHUNKED"); return v != nullptr && std::atoi(v) >= 2; }();
         const GdnProbe* pr = gdn_probe_get();   // tests only: the same as =2, per call
         const bool any_sms = any_sms_env || (pr != nullptr && pr->any_sms);
-        if (strata::cc_major_of(major) < 8 || (!any_sms && sms < HK * (S / GDV)) || (size_t) strata::smem_optin_of(smem) < kChunkScanSmem)
+        if (speedy::cc_major_of(major) < 8 || (!any_sms && sms < HK * (S / GDV)) || (size_t) speedy::smem_optin_of(smem) < kChunkScanSmem)
             return cudaErrorNotSupported;
     }
     float* scratch = gdn_chunk_scratch();
@@ -1368,7 +1368,7 @@ cudaError_t gdn_rec_chunked(float* state, const float* h, const float* gate, con
     }
     return cudaSuccess;   // launch errors surface at the caller's check; an error above means nothing ran
 }
-// STRATA_GDN_TC=1: gdn_rec_chunked with the scan on the tensor cores (gdn_tc_scan_kernel, gdn_tc.cuh) and the prep
+// SPEEDY_GDN_TC=1: gdn_rec_chunked with the scan on the tensor cores (gdn_tc_scan_kernel, gdn_tc.cuh) and the prep
 // that also writes its f16 images (gdn_tc_prep_kernel, scratch gdn_tc_scratch), 48 blocks of 256 threads in one wave.  An error return means nothing was launched: the card is below
 // sm_80, has fewer than 48 SMs, or less than 122 KB of shared memory a block.
 // the output norm's operands, when the split scan fuses it (see gdn_tc_scan_kernel NORM)
@@ -1393,8 +1393,8 @@ cudaError_t gdn_rec_tc(float* state, const float* h, const float* gate, const fl
         }
         const GdnProbe* pr = gdn_probe_get();   // tests only: fewer SMs than value heads run the 48 blocks in several waves
         const bool any_sms = pr != nullptr && pr->any_sms;
-        if (strata::cc_major_of(major) < 8 || (!any_sms && sms < HV) ||
-            (size_t) strata::smem_optin_of(smem) < (split ? (nm ? kTcScanSmemSplitNorm : kTcScanSmemSplit) : kTcScanSmem<false>))
+        if (speedy::cc_major_of(major) < 8 || (!any_sms && sms < HV) ||
+            (size_t) speedy::smem_optin_of(smem) < (split ? (nm ? kTcScanSmemSplitNorm : kTcScanSmemSplit) : kTcScanSmem<false>))
             return cudaErrorNotSupported;
     }
     const GtcScratch sc = gdn_tc_scratch();
@@ -1422,11 +1422,11 @@ cudaError_t gdn_rec_tc(float* state, const float* h, const float* gate, const fl
         const int nch = (int) ((std::min<int64_t>(GSB, T - t0) + GCH - 1) / GCH);
         gdn_tc_prep_kernel<<<dim3((unsigned) nch, HK), 256, kTcPrepSmem, s>>>(h, gate, beta, sc.ti, sc.te, sc.sc, sc.kq, sc.pi, t0, T);
         if (nm && split) {
-#define STRATA_TCN(NPV) gdn_tc_scan_kernel<true, true, NPV><<<HV, GTC_CW * 32, kTcScanSmemSplitNorm, s>>>(state, h, sc.ti, sc.te, sc.sc, sc.kq, sc.pi, y, t0, nch, T, nm->z, nm->gamma, nm->eps, nm->y16, nm->ld16)
-            if (np == 2) STRATA_TCN(2);
-            else if (np == 1) STRATA_TCN(1);
-            else STRATA_TCN(3);
-#undef STRATA_TCN
+#define SPEEDY_TCN(NPV) gdn_tc_scan_kernel<true, true, NPV><<<HV, GTC_CW * 32, kTcScanSmemSplitNorm, s>>>(state, h, sc.ti, sc.te, sc.sc, sc.kq, sc.pi, y, t0, nch, T, nm->z, nm->gamma, nm->eps, nm->y16, nm->ld16)
+            if (np == 2) SPEEDY_TCN(2);
+            else if (np == 1) SPEEDY_TCN(1);
+            else SPEEDY_TCN(3);
+#undef SPEEDY_TCN
         } else if (split && np == 2)
             gdn_tc_scan_kernel<false, true, 2><<<HV, GTC_CW * 32, kTcScanSmemSplit, s>>>(state, h, sc.ti, sc.te, sc.sc, sc.kq, sc.pi, y, t0, nch, T);
         else if (split && np == 1)
@@ -1451,15 +1451,15 @@ const char* gdn_chunk_why(bool tc, cudaError_t e, bool any_sms, bool split = fal
         cudaGetLastError();
         return "device attributes unavailable";
     }
-    const int cc = strata::cc_major_of(major);
+    const int cc = speedy::cc_major_of(major);
     const size_t need = tc ? (split ? kTcScanSmemSplit : (size_t) kTcScanSmem<false>) : kChunkScanSmem;
     const int sm_need = tc ? HV : HK * (S / GDV);
     if (cc < 8) std::snprintf(buf, sizeof buf, "compute capability %d < 8 (cp.async)", cc);
     else if (!tc && !any_sms && sms < sm_need)
-        std::snprintf(buf, sizeof buf, "%d SMs < %d: the scan would run in several waves (STRATA_GDN_CHUNKED=2 bypasses)", sms, sm_need);
+        std::snprintf(buf, sizeof buf, "%d SMs < %d: the scan would run in several waves (SPEEDY_GDN_CHUNKED=2 bypasses)", sms, sm_need);
     else if (tc && sms < sm_need) std::snprintf(buf, sizeof buf, "%d SMs < %d (one block per value head)", sms, sm_need);
-    else if ((size_t) strata::smem_optin_of(smem) < need)
-        std::snprintf(buf, sizeof buf, "shared memory per block %d B < %zu B needed", strata::smem_optin_of(smem), need);
+    else if ((size_t) speedy::smem_optin_of(smem) < need)
+        std::snprintf(buf, sizeof buf, "shared memory per block %d B < %zu B needed", speedy::smem_optin_of(smem), need);
     else std::snprintf(buf, sizeof buf, "not supported (%s)", cudaGetErrorString(e));
     return buf;
 }
@@ -1473,7 +1473,7 @@ const char* gdn_chunk_why(bool tc, cudaError_t e, bool any_sms, bool split = fal
 // loaded into registers while this one computes, and a token's k and q rows are read into registers before its
 // products (one LDS latency per token, not one per load).  The old kernels took ~4 barriers per token and ~3.5 us
 // per token and layer on the Radeon 8060S; the output norm runs after it in gdn_out_norm_warp_kernel.
-// STRATA_GDN_HEAD=0: the old kernels.
+// SPEEDY_GDN_HEAD=0: the old kernels.
 constexpr int HT = 4;                           // tokens per staged chunk (LDS ~10 KB: all 192 blocks resident)
 constexpr int QCB = 32;                         // columns per block
 constexpr int QTH = QCB * 4;                    // threads per block: 4 lanes per column
@@ -1582,7 +1582,7 @@ __global__ void __launch_bounds__(QTH) gdn_rec_quad_kernel(float* __restrict__ s
         for (int r = 0; r < 32; ++r) base[(size_t) r * HV * S] = s[r];
     }
 }
-// Aurora (S23, opt-in STRATA_GDN_PP=1): gdn_rec_quad_kernel with the same arithmetic in the same order, two changes in
+// Aurora (S23, opt-in SPEEDY_GDN_PP=1): gdn_rec_quad_kernel with the same arithmetic in the same order, two changes in
 // how it is compiled.  (1) The VGPR count: the 32 state-row addresses of the first loads were kept live across the
 // whole walk to be reused by the final stores (64 VGPRs, 196 in all = 7 waves a SIMD for the 192 blocks of 4 waves
 // that need 9.6): the stores' lane offset goes through an asm so the addresses are made again, 133 VGPRs, all blocks
@@ -1708,7 +1708,7 @@ __global__ void __launch_bounds__(QTH) gdn_rec_quad_pp_kernel(float* __restrict_
     }
 }
 
-// Aurora (S23, opt-in STRATA_GDN_PP=2): gdn_rec_quad_kernel with two columns per lane (a wave: 4 row groups x 8 lanes x
+// Aurora (S23, opt-in SPEEDY_GDN_PP=2): gdn_rec_quad_kernel with two columns per lane (a wave: 4 row groups x 8 lanes x
 // 2 columns = 16 columns; a block of 4 waves 64 columns, 96 blocks).  A lane's two columns share the k / q rows it
 // reads from shared memory (half the LDS reads and shuffles per column, the kernel's limit) and give each wave two
 // independent dependency chains; the 384 waves fit in one round at 230 VGPRs.  Per column the same arithmetic in
@@ -1866,7 +1866,7 @@ __global__ void __launch_bounds__(S) gdn_out_norm_loop_kernel(const float* __res
             y[at] = v;
             y16[o16] = hf(v);
         } else {
-            // STRATA_GDN_NOY=1: nothing reads the FP32 result (403 MB per 16K chunk).  The FP16 value is what the
+            // SPEEDY_GDN_NOY=1: nothing reads the FP32 result (403 MB per 16K chunk).  The FP16 value is what the
             // compiler makes of hf(v) next to the store: v_fma_mixlo_f16, the product rounded to FP16 once
             unsigned r;
             asm("v_fma_mixlo_f16 %0, %1, %2, 0" : "=v"(r) : "v"(sg), "v"(bp));
@@ -1874,7 +1874,7 @@ __global__ void __launch_bounds__(S) gdn_out_norm_loop_kernel(const float* __res
         }
     }
 }
-// STRATA_GDN_CHUNKED=1 on the gfx11 matrix cores: the recurrence in chunks of 16 tokens (the WY form of the CUDA
+// SPEEDY_GDN_CHUNKED=1 on the gfx11 matrix cores: the recurrence in chunks of 16 tokens (the WY form of the CUDA
 // chunked path above), FP16 operands and FP32 accumulation, the output norm fused.  Per value head, gamma_t the
 // gate's sum from the chunk's start to t (inclusive; the code's sg) and S0 the state before the chunk:
 //   A[t][i] = beta_t exp(gamma_t - gamma_i) k_t.k_i (i < t),  T = (I + A)^-1,  P[t][i] = exp(gamma_t - gamma_i) q_t.k_i (i <= t),
@@ -1886,14 +1886,14 @@ __global__ void __launch_bounds__(S) gdn_out_norm_loop_kernel(const float* __res
 // 2^-11), so the output differs from the FP32 kernels by more than their rounding (tests/hip/gdn_chunked.cpp holds it
 // to the bounds of its Error::ok).  The norm and the z gate run in the scan.
 #if defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1150__) || defined(__gfx1151__)
-#define STRATA_GDN_WMMA 1   // device pass with the gfx11 WMMA intrinsic (the list of gfx_arch_is_gfx11_wmma)
+#define SPEEDY_GDN_WMMA 1   // device pass with the gfx11 WMMA intrinsic (the list of gfx_arch_is_gfx11_wmma)
 #endif
 constexpr int GW_CK = 16;          // tokens per chunk (a WMMA tile)
 constexpr int GW_NW = S / 16;      // the scan's waves per block: one per 16 value columns
 constexpr int GW_VPK = HV / HK;    // value heads per key head: the prep's waves per block
 constexpr int GW_KP = S + 8;       // the scan's padded FP16 k / q rows
 constexpr int GW_AHEAD = 3;        // the scan warms the cache this many chunks ahead
-constexpr int64_t kGdnWmmaMin = 64;   // STRATA_GDN_CHUNKED=1 takes prompt chunks of this many tokens and more
+constexpr int64_t kGdnWmmaMin = 64;   // SPEEDY_GDN_CHUNKED=1 takes prompt chunks of this many tokens and more
 typedef _Float16 gw_h16 __attribute__((ext_vector_type(16)));
 typedef _Float16 gw_h8 __attribute__((ext_vector_type(8)));
 typedef _Float16 gw_h2 __attribute__((ext_vector_type(2)));
@@ -1901,7 +1901,7 @@ typedef float gw_f8 __attribute__((ext_vector_type(8)));
 typedef float gw_f4 __attribute__((ext_vector_type(4)));   // (HIP's float4 copies through memcpy, which kept a staged
                                                            // copy in scratch: a store that waits for the load)
 __device__ __forceinline__ gw_f8 gw_mma(gw_h16 a, gw_h16 b, gw_f8 c) {
-#if defined(STRATA_GDN_WMMA)
+#if defined(SPEEDY_GDN_WMMA)
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a, b, c);
 #else
     (void) a; (void) b; (void) c;
@@ -1919,7 +1919,7 @@ __device__ __forceinline__ gw_h16 gw_acc_to_b(gw_f8 x, GwSel ps) {
     for (int m = 0; m < 4; ++m) {
         const gw_h2 p = {(_Float16) x[2 * m], (_Float16) x[2 * m + 1]};
         const unsigned own = __builtin_bit_cast(unsigned, p);
-#if defined(STRATA_GDN_WMMA)
+#if defined(SPEEDY_GDN_WMMA)
         const unsigned other = __builtin_amdgcn_permlanex16(own, own, 0x76543210u, 0xfedcba98u, false, false);
 #else
         const unsigned other = own;
@@ -1936,14 +1936,14 @@ __device__ __forceinline__ gw_h16 gw_ld(const _Float16* p) {   // 32 bytes of LD
 }
 // The wave's own LDS writes complete (read back across its lanes).  A gfx11 instruction: gfx12 device passes never run these kernels.
 __device__ __forceinline__ void gw_lds_wait() {
-#if defined(STRATA_GDN_WMMA)
+#if defined(SPEEDY_GDN_WMMA)
     __asm__ volatile("s_waitcnt lgkmcnt(0)" ::: "memory");
 #endif
 }
 // A barrier over LDS only.  __syncthreads() is a workgroup fence over all memory, which on gfx11 also waits for every
 // global load in flight: the scan's loads of the next chunk would have to land before each barrier.
 __device__ __forceinline__ void gw_lds_barrier() {
-#if defined(STRATA_GDN_WMMA)
+#if defined(SPEEDY_GDN_WMMA)
     __asm__ volatile("s_waitcnt lgkmcnt(0)\n\ts_barrier" ::: "memory");
 #else
     __syncthreads();   // the gfx11-only instruction must not reach a gfx12 device pass
@@ -2183,7 +2183,7 @@ __global__ void __launch_bounds__(GW_NW * 32) gdn_wmma_scan_kernel(float* __rest
 #pragma unroll
         for (int v = 0; v < 8; ++v) state[(size_t) (16 * j + 2 * v + hi) * rs + (size_t) vh * S + col] = s[j][v];
 }
-// The opt-in chunked recurrence on gfx11 (STRATA_GDN_CHUNKED=1): false (nothing launched) on another part.  y, the
+// The opt-in chunked recurrence on gfx11 (SPEEDY_GDN_CHUNKED=1): false (nothing launched) on another part.  y, the
 // FP32 scratch of the other kernels (T x 6144 floats), holds T and P (1 KB per chunk and value head: T x 3 KB).
 bool gdn_rec_wmma(float* state, const float* h, const float* gate, const float* beta, const float* z, const float* gamma,
                   float eps, float* y, uint16_t* y16, int64_t T, cudaStream_t s, int64_t ld16) {
@@ -2197,7 +2197,7 @@ bool gdn_rec_wmma(float* state, const float* h, const float* gate, const float* 
     if (dev != last_device) {
         cudaDeviceProp p{};
         if (cudaGetDeviceProperties(&p, dev) != cudaSuccess) return false;
-        gfx11 = strata::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
+        gfx11 = speedy::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
         last_device = dev;
     }
     if (!gfx11) return false;
@@ -2265,7 +2265,7 @@ __global__ void route_kernel(const float* __restrict__ logits, int32_t* __restri
     selected_sum = fmaxf(warp_sum(selected_sum), 6.103515625e-5f);
     if (lane < TOPK) wout[t * TOPK + lane] = selected / selected_sum;
 }
-// Strata blob: gate/up codes [1280][640 B], down codes [2560][160 B], gate/up scales [1280][40] f16, down scales [2560][10] f16
+// Speedy blob: gate/up codes [1280][640 B], down codes [2560][160 B], gate/up scales [1280][40] f16, down scales [2560][10] f16
 template <bool HALF>
 __global__ void blob_dequant_kernel(const uint8_t* __restrict__ blob, uint16_t* __restrict__ gu16,
                                     uint16_t* __restrict__ d16) {
@@ -2401,24 +2401,24 @@ __global__ void rms_rows_kernel(float* __restrict__ x, const float* __restrict__
     __syncthreads();
     for (int64_t c = threadIdx.x; c < cols; c += blockDim.x) r[c] = s * r[c] * w[c];
 }
-// TAB (#280, STRATA_ROPE_TABLE=1): the angles from the session's float64 table.  The host launches <false> whenever
+// TAB (#280, SPEEDY_ROPE_TABLE=1): the angles from the session's float64 table.  The host launches <false> whenever
 // no table applies - the default - so the default kernel is 0.1.31's code exactly (the table read is not in it;
 // with it merely skipped at run time, the compiled default path changed its results).
 template <bool TAB>
 __global__ void rope_kernel(float* __restrict__ x, int64_t heads, int64_t dim, int64_t ld, int64_t pos0,
                             float theta_scale, float freq_scale, float corr_low, float corr_high,
                             float ext_factor, float mscale, const int32_t* __restrict__ mtab,
-                            strata::kernels::RopeTab rt) {
+                            speedy::kernels::RopeTab rt) {
     const int64_t row = blockIdx.x;             // t * heads + h
     const int pair = threadIdx.x;               // 0..31
     const int64_t t = row / heads, h = row % heads;
     float* p = x + t * ld + h * dim;
     float c, s;
-    if (!(TAB && strata::kernels::rope_tab_cs(rt, strata::kernels::mrope_pos(mtab, (int) (pos0 + t), pair), pair, c,
+    if (!(TAB && speedy::kernels::rope_tab_cs(rt, speedy::kernels::mrope_pos(mtab, (int) (pos0 + t), pair), pair, c,
                                               s))) {
         const float theta_extrap =
-            (float) strata::kernels::mrope_pos(mtab, (int) (pos0 + t), pair) * powf(theta_scale, (float) pair);
-        strata::kernels::rope_scaled_angle(theta_extrap, freq_scale, corr_low, corr_high, ext_factor, mscale,
+            (float) speedy::kernels::mrope_pos(mtab, (int) (pos0 + t), pair) * powf(theta_scale, (float) pair);
+        speedy::kernels::rope_scaled_angle(theta_extrap, freq_scale, corr_low, corr_high, ext_factor, mscale,
                                            pair, c, s);
     }
     const float a = p[pair], b = p[pair + 32];
@@ -2427,8 +2427,8 @@ __global__ void rope_kernel(float* __restrict__ x, int64_t heads, int64_t dim, i
 }
 // The full-attention query: QH heads of QD values, each head's row of attn_q's output is [query QD | gate QD]
 // (Flash-Next 24 x 256; Qwen4-35B 16 x 256: a literal 24 read and wrote past its 16-head rows)
-constexpr int QH = (int) strata::core::kCompiledGeometry.n_head, QD = (int) strata::core::kCompiledGeometry.head_dim;
-// Strata 0.2.28 (14a85eca9) STRATA_QSA_FUSE_NR (default on, =0 runs the chain below as before): rms_rows_kernel + rope_kernel (+ split_q_kernel for
+constexpr int QH = (int) speedy::core::kCompiledGeometry.n_head, QD = (int) speedy::core::kCompiledGeometry.head_dim;
+// Strata 0.2.28 (14a85eca9) SPEEDY_QSA_FUSE_NR (default on, =0 runs the chain below as before): rms_rows_kernel + rope_kernel (+ split_q_kernel for
 // the query) in ONE pass over a head's row.  The same arithmetic in the same order as the pair: the sum of squares goes
 // through the same block_sum, the scaled value is (s * x) * w as a float (the pair stored it and reloaded it), and a
 // rotated pair is rotated with rope_kernel's own expressions.  What changes is the traffic: the q chain read and wrote
@@ -2443,7 +2443,7 @@ __global__ void __launch_bounds__(256) rms_rope_rows_kernel(const float* in, int
                                                             int64_t dim, float eps, int64_t pos0, float theta_scale,
                                                             float freq_scale, float corr_low, float corr_high,
                                                             float ext_factor, float mscale, const int32_t* __restrict__ mtab,
-                                                            strata::kernels::RopeTab rt) {
+                                                            speedy::kernels::RopeTab rt) {
     __shared__ float sh[32];
     __shared__ float sv[256];
     const int64_t row = blockIdx.x;             // t * heads + h
@@ -2465,11 +2465,11 @@ __global__ void __launch_bounds__(256) rms_rope_rows_kernel(const float* in, int
     if (tid < 32) {                             // rope_kernel: one thread a (pair, pair + 32)
         const int pair = tid;
         float c, s;
-        if (!(TAB && strata::kernels::rope_tab_cs(rt, strata::kernels::mrope_pos(mtab, (int) (pos0 + t), pair), pair, c,
+        if (!(TAB && speedy::kernels::rope_tab_cs(rt, speedy::kernels::mrope_pos(mtab, (int) (pos0 + t), pair), pair, c,
                                                   s))) {
             const float theta_extrap =
-                (float) strata::kernels::mrope_pos(mtab, (int) (pos0 + t), pair) * powf(theta_scale, (float) pair);
-            strata::kernels::rope_scaled_angle(theta_extrap, freq_scale, corr_low, corr_high, ext_factor, mscale,
+                (float) speedy::kernels::mrope_pos(mtab, (int) (pos0 + t), pair) * powf(theta_scale, (float) pair);
+            speedy::kernels::rope_scaled_angle(theta_extrap, freq_scale, corr_low, corr_high, ext_factor, mscale,
                                                pair, c, s);
         }
         const float a = sv[pair], b = sv[pair + 32];
@@ -2498,7 +2498,7 @@ __global__ void gate_attn_kernel(const float* __restrict__ a, const float* __res
 __global__ void kv_append_kernel(const float* __restrict__ K, const float* __restrict__ V, int64_t pos0,
                                  const int32_t* __restrict__ table, int64_t page_size, uint16_t* k_pool,
                                  uint16_t* v_pool, int8_t* k_q, int8_t* v_q, uint16_t* k_scale, uint16_t* v_scale,
-                                 strata::kernels::KvHostPools host, strata::kernels::KvHostPools stage) {
+                                 speedy::kernels::KvHostPools host, speedy::kernels::KvHostPools stage) {
     const int64_t t = blockIdx.x;
     const int kvh = blockIdx.y, g = blockIdx.z >> 1;
     const bool is_v = (blockIdx.z & 1) != 0;
@@ -2559,7 +2559,7 @@ __global__ void to_bf16_kernel(const float* __restrict__ x, uint16_t* __restrict
     }
 }
 
-// S23 (opt-in STRATA_HC_UPMIX=1, gfx11): the hyper-connection read's up projection with gr_mix_r as its epilogue.  The
+// S23 (opt-in SPEEDY_HC_UPMIX=1, gfx11): the hyper-connection read's up projection with gr_mix_r as its epilogue.  The
 // up GEMM's FP32 output `gated` (T x 10240: 671 MB per 16K chunk) is never written or read back: a block computes a
 // tile of 64 tokens x 64 columns for all 4 streams on the matrix cores (BF16 in, FP32 accumulate over K = 320; the
 // lo16 and w_up tiles staged in LDS), and each lane already holds the 4 streams' values of its (token, column) - the
@@ -2587,7 +2587,7 @@ __device__ __forceinline__ um_b16 um_frag(const uint16_t* p) {   // 16 BF16 (32 
 // 512-thread bound holds the kernel to 127 VGPRs (at 256 threads the scheduler took 237: 6 waves a SIMD, the GEMM and
 // the epilogue of a wave serialized with little to hide them).  12 waves a SIMD, half the w_up staging: 16K 2.54 ->
 // 2.00 ms, 8K 1.40 -> 0.92 ms (hcx bench), the same bits (each element's arithmetic is unchanged).
-// STRATA_HC_UPMIX_NT=256 restores the 128-token blocks.
+// SPEEDY_HC_UPMIX_NT=256 restores the 128-token blocks.
 template <int NT>
 __global__ void __launch_bounds__(NT) gr_upmix_kernel(const uint16_t* __restrict__ lo16, const uint16_t* __restrict__ wu,
                                                        const float* __restrict__ R, const float* __restrict__ rs,
@@ -2637,7 +2637,7 @@ __global__ void __launch_bounds__(NT) gr_upmix_kernel(const uint16_t* __restrict
 }
 #endif
 #if !defined(__HIPCC__)
-// S23 on CUDA (sm_80+; opt-in STRATA_HC_UPMIX=1, see hc_upmix in prefill.cpp): the hyper-connection read's up
+// S23 on CUDA (sm_80+; opt-in SPEEDY_HC_UPMIX=1, see hc_upmix in prefill.cpp): the hyper-connection read's up
 // projection (lo16 x w_up^T, BF16 in, FP32 accumulate over K = 320) with gr_mix_r as its epilogue, so `gated`
 // (T x 10240 FP32, 336 MB for an 8,192-token chunk) is neither written by the GEMM nor read back by the mix - gr_mix_r
 // reads R and `gated` at ~96% of the bandwidth already, so only fewer bytes make the read faster.  A block: 128 tokens
@@ -2772,11 +2772,11 @@ __global__ void __launch_bounds__(256, 2) gr_upmix_cuda_kernel(const uint16_t* _
 
 void kv_append(const float* K, const float* V, int64_t T, int64_t pos0, const int32_t* page_table, int64_t page_size,
                uint16_t* k_pool, uint16_t* v_pool, int8_t* k_q, int8_t* v_q, uint16_t* k_scale, uint16_t* v_scale,
-               void* stream, const strata::kernels::KvHostPools* host, const strata::kernels::KvHostPools* stage) {
+               void* stream, const speedy::kernels::KvHostPools* host, const speedy::kernels::KvHostPools* stage) {
     if (T <= 0) return;
     kv_append_kernel<<<dim3((unsigned) T, 2, 8), 64, 0, (cudaStream_t) stream>>>(
         K, V, pos0, page_table, page_size, k_pool, v_pool, k_q, v_q, k_scale, v_scale,
-        host ? *host : strata::kernels::KvHostPools{}, stage ? *stage : strata::kernels::KvHostPools{});
+        host ? *host : speedy::kernels::KvHostPools{}, stage ? *stage : speedy::kernels::KvHostPools{});
     check("kv_append");
 }
 void set_act_f16(bool on) {
@@ -2858,10 +2858,10 @@ bool gr_upmix(const uint16_t* lo16, const uint16_t* w_up, const float* R, const 
         int dev = 0;
         cudaDeviceProp p;
         if (cudaGetDevice(&dev) != cudaSuccess || cudaGetDeviceProperties(&p, dev) != cudaSuccess) return false;
-        return strata::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
+        return speedy::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
     }();
     if (!gfx11 || T <= 0) return false;
-    static const int nt = [] { const char* e = std::getenv("STRATA_HC_UPMIX_NT"); return e && std::atoi(e) == 256 ? 256 : 512; }();
+    static const int nt = [] { const char* e = std::getenv("SPEEDY_HC_UPMIX_NT"); return e && std::atoi(e) == 256 ? 256 : 512; }();
     if (nt == 256)
         gr_upmix_kernel<256><<<dim3(N / UM_D, (unsigned) ((T + 127) / 128)), 256, 0, (cudaStream_t) stream>>>(
             lo16, w_up, R, rs, w_norm, mixed, mixed16, mixed_h, T);
@@ -2877,7 +2877,7 @@ bool gr_upmix(const uint16_t* lo16, const uint16_t* w_up, const float* R, const 
     if (ok_dev[dev] == 0) {
         int major = 0;
         ok_dev[dev] = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
-                      strata::cc_major_of(major) >= 8 ? 1 : 2;
+                      speedy::cc_major_of(major) >= 8 ? 1 : 2;
         cudaGetLastError();
     }
     if (ok_dev[dev] != 1) return false;
@@ -2891,8 +2891,8 @@ void gr_write_norm_rs(float* R, const float* bo, const float* inj, int64_t inj_l
                       float* rs, uint16_t* xn16, int64_t T, void* stream, uint16_t* xn16_lo, int64_t ldx, bool f16img) {
     const int64_t ld = ldx > 0 ? ldx : D;
 #if defined(__HIPCC__)
-    // HIP: the 16-byte-access write + norm (the same bits); STRATA_HC_WN4=0 restores the scalar kernel
-    static const bool wn4 = [] { const char* e = std::getenv("STRATA_HC_WN4"); return !(e && e[0] == '0'); }();
+    // HIP: the 16-byte-access write + norm (the same bits); SPEEDY_HC_WN4=0 restores the scalar kernel
+    static const bool wn4 = [] { const char* e = std::getenv("SPEEDY_HC_WN4"); return !(e && e[0] == '0'); }();
     if (wn4 && !xn16_lo && !f16img && ld % 4 == 0 && ((uintptr_t) xn16 & 7) == 0 && ((uintptr_t) R & 15) == 0 &&
         ((uintptr_t) bo & 15) == 0 && ((uintptr_t) w_norm_next & 15) == 0)
         gr_write_norm_rs4_kernel<<<(unsigned) (T * HC), 256, 0, (cudaStream_t) stream>>>(R, bo, inj, inj_ld, w_norm_next,
@@ -2933,11 +2933,11 @@ void gdn_gates(const float* ab, const float* dt, const float* ssm_a, float* gate
     check("gdn_gates");
 }
 void gdn_conv(float* history, const float* qkv, const float* conv_w, float* h, int64_t T, float eps, void* stream) {
-    static const bool serial = std::getenv("STRATA_GDN_CONV_SERIAL") != nullptr;   // the old walk (A/B)
+    static const bool serial = std::getenv("SPEEDY_GDN_CONV_SERIAL") != nullptr;   // the old walk (A/B)
     if (serial || T <= CONV_TILE) {
         gdn_conv_kernel<<<C / 128, 128, 0, (cudaStream_t) stream>>>(history, qkv, conv_w, h, T);
     } else {
-        static const int fused_mode = [] { const char* v = std::getenv("STRATA_GDN_CONVL2"); return v ? std::atoi(v) : 0; }();
+        static const int fused_mode = [] { const char* v = std::getenv("SPEEDY_GDN_CONVL2"); return v ? std::atoi(v) : 0; }();
         const bool fused = fused_mode != 0;
         if (fused_mode >= 2) {
             gdn_conv_w_kernel<<<dim3(C / 128, (unsigned) ((T + 4 * CONVW_TOK - 1) / (4 * CONVW_TOK))), 128, 0,
@@ -2962,7 +2962,7 @@ void gdn_conv(float* history, const float* qkv, const float* conv_w, float* h, i
 }
 #if defined(__HIPCC__)
 namespace {
-// gfx11 port of the chunked recurrence above (STRATA_GDN_CHUNKED=1 on HIP; the CUDA kernels stay CUDA-only):
+// gfx11 port of the chunked recurrence above (SPEEDY_GDN_CHUNKED=1 on HIP; the CUDA kernels stay CUDA-only):
 // the same WY-form maths (prep: T = (I + A)^-1, P, gamma per chunk of HCH tokens; scan: X = K S0, Y, D = T Y,
 // o = exp(gamma) Q S0 + P D, S = exp(gamma_last) S0 + K^T decayed D), but sized for 64 KB of LDS a workgroup: one
 // value head a scan block (k and q staged per block, single buffered, plain loads), the column tile GDVT a template
@@ -3222,7 +3222,7 @@ __global__ void __launch_bounds__(HCH * (GDVT / 4)) gdn_chunk_scan_hip(float* __
         for (int y = 0; y < 4; ++y) state[(size_t) (RPT * rq + xx) * rs + (size_t) vh * S + c0 + vv + y] = s[xx][y];
 }
 
-// STRATA_GDN_CHUNK_GDV=0 (with STRATA_GDN_CHUNKED=1): the scan above on gfx11's FP16 matrix cores
+// SPEEDY_GDN_CHUNK_GDV=0 (with SPEEDY_GDN_CHUNKED=1): the scan above on gfx11's FP16 matrix cores
 // (v_wmma_f32_16x16x16_f16), after gdn_chunk_prep_hip<32>.  A wave per (value head, 16 value columns) holds its state
 // slice S0 (128 x 16) as eight FP32 accumulator tiles for the whole prompt; per 32-token chunk:
 //   X = K S0, QS = Q S0 (K, Q: FP16 images; S0: FP16 hi + lo), Y = beta (V - exp(gamma) X),
@@ -3236,9 +3236,9 @@ __global__ void __launch_bounds__(HCH * (GDVT / 4)) gdn_chunk_scan_hip(float* __
 // column l % 16 - a C tile becomes a B fragment by swapping with lane l ^ 16.
 #if defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1150__) || defined(__gfx1151__) || \
     !defined(__HIP_DEVICE_COMPILE__)
-#define STRATA_GDNW 1
+#define SPEEDY_GDNW 1
 #else
-#define STRATA_GDNW 0
+#define SPEEDY_GDNW 0
 #endif
 typedef _Float16 gw_h16 __attribute__((ext_vector_type(16)));
 typedef float gw_f8 __attribute__((ext_vector_type(8)));
@@ -3280,7 +3280,7 @@ __device__ __forceinline__ int gw_sw(int row, int c) { return row * GW_TS + c * 
 // the C-tile row order: lane half h reads rows 16 m + 2 i + h as entries h * 16 + 8 m + i (four 16-byte loads)
 __device__ __forceinline__ int gw_rord(int t) { return (t & 1) * 16 + (t >> 4) * 8 + ((t & 15) >> 1); }
 __device__ __forceinline__ gw_f8 gwr_mma(gw_h16 a, gw_h16 b, gw_f8 c) {
-#if STRATA_GDNW && defined(__HIP_DEVICE_COMPILE__)
+#if SPEEDY_GDNW && defined(__HIP_DEVICE_COMPILE__)
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a, b, c);
 #else
     __builtin_trap();
@@ -3696,10 +3696,10 @@ float* gdn_chunk_scratch_hip() {
     return bufs[dev];
 }
 
-// the WMMA recurrence (STRATA_GDN_CHUNK_GDV=0): a prep and a scan launch per GW_SBT tokens; the scratch holds
+// the WMMA recurrence (SPEEDY_GDN_CHUNK_GDV=0): a prep and a scan launch per GW_SBT tokens; the scratch holds
 // T / P (FP16) and gamma of a super-block's chunks, then a sink line for the scan's past-the-end rows
-// STRATA_TP_GDN_COLSPLIT (default 1): a TP head half's scan in two blocks a head
-bool tp_colsplit() { static const bool v = [] { const char* e = std::getenv("STRATA_TP_GDN_COLSPLIT"); return e == nullptr || std::atoi(e) != 0; }(); return v; }
+// SPEEDY_TP_GDN_COLSPLIT (default 1): a TP head half's scan in two blocks a head
+bool tp_colsplit() { static const bool v = [] { const char* e = std::getenv("SPEEDY_TP_GDN_COLSPLIT"); return e == nullptr || std::atoi(e) != 0; }(); return v; }
 void gdn_chunk_wmma(float* state, const float* h, const float* gate, const float* beta, float* y, int64_t T, cudaStream_t s,
                     int skip, int tpr = -1) {
     const unsigned hk_n = tpr < 0 ? HK : HK / 2, hv_n = tpr < 0 ? HV : HV / 2;   // TP prefill: a head half
@@ -3708,9 +3708,9 @@ void gdn_chunk_wmma(float* state, const float* h, const float* gate, const float
     uint16_t* tp16 = reinterpret_cast<uint16_t*>(kq16 + (size_t) nb * HK * 3 * GW_L * S);   // after k / q / k^T
     float* gm = reinterpret_cast<float*>(tp16 + (size_t) nb * HV * 2 * GW_L * GW_L);
     float* sink = gm + (size_t) nb * HV * GW_L;
-    // STRATA_GDN_WMMA_SPLIT=1: the state and the corrections as FP16 hi + lo pairs (twice the matrix work; the FP16
+    // SPEEDY_GDN_WMMA_SPLIT=1: the state and the corrections as FP16 hi + lo pairs (twice the matrix work; the FP16
     // k / q / T / P dominate the error either way: o rel 3.6e-4 split, 4.6e-4 not, on random inputs)
-    static const bool split = [] { const char* v = std::getenv("STRATA_GDN_WMMA_SPLIT"); return v && std::atoi(v) != 0; }();
+    static const bool split = [] { const char* v = std::getenv("SPEEDY_GDN_WMMA_SPLIT"); return v && std::atoi(v) != 0; }();
     for (int64_t t0 = 0; t0 < T; t0 += GW_SBT) {
         const int nch = (int) ((std::min<int64_t>(GW_SBT, T - t0) + GW_L - 1) / GW_L);
         if (tpr < 0) {   // the one-card launches (their instances are the original kernels)
@@ -3731,7 +3731,7 @@ void gdn_chunk_wmma(float* state, const float* h, const float* gate, const float
 template <int HCH, int GDVT>
 void gdn_chunk_launch_hip(float* state, const float* h, const float* gate, const float* beta, float* y, int64_t T,
                           float* scratch, cudaStream_t s) {
-    static const int skip = [] { const char* v = std::getenv("STRATA_GDN_CHUNK_SKIP"); return v ? std::atoi(v) : 0; }();   // timing only
+    static const int skip = [] { const char* v = std::getenv("SPEEDY_GDN_CHUNK_SKIP"); return v ? std::atoi(v) : 0; }();   // timing only
     {
         const int nb = (int) ((std::min<int64_t>(HSB, T) + HCH - 1) / HCH);
         const size_t tsz = (size_t) nb * HV * HCH * HCH;
@@ -3749,11 +3749,11 @@ void gdn_chunk_launch_hip(float* state, const float* h, const float* gate, const
 cudaError_t gdn_rec_chunked_hip(float* state, const float* h, const float* gate, const float* beta, float* y, int64_t T,
                                 cudaStream_t s) {
     if (T <= 0) return cudaSuccess;
-    // STRATA_GDN_CHUNK_GDV: 1632 (16-token chunks, 32 columns), 1664, 3216, 3232 (default 1664); 0: the WMMA scan
-    static const int shape = [] { const char* v = std::getenv("STRATA_GDN_CHUNK_GDV"); return v ? std::atoi(v) : 1664; }();
+    // SPEEDY_GDN_CHUNK_GDV: 1632 (16-token chunks, 32 columns), 1664, 3216, 3232 (default 1664); 0: the WMMA scan
+    static const int shape = [] { const char* v = std::getenv("SPEEDY_GDN_CHUNK_GDV"); return v ? std::atoi(v) : 1664; }();
     if (shape == 0) {   // its own scratch (an error: the caller takes the token kernels)
         if (gdn_kq16_scratch() == nullptr) return cudaErrorMemoryAllocation;
-        static const int skip = [] { const char* v = std::getenv("STRATA_GDN_CHUNK_SKIP"); return v ? std::atoi(v) : 0; }();   // timing only
+        static const int skip = [] { const char* v = std::getenv("SPEEDY_GDN_CHUNK_SKIP"); return v ? std::atoi(v) : 0; }();   // timing only
         gdn_chunk_wmma(state, h, gate, beta, y, T, s, skip);
         return cudaSuccess;
     }
@@ -3775,14 +3775,14 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
                                 const float* z, const float* gamma, float eps, float* y, uint16_t* y16, int64_t T,
                                 void* stream, int64_t ld16, bool with_out) {
     if (ld16 <= 0) ld16 = (int64_t) HV * S;
-    static const bool serial = std::getenv("STRATA_GDN_REC_HEADS") != nullptr;   // the one-block-per-head kernel (A/B)
+    static const bool serial = std::getenv("SPEEDY_GDN_REC_HEADS") != nullptr;   // the one-block-per-head kernel (A/B)
 #if defined(__HIPCC__)
-    // STRATA_GDN_CHUNKED=1: the chunked recurrence (gdn_rec_chunked_hip) for chunks of 128+ tokens, then the
+    // SPEEDY_GDN_CHUNKED=1: the chunked recurrence (gdn_rec_chunked_hip) for chunks of 128+ tokens, then the
     // quad path's norm
-    static const bool chunked_hip = [] { const char* v = std::getenv("STRATA_GDN_CHUNKED"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool chunked_hip = [] { const char* v = std::getenv("SPEEDY_GDN_CHUNKED"); return v != nullptr && std::atoi(v) != 0; }();
     if (chunked_hip && T >= 128 && variant != 2 &&
         gdn_rec_chunked_hip(state, h, gate, beta, y, T, (cudaStream_t) stream) == cudaSuccess) {
-        static const bool noy = [] { const char* v = std::getenv("STRATA_GDN_NOY"); return v && std::atoi(v) != 0; }();
+        static const bool noy = [] { const char* v = std::getenv("SPEEDY_GDN_NOY"); return v && std::atoi(v) != 0; }();
         if (noy)
             gdn_out_norm_loop_kernel<false><<<(unsigned) std::min<int64_t>(T * HV, 4096), S, 0, (cudaStream_t) stream>>>(
                 z, gamma, eps, y, y16, T * HV, ld16);
@@ -3815,14 +3815,14 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
     }
     if (variant == 1) {
         if (T > 0) {
-            static const int pp = [] { const char* v = std::getenv("STRATA_GDN_PP"); return v ? std::atoi(v) : 0; }();
+            static const int pp = [] { const char* v = std::getenv("SPEEDY_GDN_PP"); return v ? std::atoi(v) : 0; }();
             if (pp == 2)
                 gdn_rec_quad2c_kernel<<<HV * (S / C2CB), QTH, 0, (cudaStream_t) stream>>>(state, h, gate, beta, y, T);
             else if (pp)
                 gdn_rec_quad_pp_kernel<<<HV * (S / QCB), QTH, 0, (cudaStream_t) stream>>>(state, h, gate, beta, y, T);
             else
                 gdn_rec_quad_kernel<<<HV * (S / QCB), QTH, 0, (cudaStream_t) stream>>>(state, h, gate, beta, y, T);
-            static const bool noy = [] { const char* v = std::getenv("STRATA_GDN_NOY"); return v && std::atoi(v) != 0; }();
+            static const bool noy = [] { const char* v = std::getenv("SPEEDY_GDN_NOY"); return v && std::atoi(v) != 0; }();
             if (with_out && noy)
                 gdn_out_norm_loop_kernel<false><<<(unsigned) std::min<int64_t>(T * HV, 4096), S, 0, (cudaStream_t) stream>>>(
                     z, gamma, eps, y, y16, T * HV, ld16);
@@ -3836,23 +3836,23 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
 #else
     (void) variant;   // the quad recurrence kernels are AMD-only
 #endif
-#if defined(STRATA_EXPERIMENTAL_SM60)
+#if defined(SPEEDY_EXPERIMENTAL_SM60)
     // v100/gdn-chunk: the chunked recurrence (src/prefill/gdn_chunk.cu) on Volta, where the token chain is the
-    // cost.  STRATA_GDN_CHUNK=0 forces the recurrence, =1 forces the chunked path (the parity test's A/B switch);
+    // cost.  SPEEDY_GDN_CHUNK=0 forces the recurrence, =1 forces the chunked path (the parity test's A/B switch);
     // unset: cc == 7.0 only, every other architecture keeps the recurrence bit-for-bit as before.  Read per call
     // on purpose - cheap next to the work, and the tests flip it between two launches.
-    const char* chunk_v = std::getenv("STRATA_GDN_CHUNK");
+    const char* chunk_v = std::getenv("SPEEDY_GDN_CHUNK");
     const int chunk_env = chunk_v && *chunk_v ? std::atoi(chunk_v) : -1;
     static const bool volta = gdn_chunk_available();   // runtime cc == 7.0 (the kernels are compiled for sm_70 only)
     const bool chunked = !serial && T > 0 && (chunk_env >= 0 ? chunk_env != 0 : false);
     // v100/gdn-chunk: the sync-free warp-reduction recurrence (bit-exact vs gdn_rec_cols_pipe) is the
-    // measured-fast path on Volta; the chunked recurrence is opt-in (STRATA_GDN_CHUNK=1/2) - correct and
-    // measured, but slower than this on the V100 (bench/gdn_chunk_bench).  STRATA_GDN_REC_WARP=0 restores
+    // measured-fast path on Volta; the chunked recurrence is opt-in (SPEEDY_GDN_CHUNK=1/2) - correct and
+    // measured, but slower than this on the V100 (bench/gdn_chunk_bench).  SPEEDY_GDN_REC_WARP=0 restores
     // the old pipelined kernel bit-for-bit.
-    // STRATA_GDN_REC_WARP (Volta only, opt-in): unset or 0 -> the pipelined kernel (the default; the chain split changes the
+    // SPEEDY_GDN_REC_WARP (Volta only, opt-in): unset or 0 -> the pipelined kernel (the default; the chain split changes the
     // summation order, so it is not the default without a V100 check here), 2 -> the chain-split kernel (measured +6..9%, FP32-level), the
     // old pipelined kernel bit-for-bit is 0, 1 -> the sync-free bit-exact control.
-    const char* warp_v = std::getenv("STRATA_GDN_REC_WARP");
+    const char* warp_v = std::getenv("SPEEDY_GDN_REC_WARP");
     const int warp_env = warp_v && *warp_v ? std::atoi(warp_v) : 0;
     const bool warp_rec = !serial && !chunked && T > 0 && volta && warp_env != 0;
     if (chunked && T >= 64) {
@@ -3879,16 +3879,16 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
     if ((serial && with_out) || T <= 0 || variant == 2) {   // the fused kernel needs z/gamma: only with the output
         gdn_rec_kernel<<<HV, dim3(S, RG), 0, (cudaStream_t) stream>>>(state, h, gate, beta, z, gamma, eps, y, y16, T, ld16);
     } else {
-        static const bool pipe = [] { const char* v = std::getenv("STRATA_GDN_PIPELINE"); return v == nullptr || std::atoi(v) != 0; }();
+        static const bool pipe = [] { const char* v = std::getenv("SPEEDY_GDN_PIPELINE"); return v == nullptr || std::atoi(v) != 0; }();
         bool normed_any = false;   // the tensor-core scan wrote y16 (the norm kernel below is skipped)
 #if !defined(__HIPCC__)
-        // STRATA_GDN_CHUNKED=1 (opt-in): the recurrence in chunks for prompt chunks of kGdnChunkedMin+ tokens (other
+        // SPEEDY_GDN_CHUNKED=1 (opt-in): the recurrence in chunks for prompt chunks of kGdnChunkedMin+ tokens (other
         // bits; a shorter chunk, a card it does not fit or a failed scratch allocation takes the kernels below)
-        static const bool chunked = [] { const char* v = std::getenv("STRATA_GDN_CHUNKED"); return v != nullptr && std::atoi(v) != 0; }();
-        // STRATA_GDN_TC=1 (opt-in): the chunked recurrence with the scan on the tensor cores (gdn_tc.cuh) for prompt
+        static const bool chunked = [] { const char* v = std::getenv("SPEEDY_GDN_CHUNKED"); return v != nullptr && std::atoi(v) != 0; }();
+        // SPEEDY_GDN_TC=1 (opt-in): the chunked recurrence with the scan on the tensor cores (gdn_tc.cuh) for prompt
         // chunks of kGdnTcMin+ tokens: within 1e-4 of the kernels below (gdn_rec_parity), 3.75x gdn_rec_kh_kernel on a
         // CMP 170HX; a shorter chunk, a card it does not fit or a failed scratch allocation takes the kernels below
-        static const bool tc = [] { const char* v = std::getenv("STRATA_GDN_TC"); return v != nullptr && std::atoi(v) != 0; }();
+        static const bool tc = [] { const char* v = std::getenv("SPEEDY_GDN_TC"); return v != nullptr && std::atoi(v) != 0; }();
         // A test's probe (gdn_probe.hpp) reads back the path that ran and may force one; without a probe this is the
         // dispatch it was.  A forced path that cannot run launches nothing (selected = none, reason says why).
         GdnProbe* pr = gdn_probe_get();
@@ -3897,13 +3897,13 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
         bool normed = false;   // the scan wrote y16 itself
         const char* why = "";
         const cudaStream_t cs = (cudaStream_t) stream;
-        // the split tensor-core scan can write y16 itself (STRATA_GDN_TC_FUSE=0 off): then the norm kernel below is skipped
-        static const bool tc_fuse = [] { const char* v = std::getenv("STRATA_GDN_TC_FUSE"); return v == nullptr || std::atoi(v) != 0; }();
+        // the split tensor-core scan can write y16 itself (SPEEDY_GDN_TC_FUSE=0 off): then the norm kernel below is skipped
+        static const bool tc_fuse = [] { const char* v = std::getenv("SPEEDY_GDN_TC_FUSE"); return v == nullptr || std::atoi(v) != 0; }();
         const GdnTcNorm tcn = {z, gamma, eps, y16, ld16};
         const GdnTcNorm* tcnp = with_out && tc_fuse ? &tcn : nullptr;
-        // STRATA_GDN_FUSED16=1 (opt-in): the chunk-16 tensor-core recurrence (gdn_c16.cuh, ~38 KB a block: fits sm_86)
-        // for prompt chunks of kGdnTcMin+ tokens, ahead of STRATA_GDN_TC; a card it does not fit takes the paths below
-        static const bool f16c = [] { const char* v = std::getenv("STRATA_GDN_FUSED16"); return v != nullptr && std::atoi(v) != 0; }();
+        // SPEEDY_GDN_FUSED16=1 (opt-in): the chunk-16 tensor-core recurrence (gdn_c16.cuh, ~38 KB a block: fits sm_86)
+        // for prompt chunks of kGdnTcMin+ tokens, ahead of SPEEDY_GDN_TC; a card it does not fit takes the paths below
+        static const bool f16c = [] { const char* v = std::getenv("SPEEDY_GDN_FUSED16"); return v != nullptr && std::atoi(v) != 0; }();
         if (force != kGdnAuto) {
             if (force == kGdnFused16) {
                 cudaError_t e = T >= kGdnTcMin ? gdn_rec_c16(state, h, gate, beta, y, T, cs) : cudaErrorInvalidValue;
@@ -3924,7 +3924,7 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
                 if (gdn_keyhead_ok()) {
                     gdn_rec_kh_kernel<<<HK * NCB, dim3(CB, RG), 0, cs>>>(state, h, gate, beta, y, T);
                     sel = kGdnKeyHead;
-                } else why = "keyhead kernel not eligible here (needs sm_80+ with all 64 blocks resident, or STRATA_GDN_KEYHEAD=0 is set)";
+                } else why = "keyhead kernel not eligible here (needs sm_80+ with all 64 blocks resident, or SPEEDY_GDN_KEYHEAD=0 is set)";
             } else if (force == kGdnPipe) {
                 gdn_rec_cols_pipe_kernel<<<HV * NCB, dim3(CB, RG), 0, cs>>>(state, h, gate, beta, y, T);
                 sel = kGdnPipe;
@@ -3944,8 +3944,8 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
                 if (e == cudaSuccess) sel = kGdnTc;
                 else {   // the 99-KB cards (sm_86 / 89 / 120): the single-buffered v / T / P plan
                     if (pr) why = gdn_chunk_why(true, e, false);
-                    // STRATA_GDN_TC_NP=1|2 (experiment, not a default): fewer split passes a product on this plan, other bits
-                    static const int tc_np = [] { const char* v = std::getenv("STRATA_GDN_TC_NP"); const int x = v ? std::atoi(v) : 3; return x == 1 || x == 2 ? x : 3; }();
+                    // SPEEDY_GDN_TC_NP=1|2 (experiment, not a default): fewer split passes a product on this plan, other bits
+                    static const int tc_np = [] { const char* v = std::getenv("SPEEDY_GDN_TC_NP"); const int x = v ? std::atoi(v) : 3; return x == 1 || x == 2 ? x : 3; }();
                     e = gdn_rec_tc(state, h, gate, beta, y, T, cs, true, tc_np, tcnp);
                     if (e == cudaSuccess) { sel = kGdnTcSplit; why = ""; normed = tcnp != nullptr; }
                 }
@@ -3993,8 +3993,8 @@ void gdn_recurrence_warm() {
 #if defined(__HIPCC__)
     // the WMMA recurrence's scratch (37 MB) and code objects at init: on first use they cost the first prompt
     // ~300 ms
-    const char* c = std::getenv("STRATA_GDN_CHUNKED");
-    const char* g = std::getenv("STRATA_GDN_CHUNK_GDV");
+    const char* c = std::getenv("SPEEDY_GDN_CHUNKED");
+    const char* g = std::getenv("SPEEDY_GDN_CHUNK_GDV");
     if (c == nullptr || std::atoi(c) == 0 || g == nullptr || std::atoi(g) != 0) return;
     gdn_kq16_scratch();
     hipFuncAttributes fa;
@@ -4013,10 +4013,10 @@ void gdn_recurrence_warm() {
 void gdn_recurrence(float* state, const float* h, const float* gate, const float* beta, const float* z,
                     const float* gamma, float eps, float* y, uint16_t* y16, int64_t T, void* stream, int64_t ld16) {
     // Aurora (S23): four lanes per column + the grid-stride norm, the same bits (tests/hip/gdn_rec_head.cpp);
-    // STRATA_GDN_HEAD=1 (on by default on gfx1151; off with STRATA_GDN_HEAD=0 or STRATA_GDN_REC_HEADS) takes them
-    // (AMD builds only; the arch defaults set STRATA_GDN_HEAD=1 on gfx1151 and leave other cards on the earlier kernels)
-    static const bool head = [] { const char* v = std::getenv("STRATA_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
-    static const bool serial = std::getenv("STRATA_GDN_REC_HEADS") != nullptr;
+    // SPEEDY_GDN_HEAD=1 (on by default on gfx1151; off with SPEEDY_GDN_HEAD=0 or SPEEDY_GDN_REC_HEADS) takes them
+    // (AMD builds only; the arch defaults set SPEEDY_GDN_HEAD=1 on gfx1151 and leave other cards on the earlier kernels)
+    static const bool head = [] { const char* v = std::getenv("SPEEDY_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool serial = std::getenv("SPEEDY_GDN_REC_HEADS") != nullptr;
     gdn_recurrence_impl(head && !serial ? 1 : 0, state, h, gate, beta, z, gamma, eps, y, y16, T, stream, ld16, true);
 }
 /// KVA: the same recurrence, bit for bit, without the output normalisation (its readers - the output projection
@@ -4024,17 +4024,17 @@ void gdn_recurrence(float* state, const float* h, const float* gate, const float
 /// recurrence kernels write; `z`/`gamma` are not read.
 void gdn_recurrence_state_only(float* state, const float* h, const float* gate, const float* beta, float* y,
                                int64_t T, void* stream) {
-    static const bool head = [] { const char* v = std::getenv("STRATA_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
-    static const bool serial = std::getenv("STRATA_GDN_REC_HEADS") != nullptr;
+    static const bool head = [] { const char* v = std::getenv("SPEEDY_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool serial = std::getenv("SPEEDY_GDN_REC_HEADS") != nullptr;
     gdn_recurrence_impl(head && !serial ? 1 : 0, state, h, gate, beta, nullptr, nullptr, 0.0f, y, nullptr, T,
                         stream, 0, /*with_out=*/false);
 }
-// TP prefill (kernels.hpp): the production prompt kernels on a GDN head half - STRATA_GDN_CONVL2's conv,
-// STRATA_GDN_CHUNKED's WMMA scan (STRATA_GDN_CHUNK_GDV=0) and the grid-stride out norm; false (nothing launched) where
+// TP prefill (kernels.hpp): the production prompt kernels on a GDN head half - SPEEDY_GDN_CONVL2's conv,
+// SPEEDY_GDN_CHUNKED's WMMA scan (SPEEDY_GDN_CHUNK_GDV=0) and the grid-stride out norm; false (nothing launched) where
 // this build or run takes another variant, so the caller keeps the one-card read
 bool gdn_conv_tp(float* history, const float* qkv, const float* conv_w, float* h, int64_t T, float eps, int rank, void* stream) {
-    static const bool fused = [] { const char* v = std::getenv("STRATA_GDN_CONVL2"); return v && std::atoi(v) != 0; }();
-    static const bool serial = std::getenv("STRATA_GDN_CONV_SERIAL") != nullptr;
+    static const bool fused = [] { const char* v = std::getenv("SPEEDY_GDN_CONVL2"); return v && std::atoi(v) != 0; }();
+    static const bool serial = std::getenv("SPEEDY_GDN_CONV_SERIAL") != nullptr;
     if (!fused || serial || T <= CONV_TILE || rank < 0 || rank > 1) return false;
     gdn_conv_l2_kernel<true><<<dim3(C / 128 / 2, (unsigned) ((T + CONV_TILE - 1) / CONV_TILE)), 128, 0, (cudaStream_t) stream>>>(
         history, qkv, conv_w, h, T, eps, rank);
@@ -4044,10 +4044,10 @@ bool gdn_conv_tp(float* history, const float* qkv, const float* conv_w, float* h
 }
 bool gdn_recurrence_tp_ok(int64_t T) {
 #if defined(__HIPCC__)
-    static const bool head = [] { const char* v = std::getenv("STRATA_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
-    static const bool rheads = std::getenv("STRATA_GDN_REC_HEADS") != nullptr;
-    static const bool chunked = [] { const char* v = std::getenv("STRATA_GDN_CHUNKED"); return v != nullptr && std::atoi(v) != 0; }();
-    static const int shape = [] { const char* v = std::getenv("STRATA_GDN_CHUNK_GDV"); return v ? std::atoi(v) : 1664; }();
+    static const bool head = [] { const char* v = std::getenv("SPEEDY_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool rheads = std::getenv("SPEEDY_GDN_REC_HEADS") != nullptr;
+    static const bool chunked = [] { const char* v = std::getenv("SPEEDY_GDN_CHUNKED"); return v != nullptr && std::atoi(v) != 0; }();
+    static const int shape = [] { const char* v = std::getenv("SPEEDY_GDN_CHUNK_GDV"); return v ? std::atoi(v) : 1664; }();
     return head && !rheads && chunked && shape == 0 && T >= 128 && gdn_kq16_scratch() != nullptr;
 #else
     (void) T;
@@ -4060,9 +4060,9 @@ bool gdn_recurrence_tp(float* state, const float* h, const float* gate, const fl
 #if defined(__HIPCC__)
     if (rank < 0 || rank > 1 || !gdn_recurrence_tp_ok(T)) return false;
     if (ld16 <= 0) ld16 = (int64_t) HV * S;
-    static const int skip = [] { const char* v = std::getenv("STRATA_GDN_CHUNK_SKIP"); return v ? std::atoi(v) : 0; }();
+    static const int skip = [] { const char* v = std::getenv("SPEEDY_GDN_CHUNK_SKIP"); return v ? std::atoi(v) : 0; }();
     gdn_chunk_wmma(state, h, gate, beta, y, T, (cudaStream_t) stream, skip, rank);
-    static const bool noy = [] { const char* v = std::getenv("STRATA_GDN_NOY"); return v && std::atoi(v) != 0; }();
+    static const bool noy = [] { const char* v = std::getenv("SPEEDY_GDN_NOY"); return v && std::atoi(v) != 0; }();
     const int64_t rows = T * (HV / 2);
     if (noy)
         gdn_out_norm_loop_kernel<false, true><<<(unsigned) std::min<int64_t>(rows, 4096), S, 0, (cudaStream_t) stream>>>(
@@ -4084,7 +4084,7 @@ void route(const float* logits, int32_t* ids, float* weights, int64_t T, int64_t
     else if (n_expert == 256)
         route_kernel<8><<<(unsigned) ((T + 7) / 8), 256, 0, (cudaStream_t) stream>>>(logits, ids, weights, T);
     else
-        strata::kernels::router_top10(logits, (int) T, (int) n_expert, TOPK, ids, weights, stream);
+        speedy::kernels::router_top10(logits, (int) T, (int) n_expert, TOPK, ids, weights, stream);
     check("route");
 }
 __global__ void route_hist_kernel(const int32_t* __restrict__ ids, int64_t n, int32_t* __restrict__ hist, int32_t ne) {
@@ -4189,7 +4189,7 @@ namespace {
 __global__ void moe_combine_peer_kernel(const float* __restrict__ Dm, const int32_t* __restrict__ slot,
                                         const float* __restrict__ w, const float* __restrict__ shared,
                                         const float* __restrict__ sg, const float* peer, int64_t rows_local,
-                                        float* bo, int64_t T) {   // peer may be bo (STRATA_PF_PEER_PIECES)
+                                        float* bo, int64_t T) {   // peer may be bo (SPEEDY_PF_PEER_PIECES)
     const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= T * N) return;
     const int64_t t = i / N, d = i % N;
@@ -4341,7 +4341,7 @@ void peer_scatter_add(float* sum, const float* rows, const float* wk, const int3
 }
 void moe_combine(const float* Dm, const int32_t* slot, const float* w, const float* shared, const float* sg, float* bo,
                  int64_t T, void* stream, const float* row_sd) {
-#ifndef STRATA_W_NO_COMB
+#ifndef SPEEDY_W_NO_COMB
     if (((reinterpret_cast<uintptr_t>(Dm) | reinterpret_cast<uintptr_t>(shared) | reinterpret_cast<uintptr_t>(bo)) & 15) == 0) {
         moe_combine4_kernel<<<blocks_for(T * (N / 4)), 256, 0, (cudaStream_t) stream>>>(
             Dm, slot, w, reinterpret_cast<const float4*>(shared), sg, reinterpret_cast<float4*>(bo), T, row_sd);
@@ -4370,49 +4370,49 @@ void rms_rows(float* x, const float* w, int64_t rows, int64_t cols, int64_t ld, 
     check("rms_rows");
 }
 void rope(float* x, int64_t T, int64_t heads, int64_t dim, int64_t ld, int64_t pos0,
-          const strata::kernels::RopeScaling& scaling, void* stream) {
+          const speedy::kernels::RopeScaling& scaling, void* stream) {
     // The engine validates the resolved config at startup with the same rule (generate.cpp), so this only
     // fires for a caller that bypassed it; the prompt path has no error return here, so it stops the process.
-    if (const char* why = strata::kernels::rope_scaling_invalid(scaling)) {
+    if (const char* why = speedy::kernels::rope_scaling_invalid(scaling)) {
         std::fprintf(stderr, "prefill rope: invalid rope scaling: %s\n", why);
         std::exit(1);
     }
     const float theta_scale = powf((float) scaling.freq_base, -2.0f / 64.0f);
-    const strata::kernels::RopeKernelArgs k = scaling.kernel_args(64);   // none: the identity constants
-    const strata::kernels::RopeTab rt = strata::kernels::rope_table_for(scaling);
+    const speedy::kernels::RopeKernelArgs k = scaling.kernel_args(64);   // none: the identity constants
+    const speedy::kernels::RopeTab rt = speedy::kernels::rope_table_for(scaling);
     if (rt.cos != nullptr)
         rope_kernel<true><<<(unsigned) (T * heads), 32, 0, (cudaStream_t) stream>>>(
             x, heads, dim, ld, pos0, theta_scale, k.freq_scale, k.corr_low, k.corr_high, k.ext_factor, k.attn_factor,
-            strata::kernels::mrope_table(), rt);
+            speedy::kernels::mrope_table(), rt);
     else
         rope_kernel<false><<<(unsigned) (T * heads), 32, 0, (cudaStream_t) stream>>>(
             x, heads, dim, ld, pos0, theta_scale, k.freq_scale, k.corr_low, k.corr_high, k.ext_factor, k.attn_factor,
-            strata::kernels::mrope_table(), rt);
+            speedy::kernels::mrope_table(), rt);
     check("rope");
 }
 void rms_rope_rows(const float* in, int64_t in_ts, int64_t in_hs, float* out, int64_t out_ts, const float* w, int64_t T,
-                   int64_t heads, int64_t dim, float eps, int64_t pos0, const strata::kernels::RopeScaling& scaling,
+                   int64_t heads, int64_t dim, float eps, int64_t pos0, const speedy::kernels::RopeScaling& scaling,
                    void* stream) {
     if (T <= 0) return;
     if (dim < 64 || dim > 256) {
         std::fprintf(stderr, "prefill rms_rope_rows: dim %lld is outside 64..256\n", (long long) dim);
         std::exit(1);
     }
-    if (const char* why = strata::kernels::rope_scaling_invalid(scaling)) {
+    if (const char* why = speedy::kernels::rope_scaling_invalid(scaling)) {
         std::fprintf(stderr, "prefill rope: invalid rope scaling: %s\n", why);
         std::exit(1);
     }
     const float theta_scale = powf((float) scaling.freq_base, -2.0f / 64.0f);
-    const strata::kernels::RopeKernelArgs k = scaling.kernel_args(64);
-    const strata::kernels::RopeTab rt = strata::kernels::rope_table_for(scaling);
+    const speedy::kernels::RopeKernelArgs k = scaling.kernel_args(64);
+    const speedy::kernels::RopeTab rt = speedy::kernels::rope_table_for(scaling);
     if (rt.cos != nullptr)
         rms_rope_rows_kernel<true><<<(unsigned) (T * heads), 256, 0, (cudaStream_t) stream>>>(
             in, in_ts, in_hs, out, out_ts, w, heads, dim, eps, pos0, theta_scale, k.freq_scale, k.corr_low, k.corr_high,
-            k.ext_factor, k.attn_factor, strata::kernels::mrope_table(), rt);
+            k.ext_factor, k.attn_factor, speedy::kernels::mrope_table(), rt);
     else
         rms_rope_rows_kernel<false><<<(unsigned) (T * heads), 256, 0, (cudaStream_t) stream>>>(
             in, in_ts, in_hs, out, out_ts, w, heads, dim, eps, pos0, theta_scale, k.freq_scale, k.corr_low, k.corr_high,
-            k.ext_factor, k.attn_factor, strata::kernels::mrope_table(), rt);
+            k.ext_factor, k.attn_factor, speedy::kernels::mrope_table(), rt);
     check("rms_rope_rows");
 }
 void split_q(const float* q_full, float* q, int64_t T, void* stream) {
@@ -4474,4 +4474,4 @@ void gate_attn(const float* attn, const float* q_full, uint16_t* out16, int64_t 
     check("gate_attn");
 }
 
-}  // namespace strata::prefill
+}  // namespace speedy::prefill

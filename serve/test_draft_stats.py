@@ -1,4 +1,4 @@
-"""STRATA_DRAFT_STATS_LOG: one line per reply, on every route, and never in a reply's way (no GPU or model pack).
+"""SPEEDY_DRAFT_STATS_LOG: one line per reply, on every route, and never in a reply's way (no GPU or model pack).
 
     python -m unittest serve.test_draft_stats -v
 """
@@ -16,13 +16,13 @@ from unittest import mock
 
 from serve import draft_stats
 from serve.frontend import ChatTemplate
-from serve.server import ByteTokenizer, EngineDied, Service, StrataEngine, request_stats, request_timings, serve
+from serve.server import ByteTokenizer, EngineDied, Service, SpeedyEngine, request_stats, request_timings, serve
 from serve.test_request_accounting import ClockedThinkingEngine
 
 
-# 0.7.0: STRATA_ENGINE_DIED_RETRY is on by default; these tests check the path without the retry (it has its own tests
+# 0.7.0: SPEEDY_ENGINE_DIED_RETRY is on by default; these tests check the path without the retry (it has its own tests
 # in test_engine_died_retry.py), so they pin it off.
-_DIED_RETRY_OFF = __import__("unittest.mock").mock.patch.dict(__import__("os").environ, {"STRATA_ENGINE_DIED_RETRY": "0"})
+_DIED_RETRY_OFF = __import__("unittest.mock").mock.patch.dict(__import__("os").environ, {"SPEEDY_ENGINE_DIED_RETRY": "0"})
 
 
 def setUpModule():
@@ -59,7 +59,7 @@ class SlowEngine(ClockedThinkingEngine):
 
 class Base(unittest.TestCase):
     CFG = {"args": ["--spec", "4", "--spec-min-p", "0.5", "--pipeline-windows", "2", "--mtp", "/some/dir/rt-x", "--native",
-                    "/some/dir/model.gguf"], "draft_vocab": "en", "env": {"STRATA_PIPELINE_PENALTIES": "1", "OTHER_KEY": KEY}}
+                    "/some/dir/model.gguf"], "draft_vocab": "en", "env": {"SPEEDY_PIPELINE_PENALTIES": "1", "OTHER_KEY": KEY}}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -132,11 +132,11 @@ class Routes(Base):
 
     def test_the_hash_joins_the_raw_ids_log_line(self):
         self.start()
-        with mock.patch.dict(os.environ, {"STRATA_DEBUG": "1"}), mock.patch("builtins.print") as p:
+        with mock.patch.dict(os.environ, {"SPEEDY_DEBUG": "1"}), mock.patch("builtins.print") as p:
             path = "/v1/chat/completions"
             self.post(path, self.body(path))
             r, = self.flushed()
-        line = next(c.args[0] for c in p.call_args_list if c.args and str(c.args[0]).startswith("[strata] raw ids: "))
+        line = next(c.args[0] for c in p.call_args_list if c.args and str(c.args[0]).startswith("[speedy] raw ids: "))
         text = line.split("raw ids: ", 1)[1]
         self.assertEqual(r["ids_sha256"], __import__("hashlib").sha256(text.encode()).hexdigest())
         self.assertEqual(r["ids_n"], len(json.loads(text)))
@@ -152,7 +152,7 @@ class Routes(Base):
             self.assertNotIn(bad, raw)
         self.assertEqual(got[0]["sampling"]["temperature"], 0.5)
         self.assertEqual(got[0]["drafter"], {"spec": "4", "spec_min_p": "0.5", "pipeline_windows": "2", "mtp": "rt-x",
-                                             "draft_vocab": "en", "STRATA_PIPELINE_PENALTIES": "1"})
+                                             "draft_vocab": "en", "SPEEDY_PIPELINE_PENALTIES": "1"})
 
     def test_a_client_that_leaves_still_gets_its_line(self):
         self.start()
@@ -187,6 +187,56 @@ class Routes(Base):
             self.post("/v1/chat/completions", self.body("/v1/chat/completions"))
         r, = self.flushed()
         self.assertEqual((r["finish"], r["draft_n"], r["draft_scope"], r["timings"]), ("error", None, None, None))
+
+    def test_first_token_seats_and_no_tool_calls(self):
+        self.start()
+        self.post("/v1/chat/completions", self.body("/v1/chat/completions"))
+        r, = self.flushed()
+        self.assertGreaterEqual(r["first_token_s"], 0)
+        self.assertEqual((r["schema"], r["seats"], r["seats_max"], r["tool_calls"], r["tool_calls_bad"], r["error"]),
+                         (2, 1, 1, 0, 0, None))
+
+    def test_tool_calls_read_and_not_read(self):
+        call = "<tool_call>\n<function={}>\n<parameter=q>\nx\n</parameter>\n</function>\n</tool_call>"
+
+        class Calls(ClockedThinkingEngine):
+            text = ""
+
+            def generate(self, ids, max_new, sampling, cancel, embeddings=None):
+                yield from ("</think>\n\n" + self.text).encode()
+                yield 257
+        self.start(Calls)
+        path = "/v1/chat/completions"
+        tools = [{"type": "function", "function": {"name": "find", "parameters": {"type": "object", "properties": {"q": {"type": "string"}}}}}]
+        for name in ("find", "nothing_of_that_name"):
+            self.engine.text = call.format(name)
+            self.post(path, self.body(path, tools=tools))
+        good, bad = self.flushed()
+        self.assertEqual((good["tool_calls"], good["tool_calls_bad"]), (1, 0))
+        self.assertEqual((bad["tool_calls"], bad["tool_calls_bad"]), (0, 1))
+        self.assertNotIn("nothing_of_that_name", Path(self.path).read_text())
+
+    def test_a_broken_call_of_an_image_tool_leaves_no_text(self):
+        self.start()
+        fails = os.path.join(self.tmp.name, "fails.jsonl")
+        parser, cancel = mock.Mock(schemas={}, unread_names=[]), threading.Event()
+        with mock.patch.dict(os.environ, {"SPEEDY_TOOLCALL_FAIL_LOG": fails}), mock.patch("builtins.print") as p:
+            for name in ("generate_image", "find"):
+                text = f"<tool_call>\n<function={name}>\n<parameter=prompt>\n{SECRET}"
+                self.svc._toolcall_failed("unrepaired", 1, text, parser, [1], 5, cancel)
+                self.svc._repaired({"text": text}, name)
+        self.assertEqual(len(rows(fails)), 1)
+        self.assertNotIn("generate_image", Path(fails).read_text())
+        self.assertNotIn(SECRET, str(p.call_args_list[0]))
+
+    def test_a_request_that_fails_before_its_first_figures_has_a_line(self):
+        self.start()
+        with mock.patch.object(type(self.svc), "_run", side_effect=RuntimeError("PROMPT")):
+            with self.assertRaises(Exception):
+                self.post("/v1/chat/completions", self.body("/v1/chat/completions"))
+        r, = self.flushed()
+        self.assertEqual((r["finish"], r["error"], r["output_tokens"], r["timings"]), ("error", "RuntimeError", 0, None))
+        self.assertNotIn("PROMPT", Path(self.path).read_text())
 
     def test_off_by_default(self):
         self.assertIsNone(draft_stats.from_env({}))
@@ -328,14 +378,14 @@ class File(Base):
         self.assertEqual(log.path, self.path)
 
     def test_the_engine_file_is_named_and_hashed(self):
-        exe = os.path.join(self.tmp.name, "ed", "strata")
+        exe = os.path.join(self.tmp.name, "ed", "speedy")
         os.makedirs(os.path.dirname(exe))
         Path(exe).write_bytes(b"engine")
         log = draft_stats.DraftStatsLog(self.path, draft_stats.describe({"exe": exe}))
         log.put({"id": 1})
         log.flush(5)
         e = rows(self.path)[0]["engine"]
-        self.assertEqual((e["name"], e["sha256"][:8]), ("ed/strata", __import__("hashlib").sha256(b"engine").hexdigest()[:8]))
+        self.assertEqual((e["name"], e["sha256"][:8]), ("ed/speedy", __import__("hashlib").sha256(b"engine").hexdigest()[:8]))
 
     def test_batch_slots_are_marked(self):
         log = draft_stats.DraftStatsLog(self.path)
@@ -343,12 +393,53 @@ class File(Base):
         log.flush(5)
         self.assertEqual(rows(self.path)[0]["draft_scope"], "admission_only")
 
+    def test_a_batch_slot_whose_engine_names_its_drafts(self):
+        log = draft_stats.DraftStatsLog(self.path)
+        log.put({"id": 1, "batch": True, "stats": {"drafts_offered": 9, "drafts_accepted": 4, "drafts_whole": True, "steps": 5,
+                                                   "offered_at": [5, 4], "taken_at": [3, 1]}})
+        log.flush(5)
+        r, = rows(self.path)
+        self.assertEqual((r["draft_scope"], r["draft_n"], r["engine_done"]["steps"], r["engine_done"]["taken_at"]), ("reply", 9, 5, [3, 1]))
+
+
+class SlotDoneLine(unittest.TestCase):
+    def slot(self, line):
+        e = SpeedyEngine.__new__(SpeedyEngine)
+        e.last = {"generated": 1, "finish": "length", "decode_ms": 0.0, "drafts_offered": 0, "drafts_accepted": 0}
+        e._apply_bdone(line.split())
+        return e.last
+
+    def test_an_engine_that_names_nothing(self):
+        d = self.slot("BDONE 2 30 stop 500.0")
+        self.assertEqual((d["generated"], d["finish"], d["drafts_offered"]), (30, "stop", 0))
+        self.assertNotIn("drafts_whole", d)
+
+    def test_named_counts(self):
+        d = self.slot("BDONE 2 30 stop 500.0 read=12.5 steps=11 rows=44 tree_steps=6 drafts=33:19 lookup=8:5 hits=90 lookups=100 "
+                      "offered_at=11,11,11 taken_at=9,6,4 new=1 rows=x drafts=7")
+        self.assertEqual([d[k] for k in ("steps", "rows", "tree_steps", "drafts_offered", "drafts_accepted", "lookup_offered",
+                                         "lookup_accepted", "hits", "lookups")], [11, 44, 6, 33, 19, 8, 5, 90, 100])
+        self.assertEqual((d["offered_at"], d["taken_at"], d["drafts_whole"]), ([11, 11, 11], [9, 6, 4], True))
+        self.assertNotIn("new", d)
+
+    def test_a_solo_reply_of_a_server_with_seats(self):
+        """Its counts stand on the DONE line: the whole reply's, not an admission's."""
+        c = draft_stats.named_counts("steps=11 drafts=33:19 lookup=8:5 rows=44".split())
+        self.assertEqual((c["drafts_offered"], c["drafts_whole"]), (33, True))
+        self.assertEqual(draft_stats.named_counts([]), {})
+
+    def test_two_passes_are_added(self):
+        a = self.slot("BDONE 2 30 stop 500.0 steps=11 drafts=33:19 taken_at=9,6,4")
+        b = self.slot("BDONE 2 10 stop 100.0 steps=4 drafts=8:5 taken_at=3,2,0,1")
+        r = request_stats([a, b])
+        self.assertEqual((r["steps"], r["drafts_offered"], r["taken_at"], r["generated"]), (15, 41, [12, 8, 4, 1], 40))
+
 
 class DoneLine(unittest.TestCase):
     BASE = "DONE 30 100 10.0 500.0 stop 12 20 60 5 9 1 2 0.5 40 3"
 
     def parse(self, line):
-        e = StrataEngine.__new__(StrataEngine)
+        e = SpeedyEngine.__new__(SpeedyEngine)
         e._parse_done(line)
         return e.last
 

@@ -1,4 +1,4 @@
-"""Graphics card roles in setup (strata_control/gpu_roles.py): the best card is Main, the others start as Helper, a card with 8 GB or less
+"""Graphics card roles in setup (speedy_control/gpu_roles.py): the best card is Main, the others start as Helper, a card with 8 GB or less
 starts Off; one question, "Use these roles?"; --gpu-roles names them.
 
     python tools/test_setup_gpu_fit.py
@@ -84,11 +84,11 @@ class SetupFitRule(unittest.TestCase):
         argv = ["--family", "qwen", "--no-start", "--model", "IQ3_XXS", "--context", "32768"]
         code, out, cfg, asked = install(62.0, found, argv, answers={"Which cards?": "1"}, extra=patches)
         self.assertEqual(code, 0, out)
-        self.assertIn("This PC has NVIDIA and AMD cards Strata can use", out)
+        self.assertIn("This PC has NVIDIA and AMD cards Speedy can use", out)
         self.assertIn("never split across NVIDIA and AMD cards", out)
         self.assertIn("two models at the same", out)
         self.assertIn("not supported yet", out)
-        self.assertIn("This computer also has an AMD AI PRO R9700 (32 GB). The AMD build of Strata can use it", out)
+        self.assertIn("This computer also has an AMD AI PRO R9700 (32 GB). The AMD build of Speedy can use it", out)
         self.assertNotIn("Which GPUs?", " ".join(asked))              # one NVIDIA card: no split question
         self.assertEqual(cfg.get("gpu", 0), 0)
 

@@ -18,7 +18,7 @@
 // THE LAYER INDEX IS AN EXPERT ORDINAL, NOT A BLOCK ID.  Qwen3.8-Flash-Next has routed experts in every one of its
 // 48 blocks, so there ordinal == block id and the two readings coincide.  hy4-flash does not: its block 0 is a dense
 // FFN with no experts at all, blocks 1..41 are ordinals 0..40 and the MTP block takes the last ordinal
-// (include/strata/hy4flash_gguf/geometry.hpp).  So the number of layers is a run-time argument and `open` takes the GGUF
+// (include/speedy/hy4flash_gguf/geometry.hpp).  So the number of layers is a run-time argument and `open` takes the GGUF
 // name prefix of each ordinal; everything keyed by layer - lay_, smap, where_, the profile's ranking, the read-ahead
 // and the report - counts ordinals.
 #pragma once
@@ -36,12 +36,12 @@
 #include <thread>
 #include <vector>
 
-namespace strata::metal_engine {
+namespace speedy::metal_engine {
 
 class ExpertStream {
 public:
     ~ExpertStream();
-    // On when STRATA_METAL_STREAM=1, or (unset / auto) when the GGUF's experts do not fit in the GPU working set
+    // On when SPEEDY_METAL_STREAM=1, or (unset / auto) when the GGUF's experts do not fit in the GPU working set
     // with room to spare.  =0: never (the whole GGUF wrapped).
     static bool wanted(const gguf::File& f, const mtl::Context& cx);
     // The GGUF's descriptor alone (F_NOCACHE, no read-ahead), without the per-layer expert table.  `load_dense`
@@ -85,7 +85,7 @@ public:
     uint64_t down_in_slot(int l) const { return lay_[(size_t) l].gs + lay_[(size_t) l].us; }
     // The host's turn at layer l: ids = the window's T x topk routed ids; pred = T x 512 router logits of layer l + 1
     // computed from this layer's FFN input (nullptr: no read-ahead).
-    // pred2: layer l + 2's, from the same input (STRATA_METAL_PREFETCH2 = its top-k, 0 = off)
+    // pred2: layer l + 2's, from the same input (SPEEDY_METAL_PREFETCH2 = its top-k, 0 = off)
     void at_layer(int l, int T, int topk, const int32_t* ids, const float* pred, const float* pred2 = nullptr);
     int ahead2() const { return pre_k2_; }
     // at_layer in two halves (the MoE split): begin_layer looks the window's experts up, pins them, submits
@@ -102,7 +102,7 @@ public:
         return s < 0 ? 0xFFFFFFFFu : code_[(size_t) s];
     }
     int ahead1() const { return prefetch_ ? pre_k_ : 0; }
-    // A model's own default read-ahead depth, for when STRATA_METAL_PREFETCH is not set (that variable always
+    // A model's own default read-ahead depth, for when SPEEDY_METAL_PREFETCH is not set (that variable always
     // wins).  Call after open(), before make_arena().  A model that never calls it keeps open()'s expert-size rule.
     void default_read_ahead(int k);
     // Issue the read-ahead for l + 1 (and l + 2) BEFORE waiting for layer l's demand misses rather than after.
@@ -208,7 +208,7 @@ private:
 
     int fd_ = -1;
     // <gguf>.experts (metal/tools/stream_experts.py): each expert's gate, up and down rows together, read with one
-    // request (cfd_ >= 0); else the GGUF's three slices.  STRATA_METAL_CONTIG=0: the GGUF always.
+    // request (cfd_ >= 0); else the GGUF's three slices.  SPEEDY_METAL_CONTIG=0: the GGUF always.
     int cfd_ = -1;
     std::vector<uint64_t> coff_;
     std::vector<Lay> lay_;
@@ -259,4 +259,4 @@ private:
     uint64_t fill_bytes_ = 0;
 };
 
-}  // namespace strata::metal_engine
+}  // namespace speedy::metal_engine

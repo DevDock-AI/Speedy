@@ -8,11 +8,11 @@ ourselves"). Production reference: [RTX30.md](RTX30.md).
 
 - Release asset: the **rtx40** engine (`setup.py` `PREBUILT_FAMILY` 89 -> `rtx40`; release workflow `ARCHS=89`).
   From source: `-DCMAKE_CUDA_ARCHITECTURES=89`.
-- sm_89 defaults (include/strata/core/sm120_series.hpp, docs/DETAILS.md): `STRATA_MMVQ_IL_89` (the decode row tables where an
+- sm_89 defaults (include/speedy/core/sm120_series.hpp, docs/DETAILS.md): `SPEEDY_MMVQ_IL_89` (the decode row tables where an
   RTX 4070 and an RTX 4080 agreed, plus a one-token Q3_K row; bitwise the same output) is on for compute capability 8.9 only;
-  `STRATA_MMVQ_IL_89=0` or `STRATA_DEFAULTS=026` turns it off. `STRATA_PROMPT_ATTN_IMMA` is on (sm_80+). There is no sm_89
+  `SPEEDY_MMVQ_IL_89=0` or `SPEEDY_DEFAULTS=026` turns it off. `SPEEDY_PROMPT_ATTN_IMMA` is on (sm_80+). There is no sm_89
   "PERF" set like sm_86 / sm_120.
-- `STRATA_GDN_TC`: sm_89 uses the split shared-memory plan (fits its 101,376 B per-block opt-in); needs at least 48 SMs,
+- `SPEEDY_GDN_TC`: sm_89 uses the split shared-memory plan (fits its 101,376 B per-block opt-in); needs at least 48 SMs,
   otherwise the engine keeps the older kernel.
 - NVFP4 packs run at 8-bit precision on RTX 40 (no FP4 tensor cores); setup says UD-IQ4_XS is faster (docs/NVFP4.md).
 
@@ -27,7 +27,7 @@ ourselves"). Production reference: [RTX30.md](RTX30.md).
 
 ## Expected to carry over from RTX 30
 
-The reserve rule (`--vram-reserve-mib` + the engine's 256 MiB post-cache reserve), `STRATA_GDN_TC=1`, `--resident-budget-gib 80`
+The reserve rule (`--vram-reserve-mib` + the engine's 256 MiB post-cache reserve), `SPEEDY_GDN_TC=1`, `--resident-budget-gib 80`
 with 128 GB RAM, presence penalty 0 on UD presets, and on two cards `--layer-split` + `--trim-stage-weights` +
 `--pipeline-windows 2`. Every one of these should be re-measured.
 

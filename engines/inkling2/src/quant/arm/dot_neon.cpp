@@ -8,9 +8,9 @@
 
 #include "../generic.hpp"
 #include "../registry.hpp"
-#include "strata/quant/dot.hpp"
+#include "speedy/quant/dot.hpp"
 
-namespace strata::quant {
+namespace speedy::quant {
 namespace neon {
 
 #include "arm_helpers.inc"
@@ -20,10 +20,10 @@ namespace neon {
 #if defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
 
 // Vector-accumulated NEON dotprod Q4_K x Q8_K: eliminates 7 inner-loop vaddvq_s32 stalls per superblock (bit-exact).
-void dot_q4_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_q4_K_q8_K_opt(int n, float* SPEEDY_RESTRICT s, const void* SPEEDY_RESTRICT vx, const void* SPEEDY_RESTRICT vy) {
     assert(n % QK_K == 0);
-    const block_q4_K* STRATA_RESTRICT x = (const block_q4_K*) vx;
-    const block_q8_K* STRATA_RESTRICT y = (const block_q8_K*) vy;
+    const block_q4_K* SPEEDY_RESTRICT x = (const block_q4_K*) vx;
+    const block_q8_K* SPEEDY_RESTRICT y = (const block_q8_K*) vy;
     const int nb = n / QK_K;
 
     static constexpr uint32_t kmask1 = 0x3f3f3f3f;
@@ -58,8 +58,8 @@ void dot_q4_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTR
         sumf -= dmin * vaddvq_s32(prod);
 
         const uint8_t* scales = (const uint8_t*) utmp;
-        const uint8_t* STRATA_RESTRICT q4 = x[i].qs;
-        const int8_t*  STRATA_RESTRICT q8 = y[i].qs;
+        const uint8_t* SPEEDY_RESTRICT q4 = x[i].qs;
+        const int8_t*  SPEEDY_RESTRICT q8 = y[i].qs;
 
         int32x4_t vsum1 = mzero;
         int32x4_t vsum2 = mzero;
@@ -85,10 +85,10 @@ void dot_q4_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTR
 }
 
 // Vector-accumulated NEON dotprod Q5_K x Q8_K (bit-exact).
-void dot_q5_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_q5_K_q8_K_opt(int n, float* SPEEDY_RESTRICT s, const void* SPEEDY_RESTRICT vx, const void* SPEEDY_RESTRICT vy) {
     assert(n % QK_K == 0);
-    const block_q5_K* STRATA_RESTRICT x = (const block_q5_K*) vx;
-    const block_q8_K* STRATA_RESTRICT y = (const block_q8_K*) vy;
+    const block_q5_K* SPEEDY_RESTRICT x = (const block_q5_K*) vx;
+    const block_q8_K* SPEEDY_RESTRICT y = (const block_q8_K*) vy;
     const int nb = n / QK_K;
 
     static constexpr uint32_t kmask1 = 0x3f3f3f3f;
@@ -125,8 +125,8 @@ void dot_q5_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTR
         const int32_t sumi_mins = vaddvq_s32(prod);
 
         const uint8_t* scales = (const uint8_t*) utmp;
-        const uint8_t* STRATA_RESTRICT q5 = x[i].qs;
-        const int8_t*  STRATA_RESTRICT q8 = y[i].qs;
+        const uint8_t* SPEEDY_RESTRICT q5 = x[i].qs;
+        const int8_t*  SPEEDY_RESTRICT q8 = y[i].qs;
         uint8x16x2_t qhbits = vld1q_u8_x2(x[i].qh);
 
         int32x4_t vsum1 = mzero;
@@ -161,10 +161,10 @@ void dot_q5_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTR
 }
 
 // Vector-accumulated NEON dotprod IQ4_XS x Q8_K (bit-exact).
-void dot_iq4_xs_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_iq4_xs_q8_K_opt(int n, float* SPEEDY_RESTRICT s, const void* SPEEDY_RESTRICT vx, const void* SPEEDY_RESTRICT vy) {
     assert(n % QK_K == 0);
-    const block_iq4_xs* STRATA_RESTRICT x = (const block_iq4_xs*) vx;
-    const block_q8_K*   STRATA_RESTRICT y = (const block_q8_K*) vy;
+    const block_iq4_xs* SPEEDY_RESTRICT x = (const block_iq4_xs*) vx;
+    const block_q8_K*   SPEEDY_RESTRICT y = (const block_q8_K*) vy;
     const int nb = n / QK_K;
 
     const int8x16_t values = vld1q_s8(kvalues_iq4nl);
@@ -177,8 +177,8 @@ void dot_iq4_xs_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RES
             __builtin_prefetch(&x[ibl + 2], 0, 0);
             __builtin_prefetch(&y[ibl + 2], 0, 0);
         }
-        const int8_t*  STRATA_RESTRICT q8 = y[ibl].qs;
-        const uint8_t* STRATA_RESTRICT q4 = x[ibl].qs;
+        const int8_t*  SPEEDY_RESTRICT q8 = y[ibl].qs;
+        const uint8_t* SPEEDY_RESTRICT q4 = x[ibl].qs;
         uint16_t h = x[ibl].scales_h;
 
         int32x4_t vsum1 = mzero;
@@ -209,11 +209,11 @@ void dot_iq4_xs_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RES
 }
 
 // Prefetched NEON dotprod Q8_0 x Q8_0 (bit-exact).
-void dot_q8_0_q8_0_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_q8_0_q8_0_opt(int n, float* SPEEDY_RESTRICT s, const void* SPEEDY_RESTRICT vx, const void* SPEEDY_RESTRICT vy) {
     assert(n % QK8_0 == 0);
     const int nb = n / QK8_0;
-    const block_q8_0* STRATA_RESTRICT x = (const block_q8_0*) vx;
-    const block_q8_0* STRATA_RESTRICT y = (const block_q8_0*) vy;
+    const block_q8_0* SPEEDY_RESTRICT x = (const block_q8_0*) vx;
+    const block_q8_0* SPEEDY_RESTRICT y = (const block_q8_0*) vy;
 
     float32x4_t sumv0 = vdupq_n_f32(0.0f);
     float32x4_t sumv1 = vdupq_n_f32(0.0f);
@@ -225,10 +225,10 @@ void dot_q8_0_q8_0_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTR
             __builtin_prefetch(&x[ib + 4], 0, 0);
             __builtin_prefetch(&y[ib + 4], 0, 0);
         }
-        const block_q8_0* STRATA_RESTRICT x0 = &x[ib + 0];
-        const block_q8_0* STRATA_RESTRICT x1 = &x[ib + 1];
-        const block_q8_0* STRATA_RESTRICT y0 = &y[ib + 0];
-        const block_q8_0* STRATA_RESTRICT y1 = &y[ib + 1];
+        const block_q8_0* SPEEDY_RESTRICT x0 = &x[ib + 0];
+        const block_q8_0* SPEEDY_RESTRICT x1 = &x[ib + 1];
+        const block_q8_0* SPEEDY_RESTRICT y0 = &y[ib + 0];
+        const block_q8_0* SPEEDY_RESTRICT y1 = &y[ib + 1];
 
         const int8x16_t x0_0 = vld1q_s8(x0->qs);
         const int8x16_t x0_1 = vld1q_s8(x0->qs + 16);
@@ -278,4 +278,4 @@ const DotKernel kTable[] = {
 
 DotTable neon_dot_table() noexcept { return {kTable, (int) (sizeof kTable / sizeof kTable[0])}; }
 
-}  // namespace strata::quant
+}  // namespace speedy::quant

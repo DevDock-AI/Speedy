@@ -51,7 +51,7 @@ int main() {
     // the CPU backend and unknown names read on the CPU, even when gpu is asked
     check(!plan_vision_reader(VisionAsk::Auto, "cpu", 64.0).gpu, "cpu backend: CPU");
     check(!plan_vision_reader(VisionAsk::Gpu, "cpu", 64.0).gpu, "cpu backend: gpu asked cannot be met");
-    // the numbers Control holds (terminal/strata_control/vision_reader.py): the parity test in terminal/ reads them from this header
+    // the numbers Control holds (terminal/speedy_control/vision_reader.py): the parity test in terminal/ reads them from this header
     check(kVisionGpuMinGiB == 23.5, "kVisionGpuMinGiB");
     check(kVisionIdleSecondsDefault == 120, "kVisionIdleSecondsDefault");
     check(!kVisionIntelGpuByDefault, "kVisionIntelGpuByDefault");

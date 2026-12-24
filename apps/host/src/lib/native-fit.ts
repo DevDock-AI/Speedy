@@ -31,7 +31,7 @@ export function memoryNeeded(v: FitInput): number {
 }
 
 /** The conversation cache of Flash-Next: 13 attention layers, bytes per token per layer by cache format, 5.4% over the bare cache
- *  (strata_control/vram_fit.py KV_BYTES, KV_MEASURED_FACTOR; setup.py UD_FIT_KV_BYTES). */
+ *  (speedy_control/vram_fit.py KV_BYTES, KV_MEASURED_FACTOR; setup.py UD_FIT_KV_BYTES). */
 const KV_BYTES: Record<string, number> = { fp16: 2112, int8: 1056, q4_0: 576, k8v4: 816 };
 const KV_LAYERS = 13, KV_FACTOR = 1.054, BASE_CONTEXT = 32768;
 export function cacheGb(context: number, kv = 'int8'): number {
@@ -75,7 +75,7 @@ export const RECOMMENDED: { family: string; model: string; note: string }[] = [
  *  (the running version's group used to stay open whatever was clicked). */
 export const groupOpen = (opened: Record<string, boolean>, id: string, containsSelected: boolean): boolean => opened[id] ?? containsSelected;
 
-/** What the engine's own pick for this PC is (catalog.recommendation: the memory tiers of setup.py and tools/strata_mcp.py, the same answer `strata launch` shows). */
+/** What the engine's own pick for this PC is (catalog.recommendation: the memory tiers of setup.py and tools/speedy_mcp.py, the same answer `speedy launch` shows). */
 export interface PcPick { family?: string | null; model?: string | null; why?: string }
 export const PICK_NOTE = 'the pick for this PC';
 export const OTHER_NOTE = 'the other choice';
@@ -83,7 +83,7 @@ export const OTHER_NOTE = 'the other choice';
 /**
  * The recommended set, found in a version list (a version the catalog does not offer is skipped). The four fixed cards are only a display list;
  * the pick comes from the engine's own recommendation for this PC (RAM + VRAM tiers: 40 GB Swift 1.5 IQ2_XS, 48 GB IQ3_XXS, 64 GB and up IQ3_S), so
- * the page and `strata launch` agree. The pick comes first and is marked; when the engine names Gyro-M as the other choice (40 GB tier, NVIDIA and AMD only,
+ * the page and `speedy launch` agree. The pick comes first and is marked; when the engine names Gyro-M as the other choice (40 GB tier, NVIDIA and AMD only,
  * which the engine decides) that card follows it. Without a pick the list is the fixed four.
  */
 export function recommendedVersions<V extends { sourceFamily: string; model: string }>(versions: V[], pick?: PcPick | null): { r: typeof RECOMMENDED[number]; v: V }[] {
@@ -105,7 +105,7 @@ export function recommendedVersions<V extends { sourceFamily: string; model: str
 export interface RunCard { index: number; name: string; vram_gb: number; usable?: boolean; vendor?: string; uma?: boolean; integrated?: boolean; unified_gb?: number }
 
 /**
- * The cards a model can be placed on: the ones this engine can drive (strata_control/gpu_fit.py `usable_cards` and `for_vendor`, same rule).
+ * The cards a model can be placed on: the ones this engine can drive (speedy_control/gpu_fit.py `usable_cards` and `for_vendor`, same rule).
  * A card the engine has no code for, a card of the other make (an engine drives one make; the report numbers each make from 0, so
  * two cards could share a number) and a chip that shares the system memory while the computer has a card of its own are left out.
  */

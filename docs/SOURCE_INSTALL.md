@@ -1,7 +1,7 @@
 # Install and build from a source checkout
 
-Use this guide to work on Strata's code or maintain a source-based installation. It is for developers.
-To just use Strata (version 0.2.5), install the [desktop app or the Terminal](INSTALL.md). Installed apps do not use `START-HERE.bat`.
+Use this guide to work on Speedy's code or maintain a source-based installation. It is for developers.
+To just use Speedy (version 0.2.5), install the [desktop app or the Terminal](INSTALL.md). Installed apps do not use `START-HERE.bat`.
 
 The repository includes `START-HERE.bat`, `SETUP.bat`, `UPDATE.bat`, `setup.sh` and `update.sh`.
 Run them from a cloned or extracted **source folder**. They may install dependencies, prepare model files and
@@ -40,7 +40,7 @@ When no ready-made engine fits the PC, setup compiles one. That needs the Visual
 Visual Studio 2019 is too old (the sources are C++20). With a CUDA toolkit, CUDA 13.0 to 13.2 accept Visual Studio 2022 only, and
 Visual Studio 2026 works from CUDA 13.3. The CPU image encoder alone (no CUDA toolkit on the PC) builds with MSVC and takes any
 Visual Studio that has the C++ tools. If setup cannot find an install it could use, name the file before running it, for example
-`set STRATA_VCVARS=C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat`. Setup uses that file
+`set SPEEDY_VCVARS=C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat`. Setup uses that file
 only if it exists; a wrong path is answered as no build tools at all.
 
 ## From source: Linux
@@ -65,7 +65,7 @@ nix develop -c ./setup.sh
 
 ```bash
 git clone https://github.com/Niko1221/Strata.git
-cd Strata
+cd Speedy
 ./setup.sh --build --no-start
 ```
 
@@ -76,8 +76,8 @@ claiming to have tested a code change. A released engine cannot validate changes
 For a direct NVIDIA build, with the required compiler and CUDA toolkit installed:
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native
-cmake --build build --target strata -j8
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native
+cmake --build build --target speedy -j8
 ```
 
 `native` builds for the GPUs in this PC. Name the card instead for another one: `75` (RTX 20), `86` (RTX 30), `89` (RTX 40),
@@ -91,7 +91,7 @@ For the Terminal monitor from a checkout:
 
 ```bash
 .venv/bin/pip install -r requirements-monitor.txt
-STRATA_PYTHON="$PWD/.venv/bin/python3" bin/strata monitor --url http://127.0.0.1:8080
+SPEEDY_PYTHON="$PWD/.venv/bin/python3" bin/speedy monitor --url http://127.0.0.1:8080
 ```
 
 ## From source: Mac
@@ -124,7 +124,7 @@ Source setup uses `--gpus` to select multiple cards of the same supported backen
 ```
 
 Windows equivalent: `START-HERE.bat --gpus 0,1`. The installed Terminal instead uses
-`strata launch --gpu 0,1`. Main/Helper roles, memory limits and measurements are in [MULTI_GPU.md](MULTI_GPU.md).
+`speedy launch --gpu 0,1`. Main/Helper roles, memory limits and measurements are in [MULTI_GPU.md](MULTI_GPU.md).
 Several cards are not always faster than one; measure the workload you care about.
 
 ## Docker (Linux)
@@ -169,7 +169,7 @@ Executable defaults may differ, so select the family explicitly when that choice
 ## Tuning for your PC
 
 Use source setup's `--calibrate` only where that backend supports it. Terminal tuning instead uses
-`strata launch --tune quick` or `--tune thorough`; those are separate interfaces. Tuning can take a substantial
+`speedy launch --tune quick` or `--tune thorough`; those are separate interfaces. Tuning can take a substantial
 amount of time and should use the same hardware and model configuration as the intended workload.
 
 ## Options without questions

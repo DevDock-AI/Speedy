@@ -13,9 +13,9 @@
 
 #include "ink_runner.cuh"
 #include "ink_dflash2.cuh"
-#include "ink_draft_ctl.cuh"   // STRATA_INK_DRAFT_CTL: measured / deterministic DFlash 2 window controller (off by default)   // opt-in DFlash 2 drafter (STRATA_INK_DRAFTER=dflash2); every hook of it below starts with `if (df2)`
+#include "ink_draft_ctl.cuh"   // SPEEDY_INK_DRAFT_CTL: measured / deterministic DFlash 2 window controller (off by default)   // opt-in DFlash 2 drafter (SPEEDY_INK_DRAFTER=dflash2); every hook of it below starts with `if (df2)`
 
-namespace strata::ink {
+namespace speedy::ink {
 
 // ---- NeoX Half-Split RoPE (theta = 1e6) + Per-Head RMSNorm ----
 __global__ void __launch_bounds__(128) k_dspark_rmsnorm_rope(
@@ -1047,7 +1047,7 @@ __global__ void __launch_bounds__(256) k_dspark_beam_expand(
 }
 
 // ============================================================================
-// SpecAdapt: the draft window follows what the card measures, not a constant per card (PERF-LONGCTX; fast mode only, STRATA_INK_SM120_SPEC_ADAPT).
+// SpecAdapt: the draft window follows what the card measures, not a constant per card (PERF-LONGCTX; fast mode only, SPEEDY_INK_SM120_SPEC_ADAPT).
 // The window-size model of draft_beam_tree picks the node count M that maximises  E[tokens](M) / cost(M)  with  cost(M) = 1 + R * (1 - (15/16)^M)  (R: the MoE share of a
 // step, a constant of the card's table row). Here R and the drafter's calibration are estimated online from the steps the engine runs:
 //   * R: a decayed least-squares fit of the measured step time  t = a + b * x,  x = 1 - (15/16)^M  (R = b / a): a card whose cold experts cost more per extra row (a hybrid
@@ -1092,7 +1092,7 @@ struct SpecAdapt {
 // ============================================================================
 struct InkDSpark {
     SpecAdapt adapt;   // the online window model (off unless the backend turns it on)
-    InkDraftCtl dctl;  // the DFlash 2 window controller (STRATA_INK_DRAFT_CTL; off unless set)
+    InkDraftCtl dctl;  // the DFlash 2 window controller (SPEEDY_INK_DRAFT_CTL; off unless set)
     InkCudaRunner& r;
     InkCudaModel& m;
     bool ready = false;
@@ -1172,7 +1172,7 @@ struct InkDSpark {
     void* h_ctx_k_raw[3] = {nullptr, nullptr, nullptr};
     void* h_ctx_v_raw[3] = {nullptr, nullptr, nullptr};
 
-    // Opt-in Multi-Slot Batched DSpark (STRATA_INK_RTX5060TI=1 + parallel >= 2):
+    // Opt-in Multi-Slot Batched DSpark (SPEEDY_INK_RTX5060TI=1 + parallel >= 2):
     // Mapped-host per-slot context KV (0 MiB VRAM!) + tiny (~18 MiB) B_ch=16 batched scratch -> drafts 64 slots in ~8 ms!
     bool multislot_ready = false;
     int  ms_max_slots    = 0;
@@ -1217,7 +1217,7 @@ struct InkDSpark {
     float   *ms_top_tmp_vals= nullptr;  // [R_pad, 2048]
     int      ms_vt_nom      = 0;
 
-    // Opt-in DFlash 2 drafter (STRATA_INK_DRAFTER=dflash2): when set, the entry points below hand over to it and DSpark's own buffers are not allocated.
+    // Opt-in DFlash 2 drafter (SPEEDY_INK_DRAFTER=dflash2): when set, the entry points below hand over to it and DSpark's own buffers are not allocated.
     InkDFlash2* df2 = nullptr;
 
     InkDSpark(InkCudaRunner& runner) : r(runner), m(runner.m) {}
@@ -1225,12 +1225,12 @@ struct InkDSpark {
     bool init_dflash2(int ctx) {
         const std::string path = InkDFlash2::resolve_path(df2_model_path());
         if (path.empty()) {
-            std::fprintf(stderr, "[InkDFlash2] DFlash 2 is the drafter, but no weights file was found (STRATA_INK_DFLASH2, or dflash2.safetensors next to "
+            std::fprintf(stderr, "[InkDFlash2] DFlash 2 is the drafter, but no weights file was found (SPEEDY_INK_DFLASH2, or dflash2.safetensors next to "
                                  "the model)\n");
             return false;
         }
         int slots = std::max(1, r.max_slots);
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_SLOTS")) slots = std::max(1, std::min(slots, std::atoi(e)));
+        if (const char* e = std::getenv("SPEEDY_INK_DFLASH2_SLOTS")) slots = std::max(1, std::min(slots, std::atoi(e)));
         else {
             size_t vf_s = 0, vt_s = 0;
             (void)ink_cuda_mem_info(&vf_s, &vt_s);
@@ -1266,7 +1266,7 @@ struct InkDSpark {
             if (init_dflash2(ctx)) return;
         }
         if (!df2_dspark_selected()) {   // DFlash 2 is the only drafter (owner, 2026-11-26): no sidecar, or it could not start, means no drafter, not DSpark
-            std::fprintf(stderr, "[InkDFlash2] this run has no drafter (DFlash 2 is the only drafter and it is not used here: no sidecar file, 2..15 slots on a card below 24 GiB, or it could not start; STRATA_INK_DRAFTER=dspark selects the dormant DSpark)\n");
+            std::fprintf(stderr, "[InkDFlash2] this run has no drafter (DFlash 2 is the only drafter and it is not used here: no sidecar file, 2..15 slots on a card below 24 GiB, or it could not start; SPEEDY_INK_DRAFTER=dspark selects the dormant DSpark)\n");
             ready = false;
             return;
         }
@@ -2319,7 +2319,7 @@ struct InkDSpark {
         INK_CK(cudaMemcpyAsync(d_apos,      h_meta_pin + 1, 4, cudaMemcpyHostToDevice, r.st));
         INK_CK(cudaMemcpyAsync(d_pos,       h_meta_pin + 2, B * 4, cudaMemcpyHostToDevice, r.st));
 
-        if (r.use_cuda_graph && !r.ep2_graph) {   // EP2 graph pair (STRATA_INK_EP2_GRAPH): the drafter stays eager as before
+        if (r.use_cuda_graph && !r.ep2_graph) {   // EP2 graph pair (SPEEDY_INK_EP2_GRAPH): the drafter stays eager as before
             if (!draft_graph) {
                 cudaGraph_t gr = nullptr;
                 cudaError_t ce = cudaStreamBeginCapture(r.st, cudaStreamCaptureModeThreadLocal);
@@ -2624,4 +2624,4 @@ struct InkDSpark {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

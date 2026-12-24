@@ -1,5 +1,5 @@
-"""`strata launch` for DeepSeek-V4.1-Flash: the model is in the list, `--plan` says where it goes on this computer's cards (the real
-numbers of strata_control/dsv41_fit.py), `--model-path` takes the nine shards where they are, and the settings that cannot apply
+"""`speedy launch` for DeepSeek-V4.1-Flash: the model is in the list, `--plan` says where it goes on this computer's cards (the real
+numbers of speedy_control/dsv41_fit.py), `--model-path` takes the nine shards where they are, and the settings that cannot apply
 (parallel requests, pictures, tuning) are said instead of passed to an engine that would refuse them.  Nothing is downloaded or started."""
 
 from __future__ import annotations
@@ -10,9 +10,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import LaunchError, Runner
+from speedy_cli.launch import settings as S
+from speedy_cli.launch.catalog import Catalog
+from speedy_cli.launch.runner import LaunchError, Runner
 from tests.terminal.launch_support import HW_12, Home, catalog, run_cli
 
 R9700 = {"name": "AMD Radeon AI PRO R9700", "vram_gb": 32.0, "usable": True, "vendor": "amd"}
@@ -91,7 +91,7 @@ class LaunchDeepSeek(unittest.TestCase):
         self.assertIn("drafting  DSpark", out)
         self.assertNotIn("MTP", out)
 
-    def test_the_plan_does_not_promise_a_strata_engine_download_for_deepseek(self):
+    def test_the_plan_does_not_promise_a_speedy_engine_download_for_deepseek(self):
         p = self.plan("--model", "ud-q8_k_xl", "--no-tui")
         text = json.dumps(p.get("download") or {})
         self.assertNotIn("engine for your graphics card", text)
@@ -125,7 +125,7 @@ class LaunchDeepSeek(unittest.TestCase):
         self.assertIsNone(Runner(s, catalog=catalog(self.hw)).catalog_parallel())
 
     def test_the_feed_reaches_setup_so_the_deepseek_engine_comes_from_it(self):
-        """`strata launch --feed DIR` must hand the feed to setup: the DeepSeek engine package is fetched by setup, not by `strata update`
+        """`speedy launch --feed DIR` must hand the feed to setup: the DeepSeek engine package is fetched by setup, not by `speedy update`
         (found on strix, 2026-10-25: the launch read the local feed for its own checks and setup went to GitHub for the engine)."""
         s = S.LaunchSettings(family="deepseek41", model="IST-DAS-2.00bpw", context=8192, vision="off", tune="skip")
         args = Runner(s, catalog=catalog(self.hw), feed="/data/feed").setup_args()
@@ -144,7 +144,7 @@ class OwnShards(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def folder(self, shards=range(1, 10), nested=False):
-        base = Path(os.environ["STRATA_INSTALL_DIR"]) / "ds"
+        base = Path(os.environ["SPEEDY_INSTALL_DIR"]) / "ds"
         folder = base / "UD-Q8_K_XL" if nested else base
         folder.mkdir(parents=True, exist_ok=True)
         for i in shards:

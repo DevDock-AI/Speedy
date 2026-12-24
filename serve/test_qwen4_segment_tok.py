@@ -1,4 +1,4 @@
-"""serve/test_qwen4_segment_tok.py - STRATA_QWEN4_SEGMENT_TOK: message texts are tokenized as their own segments.
+"""serve/test_qwen4_segment_tok.py - SPEEDY_QWEN4_SEGMENT_TOK: message texts are tokenized as their own segments.
 
     python -m unittest serve.test_qwen4_segment_tok -v
 """

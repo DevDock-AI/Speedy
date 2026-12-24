@@ -1,10 +1,10 @@
-// src/spec/suffix_drafter.cpp - see include/strata/spec/suffix_drafter.hpp.
-#include "strata/spec/suffix_drafter.hpp"
+// src/spec/suffix_drafter.cpp - see include/speedy/spec/suffix_drafter.hpp.
+#include "speedy/spec/suffix_drafter.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 
-namespace strata::spec {
+namespace speedy::spec {
 
 namespace {
 uint64_t mix(uint64_t x) {
@@ -27,7 +27,7 @@ SuffixDrafter::SuffixDrafter(int min_match, int max_match, size_t capacity_token
 }
 
 bool SuffixDrafter::long_table_from_env() {
-    const char* v = std::getenv("STRATA_SUFFIX_NGRAM8");
+    const char* v = std::getenv("SPEEDY_SUFFIX_NGRAM8");
     if (v == nullptr || v[0] == 0) return true;           // default on (greedy output bit-identical)
     return v[0] == '1';
 }
@@ -120,4 +120,4 @@ int SuffixDrafter::propose_after(const int32_t* extra, int n_extra, int max_k, i
     return k;
 }
 
-}  // namespace strata::spec
+}  // namespace speedy::spec

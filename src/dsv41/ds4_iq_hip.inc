@@ -1,13 +1,13 @@
-// Strata. The prompt sets of ds4_iq.cu on the gfx12 (RDNA4, R9700 = gfx1201) matrix cores: v_wmma_f32_16x16x16_f16, F16 operands,
+// Speedy. The prompt sets of ds4_iq.cu on the gfx12 (RDNA4, R9700 = gfx1201) matrix cores: v_wmma_f32_16x16x16_f16, F16 operands,
 // F32 accumulation.  Included by ds4_iq.cu inside its anonymous namespace (it uses its Ty, decode<>, load_tab<>, swiglu, SetArgs).
 //
 // The idea is the CUDA prompt tiles' (set_h16ws_kernel on f-dsv41-cuk-int2): a block-tile of the expert's rows x weight rows, K in
 // steps of 64; each i-quant block is decoded ONCE into shared memory as F16 (code * the sub-block's scale: the product is exact up
 // to the F16 rounding of the scale and the product) and then shared by every row of the tile; x as F16 rows next to it, both
 // double-buffered, one barrier a step.  The F32 FMA tile of today (set_kernel) decodes the weights once per 64 rows and does
-// scalar FMAs.  Default ON for gfx12, STRATA_DS4_HIPK=0 switches it off (gfx12 only, the types below, experts of more than 16 rows).
+// scalar FMAs.  Default ON for gfx12, SPEEDY_DS4_HIPK=0 switches it off (gfx12 only, the types below, experts of more than 16 rows).
 #pragma once
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
 
 namespace hipk {
 // test hooks: force_mode -1 = the default rules, 0 = never, 1 = on wherever the device has the WMMA tiles (gfx11 / gfx12); launches counts the tiles taken
@@ -234,7 +234,7 @@ __global__ void __launch_bounds__(256) set_kernel(const SetArgs a, int dbg) {
 
 #include "ds4_iq_hip_r.inc"
 
-inline bool ok_device() {   // gfx12 unless STRATA_DS4_HIPK=0
+inline bool ok_device() {   // gfx12 unless SPEEDY_DS4_HIPK=0
     static std::atomic<int> state[16];
     static std::atomic<int> capable[16];   // 1: gfx11 / gfx12
     int dev = 0;
@@ -257,10 +257,10 @@ inline bool ok_device() {   // gfx12 unless STRATA_DS4_HIPK=0
         const bool ok = cudaGetDeviceProperties(&prop, dev) == cudaSuccess;
         const bool gfx12 = ok && std::strncmp(prop.gcnArchName, "gfx12", 5) == 0;
         const bool gfx11 = ok && std::strncmp(prop.gcnArchName, "gfx11", 5) == 0;
-        const char* e = std::getenv("STRATA_DS4_HIPK");
-        v = gfx12 && !(e != nullptr && e[0] == '0') ? 1 : 2;   // (on by default on gfx12; STRATA_DS4_HIPK=0 off)
+        const char* e = std::getenv("SPEEDY_DS4_HIPK");
+        v = gfx12 && !(e != nullptr && e[0] == '0') ? 1 : 2;   // (on by default on gfx12; SPEEDY_DS4_HIPK=0 off)
         // gfx11: the register-weights tiles only.  On by default on gfx1151 (Strix Halo: prompts +22..29% at the same KL, measured), opt-in
-        // (STRATA_DS4_HIPK=1) on the other gfx11 parts, which were not measured; STRATA_DS4_HIPK=0 turns it off everywhere
+        // (SPEEDY_DS4_HIPK=1) on the other gfx11 parts, which were not measured; SPEEDY_DS4_HIPK=0 turns it off everywhere
         if (gfx11) {
             const bool halo = std::strncmp(prop.gcnArchName, "gfx1151", 7) == 0;
             v = (e != nullptr ? e[0] == '1' : halo) ? 3 : 2;
@@ -302,7 +302,7 @@ inline bool launch(const SetArgs& a, cudaStream_t s) {
         const int K = GU ? a.n_embd : a.n_ff, N = GU ? a.n_ff : a.n_embd;
         if (K % 256 != 0 || N % 64 != 0 || a.ldx % 8 != 0 || a.ldo % 2 != 0) return false;
         if (((uintptr_t) (GU ? (const void*) a.xf : (const void*) a.xh) & 15) != 0) return false;
-        static const int var = std::getenv("STRATA_DS4_HIPK") ? std::atoi(std::getenv("STRATA_DS4_HIPK")) : 0;
+        static const int var = std::getenv("SPEEDY_DS4_HIPK") ? std::atoi(std::getenv("SPEEDY_DS4_HIPK")) : 0;
         if (is_g11() && var == 2) return false;   // (the shared-memory weights kernel is gfx12 only)
         if (var != 2) {   // 2: the shared-memory weights kernel
             static const int cfg = std::getenv("HIPK_CFG") ? std::atoi(std::getenv("HIPK_CFG")) : 0;

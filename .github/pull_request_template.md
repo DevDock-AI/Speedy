@@ -24,7 +24,7 @@
 | Storage | drive model and interface the packs load from (e.g. NVMe PCIe 4.0) |
 | OS / driver / CUDA | e.g. Debian 13 kernel 6.12 / 615.71 / 13.4, or Windows 11 / driver / CUDA |
 | Build | commit, CMake flags |
-| Run | pack/quant, preset, any STRATA_* env vars |
+| Run | pack/quant, preset, any SPEEDY_* env vars |
 
 ## Evidence (same-window ABBA)
 <!-- Arms (control vs candidate), run order, number of blocks, prompt sizes. Paste bench/speedbench.py output. -->

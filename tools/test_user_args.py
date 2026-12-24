@@ -1,6 +1,6 @@
 """The engine options a person set by hand survive setup, the app and every start (#3216 control vectors, #3215 and #3270
---vram-reserve-mib).  strata_control/user_args.py is the rule; setup.carry_over, serve/server.py engine_args, serve/runconfig.py
-and strata_control/tune_apply.py use it.  Every outside effect is mocked (tools/test_setup_golden.py's install()).
+--vram-reserve-mib).  speedy_control/user_args.py is the rule; setup.carry_over, serve/server.py engine_args, serve/runconfig.py
+and speedy_control/tune_apply.py use it.  Every outside effect is mocked (tools/test_setup_golden.py's install()).
 
     python -m unittest tools.test_user_args
 """
@@ -16,10 +16,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import setup  # noqa: E402
-import strata_mcp  # noqa: E402
+import speedy_mcp  # noqa: E402
 from serve import runconfig  # noqa: E402
 from serve.server import engine_args  # noqa: E402
-from strata_control import tune_apply, user_args  # noqa: E402
+from speedy_control import tune_apply, user_args  # noqa: E402
 from test_setup_golden import PROFILES, install  # noqa: E402
 
 CVEC = ["--control-vector-scaled", "C:/vectors/mine.gguf:1.0", "--control-vector-layer-range", "4", "44",
@@ -170,7 +170,7 @@ class DisplayCards(unittest.TestCase):
 
     def test_nvidia_by_nvidia_smi(self):
         gpus = [{"vendor": "nvidia", "index": 0}, {"vendor": "nvidia", "index": 1}, {"vendor": "nvidia", "index": 2}]
-        strata_mcp.mark_display(gpus, {0: False, 1: True}, [])
+        speedy_mcp.mark_display(gpus, {0: False, 1: True}, [])
         self.assertIs(gpus[0]["drives_display"], False)
         self.assertIs(gpus[1]["drives_display"], True)
         self.assertNotIn("drives_display", gpus[2])                                        # not told: unknown
@@ -178,13 +178,13 @@ class DisplayCards(unittest.TestCase):
     def test_amd_by_the_windows_adapter_with_a_desktop(self):
         amd = {"vendor": "amd", "index": 1, "pci_id": 0x744C}
         gpus = [{"vendor": "amd", "index": 0, "pci_id": 0x164E}, amd]
-        strata_mcp.mark_display(gpus, {}, ["PCI\\VEN_1002&DEV_164E&SUBSYS_1"])
+        speedy_mcp.mark_display(gpus, {}, ["PCI\\VEN_1002&DEV_164E&SUBSYS_1"])
         self.assertIs(gpus[0]["drives_display"], True)
         self.assertIs(amd["drives_display"], False)
         twins = [{"vendor": "amd", "pci_id": 0x744C}, {"vendor": "amd", "pci_id": 0x744C}]
-        strata_mcp.mark_display(twins, {}, ["PCI\\VEN_1002&DEV_744C"])
+        speedy_mcp.mark_display(twins, {}, ["PCI\\VEN_1002&DEV_744C"])
         self.assertNotIn("drives_display", twins[0])                                       # two of one model: not told apart
-        strata_mcp.mark_display(gpus[:1] + [{"vendor": "amd", "pci_id": 0x1}], {}, [])
+        speedy_mcp.mark_display(gpus[:1] + [{"vendor": "amd", "pci_id": 0x1}], {}, [])
         self.assertTrue(True)
 
 

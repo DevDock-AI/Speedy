@@ -2,9 +2,9 @@
 
 | Field | Value |
 |:---|:---|
-| Status | community (untested by maintainers); settings and numbers from nicejunjie/Strata-rdna3 |
+| Status | community (untested by maintainers); settings and numbers from nicejunjie/Speedy-rdna3 |
 | GPU | RX 7900 XTX, 24 GB, gfx1100 (RDNA3) |
-| Build | `-DSTRATA_ENABLE_HIP=ON -DCMAKE_HIP_ARCHITECTURES=gfx1100 -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_MMQ_KQUANTS=ON` (+ `-DSTRATA_ROCWMMA_INCLUDE_DIR=<rocWMMA>/library/include`, `-DCMAKE_PREFIX_PATH=<ROCm root>` so libhsa-runtime64 is found) |
+| Build | `-DSPEEDY_ENABLE_HIP=ON -DCMAKE_HIP_ARCHITECTURES=gfx1100 -DSPEEDY_NATIVE_EXPERTS=ON -DSPEEDY_MMQ_KQUANTS=ON` (+ `-DSPEEDY_ROCWMMA_INCLUDE_DIR=<rocWMMA>/library/include`, `-DCMAKE_PREFIX_PATH=<ROCm root>` so libhsa-runtime64 is found) |
 | GPU unlock | not applicable |
 | Power limit | stock |
 | PCIe | 4.0 (reference box: x8) |
@@ -24,7 +24,7 @@
 ## 0.5 defaults
 
 Presets set `reasoning_budget_tokens` 32768 (the server default, written out) and keep the stock MTP drafter
-`<STRATA_DATA>/mtp/rt` (the tuned `mtp/rt-tuned` is not measured on this card yet).
+`<SPEEDY_DATA>/mtp/rt` (the tuned `mtp/rt-tuned` is not measured on this card yet).
 
 ## Measured upstream of this port (tok/s, one 7900 XTX, fork release rg23)
 
@@ -34,12 +34,12 @@ Presets set `reasoning_budget_tokens` 32768 (the server default, written out) an
 | UD-IQ4_XS | 3,455 | 3,480 | 94.2 | 122.3 |
 | UD-Q4_K_XL | 3,613 | 3,676 | 78.3 | 95.6 |
 
-Stock Strata on the same card, UD-IQ4_XS 32K prefill: 1,151 tok/s. Not yet re-measured on this port.
+Stock Speedy on the same card, UD-IQ4_XS 32K prefill: 1,151 tok/s. Not yet re-measured on this port.
 
 ## Tuning notes
 
 - `GPU_MAX_HW_QUEUES=6` with one card (8 with two).
-- `STRATA_HIPBLASLT_TUNING` points at `tools/hip/gfx1100-hipblaslt-100200.txt`.
+- `SPEEDY_HIPBLASLT_TUNING` points at `tools/hip/gfx1100-hipblaslt-100200.txt`.
 - `--mtp-draft-vocab data/draft_vocab_zh60k.bin` is the fork's draft vocabulary.
-- `STRATA_UPSTREAM_DEFAULTS=1`: the fork measured these settings on upstream defaults; Speedy's defaults (docs/SPEEDY_DEFAULTS.md) were tuned on RTX 3080.
+- `SPEEDY_UPSTREAM_DEFAULTS=1`: the fork measured these settings on upstream defaults; Speedy's defaults (docs/SPEEDY_DEFAULTS.md) were tuned on RTX 3080.
 - `--vision` dropped (the release engine has no vision).

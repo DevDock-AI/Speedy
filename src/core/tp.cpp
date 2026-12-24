@@ -1,19 +1,19 @@
 // src/core/tp.cpp - tensor-parallel decode: the half geometry, the exchange pages, the sliced weights (tp.hpp).
-#include "strata/core/geometry.hpp"
-#include "strata/core/tp.hpp"
+#include "speedy/core/geometry.hpp"
+#include "speedy/core/tp.hpp"
 
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/core/on_device.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/megakernel.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/kv_stream.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/ple.hpp"
+#include "speedy/artifact/gguf_reader.hpp"
+#include "speedy/core/on_device.hpp"
+#include "speedy/kernels/native_mmvq.hpp"
+#include "speedy/kernels/megakernel.hpp"
+#include "speedy/kernels/kv_q4.hpp"
+#include "speedy/kernels/kv_q8.hpp"
+#include "speedy/kernels/kv_stream.hpp"
+#include "speedy/kernels/ngram.hpp"
+#include "speedy/kernels/ple.hpp"
 
 #include <cuda_runtime.h>
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
 #include <hip/hip_runtime.h>
 #ifndef cudaMemcpy2D
 #define cudaMemcpy2D hipMemcpy2D   // (the compat header has no 2-D copy)
@@ -30,11 +30,11 @@
 #include <vector>
 #include <cstdlib>
 
-namespace strata::core {
+namespace speedy::core {
 
 int tp_shexp_mode() {
     static const int mode = [] {
-        const char* v = std::getenv("STRATA_TP_SHEXP");
+        const char* v = std::getenv("SPEEDY_TP_SHEXP");
         if (v == nullptr) return 1;
         const std::string s(v);
         return s == "split" ? 0 : s == "card0" || s == "0" ? 2 : 1;
@@ -43,7 +43,7 @@ int tp_shexp_mode() {
 }
 
 int tp_kheads0(const ModelGeometry& g) {
-    static const int k = [] { const char* v = std::getenv("STRATA_TP_KHEADS"); return v ? std::atoi(v) : -1; }();
+    static const int k = [] { const char* v = std::getenv("SPEEDY_TP_KHEADS"); return v ? std::atoi(v) : -1; }();
     if (k > 0 && k < g.ssm_k_heads) return k;
     return (int) (g.ssm_k_heads / 2);
 }
@@ -84,7 +84,7 @@ bool tp_geometry(const ModelGeometry& g, int rank, int nranks, ModelGeometry& ou
 // ---- the exchange pages
 namespace {
 bool pinned_coherent(void** h, size_t bytes) {
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
     // coherent (fine-grained) host memory: a store from one card is seen by a kernel running on the other without
     // either stream syncing - the design's M0 finding (peer stores into VRAM are not)
     return hipHostMalloc(h, bytes, hipHostMallocMapped | hipHostMallocCoherent | hipHostMallocPortable) == hipSuccess;
@@ -112,7 +112,7 @@ bool tp_flag_store(uint32_t* flag_h, uint32_t* flag_d, int dev, uint32_t value, 
         return true;
     }
     if (flag_d == nullptr || dev < 0) return false;
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
     const OnDevice on(dev);
     if (stream != nullptr) return hipMemsetD32Async((hipDeviceptr_t) flag_d, value, 1, (hipStream_t) stream) == hipSuccess;
     return hipMemsetD32((hipDeviceptr_t) flag_d, value, 1) == hipSuccess;
@@ -127,10 +127,10 @@ bool TpPages::alloc(int dev0, int dev1, int64_t n, std::string& err) {
     dev[1] = dev1;
     floats = n;
     const size_t bytes = (size_t) n * sizeof(float);
-#if defined(STRATA_USE_HIP)
-    // STRATA_TP_INBOX=vram: the pages in the receiving card's VRAM (see tp.hpp).  Needs peer access both ways;
+#if defined(SPEEDY_USE_HIP)
+    // SPEEDY_TP_INBOX=vram: the pages in the receiving card's VRAM (see tp.hpp).  Needs peer access both ways;
     // any failure falls back to the pinned pages below with a note.
-    static const bool want_vram = [] { const char* v = std::getenv("STRATA_TP_INBOX"); return v != nullptr && std::strcmp(v, "vram") == 0; }();
+    static const bool want_vram = [] { const char* v = std::getenv("SPEEDY_TP_INBOX"); return v != nullptr && std::strcmp(v, "vram") == 0; }();
     if (want_vram) {
         bool ok = true;
         int can01 = 0, can10 = 0;
@@ -161,7 +161,7 @@ bool TpPages::alloc(int dev0, int dev1, int64_t n, std::string& err) {
         }
         if (ok) {
             vram = true;
-            std::fprintf(stderr, "strata generate: tensor parallel: the exchange pages are in each card's VRAM (STRATA_TP_INBOX=vram)\n");
+            std::fprintf(stderr, "speedy generate: tensor parallel: the exchange pages are in each card's VRAM (SPEEDY_TP_INBOX=vram)\n");
             return true;
         }
         (void) cudaGetLastError();
@@ -174,7 +174,7 @@ bool TpPages::alloc(int dev0, int dev1, int64_t n, std::string& err) {
                 }
         std::memset(inbox_d, 0, sizeof(inbox_d));
         std::memset(flag_d, 0, sizeof(flag_d));
-        std::fprintf(stderr, "strata generate: tensor parallel: STRATA_TP_INBOX=vram needs peer access between the two cards and "
+        std::fprintf(stderr, "speedy generate: tensor parallel: SPEEDY_TP_INBOX=vram needs peer access between the two cards and "
                              "fine-grained VRAM; the pinned pages are used\n");
     }
 #endif
@@ -342,9 +342,9 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
     uint64_t max_in = 0;
     try {
         for (const auto& path : shards) {
-            strata::GgufFile gguf(path);
+            speedy::GgufFile gguf(path);
             for (const auto& t : gguf.tensors()) {
-                if (t.name.rfind("blk.", 0) != 0 || t.shape.size() != 2 || !strata::core::is_trunk_tensor(t.name)) continue;
+                if (t.name.rfind("blk.", 0) != 0 || t.shape.size() != 2 || !speedy::core::is_trunk_tensor(t.name)) continue;
                 int kind = -1;
                 for (const Want& w : wants) if (t.name.ends_with(w.suffix)) kind = w.kind;
                 if (kind < 0) continue;
@@ -356,7 +356,7 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
                     if (!mine || (it0 != table_.table_.end() && it0->second.native_data != nullptr)) continue;
                     kind = 5;
                 }
-                if (!strata::kernels::native_mmvq_supported(t.type)) { err = "tp: " + t.name + ": format not native"; return false; }
+                if (!speedy::kernels::native_mmvq_supported(t.type)) { err = "tp: " + t.name + ": format not native"; return false; }
                 if (!done.insert(t.name).second) { err = "tp: duplicate tensor " + t.name; return false; }
                 auto it = table_.table_.find(t.name);
                 if (it == table_.table_.end()) { err = "tp: " + t.name + " is not in the table"; return false; }
@@ -364,7 +364,7 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
                 const uint64_t n_in = t.shape[0], n_out = t.shape[1];
                 if (n_in != (uint64_t) r.ne0 || n_out != (uint64_t) r.ne1) { err = "tp: " + t.name + ": shape differs from the pack"; return false; }
                 int be = 0, bb = 0;
-                if (!strata::block_geometry(t.type, be, bb) || n_in % (uint64_t) be) { err = "tp: " + t.name + ": block geometry"; return false; }
+                if (!speedy::block_geometry(t.type, be, bb) || n_in % (uint64_t) be) { err = "tp: " + t.name + ": block geometry"; return false; }
                 const uint64_t row_bytes = n_in / (uint64_t) be * (uint64_t) bb;
                 const uint8_t* src = gguf.tensor_data(t);
                 uint64_t new_in = n_in, new_out = n_out;
@@ -391,13 +391,13 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
                 }
                 for (const Range& c : cols)
                     if (c.begin % (uint64_t) be || c.count % (uint64_t) be) { err = "tp: " + t.name + ": a reduction slice cuts a block"; return false; }
-                const uint64_t bytes = strata::kernels::native_mmvq_weight_bytes((int) t.type, (int) new_in, (int) new_out);
-                // STRATA_TP_ALIAS (default on; 0 = copy every slice): a slice that is ONE contiguous range of
+                const uint64_t bytes = speedy::kernels::native_mmvq_weight_bytes((int) t.type, (int) new_in, (int) new_out);
+                // SPEEDY_TP_ALIAS (default on; 0 = copy every slice): a slice that is ONE contiguous range of
                 // rows of a full matrix this card already holds natively (the DP prompt path keeps every layer's dense
                 // weights on both cards) points into that matrix instead of a copy - the same bytes, no VRAM
-                static const bool alias_env = [] { const char* v = std::getenv("STRATA_TP_ALIAS"); return v == nullptr || v[0] != '0'; }();
+                static const bool alias_env = [] { const char* v = std::getenv("SPEEDY_TP_ALIAS"); return v == nullptr || v[0] != '0'; }();
                 if (alias_env && cols.empty() && rows.size() == 1 && r.native_data != nullptr && r.native_type == (int) t.type &&
-                    strata::kernels::native_mmvq_weight_bytes((int) t.type, (int) n_in, (int) n_out) == n_out * row_bytes &&
+                    speedy::kernels::native_mmvq_weight_bytes((int) t.type, (int) n_in, (int) n_out) == n_out * row_bytes &&
                     bytes == rows[0].count * row_bytes && rows[0].begin + rows[0].count <= n_out &&
                     (rows[0].begin * row_bytes) % 256 == 0 && [&] {
                         // the full matrix must hold the file's bytes as they are (no repacked layout): its slice's first
@@ -423,15 +423,15 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
                     if (new_in > max_in) max_in = new_in;
                     continue;
                 }
-                // STRATA_TP_ALIAS_MAP=1: a Q8_0 GDN projection (qkv / gate: up to 4 row ranges; ssm_out: up to 2
+                // SPEEDY_TP_ALIAS_MAP=1: a Q8_0 GDN projection (qkv / gate: up to 4 row ranges; ssm_out: up to 2
                 // block-column ranges) reads the full matrix through a map (WeightRef::map_*, the verifier's Q8_0 GEMVs)
-                // (STRATA_TP_ALIAS_MAP=rows: qkv / gate only - their rows stay contiguous; ssm_out's column map reads each row in pieces)
-                static const int alias_map_mode = [] { const char* v = std::getenv("STRATA_TP_ALIAS_MAP"); return v == nullptr ? 0 : v[0] == '1' ? 2 : v[0] == 'r' ? 1 : 0; }();
+                // (SPEEDY_TP_ALIAS_MAP=rows: qkv / gate only - their rows stay contiguous; ssm_out's column map reads each row in pieces)
+                static const int alias_map_mode = [] { const char* v = std::getenv("SPEEDY_TP_ALIAS_MAP"); return v == nullptr ? 0 : v[0] == '1' ? 2 : v[0] == 'r' ? 1 : 0; }();
                 const bool alias_map = alias_map_mode > 0;
                 auto why_not = [&](const char* why) {   // once per kind: why a projection keeps its copy
                     static std::set<std::string> said;
                     if (alias_map && said.insert(std::string(why) + std::to_string(kind)).second)
-                        std::fprintf(stderr, "strata generate: tensor parallel: %s keeps its copy (STRATA_TP_ALIAS_MAP: %s)\n", t.name.c_str(), why);
+                        std::fprintf(stderr, "speedy generate: tensor parallel: %s keeps its copy (SPEEDY_TP_ALIAS_MAP: %s)\n", t.name.c_str(), why);
                     return false;
                 };
                 if (alias_env && alias_map && (kind == 0 || kind == 3 || (kind == 4 && alias_map_mode == 2)) && t.type == 8 &&
@@ -443,7 +443,7 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
                         const uint64_t cwb = cols.empty() ? 1 : cols[0].count / (uint64_t) be;   // the kernel shifts by log2
                         return cols.size() <= 1 || (cwb & (cwb - 1)) == 0;
                     }()) || why_not("ranges")) &&
-                    (strata::kernels::native_mmvq_weight_bytes(8, (int) n_in, (int) n_out) == n_out * row_bytes || why_not("layout size")) && [&] {
+                    (speedy::kernels::native_mmvq_weight_bytes(8, (int) n_in, (int) n_out) == n_out * row_bytes || why_not("layout size")) && [&] {
                         const uint64_t full = n_out * row_bytes, n = std::min<uint64_t>(full, 65536);
                         std::vector<uint8_t> a(n);
                         for (const uint64_t at : {(uint64_t) 0, full - n}) {
@@ -471,9 +471,9 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
                             r.map_cgap = (int) ((cols[1].begin - cols[0].begin - cols[0].count) / (uint64_t) be);
                         }
                     }
-                    // STRATA_TP_ALIAS_MAP_CHECK (default on): the map against the slice itself - the same GEMV
+                    // SPEEDY_TP_ALIAS_MAP_CHECK (default on): the map against the slice itself - the same GEMV
                     // kernel through the map and on a dense copy of the slice built from the file, bit for bit
-                    static const bool map_check = [] { const char* v = std::getenv("STRATA_TP_ALIAS_MAP_CHECK"); return v == nullptr || v[0] != '0'; }();
+                    static const bool map_check = [] { const char* v = std::getenv("SPEEDY_TP_ALIAS_MAP_CHECK"); return v == nullptr || v[0] != '0'; }();
                     if (map_check) {
                         std::vector<uint8_t> h((size_t) bytes);
                         uint64_t off = 0;
@@ -494,27 +494,27 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
                         void *dcopy = nullptr, *dx = nullptr, *dxq = nullptr, *dy = nullptr;
                         std::vector<float> y1((size_t) new_out), y2((size_t) new_out);
                         bool ok = off == bytes && cudaMalloc(&dcopy, bytes) == cudaSuccess && cudaMalloc(&dx, new_in * 4) == cudaSuccess &&
-                                  cudaMalloc(&dxq, strata::kernels::native_q8_1_bytes((int) new_in, 1)) == cudaSuccess &&
+                                  cudaMalloc(&dxq, speedy::kernels::native_q8_1_bytes((int) new_in, 1)) == cudaSuccess &&
                                   cudaMalloc(&dy, new_out * 4) == cudaSuccess &&
                                   cudaMemcpy(dcopy, h.data(), bytes, cudaMemcpyHostToDevice) == cudaSuccess &&
                                   cudaMemcpy(dx, xh.data(), new_in * 4, cudaMemcpyHostToDevice) == cudaSuccess;
                         cudaStream_t cks = nullptr;
                         ok = ok && cudaStreamCreateWithFlags(&cks, cudaStreamNonBlocking) == cudaSuccess;
                         if (ok) {
-                            strata::kernels::native_quantize_q8_1((const float*) dx, dxq, (int) new_in, 1, cks);
-                            strata::kernels::MkMat plain, m;
+                            speedy::kernels::native_quantize_q8_1((const float*) dx, dxq, (int) new_in, 1, cks);
+                            speedy::kernels::MkMat plain, m;
                             m.pitch = r.map_pitch; m.nr = r.map_nr; m.cw = r.map_cw; m.cgap = r.map_cgap; m.cadd = r.map_cadd;
                             for (int k = 0; k < 8; ++k) { m.rlo[k] = r.map_rlo[k]; m.radd[k] = r.map_radd[k]; }
-                            strata::kernels::q80_mmvq_mapped(dcopy, plain, dxq, (float*) dy, (int) new_in, (int) new_out, 1, cks);
+                            speedy::kernels::q80_mmvq_mapped(dcopy, plain, dxq, (float*) dy, (int) new_in, (int) new_out, 1, cks);
                             ok = cudaStreamSynchronize(cks) == cudaSuccess && cudaMemcpy(y1.data(), dy, new_out * 4, cudaMemcpyDeviceToHost) == cudaSuccess;
-                            strata::kernels::q80_mmvq_mapped(r.native_data, m, dxq, (float*) dy, (int) new_in, (int) new_out, 1, cks);
+                            speedy::kernels::q80_mmvq_mapped(r.native_data, m, dxq, (float*) dy, (int) new_in, (int) new_out, 1, cks);
                             ok = ok && cudaStreamSynchronize(cks) == cudaSuccess && cudaMemcpy(y2.data(), dy, new_out * 4, cudaMemcpyDeviceToHost) == cudaSuccess;
                         }
                         if (cks) cudaStreamDestroy(cks);
                         for (void* p : {dcopy, dx, dxq, dy}) if (p) cudaFree(p);
                         (void) cudaGetLastError();
                         if (!ok || std::memcmp(y1.data(), y2.data(), y1.size() * 4) != 0) {
-                            err = "tp: " + t.name + ": the mapped read differs from the slice (STRATA_TP_ALIAS_MAP=0 turns the map off)";
+                            err = "tp: " + t.name + ": the mapped read differs from the slice (SPEEDY_TP_ALIAS_MAP=0 turns the map off)";
                             return false;
                         }
                     }
@@ -569,7 +569,7 @@ bool TpWeights::build(const WeightTable& full, const ModelGeometry& g, int rank,
         return false;
     }
     // the shared q8_1 scratch the table's references name (the window quantizes into its own buffers; the layer path's)
-    void* scratch = take(strata::kernels::native_q8_1_bytes((int) max_in, 8), err);
+    void* scratch = take(speedy::kernels::native_q8_1_bytes((int) max_in, 8), err);
     if (scratch == nullptr) return false;
     for (auto& [name, r] : table_.table_)
         if (r.native_data != nullptr) r.native_q8_1 = scratch;
@@ -589,7 +589,7 @@ struct Stager {
     // synchronous copies - 94 ms a hand-over at 2K cells, 150 ms at 32K (2026-10-22)
     bool direct = false;
     bool used[64] = {};
-    double bytes[2][2] = {};   // (STRATA_TP_TIMING) the direct copies' bytes, [source card][destination card] (cards 0 / 1)
+    double bytes[2][2] = {};   // (SPEEDY_TP_TIMING) the direct copies' bytes, [source card][destination card] (cards 0 / 1)
     ~Stager() { if (h) cudaFreeHost(h); }
     bool ensure(size_t n) {
         if (n <= cap) return true;
@@ -610,7 +610,7 @@ struct Stager {
         return true;
     }
 };
-// The two cards can read each other's memory (the hand-over then copies device to device); STRATA_TP_MOVE_STAGED=1 keeps
+// The two cards can read each other's memory (the hand-over then copies device to device); SPEEDY_TP_MOVE_STAGED=1 keeps
 // the host-staged copies.
 bool peer_ready(int a, int b) {
     if (a == b) return true;
@@ -664,24 +664,24 @@ bool copy2d(Stager& st, int ddev, void* dst, size_t dpitch, int sdev, const void
 }
 }  // namespace
 
-// the streamed K/V's host copies (pinned RAM on both sides): copied by CPU threads (STRATA_TP_MOVE_THREADS,
+// the streamed K/V's host copies (pinned RAM on both sides): copied by CPU threads (SPEEDY_TP_MOVE_THREADS,
 // default 12; 0 = through cudaMemcpy2DAsync as before).  A 261,625-cell hand-over moved ~3 GB of them through the
 // copy engine (host -> host over the link) in ~250 ms, beside the late refill's copies on the same link.
 struct HostJob { uint8_t* dst; size_t dpitch; const uint8_t* src; size_t spitch; size_t w, h; };
 static int tp_move_threads() {
-    static const int v = [] { const char* e = std::getenv("STRATA_TP_MOVE_THREADS"); return e ? std::max(0, std::atoi(e)) : 12; }();
+    static const int v = [] { const char* e = std::getenv("SPEEDY_TP_MOVE_THREADS"); return e ? std::max(0, std::atoi(e)) : 12; }();
     return v;
 }
-// STRATA_TP_PRECOPY_THREADS (default 4): the precopy's threads (it runs beside the prompt's last chunk: fewer
+// SPEEDY_TP_PRECOPY_THREADS (default 4): the precopy's threads (it runs beside the prompt's last chunk: fewer
 // threads leave the memory bus to it, and the chunk takes far longer than the copy)
 static int tp_precopy_threads() {
-    static const int v = [] { const char* e = std::getenv("STRATA_TP_PRECOPY_THREADS"); return e ? std::max(1, std::atoi(e)) : 4; }();
+    static const int v = [] { const char* e = std::getenv("SPEEDY_TP_PRECOPY_THREADS"); return e ? std::max(1, std::atoi(e)) : 4; }();
     return v;
 }
-// STRATA_TP_PRECOPY_CHECK=1 (a test): the hand-over compares the precopied pages with the stages' instead of
+// SPEEDY_TP_PRECOPY_CHECK=1 (a test): the hand-over compares the precopied pages with the stages' instead of
 // trusting them, and says how many rows differ (0: the precopy was exact)
 static bool tp_precopy_check() {
-    static const bool v = [] { const char* e = std::getenv("STRATA_TP_PRECOPY_CHECK"); return e != nullptr && std::atoi(e) != 0; }();
+    static const bool v = [] { const char* e = std::getenv("SPEEDY_TP_PRECOPY_CHECK"); return e != nullptr && std::atoi(e) != 0; }();
     return v;
 }
 static size_t check_host_jobs(const std::vector<HostJob>& jobs) {
@@ -716,17 +716,17 @@ static void run_host_jobs(const std::vector<HostJob>& jobs, int nt) {
 bool tp_state_move(const ModelGeometry& g, const ModelGeometry* tg, SessionState* const* stage_ss, const int* stage_dev,
                    int n_stages, const int64_t* stage_lb, SessionState* const* tp_ss, const int* tp_dev, int64_t cells,
                    bool to_tp, std::string& err, int64_t host_skip_pages, int64_t host_only_pages) {
-    const bool check_only = host_only_pages <= -2;   // the precopy check (STRATA_TP_PRECOPY_CHECK)
+    const bool check_only = host_only_pages <= -2;   // the precopy check (SPEEDY_TP_PRECOPY_CHECK)
     if (check_only) host_only_pages = -2 - host_only_pages;
     const bool host_only = host_only_pages >= 0;
-    using strata::kernels::QsaShapes;
+    using speedy::kernels::QsaShapes;
     Stager stg;
     std::vector<HostJob> hjobs;
     const bool host_threads = tp_move_threads() > 0;
     const auto t_move0 = std::chrono::steady_clock::now();
     const int R = 2;
     {
-        static const bool staged = [] { const char* v = std::getenv("STRATA_TP_MOVE_STAGED"); return v != nullptr && v[0] == '1'; }();
+        static const bool staged = [] { const char* v = std::getenv("SPEEDY_TP_MOVE_STAGED"); return v != nullptr && v[0] == '1'; }();
         bool direct = !staged;
         for (int st = 0; direct && st < n_stages; ++st)
             for (int r = 0; direct && r < R; ++r) direct = peer_ready(stage_dev[st], tp_dev[r]);
@@ -740,7 +740,7 @@ bool tp_state_move(const ModelGeometry& g, const ModelGeometry* tg, SessionState
         hvr[r] = (uint64_t) tg[r].ssm_v_heads;
         ghalfr[r] = S * hvr[r] * S + (uint64_t) tg[r].ssm_conv_channels * (uint64_t) (tg[r].ssm_d_conv - 1);
     }
-    const QsaShapes sf = [&] { QsaShapes s = strata::kernels::qsa_real_shapes(); s.n_head = g.n_head; s.n_head_kv = g.n_head_kv; s.head_dim = g.head_dim; s.idx_n_head = g.idx_q_heads; s.idx_dim = g.idx_key_dim; return s; }();
+    const QsaShapes sf = [&] { QsaShapes s = speedy::kernels::qsa_real_shapes(); s.n_head = g.n_head; s.n_head_kv = g.n_head_kv; s.head_dim = g.head_dim; s.idx_n_head = g.idx_q_heads; s.idx_dim = g.idx_key_dim; return s; }();
     auto stage_of = [&](int64_t l) { int st = 0; while (st + 1 < n_stages && l >= stage_lb[st + 1]) ++st; return st; };
     int64_t gi = 0, qi = 0;
     for (int64_t l = 0; l < g.n_layers; ++l) {
@@ -780,7 +780,7 @@ bool tp_state_move(const ModelGeometry& g, const ModelGeometry* tg, SessionState
             const QsaState& F = S0.qsa_states[qi];
             const uint64_t NKV = (uint64_t) g.n_head_kv, nkv = (uint64_t) tg[0].n_head_kv, PS = (uint64_t) sf.page_size, HD = (uint64_t) g.head_dim;
             const uint64_t pages_used = std::min<uint64_t>((uint64_t) F.n_pages, (uint64_t) ((cells + PS - 1) / PS) + 1);
-            const uint64_t scale_row = HD / (uint64_t) strata::kernels::KV_Q8_GROUP * 2, q4_row = strata::kernels::kv_q4_bytes_per_head((int) HD);
+            const uint64_t scale_row = HD / (uint64_t) speedy::kernels::KV_Q8_GROUP * 2, q4_row = speedy::kernels::kv_q4_bytes_per_head((int) HD);
             for (int r = 0; r < R; ++r) {
                 const QsaState& H = tp_ss[r]->qsa_states[qi];
                 if (H.n_pages != F.n_pages || H.n_slots != F.n_slots || H.kv_mode != F.kv_mode || H.kv_int8 != F.kv_int8 ||
@@ -799,16 +799,16 @@ bool tp_state_move(const ModelGeometry& g, const ModelGeometry* tg, SessionState
                 // the VRAM pools: every slot (streamed) or the used pages (resident)
                 const uint64_t vp = F.kv_mode == 1 ? (uint64_t) F.n_slots : pages_used;
                 if (host_only && F.kv_mode != 1) continue;
-                // STRATA_TP_MOVE_NOPOOL=1: a streamed layer's VRAM pool is a cache of the host copy (every writer
+                // SPEEDY_TP_MOVE_NOPOOL=1: a streamed layer's VRAM pool is a cache of the host copy (every writer
                 // writes the host copy): the receiving side starts with nothing resident (its map reset, the first
                 // windows' resolve reads the blocks they select back) instead of copying every slot - 4 x 131 MiB
                 // of device copies a hand-over on IQ4 TP (~17 ms each way at 1K)
-                static const bool nopool = [] { const char* v = std::getenv("STRATA_TP_MOVE_NOPOOL"); return v != nullptr && v[0] == '1'; }();
+                static const bool nopool = [] { const char* v = std::getenv("SPEEDY_TP_MOVE_NOPOOL"); return v != nullptr && v[0] == '1'; }();
                 const bool skip_pool = nopool && F.kv_mode == 1 && H.kv_mode == 1 && !check_only;
                 if (skip_pool && !host_only && (to_tp || r == 0)) {
                     const int rd = to_tp ? tp_dev[r] : d0;
                     const OnDevice on(rd);
-                    strata::kernels::kv_stream_reset(to_tp ? H.map : F.map, nullptr);
+                    speedy::kernels::kv_stream_reset(to_tp ? H.map : F.map, nullptr);
                     if (cudaPeekAtLastError() != cudaSuccess) { err = "tp: the K/V map reset failed"; return false; }
                     if (rd >= 0 && rd < 64) stg.used[rd] = true;
                 }
@@ -818,7 +818,7 @@ bool tp_state_move(const ModelGeometry& g, const ModelGeometry* tg, SessionState
                      !pool(F.v_scale, H.v_scale, scale_row, vp) || !pool(F.k_q4, H.k_q4, q4_row, vp) || !pool(F.v_q4, H.v_q4, q4_row, vp)))
                     return false;
                 if (F.kv_mode == 1) {   // streamed: the host copy (the used pages), the page table, the slot map
-                    // both host copies are pinned RAM: CPU threads (run_host_jobs) unless STRATA_TP_MOVE_THREADS=0
+                    // both host copies are pinned RAM: CPU threads (run_host_jobs) unless SPEEDY_TP_MOVE_THREADS=0
                     // pages [p0, p1) only: host_skip_pages / host_only_pages
                     const uint64_t p0 = (uint64_t) std::max<int64_t>(0, host_skip_pages);
                     const uint64_t p1 = host_only ? std::min<uint64_t>(pages_used, (uint64_t) host_only_pages) : pages_used;
@@ -849,7 +849,7 @@ bool tp_state_move(const ModelGeometry& g, const ModelGeometry* tg, SessionState
                     if (!words(F.page_table, H.page_table, (uint64_t) F.n_pages) || !words(F.map.slot_block, H.map.slot_block, (uint64_t) F.n_slots) ||
                         !words(F.map.slot_stamp, H.map.slot_stamp, (uint64_t) F.n_slots) || !words(F.map.slot_ref, H.map.slot_ref, (uint64_t) F.n_slots) ||
                         !words(F.map.miss_block, H.map.miss_block, (uint64_t) F.n_slots) || !words(F.map.miss_slot, H.map.miss_slot, (uint64_t) F.n_slots) ||
-                        !words(F.map.ctl, H.map.ctl, (uint64_t) strata::kernels::kKvCtlInts))
+                        !words(F.map.ctl, H.map.ctl, (uint64_t) speedy::kernels::kKvCtlInts))
                         return false;
                     }
                 }
@@ -875,7 +875,7 @@ bool tp_state_move(const ModelGeometry& g, const ModelGeometry* tg, SessionState
     // the PLE history and token window (stage 0's session holds layer 1), replicated
     if (!host_only) {
         SessionState& S0 = *stage_ss[0];
-        const uint64_t hb = (uint64_t) strata::kernels::NG_HIST * strata::kernels::NG_HC_DIM * 4;
+        const uint64_t hb = (uint64_t) speedy::kernels::NG_HIST * speedy::kernels::NG_HC_DIM * 4;
         for (int r = 0; r < R; ++r) {
             if (to_tp) {
                 if (!copy2d(stg, tp_dev[r], tp_ss[r]->ple_hist, hb, stage_dev[0], S0.ple_hist, hb, hb, 1, err)) return false;
@@ -900,18 +900,18 @@ bool tp_state_move(const ModelGeometry& g, const ModelGeometry* tg, SessionState
         const size_t bad = check_host_jobs(hjobs);
         size_t rows = 0;
         for (const HostJob& j : hjobs) rows += j.h;
-        std::fprintf(stderr, "strata tp: skipped pages check (%s): %zu of %zu host K/V rows differ\n", to_tp ? "to TP" : "back", bad, rows);
+        std::fprintf(stderr, "speedy tp: skipped pages check (%s): %zu of %zu host K/V rows differ\n", to_tp ? "to TP" : "back", bad, rows);
         return true;
     }
     run_host_jobs(hjobs, host_only ? tp_precopy_threads() : tp_move_threads());   // (the device copies run meanwhile; finish waits for them)
     const auto t_host = std::chrono::steady_clock::now();
     const bool ok = stg.finish(err);
-    static const bool say = std::getenv("STRATA_TP_TIMING") != nullptr;
-    if (say) {   // STRATA_TP_TIMING: the hand-over's parts
+    static const bool say = std::getenv("SPEEDY_TP_TIMING") != nullptr;
+    if (say) {   // SPEEDY_TP_TIMING: the hand-over's parts
         size_t hb = 0;
         for (const HostJob& j : hjobs) hb += j.w * j.h;
         const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
-        std::fprintf(stderr, "strata tp: %s parts: issue %.1f ms, host K/V %.1f ms (%.0f MiB), device copies' wait %.1f ms; "
+        std::fprintf(stderr, "speedy tp: %s parts: issue %.1f ms, host K/V %.1f ms (%.0f MiB), device copies' wait %.1f ms; "
                              "device bytes (src->dst MiB): 0->0 %.0f 0->1 %.0f 1->0 %.0f 1->1 %.0f\n",
                      host_only ? "precopy" : "hand-over", ms(t_move0, t_issue), ms(t_issue, t_host), hb / 1048576.0, ms(t_host, std::chrono::steady_clock::now()),
                      stg.bytes[0][0] / 1048576.0, stg.bytes[0][1] / 1048576.0, stg.bytes[1][0] / 1048576.0, stg.bytes[1][1] / 1048576.0);
@@ -919,4 +919,4 @@ bool tp_state_move(const ModelGeometry& g, const ModelGeometry* tg, SessionState
     return ok;
 }
 
-}  // namespace strata::core
+}  // namespace speedy::core

@@ -6,9 +6,9 @@
 //
 // Every row the synthetic table holds encodes its own index, so a wrong offset, a straddle mishandled or a
 // dedup slot mixed up shows as a mismatch rather than as plausible data.
-#include "strata/kernels/ngram.hpp"
-#include "strata/ngram/ple_reader.hpp"
-#include "strata/platform/direct_file.hpp"
+#include "speedy/kernels/ngram.hpp"
+#include "speedy/ngram/ple_reader.hpp"
+#include "speedy/platform/direct_file.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -23,9 +23,9 @@
 #include <thread>
 #include <vector>
 
-namespace ng = strata::ngram;
-namespace k = strata::kernels;
-using strata::platform::now_us;
+namespace ng = speedy::ngram;
+namespace k = speedy::kernels;
+using speedy::platform::now_us;
 
 namespace {
 

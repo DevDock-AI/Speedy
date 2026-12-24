@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-using strata::metal_engine::loop_vhead_tile;
+using speedy::metal_engine::loop_vhead_tile;
 
 namespace {
 constexpr uint32_t N = 2560, HC = 4, HD = N * HC, RANK = 128, LR = 16, NT = 3;   // Flash-Next's widths, 3 rows

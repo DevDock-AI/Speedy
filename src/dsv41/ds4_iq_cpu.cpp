@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 // src/ds4/ds4_iq_cpu.cpp - a GGUF's low-bit experts on the CPU lane (see ds4_gguf_cpu.hpp): the GLM CPU lane's native
 // experts (src/kernels/cpu/native_expert.cpp), whose arithmetic is ggml-cpu's - and for IQ3_XXS / IQ3_S (Maya-S's
 // down, Maya-M's gate / up / down) rows of our own, the same numbers bit for bit, faster.
 #include "ds4_gguf_cpu.hpp"
-// Strata port: the low-bit (IQ) experts have no CPU lane here (they need Maya's native_expert split-base rows); the stub
+// Speedy port: the low-bit (IQ) experts have no CPU lane here (they need Maya's native_expert split-base rows); the stub
 // branch below answers for them.  MXFP4, the source format, has its own CPU rows (ds4_gguf_cpu.cpp).
-#undef STRATA_NATIVE_EXPERTS
-#if defined(STRATA_NATIVE_EXPERTS)
-#include "strata/kernels/cpu/native_expert.hpp"  // (only with STRATA_NATIVE_EXPERTS)
+#undef SPEEDY_NATIVE_EXPERTS
+#if defined(SPEEDY_NATIVE_EXPERTS)
+#include "speedy/kernels/cpu/native_expert.hpp"  // (only with SPEEDY_NATIVE_EXPERTS)
 
 #define GGML_COMMON_DECL_CPP
 #define GGML_COMMON_IMPL_CPP
@@ -43,10 +43,10 @@
 #define IQ_AVX2
 #endif
 
-namespace strata::ds4::gguf {
+namespace speedy::ds4::gguf {
 
-#if defined(STRATA_NATIVE_EXPERTS)
-namespace kc = strata::dsv41k::cpu;
+#if defined(SPEEDY_NATIVE_EXPERTS)
+namespace kc = speedy::dsv41k::cpu;
 namespace {
 kc::NativeFmt native(const IqCpu& f) {   // (the fields the rows read; no lookups)
     kc::NativeFmt n;
@@ -760,7 +760,7 @@ bool iq_cpu_own_rows(int type) { return own(type); }
 bool iq_cpu_fmt(int tg, int td, int n_embd, int n_ff, IqCpu& f, std::string& err) {
     if (tq_cpu_type(tg) && tq_cpu_type(td)) return tq_cpu_fmt(tg, td, n_embd, n_ff, f, err);
     if (gg_cpu_type(tg) && gg_cpu_type(td)) return gg_cpu_fmt(tg, td, n_embd, n_ff, f, err);
-    err = "this build has no ggml-cpu (STRATA_NATIVE_EXPERTS=OFF): the low-bit experts CPU lane is not in it";
+    err = "this build has no ggml-cpu (SPEEDY_NATIVE_EXPERTS=OFF): the low-bit experts CPU lane is not in it";
     return false;
 }
 void iq_cpu_quant(int act, const float* x, int k, void* dst) {
@@ -779,4 +779,4 @@ void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int
 bool iq_cpu_own_rows(int) { return false; }
 #endif
 
-}  // namespace strata::ds4::gguf
+}  // namespace speedy::ds4::gguf

@@ -380,7 +380,7 @@ template <int T> __device__ __forceinline__ const void* grid_src() {
 // 8 hi .. 8 hi + 7 of them, so a 16-value k-step is still one WMMA (the K16 scales stay per WMMA).  NW_DROW is the
 // D row of a lane's element i; on gfx12 a lane's 8 rows are consecutive, so a feature's gate (even local row) and up
 // (odd) sit in one lane (elements 2j, 2j + 1) and the SwiGLU needs no cross-lane exchange.
-// gfx11 device code follows Strata's moe_fused_iq.cu (the same v_wmma_i32_16x16x16_iu8 layout;
+// gfx11 device code follows Speedy's moe_fused_iq.cu (the same v_wmma_i32_16x16x16_iu8 layout;
 // gfx1151 is RDNA3.5); gfx12 keeps the RDNA4 layout below. Maya builds one arch at a time.
 #if defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1150__) || defined(__gfx1151__)
 #define MAYA_NAT_W11 1

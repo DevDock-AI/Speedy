@@ -6,6 +6,7 @@ predicate is normalized on load; a correct template (ours, our packs) is byte-id
 from __future__ import annotations
 
 import glob
+import os
 import sys
 import tempfile
 import unittest
@@ -61,8 +62,8 @@ class BakedPreserveThinking(unittest.TestCase):
         self.assertEqual(normalize_baked_chat_template("abc"), "abc")
 
     def test_local_packs_byte_identical(self):
-        # packs installed on this machine (skipped elsewhere): already fixed, so loading must not change a byte
-        packs = sorted(glob.glob("/srv/models/*/packs/*/tokenizer/chat_template.jinja"))
+        # packs under SPEEDY_TEST_MODELS (skipped when it is not set): already fixed, so loading must not change a byte
+        packs = sorted(glob.glob(os.path.join(os.environ.get("SPEEDY_TEST_MODELS") or os.devnull, "*/packs/*/tokenizer/chat_template.jinja")))
         if not packs:
             self.skipTest("no local packs")
         for p in packs:

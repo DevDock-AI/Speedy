@@ -6,8 +6,8 @@
 // A dropped slot gets expert id -1 and weight 0; k_ink_moe_bin skips id -1, so the expert is neither read nor computed, and the
 // router zeroes the dropped slot's y_pair row so the 8-slot reduction needs no change.
 //
-// OFF by default: no STRATA_INK_TAIL_SKIP in the environment means the router runs exactly as before (same float operations).
-// Spec (environment STRATA_INK_TAIL_SKIP or InkBackend::set_tail_skip): "off", or comma separated
+// OFF by default: no SPEEDY_INK_TAIL_SKIP in the environment means the router runs exactly as before (same float operations).
+// Spec (environment SPEEDY_INK_TAIL_SKIP or InkBackend::set_tail_skip): "off", or comma separated
 //   thr=0.05       share threshold (0.05 = 5 %), default 0.05
 //   rank=7         first dropped rank, 1-based, 2..8 (7 = ranks 7 and 8, 8 = rank 8 only), default 7
 //   visits=18-41   visit numbers the skip applies to: "all", "a-b", or "a-b+c-d"; default 18-41 (Core Pass 1 and 2); 0..5 Prelude,
@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 constexpr int kInkTailVisits = 48;
 constexpr int kInkTailStatW = 14;   // per visit: [0] token-visits seen, [2..8] dropped slots by rank 2..8, [9] dropped share * 1e6,
@@ -93,7 +93,7 @@ inline bool ink_tail_parse_visits(const std::string& s, uint64_t& mask, std::str
     return true;
 }
 
-// The two opt-in presets (owner decision 2026-11-26): `--turbo` / STRATA_INK_TAIL_SKIP=turbo and `--turbo-max` / STRATA_INK_TAIL_SKIP=turbo-max.
+// The two opt-in presets (owner decision 2026-11-26): `--turbo` / SPEEDY_INK_TAIL_SKIP=turbo and `--turbo-max` / SPEEDY_INK_TAIL_SKIP=turbo-max.
 // turbo: Pass 2 only (visits 30..41), ranks 7-8 at <= 8 % share, kept weights not renormalised: about 3 % of the expert reads, KL about 1e-3 (docs/INKLING_TURBO.md).
 // turbo-max: ranks 6-8 at <= 8 % share on every visit, renormalised: about 16 % of the reads, KL about 1.3e-2.
 inline const char* ink_tail_preset(const std::string& name) {
@@ -147,17 +147,17 @@ inline InkTailCfg& ink_tail_cfg() {
     InkTailCfg& c = ink_tail_cfg_ref();
     if (!once) {
         once = true;
-        if (const char* e = std::getenv("STRATA_INK_TAIL_SKIP"); e && e[0]) {
+        if (const char* e = std::getenv("SPEEDY_INK_TAIL_SKIP"); e && e[0]) {
             std::string err;
             InkTailCfg t;
             if (ink_tail_parse(e, t, err)) c = t;
-            else std::fprintf(stderr, "[InkCUDA] STRATA_INK_TAIL_SKIP ignored: %s\n", err.c_str());
+            else std::fprintf(stderr, "[InkCUDA] SPEEDY_INK_TAIL_SKIP ignored: %s\n", err.c_str());
             if (c.on)
-                std::fprintf(stderr, "[InkCUDA] STRATA_INK_TAIL_SKIP is ON (answers differ slightly): thr=%.4f first rank=%d cap=%.3f renorm=%d visits mask=0x%llx\n",
+                std::fprintf(stderr, "[InkCUDA] SPEEDY_INK_TAIL_SKIP is ON (answers differ slightly): thr=%.4f first rank=%d cap=%.3f renorm=%d visits mask=0x%llx\n",
                              c.thr, c.first_rank, c.cap, c.renorm, (unsigned long long)c.visit_mask);
         }
     }
     return c;
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

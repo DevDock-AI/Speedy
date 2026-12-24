@@ -22,7 +22,7 @@ class SetupGlm(unittest.TestCase):
         for i in (1, 2):
             (self.d / f"GLM-{i:05d}-of-00002.gguf").write_text("x")
         self.first = self.d / "GLM-00001-of-00002.gguf"
-        for n in ("mmproj.gguf", "strata", "strata-vision"):
+        for n in ("mmproj.gguf", "speedy", "speedy-vision"):
             (self.d / n).write_text("x")
         self.ran = []
 
@@ -30,7 +30,7 @@ class SetupGlm(unittest.TestCase):
         with mock.patch.object(G, "ROOT", self.d), mock.patch.object(G.Q, "gpu_table", lambda: {i: ("u", 10.0) for i in range(cards)}), \
                 mock.patch.object(G.Q, "get_llama_cpp", lambda dry: self.d / "llama"), mock.patch.object(G.Q, "say", lambda m: None), \
                 mock.patch.object(G.Q, "run", self.run_step), mock.patch.object(G.Q, "prebuilt", side_effect=AssertionError("no download here")):
-            rc = G.main([*argv, "--engine", str(self.d / "strata")])
+            rc = G.main([*argv, "--engine", str(self.d / "speedy")])
         return rc, json.loads((self.d / "configs" / "mine" / "strata-glm53-flash.json").read_text())
 
     def run_step(self, cmd, dry, env=None):
@@ -47,7 +47,7 @@ class SetupGlm(unittest.TestCase):
         self.assertEqual(len(self.ran), 1, "the pack is made once")
 
     def test_pictures_and_one_card(self):
-        _, cfg = self.main("--gguf", str(self.first), "--mmproj", str(self.d / "mmproj.gguf"), "--reader", str(self.d / "strata-vision"),
+        _, cfg = self.main("--gguf", str(self.first), "--mmproj", str(self.d / "mmproj.gguf"), "--reader", str(self.d / "speedy-vision"),
                            "--gpus", "1")
         self.assertEqual(cfg["gpu"], 1)
         self.assertNotIn("--layer-split", cfg["args"])

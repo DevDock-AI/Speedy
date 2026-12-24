@@ -6,9 +6,9 @@
 #include "tier_common.hpp"
 
 #include "../registry.hpp"
-#include "strata/quant/act.hpp"
+#include "speedy/quant/act.hpp"
 
-namespace strata::quant {
+namespace speedy::quant {
 namespace neon {
 
 #include "arm_helpers.inc"
@@ -27,4 +27,4 @@ const ActKernel kTable[] = {
 
 ActTable neon_act_table() noexcept { return {kTable, (int) (sizeof kTable / sizeof kTable[0])}; }
 
-}  // namespace strata::quant
+}  // namespace speedy::quant

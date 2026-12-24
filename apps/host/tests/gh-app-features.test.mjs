@@ -77,7 +77,7 @@ test('the readings strip lists only what this PC can read and the Settings has t
 });
 
 test('shell prefs: defaults, a valid port, automatic, a refused port, the tray, the language', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-shell-prefs-'));
+  const dir = mkdtempSync(join(tmpdir(), 'speedy-shell-prefs-'));
   try {
     const file = join(dir, 'sub', 'shell-prefs.json');
     assert.deepEqual(readShellPrefs(file), DEFAULTS);
@@ -100,11 +100,11 @@ test('the busy-port notice and the shell notifier come only from the shell', asy
   assert.equal(parsePortNotice('busy:x:1'), null);
   assert.equal(parsePortNotice(undefined), null);
   assert.equal(createShellNotifier({ env: {} }), null, 'a browser or a source checkout has no shell');
-  assert.equal(createShellNotifier({ env: { STRATA_SHELL_BRIDGE: 'http://example.com:1', STRATA_SHELL_TOKEN: 't' } }), null, 'only a loopback bridge');
+  assert.equal(createShellNotifier({ env: { SPEEDY_SHELL_BRIDGE: 'http://example.com:1', SPEEDY_SHELL_TOKEN: 't' } }), null, 'only a loopback bridge');
   const seen = [];
-  const notifier = createShellNotifier({ env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:5555', STRATA_SHELL_TOKEN: 'secret' }, fetcher: async (url, init) => { seen.push([url, init]); return { ok: true, json: async () => ({ shown: true }) }; } });
-  assert.deepEqual(await notifier.notify({ title: 'Strata needs your answer', body: 'a & b?' }), { shown: true });
-  assert.equal(seen[0][0], 'http://127.0.0.1:5555/shell/notify?title=Strata%20needs%20your%20answer&body=a%20%26%20b%3F');
+  const notifier = createShellNotifier({ env: { SPEEDY_SHELL_BRIDGE: 'http://127.0.0.1:5555', SPEEDY_SHELL_TOKEN: 'secret' }, fetcher: async (url, init) => { seen.push([url, init]); return { ok: true, json: async () => ({ shown: true }) }; } });
+  assert.deepEqual(await notifier.notify({ title: 'Speedy needs your answer', body: 'a & b?' }), { shown: true });
+  assert.equal(seen[0][0], 'http://127.0.0.1:5555/shell/notify?title=Speedy%20needs%20your%20answer&body=a%20%26%20b%3F');
   assert.equal(seen[0][1].headers.authorization, 'Bearer secret');
   assert.equal(seen[0][1].method, 'POST');
 });
@@ -117,15 +117,15 @@ test('the finished-work sound is opt-in, quiet for quick answers in front, and n
   assert.equal(A.shouldPlayDone(base), true, 'work that took a while');
   const played = [];
   assert.equal(A.playDoneSound(url => ({ volume: 0, play() { played.push(url); return Promise.resolve(); } })), true);
-  assert.deepEqual(played, ['/strata-done-sound.wav']);
+  assert.deepEqual(played, ['/speedy-done-sound.wav']);
   assert.equal(A.shouldPlayDone({ ...base, now: Date.now() + 100 }), false, 'a second chime within two seconds is skipped');
   assert.equal(A.playDoneSound(() => { throw new Error('no audio'); }), false, 'a missing audio device is not an error');
-  const wav = readFileSync(new URL('../public/strata-done-sound.wav', import.meta.url));
+  const wav = readFileSync(new URL('../public/speedy-done-sound.wav', import.meta.url));
   assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
   assert.equal(wav.toString('latin1', 8, 12), 'WAVE');
 });
 
-test('approval notifications: shell first, the page second, nothing when off or when Strata is in front', async () => {
+test('approval notifications: shell first, the page second, nothing when off or when Speedy is in front', async () => {
   const notice = { title: 'T', body: 'B' };
   const seen = [];
   assert.equal(await A.showNotice(notice, { post: async () => ({ shown: true }), page: () => { seen.push('page'); return true; } }), true);
@@ -134,12 +134,12 @@ test('approval notifications: shell first, the page second, nothing when off or 
   assert.equal(await A.showNotice(notice, { post: async () => { throw new Error('no shell'); }, page: () => { seen.push('page2'); return false; } }), false);
   assert.deepEqual(seen, ['page', 'page2']);
   assert.equal(await A.approvalNeeded(false, 'write_file', false), false);
-  assert.equal(await A.approvalNeeded(true, 'write_file', true), false, 'the person is looking at Strata');
+  assert.equal(await A.approvalNeeded(true, 'write_file', true), false, 'the person is looking at Speedy');
   A.setTranslationLanguage('de');
   assert.match(A.approvalNotice('write_file').body, /write_file/);
-  assert.notEqual(A.approvalNotice('write_file').title, 'Strata needs your answer');
+  assert.notEqual(A.approvalNotice('write_file').title, 'Speedy needs your answer');
   A.setTranslationLanguage('en');
-  assert.equal(A.approvalNotice('').body, 'The assistant wants to use a tool. Open Strata to approve or deny.');
+  assert.equal(A.approvalNotice('').body, 'The assistant wants to use a tool. Open Speedy to approve or deny.');
 });
 
 test('every new string exists in all eight languages with the same slots, and does not collide with another catalog', async () => {
@@ -163,7 +163,7 @@ test('every new string exists in all eight languages with the same slots, and do
   for (const l of languages) {
     A.setTranslationLanguage(l);
     assert.equal(A.tr('Energy since start'), gh[l].gh01, l);
-    assert.equal(A.tr('Port {0} is used by another program, so Strata started on port {1}. Chats and settings saved on port {0} are not shown until Strata can use it again. Close the other program and restart Strata.', [47831, 51234]),
+    assert.equal(A.tr('Port {0} is used by another program, so Speedy started on port {1}. Chats and settings saved on port {0} are not shown until Speedy can use it again. Close the other program and restart Speedy.', [47831, 51234]),
       gh[l][busyId].replaceAll('{0}', '47831').replaceAll('{1}', '51234'), l);
   }
   A.setTranslationLanguage('en');
@@ -176,13 +176,13 @@ test('the interface size scales the whole page, up to 200 percent, and a saved v
   assert.match(store, /UI_SCALES = \[0\.9, 1, 1\.1, 1\.25, 1\.5, 1\.75, 2\]/);
   assert.match(store, /\[0\.9, 1, 1\.1, 1\.25, 1\.5, 1\.75, 2\]\.includes\(Number\(parsed\.uiScale\)\)/);
   const settings = readFileSync(new URL('../src/screens/Settings.tsx', import.meta.url), 'utf8');
-  assert.match(settings, /Makes all text, buttons and menus in Strata larger or smaller\./);
+  assert.match(settings, /Makes all text, buttons and menus in Speedy larger or smaller\./);
 });
 
 test('the port, tray, sound and notification rows are in Settings, and only the desktop app shows the port and the tray', () => {
   const settings = readFileSync(new URL('../src/screens/Settings.tsx', import.meta.url), 'utf8');
   assert.match(settings, /label: 'Sound when work finishes'/);
-  assert.match(settings, /label: 'Notify me when Strata needs an answer'/);
+  assert.match(settings, /label: 'Notify me when Speedy needs an answer'/);
   assert.match(settings, /\.\.\.\(shell\?\.tray \? \[\{ section: 'General', label: 'Minimise to tray'/);
   assert.match(settings, /\.\.\.\(shell\?\.desktop \? \[\{ section: 'General', label: 'App port'/);
   const store = readFileSync(new URL('../src/lib/store.ts', import.meta.url), 'utf8');
@@ -197,13 +197,13 @@ test('the host route for the shell: a browser has no shell, the port choice is s
   const { createServer } = await import('node:net');
   const { mkdirSync } = await import('node:fs');
   const free = async () => { const s = createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
-  const home = mkdtempSync(join(tmpdir(), 'strata-shell-route-'));
+  const home = mkdtempSync(join(tmpdir(), 'speedy-shell-route-'));
   let child, exited;
   t.after(async () => { if (child && child.exitCode === null) { child.kill(); await exited; } rmSync(home, { recursive: true, force: true, maxRetries: 3 }); });
   mkdirSync(join(home, 'data'));
   const port = await free(), base = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_WORKSPACE: join(home, 'work'), STRATA_SETTINGS_FILE: join(home, 'settings.json'), STRATA_COMPONENTS_DIR: join(home, 'components'), STRATA_CONTROL_DIR: join(home, 'no-control'), STRATA_HARNESS_DIR: join(home, 'no-harness'), STRATA_NATIVE_REPO: join(home, 'no-repo'), STRATA_PORT: String(port), STRATA_SHARE_PORT: String(await free()), STRATA_TUNNEL_PORT: String(await free()), STRATA_BIND: '127.0.0.1', STRATA_REAL_ENGINE: '0', STRATA_AGENT: 'off', STRATA_NO_ACQUIRE: '1', STRATA_PORT_NOTICE: 'busy:47831:' + port, STRATA_TEST_LOCALE: 'de-DE', LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'), XDG_DATA_HOME: join(home, 'xdg-data'), XDG_STATE_HOME: join(home, 'xdg-state'), XDG_CONFIG_HOME: join(home, 'xdg-config') };
-  delete env.STRATA_SHELL_BRIDGE; delete env.STRATA_SHELL_TOKEN;
+  const env = { ...process.env, SPEEDY_HOME: home, SPEEDY_MODELS_DIR: join(home, 'models'), SPEEDY_WORKSPACE: join(home, 'work'), SPEEDY_SETTINGS_FILE: join(home, 'settings.json'), SPEEDY_COMPONENTS_DIR: join(home, 'components'), SPEEDY_CONTROL_DIR: join(home, 'no-control'), SPEEDY_HARNESS_DIR: join(home, 'no-harness'), SPEEDY_NATIVE_REPO: join(home, 'no-repo'), SPEEDY_PORT: String(port), SPEEDY_SHARE_PORT: String(await free()), SPEEDY_TUNNEL_PORT: String(await free()), SPEEDY_BIND: '127.0.0.1', SPEEDY_REAL_ENGINE: '0', SPEEDY_AGENT: 'off', SPEEDY_NO_ACQUIRE: '1', SPEEDY_PORT_NOTICE: 'busy:47831:' + port, SPEEDY_TEST_LOCALE: 'de-DE', LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'), XDG_DATA_HOME: join(home, 'xdg-data'), XDG_STATE_HOME: join(home, 'xdg-state'), XDG_CONFIG_HOME: join(home, 'xdg-config') };
+  delete env.SPEEDY_SHELL_BRIDGE; delete env.SPEEDY_SHELL_TOKEN;
   child = spawn(process.execPath, ['server/index.mjs'], { cwd: join(import.meta.dirname, '..'), windowsHide: true, stdio: 'ignore', env });
   exited = once(child, 'exit');
   let up = false;

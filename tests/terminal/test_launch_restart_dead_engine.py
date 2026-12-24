@@ -1,5 +1,5 @@
 """#7586: a crash can leave the server process up with the engine gone (`/health` answers `loaded: false`, no model can
-answer). `strata launch` reused that row all the same — "Already serving these choices" while nothing was loaded — so
+answer). `speedy launch` reused that row all the same — "Already serving these choices" while nothing was loaded — so
 `--restart` never restarted. The reuse now asks the running server whether its engine is alive: a dead one is restarted
 by `--restart` (and named plainly without it, instead of the wrong "these choices are different")."""
 
@@ -9,9 +9,9 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import LaunchError, Runner
+from speedy_cli.launch import settings as S
+from speedy_cli.launch.catalog import Catalog
+from speedy_cli.launch.runner import LaunchError, Runner
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 
@@ -94,8 +94,8 @@ class RestartWithADeadEngine(unittest.TestCase):
         with mock.patch.object(Runner, "serving_launches", lambda self: rows), \
                 mock.patch.object(Runner, "ensure_engine", lambda self: order.append("engine")), \
                 mock.patch.object(Runner, "ensure_model", model_step), \
-                mock.patch("strata_control.runtime.stop", side_effect=lambda n, timeout=0: order.append("stop " + n)), \
-                mock.patch("strata_cli.launch.access.stop_tunnel"):
+                mock.patch("speedy_control.runtime.stop", side_effect=lambda n, timeout=0: order.append("stop " + n)), \
+                mock.patch("speedy_cli.launch.access.stop_tunnel"):
             with self.assertRaises(Reached):
                 r.run()
         # Speedy stops its own profile's server in start(), right before the new start (runtime.status says it is up), so a model

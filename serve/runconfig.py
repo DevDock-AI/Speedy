@@ -1,6 +1,6 @@
 """serve/runconfig.py - #564: the web page's Settings view of the run config (strata-<model>.json).
 
-A short list of documented keys can be read and changed from Strata's own page (GET / POST /config).  Everything
+A short list of documented keys can be read and changed from Speedy's own page (GET / POST /config).  Everything
 else in the file - the keys setup writes, the network and security keys (host, api_key, cors_origins,
 trusted_origins, allowed_hosts), the MCP servers and before_load (which run programs), sampling keys not listed
 here - is kept as it is: a change touches only the keys it names (as setup run again keeps the user's keys, #629).
@@ -14,8 +14,8 @@ import os
 import shutil
 from pathlib import Path
 
-from strata_control import user_args
-from strata_control import atomic as _atomic_mod
+from speedy_control import user_args
+from speedy_control import atomic as _atomic_mod
 
 # (key, kind, help).  kind: "bool", "int>=0", "num>=0", ("enum", values), "names", or ("sampling", check) for a key
 # of the "sampling" block, ("arg", flag) for an engine option kept in "args".

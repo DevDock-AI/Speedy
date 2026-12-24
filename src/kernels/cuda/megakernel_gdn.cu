@@ -6,16 +6,16 @@
 // conv body's conditional __syncthreads made unconditional (four 128-thread virtual blocks share one 512-thread block,
 // and a block straddling the q/k heads and the v heads would otherwise diverge at the barrier; every element's
 // arithmetic is unchanged).  mk_gdn_parity checks every output against the library's kernels bit for bit.
-#include "strata/kernels/megakernel.hpp"
-#include "strata/kernels/q8_1_finite.hpp"
-#include "strata/kernels/dp4a.hpp"
+#include "speedy/kernels/megakernel.hpp"
+#include "speedy/kernels/q8_1_finite.hpp"
+#include "speedy/kernels/dp4a.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 
 #ifndef MK_TH
@@ -81,7 +81,7 @@ struct Q80Traits {
 #pragma unroll
         for (int i = 0; i < 2; ++i) {
             const int u = reinterpret_cast<const int*>(x->qs)[iqs + i];
-            sumi = STRATA_DP4A(r.v[i], u, sumi);
+            sumi = SPEEDY_DP4A(r.v[i], u, sumi);
         }
         const float d1 = __low2float(x->ds);
         return r.d0 * d1 * float(sumi);
@@ -133,7 +133,7 @@ __device__ __forceinline__ void gemv_q80_body(const Q80Block* __restrict__ w, co
             for (int j = 0; j < NCOLS; ++j) {
                 int sumi = 0;
 #pragma unroll
-                for (int i = 0; i < 2; ++i) sumi = STRATA_DP4A(wv.v[i], u[j][i], sumi);
+                for (int i = 0; i < 2; ++i) sumi = SPEEDY_DP4A(wv.v[i], u[j][i], sumi);
                 tmp[j][g] += wv.d0 * d1[j] * float(sumi);
             }
         }
@@ -435,7 +435,7 @@ __global__ void __launch_bounds__(TH) MK_WAVES_ATTR mk_gdn_kernel(MkGdnArgs a) {
     if (a.phases <= 0) { mk_exit(a); return; }
     // phase 0: the input's q8_1 image (256-thread virtual blocks, two per block)
     const unsigned n0 = (unsigned) ((T * N + (TH / QUANT_THREADS) * QUANT_THREADS - 1) / ((TH / QUANT_THREADS) * QUANT_THREADS));
-    if (!(a.diag & 32)) run_phase(a, 0, n0, 1, &slot, false, [&](int it) {   // diag & 32 (STRATA_QFUSE): xq already holds the input's q8_1
+    if (!(a.diag & 32)) run_phase(a, 0, n0, 1, &slot, false, [&](int it) {   // diag & 32 (SPEEDY_QFUSE): xq already holds the input's q8_1
         quant_body(a.x, (Q81Block*) a.xq, T * N, it * (TH / QUANT_THREADS) + tid / QUANT_THREADS, tid % QUANT_THREADS);
     });
     if (blockIdx.x == 0 && wave0()) atomicMax(a.counters + 5, 1u);
@@ -495,7 +495,7 @@ void launch_m(const MkGdnArgs& a, cudaStream_t s) {
         int dev = 0, cus = 0, per = 0;
         cudaGetDevice(&dev);
         cudaDeviceGetAttribute(&cus, cudaDevAttrMultiProcessorCount, dev);
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
         (void) hipOccupancyMaxActiveBlocksPerMultiprocessor(&per, mk_gdn_kernel<NCOLS, MAP>, TH, 0);
 #else
         (void) cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per, mk_gdn_kernel<NCOLS, MAP>, TH, 0);
@@ -565,7 +565,7 @@ void mk_gdn_dense(const MkGdnArgs& a, int n_tok, void* stream) {
 }
 
 #else
-// CUDA builds: the persistent GDN kernel is HIP-only (STRATA_MEGAKERNEL is never taken there), so the CUDA image
+// CUDA builds: the persistent GDN kernel is HIP-only (SPEEDY_MEGAKERNEL is never taken there), so the CUDA image
 // carries no instantiation of it; q80_mmvq_mapped above stays (the opt-in tensor-parallel alias maps use it).
 int mk_gdn_grid(int) { return 0; }
 void mk_gdn_dense(const MkGdnArgs&, int, void*) {
@@ -574,4 +574,4 @@ void mk_gdn_dense(const MkGdnArgs&, int, void*) {
 }
 #endif
 
-}  // namespace strata::kernels
+}  // namespace speedy::kernels

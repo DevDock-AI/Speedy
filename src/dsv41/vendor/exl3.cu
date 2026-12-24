@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-// Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
-// src/kernels/cuda/exl3.cu - the EXL3 device kernels (the format: include/strata/kernels/exl3.hpp).
+// Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+// src/kernels/cuda/exl3.cu - the EXL3 device kernels (the format: include/speedy/kernels/exl3.hpp).
 //
 // The codebooks and the trellis window arithmetic follow exllamav3 (MIT, turboderp - exllamav3_ext/quant/
 // codebook.cuh, exl3_dq.cuh, hadamard_inner.cuh), and so does decoding a tile straight into tensor-core fragments
@@ -19,11 +19,11 @@
 // NVIDIA GPUs before sm_80 (V100, T4, RTX 20) decode with v1.1.8's kernels instead (exl3_legacy.cu, use_legacy
 // below): this file's CUDA-core fallback was slower there (a V100 with EXL3-3.05bpw: decode 4.9 -> 4.4 tok/s).  The
 // prompt path below is this file's on every GPU.
-#include "../ds4_launch.h"   // strata_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
-#if defined(STRATA_METAL)
+#include "../ds4_launch.h"   // speedy_ds4_launch: <<<>>> on CUDA and HIP, a dispatch on Metal
+#if defined(SPEEDY_METAL)
 #include <ds4_metal_host.h>
 #endif
-#include "strata/dsv41/exl3.hpp"
+#include "speedy/dsv41/exl3.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -37,8 +37,8 @@
 #include <mutex>
 #include <utility>
 
-#if !defined(STRATA_USE_HIP)
-namespace strata::dsv41k::exl3::legacy {   // exl3_legacy.cu: v1.1.8's decode kernels
+#if !defined(SPEEDY_USE_HIP)
+namespace speedy::dsv41k::exl3::legacy {   // exl3_legacy.cu: v1.1.8's decode kernels
 int launch_errors();
 bool prepare(cudaStream_t s);
 bool several_ok();
@@ -46,14 +46,14 @@ bool mv(const MvJob* jobs, int n, cudaStream_t s);
 void moe_gate_up(const MoeArgs& a, const float* x, float* h, cudaStream_t s);
 void moe_down(const MoeArgs& a, const float* h, const float* sh_out, float* out, cudaStream_t s);
 bool win_experts(const WinArgs& a, cudaStream_t s);
-}  // namespace strata::dsv41k::exl3::legacy
+}  // namespace speedy::dsv41k::exl3::legacy
 #define EXL3_LEGACY(call) \
     if (use_legacy()) return legacy::call
 #else
 #define EXL3_LEGACY(call) (void) 0
 #endif
 
-namespace strata::dsv41k::exl3 {
+namespace speedy::dsv41k::exl3 {
 namespace {
 
 constexpr int kThreads = 256, kWarps = 8;
@@ -81,7 +81,7 @@ void launch_check(const char* what) {
 
 // ---------------------------------------------------------------- the codebooks
 __device__ __forceinline__ uint32_t bytesum_plus(uint32_t x, uint32_t acc) {
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
     return acc + (x & 0xffu) + ((x >> 8) & 0xffu) + ((x >> 16) & 0xffu) + (x >> 24);
 #else
     return __dp4a(x, 0x01010101u, acc);
@@ -267,7 +267,7 @@ __device__ __forceinline__ void chunk_store(float (&v)[4], const float (&s)[4], 
 // with a __syncthreads (out complete).
 constexpr int kTok = 8;   // activations a block takes at once (the MMA's n)
 
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+#if !defined(SPEEDY_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
 #define EXL3_TC 1
 #endif
 
@@ -343,7 +343,7 @@ constexpr int kMinBlocksMv = K <= 4 ? 2 : 3;
 template <int K>
 constexpr int kMinBlocksMv = 2;
 #endif
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
 #define EXL3_BOUNDS(n) __launch_bounds__(kThreads)
 #else
 #define EXL3_BOUNDS(n) __launch_bounds__(kThreads, n)
@@ -916,7 +916,7 @@ __global__ void rows_f16_kernel(const float* __restrict__ x, int ldx, const int*
 // straight into mma.m16n8k16's B fragments - a lane's 8 steps ARE the fragment order (steps 0,1 / 2,3 rows 2t+{0,1} /
 // 2t+8+{0,1} of column g, steps 4..7 the same of column g + 8) - and multiplies every m-tile of the block with them.
 // The output rotation and svh run on the F32 tile in shared memory.
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
 namespace tc {
 
 constexpr int BM = 32, MT = BM / 16, AP = 136;   // rows a block, its m-tiles, the A rows' pitch (halves)
@@ -1160,53 +1160,53 @@ bool dispatch(int K, int cb, A&&... args) {
 }
 
 template <int K, int cb> struct RunMv {
-    static void run(const KBatch& b, int blocks, cudaStream_t s) { strata_ds4_launch(mv_kernel<K, cb>, blocks, kThreads, 0, s, b); }
+    static void run(const KBatch& b, int blocks, cudaStream_t s) { speedy_ds4_launch(mv_kernel<K, cb>, blocks, kThreads, 0, s, b); }
 };
 template <int K, int cb> struct RunWin {
     static void run(const KWin& a, int groups, cudaStream_t s) {
-        strata_ds4_launch(win_gu_kernel<K, cb>, dim3((unsigned) (a.n_ff / kCols), (unsigned) groups, 2u), kThreads, 0, s, a);
+        speedy_ds4_launch(win_gu_kernel<K, cb>, dim3((unsigned) (a.n_ff / kCols), (unsigned) groups, 2u), kThreads, 0, s, a);
     }
 };
 template <int K, int cb> struct RunWinDown {
     static void run(const KWin& a, int groups, cudaStream_t s) {
-        strata_ds4_launch(win_down_kernel<K, cb>, dim3((unsigned) (a.n_embd / kCols), (unsigned) groups), kThreads, 0, s, a);
+        speedy_ds4_launch(win_down_kernel<K, cb>, dim3((unsigned) (a.n_embd / kCols), (unsigned) groups), kThreads, 0, s, a);
     }
 };
 template <int K, int cb> struct RunGU {
     static void run(const KMoe& a, cudaStream_t s) {
-        strata_ds4_launch(moe_gate_up_kernel<K, cb>, dim3((unsigned) (a.n_ff / kCols), (unsigned) a.k, 2u), kThreads, 0, s, a);
+        speedy_ds4_launch(moe_gate_up_kernel<K, cb>, dim3((unsigned) (a.n_ff / kCols), (unsigned) a.k, 2u), kThreads, 0, s, a);
     }
 };
 template <int K, int cb> struct RunDown {
     static void run(const KMoe& a, cudaStream_t s) {
-        strata_ds4_launch(moe_down_kernel<K, cb>, dim3((unsigned) (a.n_embd / kCols), (unsigned) a.k), kThreads, 0, s, a);
+        speedy_ds4_launch(moe_down_kernel<K, cb>, dim3((unsigned) (a.n_embd / kCols), (unsigned) a.k), kThreads, 0, s, a);
     }
 };
 template <int K, int cb> struct RunRows {
     static void run(const Mat& m, uint16_t* dst, bool bf16, cudaStream_t s) {
-        strata_ds4_launch(recon_rows_kernel<K, cb>, dim3((unsigned) (m.n / kCols), (unsigned) (m.k / kCols)), kThreads, 0, s, 
+        speedy_ds4_launch(recon_rows_kernel<K, cb>, dim3((unsigned) (m.n / kCols), (unsigned) (m.k / kCols)), kThreads, 0, s, 
             m.trellis, m.ld > 0 ? m.ld : m.n / 16, m.suh, m.svh, m.k, dst, bf16);
     }
 };
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
 template <int K, int cb> struct RunGemm {
-    static void run(const tc::GArgs& a, dim3 grid, cudaStream_t s) { strata_ds4_launch(tc::gemm_kernel<K, cb>, grid, kThreads, 0, s, a); }
+    static void run(const tc::GArgs& a, dim3 grid, cudaStream_t s) { speedy_ds4_launch(tc::gemm_kernel<K, cb>, grid, kThreads, 0, s, a); }
 };
 template <int K, int cb> struct RunGateUp {
     static void run(const tc::GArgs& a, dim3 grid, cudaStream_t s) {
-        strata_ds4_launch(tc::gate_up_kernel<K, cb>, grid, kThreads, 0, s, a);
+        speedy_ds4_launch(tc::gate_up_kernel<K, cb>, grid, kThreads, 0, s, a);
     }
 };
 #endif
 template <int K, int cb> struct RunInnerRows {
     static void run(const Mat& m, uint16_t* dst, cudaStream_t s) {
-        strata_ds4_launch(inner_rows_kernel<K, cb>, dim3((unsigned) (m.n / kCols), (unsigned) (m.k / kCols)), kThreads, 0, s, 
+        speedy_ds4_launch(inner_rows_kernel<K, cb>, dim3((unsigned) (m.n / kCols), (unsigned) (m.k / kCols)), kThreads, 0, s, 
             m.trellis, m.ld > 0 ? m.ld : m.n / 16, m.k, dst);
     }
 };
 template <int K, int cb> struct RunInner {
     static void run(const Mat& m, uint16_t* dst, cudaStream_t s) {
-        strata_ds4_launch(recon_inner_kernel<K, cb>, dim3((unsigned) (m.n / kCols), (unsigned) (m.k / 16)), kThreads, 0, s, 
+        speedy_ds4_launch(recon_inner_kernel<K, cb>, dim3((unsigned) (m.n / kCols), (unsigned) (m.k / 16)), kThreads, 0, s, 
             m.trellis, m.ld > 0 ? m.ld : m.n / 16, m.n, dst);
     }
 };
@@ -1266,13 +1266,13 @@ int sm_count() {
 }
 
 // Whether the current device decodes with v1.1.8's kernels (exl3_legacy.cu): NVIDIA before sm_80, where this file's
-// tiles run on the CUDA cores and were slower; STRATA_GLM_EXL3_DECODE=legacy | new picks one on any GPU (A/B).  The
+// tiles run on the CUDA cores and were slower; SPEEDY_GLM_EXL3_DECODE=legacy | new picks one on any GPU (A/B).  The
 // token path and the verify windows take the same family on a device, so a window stays bit for bit its token path.
 // Asked once per device.
 bool use_legacy() {
-#if defined(STRATA_USE_HIP) || defined(STRATA_METAL)
+#if defined(SPEEDY_USE_HIP) || defined(SPEEDY_METAL)
     // HIP has no v1.1.8 kernels.  Metal has neither them nor a compute capability to ask for: the shim answers
-    // cudaDeviceGetAttribute with an error, so `major` stayed 0 and every Metal run without STRATA_GLM_EXL3_DECODE=new
+    // cudaDeviceGetAttribute with an error, so `major` stayed 0 and every Metal run without SPEEDY_GLM_EXL3_DECODE=new
     // took this branch and aborted in exl3::legacy::prepare's stub.  The 2.25 bpw pack never uses EXL3.
     return false;
 #else
@@ -1284,7 +1284,7 @@ bool use_legacy() {
     if (c == 0) {
         int major = 0;
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
-        const char* v = std::getenv("STRATA_GLM_EXL3_DECODE");
+        const char* v = std::getenv("SPEEDY_GLM_EXL3_DECODE");
         c = v != nullptr && std::strcmp(v, "legacy") == 0 ? 1 : v != nullptr && std::strcmp(v, "new") == 0 ? 2
             : major < 8                                    ? 1
                                                            : 2;
@@ -1371,7 +1371,7 @@ int mv_splits(const Mat& m) {
 
 int mv_cols(const Mat& m) {
     if (!supported(m)) return 0;
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
     if (use_legacy()) return 4;   // (v1.1.8's kernels: the runs of four their callers have always used)
 #endif
     const int S = mv_splits(m);
@@ -1381,7 +1381,7 @@ int mv_cols(const Mat& m) {
 }
 
 int launch_errors() {
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
     return g_launch_errors.load(std::memory_order_relaxed) + legacy::launch_errors();
 #else
     return g_launch_errors.load(std::memory_order_relaxed);
@@ -1591,14 +1591,14 @@ bool win_experts(const WinArgs& a, cudaStream_t s) {
     if (!dispatch<RunWin>(a.lay.K[0], a.lay.cb, w, groups, s) ||
         !dispatch<RunWinDown>(a.lay.K[2], a.lay.cb, w, groups, s))
         return false;
-    if (a.wait_ptr != nullptr) strata_ds4_launch(win_wait_kernel, 1, 32, 0, s, a.wait_ptr, a.wait_val);
-    strata_ds4_launch(win_combine_kernel, dim3((unsigned) (a.n_embd / kCols), (unsigned) a.T), kCols, 0, s, w);
+    if (a.wait_ptr != nullptr) speedy_ds4_launch(win_wait_kernel, 1, 32, 0, s, a.wait_ptr, a.wait_val);
+    speedy_ds4_launch(win_combine_kernel, dim3((unsigned) (a.n_embd / kCols), (unsigned) a.T), kCols, 0, s, w);
     launch_check("win_experts");
     return true;
 }
 
 bool mma_supported() {
-#if defined(STRATA_USE_HIP)
+#if defined(SPEEDY_USE_HIP)
     return false;
 #else
     int dev = 0, major = 0;
@@ -1610,7 +1610,7 @@ bool mma_supported() {
 
 void set_gate_up(const SetArgs& sa, const float* x, int ldx, const int* row_idx, uint16_t* h16, int ldh,
                  cudaStream_t s) {
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
     if (sa.lay.K[0] != sa.lay.K[1]) {
         std::fprintf(stderr, "exl3 set_gate_up: gate K %d != up K %d\n", sa.lay.K[0], sa.lay.K[1]);
         g_launch_errors.fetch_add(1, std::memory_order_relaxed);
@@ -1645,7 +1645,7 @@ void set_gate_up(const SetArgs& sa, const float* x, int ldx, const int* row_idx,
 }
 
 void set_down(const SetArgs& sa, const uint16_t* h16, int ldh, float* y, int ldy, cudaStream_t s) {
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
     if (sa.n_exp <= 0 || sa.max_rows <= 0) return;
     tc::GArgs a{};
     a.wbase = sa.wbase;
@@ -1671,7 +1671,7 @@ void set_down(const SetArgs& sa, const uint16_t* h16, int ldh, float* y, int ldy
 }
 
 void gemm_rows(const Mat& m, const uint16_t* x16, int ldx, int rows, float* y, int ldy, float beta, cudaStream_t s) {
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
     if (rows <= 0) return;
     tc::GArgs a{};
     a.wbase = nullptr;
@@ -1721,7 +1721,7 @@ void rows_rot_f16(const float* x, int ldx, const int* idx, int nrows, int ncols,
                   cudaStream_t s) {
     if (nrows <= 0) return;
     const long long warps = (long long) nrows * (ncols / kCols);
-    strata_ds4_launch(rows_rot_f16_kernel, (unsigned) ((warps + kWarps - 1) / kWarps), kThreads, 0, s, x, ldx, idx, nrows, ncols, suh,
+    speedy_ds4_launch(rows_rot_f16_kernel, (unsigned) ((warps + kWarps - 1) / kWarps), kThreads, 0, s, x, ldx, idx, nrows, ncols, suh,
                                                                                          out);
     launch_check("rows_rot_f16");
 }
@@ -1729,16 +1729,16 @@ void rows_rot_f16(const float* x, int ldx, const int* idx, int nrows, int ncols,
 void rows_rot_out(float* y, int ldy, int nrows, int ncols, const uint16_t* svh, cudaStream_t s) {
     if (nrows <= 0) return;
     const long long warps = (long long) nrows * (ncols / kCols);
-    strata_ds4_launch(rows_rot_out_kernel, (unsigned) ((warps + kWarps - 1) / kWarps), kThreads, 0, s, y, ldy, nrows, ncols, svh);
+    speedy_ds4_launch(rows_rot_out_kernel, (unsigned) ((warps + kWarps - 1) / kWarps), kThreads, 0, s, y, ldy, nrows, ncols, svh);
     launch_check("rows_rot_out");
 }
 
 void rows_f16(const float* x, int ldx, const int* idx, int nrows, int ncols, uint16_t* out, cudaStream_t s) {
     if (nrows <= 0) return;
-#if defined(STRATA_METAL)
-    if (::strata::dsv41::metal_host::rows_f16(x, ldx, idx, nrows, ncols, out)) return;
+#if defined(SPEEDY_METAL)
+    if (::speedy::dsv41::metal_host::rows_f16(x, ldx, idx, nrows, ncols, out)) return;
 #endif
-    strata_ds4_launch(rows_f16_kernel, dim3((unsigned) std::min(8, (ncols + 255) / 256), (unsigned) nrows), 256, 0, s, x, ldx, idx,
+    speedy_ds4_launch(rows_f16_kernel, dim3((unsigned) std::min(8, (ncols + 255) / 256), (unsigned) nrows), 256, 0, s, x, ldx, idx,
                                                                                                          ncols, out);
     launch_check("rows_f16");
 }
@@ -1752,4 +1752,4 @@ void reconstruct_inner(const Mat& m, uint16_t* dst, cudaStream_t s) {
     launch_check("reconstruct_inner");
 }
 
-}  // namespace strata::dsv41k::exl3
+}  // namespace speedy::dsv41k::exl3

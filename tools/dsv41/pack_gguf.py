@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Peasant Smith and the Project Maya contributors (MIT; https://github.com/mw00/project-maya, v1.1.17).
-# Ported into Strata (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
+# Ported into Speedy (third_party/project-maya/NOTICE.md, LICENSE); changes are in the git history of this file.
 """tools/ds4/pack_gguf.py - the engine's pack for a DeepSeek-V4.1 GGUF (unsloth's DeepSeek-V4.1-Flash-1017 UD-Q8_K_XL
 and the like: dense BF16, routed experts MXFP4, Engram tables MXFP8 or Q6_K), beside the model's files (no weights
 copied).
@@ -49,7 +49,7 @@ TYPES = {0: ("F32", 1, 4), 1: ("F16", 1, 2), 8: ("Q8_0", 32, 34), 30: ("BF16", 1
          # OUT of this table on purpose: the pack tool skips a tensor whose type it does not know, which is exactly right
          # for them, and adding them here made them "unmapped" instead.)
          19: ("IQ1_S", 256, 50), 29: ("IQ1_M", 256, 56),
-         # the trellis types (tools/trellis/tqenc.hpp; 145 / 146 are the agentionai fork's ggml ids, 224-227 Strata's own)
+         # the trellis types (tools/trellis/tqenc.hpp; 145 / 146 are the agentionai fork's ggml ids, 224-227 Speedy's own)
          145: ("TQK6", 128, 26), 146: ("TQK7", 128, 30), 224: ("TQK5X", 128, 22), 225: ("TQK4X", 128, 18),
          226: ("TQK5T", 128, 22), 227: ("TQK4T", 128, 18)}
 # the Engram set a quant without the tables takes them from by default, beside it (or inside its folder): unsloth's
@@ -436,6 +436,22 @@ def write_tokenizer(out: pathlib.Path, kv: dict, template: str | None):
         (out / "chat_template.jinja").write_text(template, encoding="utf-8")
 
 
+# DeepSeek-V4.1-Flash's <noise> token: the DSpark drafter reads it at every place it has to fill, in every release so far
+DSPARK_NOISE_TOKEN = 128799
+
+
+def fill_noise_token(kv, arch, asked=None):
+    """The drafter's noise token when the model's metadata does not state it (0 is not one): the asked id, else V4.1 Flash's.
+    A pack with 0 loads without an error and drafts badly."""
+    key = "%s.dspark.noise_token_id" % arch
+    if kv.get(key):
+        return
+    if asked is None:
+        print("note: neither the model nor the drafter states dspark.noise_token_id: using %d, DeepSeek-V4.1-Flash's "
+              "(--dspark-noise-token N changes it)" % DSPARK_NOISE_TOKEN, file=sys.stderr)
+    kv[key] = DSPARK_NOISE_TOKEN if asked is None else int(asked)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="the directory of the GGUF's shards")
@@ -458,7 +474,7 @@ def main() -> int:
     ap.add_argument("--tq-layers", help="only these layers (comma list) of the --tq-experts folders")
     ap.add_argument("--drafter", help="the DSpark drafter's .json (drafter_pack.py's; default <model>/../dspark/dspark.json)")
     ap.add_argument("--dspark-noise-token", type=int, help="the drafter's noise token id (dspark_noise_token_id), for a quant "
-                                                          "whose GGUF does not state it (the IST-DAS sets): DeepSeek-V4.1-Flash's is 128799")
+                                                          "whose GGUF does not state it (default: DeepSeek-V4.1-Flash's, 128799)")
     ap.add_argument("--dspark-markov-rank", type=int, help="the markov head's rank (dspark_markov_rank); default: the drafter's "
                                                           "markov tensor shape")
     ap.add_argument("--skip-tensors", help="a regex of the GGUF's tensor names to leave out (a --dense-override supplies them "
@@ -721,8 +737,7 @@ def main() -> int:
             v = dg.kv.get("dflash." + dk)
             if v is not None:
                 kv.setdefault("%s.dspark.%s" % (arch, k), v)
-        if a.dspark_noise_token is not None:
-            kv.setdefault("%s.dspark.noise_token_id" % arch, int(a.dspark_noise_token))
+        fill_noise_token(kv, arch, a.dspark_noise_token)
         if a.dspark_markov_rank is not None:
             kv.setdefault("%s.dspark.markov_rank" % arch, int(a.dspark_markov_rank))
         else:

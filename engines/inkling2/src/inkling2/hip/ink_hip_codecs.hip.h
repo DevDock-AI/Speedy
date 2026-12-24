@@ -14,9 +14,9 @@
 #include "ink_hip_iq_codecs.hip.h"
 #include "ink_hip_rdna2_gemm.hip.h"
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
-// Wire code_ids matching strata::quant::sk::SkCode
+// Wire code_ids matching speedy::quant::sk::SkCode
 constexpr int CODE_S1_25 = 0;
 constexpr int CODE_S1_5  = 1;
 constexpr int CODE_S2_K  = 2;
@@ -29,7 +29,7 @@ constexpr int CODE_SF4      = 15;
 constexpr int CODE_MX8      = 16;
 constexpr int CODE_GGUF_RAW = 20;
 
-// Native Lossless GGUF_RAW (code=20) expert header matching strata::quant::sk::GgufExpertHeader (32 B)
+// Native Lossless GGUF_RAW (code=20) expert header matching speedy::quant::sk::GgufExpertHeader (32 B)
 struct HipGgufExpertHeader {
     uint32_t magic;      // 0x47475546 ('GGUF')
     uint32_t gu_type;    // ggml_type for gate/up
@@ -7170,7 +7170,7 @@ __global__ void __launch_bounds__(256) k_moe_grouped_w2_wmma_128_spec(
 inline void launch_sf4_linear(
     const uint8_t* packed, const uint8_t* scales, float outer_scale,
     const half_t* X, float* Y, int M, int N, int K,
-    strata::hip_uma::AmdGen gen, hipStream_t st, bool use_i8_rdna4 = false) {
+    speedy::hip_uma::AmdGen gen, hipStream_t st, bool use_i8_rdna4 = false) {
     if (M <= 4) {
         const dim3 grid((N + 7) / 8);
         if (M == 1)      k_sf4_gemv<1><<<grid, 256, 0, st>>>(packed, scales, outer_scale, X, Y, M, N, K);
@@ -7178,12 +7178,12 @@ inline void launch_sf4_linear(
         else             k_sf4_gemv<4><<<grid, 256, 0, st>>>(packed, scales, outer_scale, X, Y, M, N, K);
         return;
     }
-    if (gen == strata::hip_uma::AmdGen::Rdna2 || gen == strata::hip_uma::AmdGen::Unknown) {
+    if (gen == speedy::hip_uma::AmdGen::Rdna2 || gen == speedy::hip_uma::AmdGen::Unknown) {
         const dim3 grid((N + 31) / 32, (M + 15) / 16);
         k_sf4_sdot4_tiled<16, 32><<<grid, 128, 0, st>>>(packed, scales, outer_scale, X, Y, M, N, K);
         return;
     }
-    if (gen == strata::hip_uma::AmdGen::Rdna4 && use_i8_rdna4) {
+    if (gen == speedy::hip_uma::AmdGen::Rdna4 && use_i8_rdna4) {
         if (M <= 16) {
             const dim3 grid((N + 63) / 64, (M + 15) / 16);
             k_sf4_wmma_i8_gfx12<16, 64><<<grid, 128, 0, st>>>(packed, scales, outer_scale, X, Y, M, N, K);
@@ -7205,7 +7205,7 @@ inline void launch_sf4_linear(
 inline void launch_mx8_linear(
     const uint8_t* weights, const uint8_t* scales,
     const half_t* X, float* Y, int M, int N, int K,
-    strata::hip_uma::AmdGen gen, hipStream_t st) {
+    speedy::hip_uma::AmdGen gen, hipStream_t st) {
     if (M <= 4) {
         const dim3 grid((N + 7) / 8);
         if (M == 1)      k_mx8_gemv<1><<<grid, 256, 0, st>>>(weights, scales, X, Y, M, N, K);
@@ -7213,7 +7213,7 @@ inline void launch_mx8_linear(
         else             k_mx8_gemv<4><<<grid, 256, 0, st>>>(weights, scales, X, Y, M, N, K);
         return;
     }
-    if (gen == strata::hip_uma::AmdGen::Rdna2 || gen == strata::hip_uma::AmdGen::Unknown) {
+    if (gen == speedy::hip_uma::AmdGen::Rdna2 || gen == speedy::hip_uma::AmdGen::Unknown) {
         const dim3 grid((N + 31) / 32, (M + 15) / 16);
         k_mx8_fdot2_tiled<16, 32><<<grid, 128, 0, st>>>(weights, scales, X, Y, M, N, K);
         return;
@@ -7230,8 +7230,8 @@ inline void launch_mx8_linear(
 inline void launch_sk_linear(
     const uint8_t* W, int code,
     const half_t* X, float* Y, int M, int N, int K,
-    strata::hip_uma::AmdGen gen, hipStream_t st) {
-    if (M <= 4 || gen == strata::hip_uma::AmdGen::Rdna2 || gen == strata::hip_uma::AmdGen::Unknown) {
+    speedy::hip_uma::AmdGen gen, hipStream_t st) {
+    if (M <= 4 || gen == speedy::hip_uma::AmdGen::Rdna2 || gen == speedy::hip_uma::AmdGen::Unknown) {
         for (int m0 = 0; m0 < M; m0 += 4) {
             const int bm = (M - m0) < 4 ? (M - m0) : 4;
             const dim3 grid((N + 7) / 8);
@@ -7264,7 +7264,7 @@ inline void launch_sk_paired2_linear(
 
 inline void launch_bf16_linear(
     const uint16_t* W, const float* X, const float* bias, float* Y,
-    int M, int N, int K, strata::hip_uma::AmdGen gen, hipStream_t st) {
+    int M, int N, int K, speedy::hip_uma::AmdGen gen, hipStream_t st) {
     if (M == 1) {
         const dim3 grid((N + 7) / 8);
         if (K <= 4096 && (K & 7) == 0) {
@@ -7289,9 +7289,9 @@ inline void launch_bf16_linear(
         }
         return;
     }
-    if (gen == strata::hip_uma::AmdGen::Rdna2 || gen == strata::hip_uma::AmdGen::Unknown) {
-        // 64 x 64 tiles (same sums, bit-identical to the small-tile kernel); STRATA_HIP_RDNA2_GEMM=0 keeps the old kernel
-        static const bool big_tile_off = (std::getenv("STRATA_HIP_RDNA2_GEMM") != nullptr && std::getenv("STRATA_HIP_RDNA2_GEMM")[0] == '0');
+    if (gen == speedy::hip_uma::AmdGen::Rdna2 || gen == speedy::hip_uma::AmdGen::Unknown) {
+        // 64 x 64 tiles (same sums, bit-identical to the small-tile kernel); SPEEDY_HIP_RDNA2_GEMM=0 keeps the old kernel
+        static const bool big_tile_off = (std::getenv("SPEEDY_HIP_RDNA2_GEMM") != nullptr && std::getenv("SPEEDY_HIP_RDNA2_GEMM")[0] == '0');
         if (!big_tile_off && M >= 32 && N >= 64 && (K & 31) == 0 && ((reinterpret_cast<uintptr_t>(W) | reinterpret_cast<uintptr_t>(X)) & 15u) == 0) {
             const dim3 grid((N + 63) / 64, (M + 63) / 64);
             k_bf16_fdot2_tiled64<<<grid, 256, 0, st>>>(W, X, bias, Y, M, N, K);
@@ -7319,12 +7319,12 @@ inline void launch_bf16_linear(
     }
 }
 
-// Grouped MoE launches for the cards without WMMA (RDNA2). OPT-IN (STRATA_HIP_RDNA2_MOE=1), default off: with B >= 96 tokens in the step (about 6 or more per expert) the experts go through the
+// Grouped MoE launches for the cards without WMMA (RDNA2). OPT-IN (SPEEDY_HIP_RDNA2_MOE=1), default off: with B >= 96 tokens in the step (about 6 or more per expert) the experts go through the
 // tiled fdot2 form of k_moe_grouped_w13_situ_wmma / k_moe_grouped_w2_wmma (weights decoded once per 64-token tile into LDS, 4 x 8 outputs per thread). Its sums are not in the order of the
 // per-row kernels: teacher-forced KL against them on the RX 6700 XT, SQ-10: 0.0006 (2047 tokens, floor 0.0002), 0.0004 and 0.0022 (327 and 263 tokens), for +3% prefill at 4K (rel0223/amd-rdna32/RESULTS.md);
 // so by default, and below B = 96, the per-row kernels that stream the weights once per 8 tokens run.
 inline bool rdna2_moe_tiles(int B) {
-    static const bool on = (std::getenv("STRATA_HIP_RDNA2_MOE") != nullptr && std::getenv("STRATA_HIP_RDNA2_MOE")[0] == '1');
+    static const bool on = (std::getenv("SPEEDY_HIP_RDNA2_MOE") != nullptr && std::getenv("SPEEDY_HIP_RDNA2_MOE")[0] == '1');
     return on && B >= 96;
 }
 inline void launch_moe_w13_rdna2(const GpuExpertDesc* exps, const int32_t* off, const int32_t* btk, const half_t* x, half_t* act,
@@ -7351,7 +7351,7 @@ inline void launch_moe_w2_rdna2(const GpuExpertDesc* exps, const int32_t* off, c
 // step gives.  The M-dependent paths of launch_bf16_linear (FP16 fdot2, WMMA, hipBLASLt) are not row invariant.
 inline void launch_bf16_rows_exact(
     const uint16_t* W, const float* X, const float* bias, float* Y,
-    int M, int N, int K, strata::hip_uma::AmdGen gen, hipStream_t st) {
+    int M, int N, int K, speedy::hip_uma::AmdGen gen, hipStream_t st) {
     for (int m0 = 0; m0 < M; m0 += 8) {
         const int mc = (M - m0) < 8 ? (M - m0) : 8;
         const float* xs = X + static_cast<size_t>(m0) * K;
@@ -7421,7 +7421,7 @@ inline void launch_f32_sink_rows_exact(const float* W, const float* X, float* Y,
 
 inline void launch_f32_linear(
     const float* W, const float* X, const float* bias, float* Y,
-    int M, int N, int K, hipStream_t st, strata::hip_uma::AmdGen gen = strata::hip_uma::AmdGen::Unknown) {
+    int M, int N, int K, hipStream_t st, speedy::hip_uma::AmdGen gen = speedy::hip_uma::AmdGen::Unknown) {
     if (M <= 12 && N <= 128 && (K & 3) == 0 && K >= 256) {
         k_f32_gemv_hiocc<<<dim3(N, M), 256, 0, st>>>(W, X, bias, Y, M, N, K);
         return;
@@ -7434,7 +7434,7 @@ inline void launch_f32_linear(
         else             k_f32_gemv<8><<<grid, 256, 0, st>>>(W, X, bias, Y, M, N, K);
         return;
     }
-    if (gen != strata::hip_uma::AmdGen::Rdna2 && gen != strata::hip_uma::AmdGen::Unknown && N >= 64) {
+    if (gen != speedy::hip_uma::AmdGen::Rdna2 && gen != speedy::hip_uma::AmdGen::Unknown && N >= 64) {
         // Use BM=16 when M<=16 OR N<=128 (e.g. MoE router N=128 -> 64 blocks at B=512 instead of 16!)
         if (M <= 16 || N <= 128) {
             const dim3 grid((N + 63) / 64, (M + 15) / 16);
@@ -7660,4 +7660,4 @@ __global__ void __launch_bounds__(256) k_split_qkvrg(
     }
 }
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

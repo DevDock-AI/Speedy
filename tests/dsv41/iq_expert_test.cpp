@@ -1,4 +1,4 @@
-// Strata. The i-quant routed experts of the DeepSeek-V4.1 path (ds4_iq.cu on the device, ds4_iq_cpu.cpp on the CPU lane)
+// Speedy. The i-quant routed experts of the DeepSeek-V4.1 path (ds4_iq.cu on the device, ds4_iq_cpu.cpp on the CPU lane)
 // against ggml's own decode of the same bytes plus a double reference: the token path (gate/up, down), the window path
 // (grouped entries), the prompt sets (gate/up and down), and the CPU lane on the same experts.  Random legal blocks: any
 // bit pattern with a sane F16 scale is one.  This is the H2 gate for a new type (IQ2_XS first): the kernel's integer sums
@@ -7,7 +7,7 @@
 #include "../../src/dsv41/ds4_gguf_cpu.hpp"
 #include "../../src/dsv41/ds4_iq.cuh"
 
-#include "strata/dsv41/hip_or_cuda.h"   // HIP names on a HIP build, the CUDA runtime otherwise
+#include "speedy/dsv41/hip_or_cuda.h"   // HIP names on a HIP build, the CUDA runtime otherwise
 
 #include "ggml.h"   // ggml_get_type_traits(type)->to_float: ggml's decode of the same blocks
 
@@ -20,8 +20,8 @@
 #include <string>
 #include <vector>
 
-namespace iq = strata::ds4::gguf::iq;
-namespace gg = strata::ds4::gguf;
+namespace iq = speedy::ds4::gguf::iq;
+namespace gg = speedy::ds4::gguf;
 #define CK(x) do { hipError_t e_ = (x); if (e_ != hipSuccess) { std::printf("HIP error %s at %d\n", hipGetErrorString(e_), __LINE__); std::exit(2); } } while (0)
 
 template <typename T> static T* up(const std::vector<T>& v) {
@@ -516,7 +516,7 @@ int main(int argc, char** argv) {
 
             // ---- the matrix-core tiles (HIP gfx11 / gfx12) forced on, against the scalar tiles forced on the same inputs: each within the
             // tolerances above of the CPU reference, the two within the same tolerance of each other, and the forced-on run must really
-            // have launched them (STRATA_DS4_HIPK is not needed)
+            // have launched them (SPEEDY_DS4_HIPK is not needed)
             if (iq::hipk_force(1)) {
                 const long long n0 = iq::hipk_launches();
                 iq::SetArgs qm = q;
@@ -566,7 +566,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        // ---- the CPU lane on the same experts and inputs (ggml-cpu's rows, or Strata's AVX2 ones with DS4_GG_IQ256=1)
+        // ---- the CPU lane on the same experts and inputs (ggml-cpu's rows, or Speedy's AVX2 ones with DS4_GG_IQ256=1)
         {
             gg::IqCpu fm; std::string err;
             if (!gg::iq_cpu_fmt(type, type, E, FF, fm, err)) { std::printf("%-7s cpu lane: %s\n", iq::name(type), err.c_str()); ++fails; }
@@ -596,7 +596,7 @@ int main(int argc, char** argv) {
                 }
                 report("cpu gate_up vs ref", type, wg, 1e-5);
                 report("cpu down vs ref", type, wd, 1e-5);
-                std::printf("%-7s cpu rows: %s\n", iq::name(type), gg::iq_cpu_own_rows(type) ? "Strata AVX2" : "ggml-cpu");
+                std::printf("%-7s cpu rows: %s\n", iq::name(type), gg::iq_cpu_own_rows(type) ? "Speedy AVX2" : "ggml-cpu");
             }
         }
         CK(hipFree(dblob));

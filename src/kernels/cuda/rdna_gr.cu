@@ -1,13 +1,13 @@
 // src/kernels/cuda/rdna_gr.cu - an RDNA3 (gfx1100) hyper-connection read: split-K down + partial-folding up.
-// Same maths as fused_gr_read_multi, another summation order (opt-in, STRATA_GR_RDNA=1):
+// Same maths as fused_gr_read_multi, another summation order (opt-in, SPEEDY_GR_RDNA=1):
 //   down: block (8-row group, stream c, half h) dots its rows with R'[c,h] * w_norm[c,h] (no rms yet) and, for row
 //         group 0, writes the slice's sum of squares;  w_down . xn = sum_c rs[c] * partial[c]  (rs is per stream).
 //   up:   every block folds the 8 partials into lo (and block 0 into inject_out / rs) in its prologue, then four lanes
 //         per w_up row, two xor steps per token.  No counters, no inter-block order: safe on any stream.
 #if defined(__HIPCC__)   // gfx11 only: wave32 vector types and DPP; the CUDA build gets the stubs below
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/kernels/q8_1_finite.hpp"
+#include "speedy/kernels/fused_gr.hpp"
+#include "speedy/kernels/verify_kernels.hpp"
+#include "speedy/kernels/q8_1_finite.hpp"
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
 #include <cstdio>
@@ -16,10 +16,10 @@
 #include <thread>
 #include <chrono>
 
-#ifndef STRATA_GR_WPE
-#define STRATA_GR_WPE 8
+#ifndef SPEEDY_GR_WPE
+#define SPEEDY_GR_WPE 8
 #endif
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 constexpr int N = 2560, HC = 4, D = N * HC, LR = 320, PR = LR + HC;   // partial rows: 320 down + 4 inject
 constexpr int H = N / 2;                  // half-stream slice, 1280
@@ -28,8 +28,8 @@ constexpr int HQ = H / 8 / 32;            // uint4 per lane per row slice: 5
 constexpr int UC = 16;                    // up: columns per block (x 4 streams = 64 rows = 256 quarter-rows)
 constexpr int UB = N / UC;                // 160 blocks
 
-unsigned* g_gr_bar[64] = {};   // STRATA_GR_FUSED: per device {arrived, generation}, zeroed at load (rdna_r8_scratch_init)
-struct RdnaGr { FusedGrArgs a[kFusedGrMaxT]; float* part; float* ss; unsigned* bar = nullptr; };   // bar: STRATA_GR_FUSED grid barrier   // part [T][2*HC][PR], ss [T][2*HC]
+unsigned* g_gr_bar[64] = {};   // SPEEDY_GR_FUSED: per device {arrived, generation}, zeroed at load (rdna_r8_scratch_init)
+struct RdnaGr { FusedGrArgs a[kFusedGrMaxT]; float* part; float* ss; unsigned* bar = nullptr; };   // bar: SPEEDY_GR_FUSED grid barrier   // part [T][2*HC][PR], ss [T][2*HC]
 
 typedef unsigned int u32x4 __attribute__((ext_vector_type(4)));
 __device__ __forceinline__ uint4 ntload(const uint4* p) {
@@ -39,12 +39,12 @@ __device__ __forceinline__ uint4 ntload(const uint4* p) {
 __device__ __forceinline__ float sigm(float x) { return 1.0f / (1.0f + __expf(-x)); }
 // wave32 all-reduce with DPP and permlanex16 (no LDS round trip, unlike __shfl_xor's ds_bpermute)
 __device__ __forceinline__ float dpp_f(float v, int ctrl);
-#define STRATA_DPP(v, ctrl) __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(v), ctrl, 0xf, 0xf, false))
+#define SPEEDY_DPP(v, ctrl) __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(v), ctrl, 0xf, 0xf, false))
 __device__ __forceinline__ float wsum(float v) {
-    v += STRATA_DPP(v, 0xB1);    // quad_perm [1,0,3,2]
-    v += STRATA_DPP(v, 0x4E);    // quad_perm [2,3,0,1]
-    v += STRATA_DPP(v, 0x141);   // row_half_mirror: 8-lane sums
-    v += STRATA_DPP(v, 0x140);   // row_mirror: 16-lane sums
+    v += SPEEDY_DPP(v, 0xB1);    // quad_perm [1,0,3,2]
+    v += SPEEDY_DPP(v, 0x4E);    // quad_perm [2,3,0,1]
+    v += SPEEDY_DPP(v, 0x141);   // row_half_mirror: 8-lane sums
+    v += SPEEDY_DPP(v, 0x140);   // row_mirror: 16-lane sums
     v += __int_as_float(__builtin_amdgcn_permlanex16(0, __float_as_int(v), 0x76543210, 0xfedcba98, false, false));
     return v;
 }
@@ -57,7 +57,7 @@ __device__ __forceinline__ float dot8(const uint4 w, const float4 x0, const floa
 }
 
 template <int T, int RW>
-__global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(STRATA_GR_WPE, 16))) rdna_gr_down(RdnaGr m) {
+__global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(SPEEDY_GR_WPE, 16))) rdna_gr_down(RdnaGr m) {
     __shared__ __align__(16) float xs[T][H];
     __shared__ float sq[WV][T];
     const int t = threadIdx.x, lane = t & 31, wv = t >> 5;
@@ -145,7 +145,7 @@ __global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(STRATA_
 }
 
 
-// ---- STRATA_GR_RDNA_Q8: the same two kernels on int8 + fp16-scale weights (hc_r8 layout; inject rows stay BF16)
+// ---- SPEEDY_GR_RDNA_Q8: the same two kernels on int8 + fp16-scale weights (hc_r8 layout; inject rows stay BF16)
 __device__ __forceinline__ float h2f(uint16_t h) { return __half2float(__ushort_as_half(h)); }
 __device__ __forceinline__ float dot8q(const uint2 w, float d, const float4 x0, const float4 x1, float acc) {
     float s = 0.0f;
@@ -163,7 +163,7 @@ __device__ __forceinline__ uint2 ntload2(const uint2* p) {
 constexpr size_t r8_soff(size_t n) { return (n + 255) / 256 * 256; }
 
 template <int T, int RW>
-__global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(STRATA_GR_WPE, 16))) rdna_gr_down_q8(RdnaGr m) {
+__global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(SPEEDY_GR_WPE, 16))) rdna_gr_down_q8(RdnaGr m) {
     __shared__ __align__(16) float xs[T][H];
     __shared__ float sq[WV][T];
     const int t = threadIdx.x, lane = t & 31, wv = t >> 5;
@@ -265,7 +265,7 @@ __global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(STRATA_
 }
 
 
-// ---- STRATA_GR_RDNA_A8: the Q8 read with int8 activations (per-32 scale, q8_1-style rounding) and int8 dot4
+// ---- SPEEDY_GR_RDNA_A8: the Q8 read with int8 activations (per-32 scale, q8_1-style rounding) and int8 dot4
 __device__ __forceinline__ float max8(float v) {   // max over each aligned group of 8 lanes (DPP row_xmask 1, 2, 4)
     v = fmaxf(v, __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(v), 0x161, 0xf, 0xf, false)));
     v = fmaxf(v, __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(v), 0x162, 0xf, 0xf, false)));
@@ -284,7 +284,7 @@ __device__ __forceinline__ int dot8i(uint2 w, uint2 a) {
     return __builtin_amdgcn_sudot4(true, (int) w.y, true, (int) a.y, __builtin_amdgcn_sudot4(true, (int) w.x, true, (int) a.x, 0, false), false);
 }
 
-// STRATA_GR_INJ_UP=1 (!INJ): the inject rows' slice dots in their own blocks (row group LR / 16, one per slice) with
+// SPEEDY_GR_INJ_UP=1 (!INJ): the inject rows' slice dots in their own blocks (row group LR / 16, one per slice) with
 // no LDS - wave w takes (row, token) items w, w + 8, ...; each is the INJ kernel's lane chunks and dot8 order over
 // R'[c,h] * w_norm (the staging expressions), then wsum. The int8 blocks then need no float copy of the rows.
 template <int T>
@@ -322,7 +322,7 @@ __device__ __forceinline__ void inject_slice(const RdnaGr& m, int slice) {
 
 template <int T, int RW, bool INJ = true>
 __device__ __forceinline__ void down_a8_body(const RdnaGr& m, const int bx, const int by) {
-    // !INJ (STRATA_GR_INJ_UP): the 4 BF16 inject rows are rdna_gr_up's extra blocks - no float copy of the rows here
+    // !INJ (SPEEDY_GR_INJ_UP): the 4 BF16 inject rows are rdna_gr_up's extra blocks - no float copy of the rows here
     __shared__ __align__(16) float xs[INJ ? T : 1][INJ ? H : 4];   // float rows, for the BF16 inject rows
     __shared__ __align__(16) uint32_t xq[T][H / 4];       // int8 rows
     __shared__ float xd[T][H / 32];
@@ -430,11 +430,11 @@ __device__ __forceinline__ void down_a8_body(const RdnaGr& m, const int bx, cons
 }
 
 template <int T, int RW, bool INJ = true>
-__global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(STRATA_GR_WPE, 16))) rdna_gr_down_a8(RdnaGr m) {
+__global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(SPEEDY_GR_WPE, 16))) rdna_gr_down_a8(RdnaGr m) {
     down_a8_body<T, RW, INJ>(m, blockIdx.x, blockIdx.y);
 }
 
-// STRATA_QFUSE: the consumer's q8_1 image of `mixed`, as fused_gr.cu's gr_q8_tail - the two blocks of a 32-column
+// SPEEDY_QFUSE: the consumer's q8_1 image of `mixed`, as fused_gr.cu's gr_q8_tail - the two blocks of a 32-column
 // group count in, the last one quantizes the group (one wave per token, the same bytes as native_quantize_q8_1)
 struct RdnaQ81 { half2 ds; int8_t qs[32]; };
 template <int T>
@@ -561,7 +561,7 @@ __device__ __forceinline__ void up_body(const RdnaGr& m, const int bx) {
         for (int cc = 0; cc < HC; ++cc) s += g[k][cc][col];
         m.a[k].mixed[bx * UC + col] = s / (float) HC;
     }
-    if (m.a[0].q8_mixed != nullptr) q8_tail<T>(m, bx * UC);   // STRATA_QFUSE
+    if (m.a[0].q8_mixed != nullptr) q8_tail<T>(m, bx * UC);   // SPEEDY_QFUSE
 }
 
 template <int T, bool Q8 = false, bool A8 = false>
@@ -569,7 +569,7 @@ __global__ void __launch_bounds__(TH) rdna_gr_up(RdnaGr m) {
     up_body<T, Q8, A8>(m, blockIdx.x);
 }
 
-// STRATA_GR_FUSED=1: the down and up passes of the A8 read (inject rows in their own blocks) in ONE launch - every
+// SPEEDY_GR_FUSED=1: the down and up passes of the A8 read (inject rows in their own blocks) in ONE launch - every
 // block runs its down slice, a sense-reversing grid barrier (all 168 blocks are co-resident: 113 VGPRs, 4.4 KB LDS),
 // then the first UB blocks run the up pass.  The same arithmetic per element as the two launches; one graph node less.
 __device__ __forceinline__ void grid_barrier(unsigned* bar, unsigned nblocks) {
@@ -590,7 +590,7 @@ __device__ __forceinline__ void grid_barrier(unsigned* bar, unsigned nblocks) {
     __threadfence();   // every wave: the other blocks' partials and sums
 }
 template <int T>
-__global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(STRATA_GR_WPE, 16))) rdna_gr_fused(RdnaGr m) {
+__global__ void __launch_bounds__(TH) __attribute__((amdgpu_waves_per_eu(SPEEDY_GR_WPE, 16))) rdna_gr_fused(RdnaGr m) {
     constexpr int NBX = LR / (2 * WV) + 1;   // the down grid's x extent (row groups + the inject group)
     const int b = (int) blockIdx.x;
     down_a8_body<T, 2, false>(m, b % NBX, b / NBX);
@@ -639,20 +639,20 @@ static volatile float* inj_rec() {
 }
 template <int T>
 void launch(const RdnaGr& m, cudaStream_t st, unsigned long long* sb, int si) {
-    static const int only = [] { const char* v = std::getenv("STRATA_GR_RDNA_ONLY"); return v ? std::atoi(v) : 0; }();   // bench: 1 down, 2 up
-    static const int rw = [] { const char* v = std::getenv("STRATA_GR_RDNA_RW"); return v ? std::atoi(v) : 2; }();
+    static const int only = [] { const char* v = std::getenv("SPEEDY_GR_RDNA_ONLY"); return v ? std::atoi(v) : 0; }();   // bench: 1 down, 2 up
+    static const int rw = [] { const char* v = std::getenv("SPEEDY_GR_RDNA_RW"); return v ? std::atoi(v) : 2; }();
     if (sb) gpu_stamp(sb, si, st);
-    if (m.a[0].r8_down != nullptr && m.a[0].r8_up != nullptr) {   // STRATA_GR_RDNA_Q8
-        static const bool a8 = [] { const char* v = std::getenv("STRATA_GR_RDNA_A8"); return v && v[0] == '1'; }();
+    if (m.a[0].r8_down != nullptr && m.a[0].r8_up != nullptr) {   // SPEEDY_GR_RDNA_Q8
+        static const bool a8 = [] { const char* v = std::getenv("SPEEDY_GR_RDNA_A8"); return v && v[0] == '1'; }();
         if (a8) {
-            static const bool inj_up = [] { const char* v = std::getenv("STRATA_GR_INJ_UP"); return v && v[0] == '1'; }();
-            static const bool fused = [] { const char* v = std::getenv("STRATA_GR_FUSED"); return v && v[0] == '1'; }();
+            static const bool inj_up = [] { const char* v = std::getenv("SPEEDY_GR_INJ_UP"); return v && v[0] == '1'; }();
+            static const bool fused = [] { const char* v = std::getenv("SPEEDY_GR_FUSED"); return v && v[0] == '1'; }();
             if (inj_up && fused && m.bar != nullptr && sb == nullptr) {   // one launch (the profiler's stamps need two)
                 rdna_gr_fused<T><<<(LR / (2 * WV) + 1) * 2 * HC, TH, 0, st>>>(m);
                 return;
             }
             if (inj_up) {   // the inject rows in their own blocks: no float copy of the rows in the int8 blocks
-                static const bool chk = std::getenv("STRATA_GR_INJ_CHECK") != nullptr;
+                static const bool chk = std::getenv("SPEEDY_GR_INJ_CHECK") != nullptr;
                 if (chk) {   // debug: the INJ kernel into a second part buffer, compared after the new one
                     RdnaGr m2 = m; m2.part = m.part + 22000; m2.ss = m2.part + (size_t) T * 2 * HC * PR;
                     rdna_gr_down_a8<T, 2><<<dim3((PR + 2 * WV - 1) / (2 * WV), 2 * HC), TH, 0, st>>>(m2);
@@ -685,7 +685,7 @@ void launch(const RdnaGr& m, cudaStream_t st, unsigned long long* sb, int si) {
 }  // namespace
 
 
-// ---- STRATA_GR_RDNA_Q8 with the canonical BF16 copies skipped: other readers (the prompt path, the single-token
+// ---- SPEEDY_GR_RDNA_Q8 with the canonical BF16 copies skipped: other readers (the prompt path, the single-token
 // layer) get a BF16 image dequantized from hc_r8 into a per-device scratch, one per role (down / up), right before use
 // on their own stream.  The scratch is allocated at load (never during a graph capture).
 namespace {
@@ -701,10 +701,10 @@ uint16_t* g_r8_scratch[64][2] = {};
 }  // namespace
 
 bool rdna_r8_scratch_init(long long elems) {
-    if (std::getenv("STRATA_GR_INJ_CHECK")) (void) inj_rec();   // debug buffer: mapped at load, not during a capture
+    if (std::getenv("SPEEDY_GR_INJ_CHECK")) (void) inj_rec();   // debug buffer: mapped at load, not during a capture
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;
-    if (g_gr_bar[dev] == nullptr) {   // STRATA_GR_FUSED's barrier words
+    if (g_gr_bar[dev] == nullptr) {   // SPEEDY_GR_FUSED's barrier words
         if (cudaMalloc(&g_gr_bar[dev], 64) != cudaSuccess || cudaMemset(g_gr_bar[dev], 0, 64) != cudaSuccess) return false;
     }
     for (int r = 0; r < 2; ++r)
@@ -727,7 +727,7 @@ const uint16_t* rdna_r8_to_bf16(const int8_t* r8, long long rows, long long cols
 }
 
 bool rdna_gr_enabled() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_GR_RDNA"); return v != nullptr && v[0] == '1'; }();
+    static const bool on = [] { const char* v = std::getenv("SPEEDY_GR_RDNA"); return v != nullptr && v[0] == '1'; }();
     return on;
 }
 
@@ -751,14 +751,14 @@ void rdna_gr_read_multi(const FusedGrArgs* a, int n_tok, float* scratch, void* s
         default: launch<8>(m, st, sb, si); break;
     }
 }
-}  // namespace strata::kernels
+}  // namespace speedy::kernels
 #else
 // CUDA builds: the RDNA3 read is never taken (rdna_gr_enabled() is false); stubs keep the callers linking with no
 // extra device code in the CUDA image.
-#include "strata/kernels/fused_gr.hpp"
+#include "speedy/kernels/fused_gr.hpp"
 #include <cstdio>
 #include <cstdlib>
-namespace strata::kernels {
+namespace speedy::kernels {
 bool rdna_r8_scratch_init(long long) { return false; }
 const uint16_t* rdna_r8_to_bf16(const int8_t*, long long, long long, int, void*) {
     std::fprintf(stderr, "rdna_r8_to_bf16: HIP builds only\n");
@@ -769,5 +769,5 @@ void rdna_gr_read_multi(const FusedGrArgs*, int, float*, void*, unsigned long lo
     std::fprintf(stderr, "rdna_gr_read_multi: HIP builds only\n");
     std::exit(1);
 }
-}  // namespace strata::kernels
+}  // namespace speedy::kernels
 #endif  // __HIPCC__

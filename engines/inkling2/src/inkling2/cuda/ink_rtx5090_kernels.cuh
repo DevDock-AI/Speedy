@@ -3,7 +3,7 @@
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// Placed NEXT TO the baseline kernels and dispatched ONLY when STRATA_INK_RTX5090=1 (or granular sub-switch)
+// Placed NEXT TO the baseline kernels and dispatched ONLY when SPEEDY_INK_RTX5090=1 (or granular sub-switch)
 // is enabled on an sm_120 GPU. Preserves exact greedy (temperature=0) parity with baseline.
 #pragma once
 
@@ -13,7 +13,7 @@
 #include "ink_moe_cuda.cuh"
 #include "ink_rtx5090_cfg.cuh"
 
-namespace strata::ink::rtx5090 {
+namespace speedy::ink::rtx5090 {
 
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800)
 __device__ __forceinline__ void mma_bf16_m16n8k16(
@@ -242,7 +242,7 @@ __global__ void __launch_bounds__(128) k_ink_flash_gqa_pf_sm120(
     const bool fast_fp16 = (kv.kv_fmt == 0 && kv.host_cap == 0);
     // FP8 E4M3 KV in VRAM (global and SWA visits): the K / V tile of the next step is read with 16-byte loads into registers while the scores of the
     // current one are computed, then converted the same way as the generic loader (e4m3 -> f32, x scale, round to FP16): bit-identical, 2.5x faster at 128K
-#ifdef STRATA_PF_FP8_LEGACY   // test builds only: the old generic loader, to prove the new one bit-identical
+#ifdef SPEEDY_PF_FP8_LEGACY   // test builds only: the old generic loader, to prove the new one bit-identical
     const bool fast_fp8 = false;
 #else
     const bool fast_fp8 = (kv.kv_fmt == 1 && kv.host_cap == 0);
@@ -3433,7 +3433,7 @@ inline void transcode_mx8_to_sf4_inplace(ModelT& m, cudaStream_t st) {
 #if defined(CUDART_VERSION) && (CUDART_VERSION >= 12080)
     if (!moe_opt_on() || exact_mode_on() || m.ls_active || m.ep2_active || m.hybrid.active || !m.d_sec4) return;
     static const bool tc_on = [] {
-        const char* e = std::getenv("STRATA_INK_SM120_MX8_TO_SF4");
+        const char* e = std::getenv("SPEEDY_INK_SM120_MX8_TO_SF4");
         return !e || e[0] != '0';
     }();
     if (!tc_on) return;
@@ -3803,7 +3803,7 @@ inline void launch_ink_moe_rtx5090(
     bool c1_slot = false) {
     const bool dpol_fast = c1_slot && rtx5090::draftpol_on();
     static const bool m1_tc_on = [] {
-        const char* e = std::getenv("STRATA_INK_SM120_M1_TC");
+        const char* e = std::getenv("SPEEDY_INK_SM120_M1_TC");
         return e && e[0] == '1';
     }();
     // Run 6-CTA/SM Zero-Smem L1-direct grouped_reg across M = 2..8 (932/932 PDL overlap & uniform FP16-act rounding for all single-block drafts!),
@@ -3841,14 +3841,14 @@ inline void launch_ink_moe_rtx5090(
         launch_ink_moe_router(st, cublas, gate_w, gate_b, x_f32, M, ws, route_scale, force_exact_dec);
     }
 
-    // 2a. Dedicated Zero-Bin Zero-Smem M=1 SF4/MX8 L1-Direct Kernel (or optional sm_120 NVFP4 TC via STRATA_INK_SM120_M1_TC=1!)
+    // 2a. Dedicated Zero-Bin Zero-Smem M=1 SF4/MX8 L1-Direct Kernel (or optional sm_120 NVFP4 TC via SPEEDY_INK_SM120_M1_TC=1!)
     if (M == 1 && !m1_tc_on && d_scratch_h2 != nullptr && !info.has_sk && !info.has_gguf && (info.has_sf4 || info.has_mx8)) {
         ink_moe_mark(1);
         __half2* x_h2 = d_scratch_h2;
         __half2* h_h2 = d_scratch_h2 + (kInkHidden / 2);
         k_ink_f32_to_h2<<<(kInkHidden / 2 + 255) / 256, 256, 0, st>>>(x_f32, x_h2, kInkHidden / 2);
-        static const int m1_dn_pf = [] {   // PERF-STEP: STRATA_INK_M1_DNPF=0|1 (-1 = follow dpol_fast)
-            const char* e = std::getenv("STRATA_INK_M1_DNPF");
+        static const int m1_dn_pf = [] {   // PERF-STEP: SPEEDY_INK_M1_DNPF=0|1 (-1 = follow dpol_fast)
+            const char* e = std::getenv("SPEEDY_INK_M1_DNPF");
             return (e != nullptr && *e != '\0') ? (e[0] != '0' ? 1 : 0) : -1;
         }();
         const int use_dn_pf = (m1_dn_pf >= 0) ? m1_dn_pf : (dpol_fast ? 1 : 0);
@@ -3873,7 +3873,7 @@ inline void launch_ink_moe_rtx5090(
     // 2b. Bin + Dispatch SF4 & MX8 Experts (sm_120 NVFP4/MX8 TC for M>=2 — or M>=1 when M1_TC=1 — when !EXACT!)
     const bool use_sm120_tc = (sm120::available() && ((!force_exact_dec && M >= 24) || (!rtx5090::exact_mode_on() && M >= (m1_tc_on ? 1 : 2))));
     if (use_sm120_tc && !info.has_sk && !info.has_gguf && (info.has_sf4 || info.has_mx8)) {
-        // tile size and kernel variants per batch range come from the card's table row (strata/core/ink_sm120_table.hpp)
+        // tile size and kernel variants per batch range come from the card's table row (speedy/core/ink_sm120_table.hpp)
         const Sm120MoeSel moe_sel = use_sm120_tc_m ? pre_sel : sm120_moe_sel(sm120_cfg_current(), M);
         const int tile_rows = moe_sel.tile_rows;
         const bool do_atomic = (use_atomic_out && tile_rows == 128 && y_out != nullptr);
@@ -3917,4 +3917,4 @@ inline void launch_ink_moe_rtx5090(
     }
 }
 
-}  // namespace strata::ink::rtx5090
+}  // namespace speedy::ink::rtx5090

@@ -1,8 +1,8 @@
 // engine/src/inkling2/metal/ink_metal_m5max_cfg.h - Strict Opt-In Apple M5 Max Speed Path Configuration
-// Default OFF (STRATA_INK_M5MAX unset or != "1"): zero drift, unmodified efe32d018 baseline path.
-// STRATA_INK_M5MAX=1: hardware-gated to Apple M5 Max (Apple10 + Metal 4 + >=32 GPU cores + >=64 GiB UMA).
-//   - STRATA_INK_M5MAX_EXACT=1 -> EXACT mode (lossless speedups only; 100% greedy temp=0 bit-identical to OFF)
-//   - STRATA_INK_M5MAX_EXACT=0/unset -> FAST mode (adds INT8 Q8_ROW NAX trunk, FP8_E4M3 KV, TM=8/16 NAX MoE)
+// Default OFF (SPEEDY_INK_M5MAX unset or != "1"): zero drift, unmodified efe32d018 baseline path.
+// SPEEDY_INK_M5MAX=1: hardware-gated to Apple M5 Max (Apple10 + Metal 4 + >=32 GPU cores + >=64 GiB UMA).
+//   - SPEEDY_INK_M5MAX_EXACT=1 -> EXACT mode (lossless speedups only; 100% greedy temp=0 bit-identical to OFF)
+//   - SPEEDY_INK_M5MAX_EXACT=0/unset -> FAST mode (adds INT8 Q8_ROW NAX trunk, FP8_E4M3 KV, TM=8/16 NAX MoE)
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors
 #pragma once
 
@@ -17,10 +17,10 @@
 namespace ink_metal {
 
 struct M5MaxCfg {
-    bool requested = false;       // STRATA_INK_M5MAX=1 was set
+    bool requested = false;       // SPEEDY_INK_M5MAX=1 was set
     bool active = false;          // hardware matched & enabled
-    bool exact = false;           // STRATA_INK_M5MAX_EXACT=1 (zero lossy opts)
-    bool refused = false;         // STRATA_INK_M5MAX=1 on a non-matching GPU
+    bool exact = false;           // SPEEDY_INK_M5MAX_EXACT=1 (zero lossy opts)
+    bool refused = false;         // SPEEDY_INK_M5MAX=1 on a non-matching GPU
 
     // Detected hardware properties
     std::string device_name;
@@ -73,19 +73,19 @@ struct M5MaxCfg {
         c.has_metal4 = metal4;
         c.gpu_cores = cores;
         c.phys_mem_bytes = phys_bytes;
-        c.requested = use_overrides ? req_override : env_on("STRATA_INK_M5MAX");
+        c.requested = use_overrides ? req_override : env_on("SPEEDY_INK_M5MAX");
         if (!c.requested) return c;
 
         if (!hardware_matches(name, apple10, metal4, cores, phys_bytes)) {
             c.refused = true;
             std::fprintf(stderr,
-                         "[ink_metal] STRATA_INK_M5MAX=1 refused: device '%s' (apple10=%d, metal4=%d, cores=%d, mem=%.0f GiB) is not Apple M5 Max (>=64 GiB); running baseline path\n",
+                         "[ink_metal] SPEEDY_INK_M5MAX=1 refused: device '%s' (apple10=%d, metal4=%d, cores=%d, mem=%.0f GiB) is not Apple M5 Max (>=64 GiB); running baseline path\n",
                          name.c_str(), (int)apple10, (int)metal4, cores, phys_bytes / (1024.0 * 1024.0 * 1024.0));
             return c;
         }
 
         c.active = true;
-        c.exact = use_overrides ? exact_override : env_on("STRATA_INK_M5MAX_EXACT");
+        c.exact = use_overrides ? exact_override : env_on("SPEEDY_INK_M5MAX_EXACT");
 
         // Lossless optimizations (EXACT + FAST)
         c.use_residency_set = true;
@@ -102,7 +102,7 @@ struct M5MaxCfg {
         c.use_post_step_ckpt = !c.exact;  // EXACT matches OFF's [P-1]+[1] prompt-end split for 100% greedy parity
         c.prefill_chunk = c.exact ? 512 : 8192;
         if (!c.exact) {
-            if (const char* ce = std::getenv("STRATA_INK_M5MAX_CHUNK"); ce && std::atoi(ce) >= 64) {
+            if (const char* ce = std::getenv("SPEEDY_INK_M5MAX_CHUNK"); ce && std::atoi(ce) >= 64) {
                 c.prefill_chunk = std::min(8192, std::atoi(ce));
             }
         }
@@ -111,8 +111,8 @@ struct M5MaxCfg {
 
         // Lossy optimizations (FAST only)
         if (!c.exact) {
-            c.use_i8_trunk = !(std::getenv("STRATA_INK_M5MAX_I8_TRUNK") && std::getenv("STRATA_INK_M5MAX_I8_TRUNK")[0] == '0');
-            c.use_fp8_kv = !(std::getenv("STRATA_INK_M5MAX_FP8_KV") && std::getenv("STRATA_INK_M5MAX_FP8_KV")[0] == '0');
+            c.use_i8_trunk = !(std::getenv("SPEEDY_INK_M5MAX_I8_TRUNK") && std::getenv("SPEEDY_INK_M5MAX_I8_TRUNK")[0] == '0');
+            c.use_fp8_kv = !(std::getenv("SPEEDY_INK_M5MAX_FP8_KV") && std::getenv("SPEEDY_INK_M5MAX_FP8_KV")[0] == '0');
             c.mpp_moe_min_m = 10;
             c.use_moe_tm8 = false;
         } else {

@@ -30,8 +30,8 @@ class Install(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(os.path.realpath(tmp.name)) / "Speedy"
-        self.engine = self.root / "build-qwen4" / ("strata" + sq.EXE)
-        self.reader = self.root / "build-vision-qwen4" / "bin" / ("strata-vision" + sq.EXE)
+        self.engine = self.root / "build-qwen4" / ("speedy" + sq.EXE)
+        self.reader = self.root / "build-vision-qwen4" / "bin" / ("speedy-vision" + sq.EXE)
         self.downloads, self.steps, self.net, self.build_ok = [], [], True, True
         home = str(self.root.parent / "home")
         for p in (mock.patch.object(sq, "ROOT", self.root), mock.patch.object(setup, "ROOT", self.root),
@@ -40,6 +40,8 @@ class Install(unittest.TestCase):
                   mock.patch.object(sq, "download", self.download), mock.patch.object(sq, "run", self.run_step),
                   mock.patch.object(sq, "cuda_arch", return_value="86"),
                   mock.patch.object(sq, "compute_caps", return_value=[8.6], create=True),
+                  mock.patch.object(sq, "card_caps", lambda cards: [(v, 0.0) for _, v in cards]),   # "A", "B": no cards of this PC
+                  mock.patch.object(sq, "gpu_list", return_value=[]),
                   mock.patch.object(sq, "driver_version", return_value=None),
                   mock.patch.object(setup, "pip_install"),
                   mock.patch.object(setup, "update_installed_engine"),
@@ -75,14 +77,14 @@ class Install(unittest.TestCase):
             raise OSError("offline")
         dst.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(dst, "w") as z:
-            z.writestr("strata-qwen4" + sq.EXE, "new engine, downloaded")
-            z.writestr("strata-vision-qwen4" + sq.EXE, "new reader, downloaded")
+            z.writestr("speedy-qwen4" + sq.EXE, "new engine, downloaded")
+            z.writestr("speedy-vision-qwen4" + sq.EXE, "new reader, downloaded")
 
     def run_step(self, cmd, dry, env=None):
         cmd = [str(c) for c in cmd]
         self.steps.append(cmd)
         if cmd[:2] == ["cmake", "--build"]:
-            exe = self.engine if cmd[cmd.index("--target") + 1] == "strata" else self.reader
+            exe = self.engine if cmd[cmd.index("--target") + 1] == "speedy" else self.reader
             self.put(exe, "half" if not self.build_ok else "new, compiled")
             if not self.build_ok:
                 exe.unlink()                           # a linker that fails removes its output
@@ -121,7 +123,7 @@ class Install(unittest.TestCase):
                 mock.patch.object(sq, "PRESET", self.root / sq.PRESET.relative_to(ROOT)):
             real = sq.download
             with mock.patch.object(sq, "download", lambda url, *a: None if url.endswith(".gguf") else real(url, *a)):
-                return self.quiet(sq.main, ["--yes", "--gpus", "A,B", "--vram-gb", "20,10", "--models-dir",
+                return self.quiet(sq.main, ["--yes", "--core", "old", "--gpus", "A,B", "--vram-gb", "20,10", "--models-dir",
                                             str(self.root / "models"), *argv])
 
     def texts(self):
@@ -171,7 +173,7 @@ class SetupAgain(Install):
             (self.root / d / "CMakeCache.txt").write_text("")
         self.install()
         self.assertEqual(self.texts(), ("new, compiled",) * 2)
-        self.assertEqual((self.downloads, self.builds()), ([], ["strata", "strata-vision"]))
+        self.assertEqual((self.downloads, self.builds()), ([], ["speedy", "speedy-vision"]))
         self.assertEqual([p.name for p in self.engine.parent.glob("*.keep")], [])
         self.install()
         self.assertEqual(len(self.builds()), 2)
@@ -185,7 +187,7 @@ class SetupAgain(Install):
         self.assertIn("could NOT be updated", out)
 
     def test_own_engine_is_not_touched(self):
-        own = self.put(self.root.parent / "mine" / "strata", "my engine")
+        own = self.put(self.root.parent / "mine" / "speedy", "my engine")
         self.assertEqual(self.install("--engine", str(own))[0], 0)
         self.assertEqual(own.read_text(), "my engine")
         self.assertEqual(self.texts(), ("old engine", NEW[1]))     # the reader is ours
@@ -213,7 +215,7 @@ class SetupUpdate(Install):
         self.assertEqual((rc, self.texts()), (0, NEW), out)
         self.assertEqual(self.cfg.read_bytes(), before)
         self.assertTrue((self.root / "models" / "qwen4-35b-a3b" / "m.gguf").exists())   # not moved from under the config
-        self.assertIn("Strata is updated", out)
+        self.assertIn("Speedy is updated", out)
         self.assertEqual(self.update()[0], 0)
         self.assertEqual(len(self.downloads), 1)
 
@@ -230,14 +232,14 @@ class SetupUpdate(Install):
             rc, out = self.update()
         self.assertEqual(rc, 1)
         self.assertIn("Qwen4 engine was NOT updated", out)
-        self.assertNotIn("Strata is updated", out)
+        self.assertNotIn("Speedy is updated", out)
 
     def test_failed_download_is_reported(self):
         self.net = False
         rc, out = self.update()
         self.assertEqual((rc, self.texts()), (1, OLD))
         self.assertIn("NOT", out)
-        self.assertNotIn("Strata is updated", out)
+        self.assertNotIn("Speedy is updated", out)
         self.assertLessEqual(len(self.downloads), 1)            # the reader is in the same zip: not tried again
 
     def test_failed_cuda_packages_keep_the_old_engine(self):
@@ -246,7 +248,7 @@ class SetupUpdate(Install):
         self.assertEqual((rc, self.texts()), (1, OLD))
 
     def test_own_engine_is_not_touched(self):
-        own = self.put(self.root.parent / "mine" / "strata", "my engine")
+        own = self.put(self.root.parent / "mine" / "speedy", "my engine")
         self.config(exe=own)
         rc, out = self.update()
         self.assertEqual((rc, own.read_text(), self.engine.read_text()), (0, "my engine", "old engine"))
@@ -273,17 +275,19 @@ class SpeedyUpdate(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.r = Path(os.path.realpath(tmp.name)) / "repo"
-        self.engine = self.r / "build-qwen4" / "strata"
+        self.engine = self.r / "build-qwen4" / "speedy"
         for d in ("tools", "serve", "build-qwen4", "configs/mine"):
             (self.r / d).mkdir(parents=True)
         self.git("init", "-q", "-b", "main")
         (self.r / ".gitignore").write_text("build*/\nconfigs/mine/\n.speedy-update/\n__pycache__/\nfail\nran\n")
         shutil.copy(ROOT / "tools" / "setup_qwen4.py", self.r / "tools")
+        shutil.copy(ROOT / "tools" / "engine_pick.py", self.r / "tools")
+        shutil.copy(ROOT / "tools" / "core_check.py", self.r / "tools")
         (self.r / "serve" / "version.py").write_text('SPEEDY_VERSION = "0.0.1"\n')
         self.commit("one")
         self.first = upd.git("rev-parse", "HEAD", root=self.r)
         child = ("import pathlib, sys\nr = pathlib.Path({root!r})\nopen(r / 'ran', 'a').write({name!r} + ' ')\n"
-                 "if (r / 'fail').exists(): sys.exit(1)\n(r / 'build-qwen4' / 'strata').write_text('NEW')\n")
+                 "if (r / 'fail').exists(): sys.exit(1)\n(r / 'build-qwen4' / 'speedy').write_text('NEW')\n")
         (self.r / "setup.py").write_text(child.format(root=str(self.r), name="setup"))
         tool = (self.r / "tools" / "setup_qwen4.py")
         tool.write_text(tool.read_text(encoding="utf-8").replace(

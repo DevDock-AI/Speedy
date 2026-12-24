@@ -17,8 +17,8 @@
 #include <vector>
 
 #include "ink_manifest.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
+#include "speedy/quant/sk_codecs.hpp"
 
 namespace ink2 {
 namespace transcode {
@@ -83,8 +83,8 @@ inline float fp16_bits_to_f32(uint16_t h) noexcept {
 
 // Choose target S_K codec preserving source GGUF precision without blowing VRAM budget.
 // Optional override via INK_GGUF_SK_BITS=4|6|8.
-inline strata::quant::sk::SkCode choose_sk_code_for_ggml(uint32_t ggml_type) noexcept {
-    using strata::quant::sk::SkCode;
+inline speedy::quant::sk::SkCode choose_sk_code_for_ggml(uint32_t ggml_type) noexcept {
+    using speedy::quant::sk::SkCode;
     if (const char* ev = std::getenv("INK_GGUF_SK_BITS")) {
         const int b = std::atoi(ev);
         if (b == 4) return SkCode::S4_K;
@@ -117,14 +117,14 @@ inline strata::quant::sk::SkCode choose_sk_code_for_ggml(uint32_t ggml_type) noe
 //   [2*inter .. 2*inter + w13_bytes -1] : w13 [2*inter, hidden] interleaved (even=gate, odd=up)
 //   [dn_offset .. dn_offset + w2_bytes) : w2  [hidden, inter] paired 2-row (SB_0..SB_8 per pair)
 inline void transcoded_sk_expert_layout(
-    strata::quant::sk::SkCode gu_code,
-    strata::quant::sk::SkCode dn_code,
+    speedy::quant::sk::SkCode gu_code,
+    speedy::quant::sk::SkCode dn_code,
     size_t hidden,
     size_t inter,
     uint32_t& out_dn_off,
     uint32_t& out_body_bytes) noexcept {
-    const size_t sb_gu = strata::quant::sk::superblock_bytes(gu_code);
-    const size_t sb_dn = strata::quant::sk::superblock_bytes(dn_code);
+    const size_t sb_gu = speedy::quant::sk::superblock_bytes(gu_code);
+    const size_t sb_dn = speedy::quant::sk::superblock_bytes(dn_code);
     const size_t sq_bytes  = inter * 2u;
     const size_t w13_bytes = (2u * inter) * (hidden / 256u) * sb_gu;
     const size_t dn_off    = ((sq_bytes + w13_bytes) + 63u) & ~size_t(63u);
@@ -134,10 +134,10 @@ inline void transcoded_sk_expert_layout(
 }
 
 // Encode one 256-weight super-block (4 x 64-weight sub-groups) into S4_K, S6_K, or S8_K wire bytes.
-// Matches strata::quant::sk::dequant_sk_row() and all Metal/SYCL/HIP S_K GPU kernels bit-for-bit.
-inline void encode_sk_superblock(const float* w, strata::quant::sk::SkCode code, uint8_t* dst) noexcept {
-    using strata::quant::sk::SkCode;
-    const size_t sb_bytes = strata::quant::sk::superblock_bytes(code);
+// Matches speedy::quant::sk::dequant_sk_row() and all Metal/SYCL/HIP S_K GPU kernels bit-for-bit.
+inline void encode_sk_superblock(const float* w, speedy::quant::sk::SkCode code, uint8_t* dst) noexcept {
+    using speedy::quant::sk::SkCode;
+    const size_t sb_bytes = speedy::quant::sk::superblock_bytes(code);
     float max_q = 7.5f;
     if (code == SkCode::S6_K) max_q = 31.5f;
     else if (code == SkCode::S8_K) max_q = 127.0f;
@@ -233,8 +233,8 @@ inline void encode_sk_superblock(const float* w, strata::quant::sk::SkCode code,
     }
 }
 
-inline void encode_sk_row(const float* row, size_t n, strata::quant::sk::SkCode code, uint8_t* dst) noexcept {
-    const size_t sb_bytes = strata::quant::sk::superblock_bytes(code);
+inline void encode_sk_row(const float* row, size_t n, speedy::quant::sk::SkCode code, uint8_t* dst) noexcept {
+    const size_t sb_bytes = speedy::quant::sk::superblock_bytes(code);
     const size_t n_sb = n / 256u;
     for (size_t s = 0; s < n_sb; ++s) {
         encode_sk_superblock(row + s * 256u, code, dst + s * sb_bytes);
@@ -256,8 +256,8 @@ inline bool transcode_gguf_raw_expert_into(
     uint8_t& out_gu_code,
     uint8_t& out_dn_code,
     std::string& err) {
-    using strata::quant::sk::GgufExpertHeader;
-    using strata::quant::sk::SkCode;
+    using speedy::quant::sk::GgufExpertHeader;
+    using speedy::quant::sk::SkCode;
     if (raw_bytes < sizeof(GgufExpertHeader)) {
         err = "GGUF_RAW expert truncated (< 32 B header)";
         return false;
@@ -283,9 +283,9 @@ inline bool transcode_gguf_raw_expert_into(
     }
 
     size_t gu_row_b = gguf_detail::gguf_row_bytes(hdr.gu_type, static_cast<int64_t>(hidden));
-    if (gu_row_b == 0) gu_row_b = strata::quant::row_bytes(static_cast<int>(hdr.gu_type), static_cast<int64_t>(hidden));
+    if (gu_row_b == 0) gu_row_b = speedy::quant::row_bytes(static_cast<int>(hdr.gu_type), static_cast<int64_t>(hidden));
     size_t dn_row_b = gguf_detail::gguf_row_bytes(hdr.dn_type, static_cast<int64_t>(inter));
-    if (dn_row_b == 0) dn_row_b = strata::quant::row_bytes(static_cast<int>(hdr.dn_type), static_cast<int64_t>(inter));
+    if (dn_row_b == 0) dn_row_b = speedy::quant::row_bytes(static_cast<int>(hdr.dn_type), static_cast<int64_t>(inter));
     if (gu_row_b == 0 || dn_row_b == 0) {
         err = "GGUF_RAW unsupported ggml_type in expert (gu=" + std::to_string(hdr.gu_type) +
               ", dn=" + std::to_string(hdr.dn_type) + ")";
@@ -304,7 +304,7 @@ inline bool transcode_gguf_raw_expert_into(
     // 2. Transcode w13 -> interleaved (even=gate, odd=up) S_K rows
     const uint8_t* w13_src = raw_body + sizeof(GgufExpertHeader);
     uint8_t* w13_dst = dst + inter * 2u;
-    const size_t w13_row_out_b = (hidden / 256u) * strata::quant::sk::superblock_bytes(gu_code);
+    const size_t w13_row_out_b = (hidden / 256u) * speedy::quant::sk::superblock_bytes(gu_code);
     const bool interleaved = (hdr.flags & 1u) != 0;
 
     std::vector<float> row_f32(hidden);
@@ -350,7 +350,7 @@ inline bool transcode_gguf_raw_expert_into(
     // 3. Transcode w2 -> paired 2-row S_K (each pair concatenates row 2p and row 2p+1 = 2*inter weights)
     const uint8_t* w2_src = raw_body + raw_dn_offset;
     uint8_t* w2_dst = dst + need_dn_off;
-    const size_t pair_out_b = ((2u * inter) / 256u) * strata::quant::sk::superblock_bytes(dn_code);
+    const size_t pair_out_b = ((2u * inter) / 256u) * speedy::quant::sk::superblock_bytes(dn_code);
     std::vector<float> pair_f32(2u * inter);
     for (size_t p = 0; p < hidden / 2u; ++p) {
         if (!gguf_detail::gguf_dequant_row_f32(hdr.dn_type, w2_src + (2u * p + 0u) * dn_row_b, pair_f32.data(), static_cast<int64_t>(inter)) ||
@@ -368,12 +368,12 @@ inline bool transcode_gguf_raw_expert_into(
     return true;
 }
 
-// Build post-transcode StrataExpertEntry directory so backends know exact VRAM/slab sizes upfront
+// Build post-transcode SpeedyExpertEntry directory so backends know exact VRAM/slab sizes upfront
 // before reading or transcoding a single expert!
 inline void plan_transcoded_expert_directory(
     const InkModelFile& model,
-    std::vector<strata::artifact::StrataExpertEntry>& out_dir) {
-    using strata::quant::sk::SkCode;
+    std::vector<speedy::artifact::SpeedyExpertEntry>& out_dir) {
+    using speedy::quant::sk::SkCode;
     out_dir = model.expert_directory();
     if (model.kind != ModelSourceKind::Gguf || !model.gguf_adapter) return;
     const size_t hidden = static_cast<size_t>(model.m.c.hidden);
@@ -409,7 +409,7 @@ inline bool read_or_transcode_expert(
     uint8_t& out_gu_code,
     uint8_t& out_dn_code,
     std::string& err) {
-    using strata::quant::sk::SkCode;
+    using speedy::quant::sk::SkCode;
     const auto& raw_dir = model.expert_directory();
     if (dir_idx >= raw_dir.size()) {
         err = "expert dir_idx out of range";
@@ -427,11 +427,11 @@ inline bool read_or_transcode_expert(
 
     std::vector<uint8_t> raw;
     if (!model.read_expert_body(dir_idx, raw, err)) return false;
-    if (raw.size() < sizeof(strata::quant::sk::GgufExpertHeader)) {
+    if (raw.size() < sizeof(speedy::quant::sk::GgufExpertHeader)) {
         err = "GGUF_RAW expert too short";
         return false;
     }
-    strata::quant::sk::GgufExpertHeader hdr{};
+    speedy::quant::sk::GgufExpertHeader hdr{};
     std::memcpy(&hdr, raw.data(), sizeof(hdr));
     const SkCode gu_c = choose_sk_code_for_ggml(hdr.gu_type);
     const SkCode dn_c = choose_sk_code_for_ggml(hdr.dn_type);

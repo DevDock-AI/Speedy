@@ -91,7 +91,7 @@ class ReadyPacks(unittest.TestCase):
 
     def test_config_name_reads_back_as_the_size(self):
         for model in ("NVFP4", "NVFP4-NVIDIA"):
-            cfg = self.root / f"strata-{(setup.FAMILIES['nvfp4']['tag'] + model).lower()}.json"
+            cfg = self.root / f"speedy-{(setup.FAMILIES['nvfp4']['tag'] + model).lower()}.json"
             cfg.write_text('{"args": ["--max-context", "32768"]}', encoding="utf-8")
             ch = setup.choices_from_config(cfg)
             self.assertEqual((ch["family"], ch["model"]), ("nvfp4", model))
@@ -258,7 +258,7 @@ class MockedInstall(unittest.TestCase):
         self.assertNotIn("--embd-gguf", a)                  # its dense GGUF holds the token embedding
         self.assertTrue(self.flag(a, "--mtp").endswith(base + "/mtp/rt"))   # NVIDIA's own draft layer, not Qwen's
         self.assertIn("NVIDIA Open Model Agreement", out)
-        self.assertIn("turned into a Strata pack on this PC", out)
+        self.assertIn("turned into a Speedy pack on this PC", out)
 
     def test_qad_reads_pictures_with_its_prepared_dense_gguf(self):
         code, out, cfg, _ = self.run_install("128GB-1x24GB", "NVFP4-QAD", extra_argv=["--vision", "gpu"])

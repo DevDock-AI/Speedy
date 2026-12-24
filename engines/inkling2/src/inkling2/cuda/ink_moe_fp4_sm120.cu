@@ -21,7 +21,7 @@
 #include "ink_moe_fp4_sm120.cuh"
 #include "ink_cuda.cuh"
 #include "ink_sm120_cfg.cuh"
-#include "strata/core/ink_caps.hpp"
+#include "speedy/core/ink_caps.hpp"
 
 #if defined(CUDART_VERSION) && (CUDART_VERSION >= 12080)
 #include <cuda_fp4.h>
@@ -31,7 +31,7 @@
 #include <algorithm>
 #include <cstdlib>
 
-namespace strata::ink::sm120 {
+namespace speedy::ink::sm120 {
 namespace {
 
 constexpr int kHidden = kInkHidden;  // 2304 = 36 * 64 = 72 * 32
@@ -1861,7 +1861,7 @@ __global__ void __launch_bounds__(kNT) k_test_mx8_gemm(
 #endif
 }
 
-// ---- Opt-in RTX 5090 (STRATA_INK_RTX5090=1) BK=128 Pipelined SF4 MoE Kernel ----
+// ---- Opt-in RTX 5090 (SPEEDY_INK_RTX5090=1) BK=128 Pipelined SF4 MoE Kernel ----
 // Doubles K per stage (64 B/row contiguous cp.async -> half the __syncthreads() barriers!),
 // decouples MMA issue from FMA consumption, and disables per-thread TMA pf_l2 at TR>=32 while
 // enabling L2 prefetch on BOTH GU and DN at TR<=16 (C64 bandwidth regime).
@@ -2150,7 +2150,7 @@ __global__ void __launch_bounds__(kNT) k_moe_sf4_tc_bk128(
 #endif
 }
 
-// ---- Opt-in RTX 5090 (STRATA_INK_RTX5090=1) BK=64 Pipelined MX8 MoE Kernel (L20..23) ----
+// ---- Opt-in RTX 5090 (SPEEDY_INK_RTX5090=1) BK=64 Pipelined MX8 MoE Kernel (L20..23) ----
 template <bool GU, int TR>
 __global__ void __launch_bounds__(kNT) k_moe_mx8_tc_bk64(
     const uint8_t* __restrict__ sec4_base,
@@ -2782,12 +2782,12 @@ bool available() {
     return false;
 #else
     // per device (#6796, #6808): a cache filled on stage 0 told an sm_86 stage that it could run the sm_120 FP4 kernels
-    static strata::core::PerDeviceFlag flag;
+    static speedy::core::PerDeviceFlag flag;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) return false;
     return flag.get(dev, [dev] {
         cudaDeviceProp p{};
-        if (cudaGetDeviceProperties(&p, dev) != cudaSuccess || !strata::core::ink_cap_sm120(p.major, p.minor)) return false;
+        if (cudaGetDeviceProperties(&p, dev) != cudaSuccess || !speedy::core::ink_cap_sm120(p.major, p.minor)) return false;
         cudaFuncAttributes attr{};
         return cudaFuncGetAttributes(&attr, (const void*)k_moe_sf4_tc<true, 64>) == cudaSuccess && attr.binaryVersion >= 120;
     });
@@ -4074,7 +4074,7 @@ void moe_mx8_dn_tc_eloop(const uint8_t* sec4_base, const InkExpertDev* experts, 
     k_moe_mx8_tc_e_loop<false><<<grid, kNT, 0, stream>>>(sec4_base, experts, tb, hq, hsc, nullptr, nullptr, topk_w, y_pair);
 }
 
-// The K256 TR=128 SF4 expert kernel (k_moe_sf4_tc_tr128_q, bit-identical to k_moe_sf4_tc_tr128): STRATA_INK_SM120_PFQ=0 runs the shipped kernel (default: on).
+// The K256 TR=128 SF4 expert kernel (k_moe_sf4_tc_tr128_q, bit-identical to k_moe_sf4_tc_tr128): SPEEDY_INK_SM120_PFQ=0 runs the shipped kernel (default: on).
 int& pfq_override() {
     static int v = -1;
     return v;
@@ -4082,7 +4082,7 @@ int& pfq_override() {
 
 static bool pfq_on() {
     static const bool env_on = [] {
-        const char* e = std::getenv("STRATA_INK_SM120_PFQ");
+        const char* e = std::getenv("SPEEDY_INK_SM120_PFQ");
         return !(e && e[0] == '0');
     }();
     const int ov = pfq_override();
@@ -4119,27 +4119,27 @@ void moe_mx8_dn_tc_atomic(const uint8_t* sec4_base, const InkExpertDev* experts,
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
-// One MoE GEMM dispatch for every sm_120 card. The variant for a batch range comes from the card's table row (strata/core/ink_sm120_table.hpp) through
+// One MoE GEMM dispatch for every sm_120 card. The variant for a batch range comes from the card's table row (speedy/core/ink_sm120_table.hpp) through
 // `sel`; with sel == nullptr (or sel->active false) the shipped kernels run with the shipped prefetch rule, exactly as before the RTX 50 work.
 // ---------------------------------------------------------------------------------------------------------------------------------------------
-using strata::core::Sm120Tc;
+using speedy::core::Sm120Tc;
 
 static inline bool sel_on(const Sm120MoeSel* s) { return s && s->active; }
 
-// STRATA_INK_SM120_PF (gate/up, default 128) and STRATA_INK_SM120_PFD (down, default 0): L2 prefetch window per weight row in bytes (multiple of 32), 0 = off.
+// SPEEDY_INK_SM120_PF (gate/up, default 128) and SPEEDY_INK_SM120_PFD (down, default 0): L2 prefetch window per weight row in bytes (multiple of 32), 0 = off.
 // On a 5090 the 32 B per row and K64 step weight reads left the memory system at about half its bandwidth; asking for 128 contiguous bytes of a row
 // ahead of time takes the gate/up phase at 64 slots from 20.6 to 13.1 ms (SQ-20). A prefetch is a hint: it changes no result.
 static int sf4_pf_env(bool gu) {
-    static const int v_gu = [] { const char* e = std::getenv("STRATA_INK_SM120_PF"); return e ? std::atoi(e) : 128; }();
-    static const int v_dn = [] { const char* e = std::getenv("STRATA_INK_SM120_PFD"); return e ? std::atoi(e) : 0; }();
+    static const int v_gu = [] { const char* e = std::getenv("SPEEDY_INK_SM120_PF"); return e ? std::atoi(e) : 128; }();
+    static const int v_dn = [] { const char* e = std::getenv("SPEEDY_INK_SM120_PFD"); return e ? std::atoi(e) : 0; }();
     return gu ? v_gu : v_dn;
 }
 
-// The MX8 kernel (layers 20-23 of a native NVFP4 file, SQ-20) takes the same window only on request: STRATA_INK_SM120_PF_MX8 = 1 (128 B) or a window in bytes,
+// The MX8 kernel (layers 20-23 of a native NVFP4 file, SQ-20) takes the same window only on request: SPEEDY_INK_SM120_PF_MX8 = 1 (128 B) or a window in bytes,
 // default 0 = no prefetch, which is the code path before the prefetch existed.
 static int mx8_pf_env() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_INK_SM120_PF_MX8");
+        const char* e = std::getenv("SPEEDY_INK_SM120_PF_MX8");
         const int x = e ? std::atoi(e) : 0;
         return x == 1 ? 128 : (x >= 32 ? (x / 32) * 32 : 0);
     }();
@@ -4327,8 +4327,8 @@ void register_pdl_kernels(void (*add_fn)(const char*, const void*)) {
     if (!add_fn) return;
     add_fn("sm120::k_quant_act_fp4", reinterpret_cast<const void*>(k_quant_act_fp4));
     add_fn("sm120::k_quant_act_fp4_row", reinterpret_cast<const void*>(k_quant_act_fp4_row));
-    const char* dp = std::getenv("STRATA_INK_5090_DRAFTPOL");
-    const char* dp_ex = std::getenv("STRATA_INK_5090_DRAFTPOL_EXACT");
+    const char* dp = std::getenv("SPEEDY_INK_5090_DRAFTPOL");
+    const char* dp_ex = std::getenv("SPEEDY_INK_5090_DRAFTPOL_EXACT");
     const bool dpol_allow = (!dp || (dp[0] != '0' && dp[0] != 'f' && dp[0] != 'F')) && (!dp_ex || std::atoi(dp_ex) == 0);
     if (dpol_allow) {
         add_fn("sm120::k_moe_sf4_tc_bk128<true,16>", reinterpret_cast<const void*>(k_moe_sf4_tc_bk128<true, 16>));
@@ -4340,4 +4340,4 @@ void register_pdl_kernels(void (*add_fn)(const char*, const void*)) {
     }
 }
 
-}  // namespace strata::ink::sm120
+}  // namespace speedy::ink::sm120

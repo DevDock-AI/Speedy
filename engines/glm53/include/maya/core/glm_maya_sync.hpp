@@ -1,7 +1,7 @@
 // include/maya/core/glm_maya_sync.hpp - the glm-dsa port W10: Maya v1.1.3's new features against the glm-dsa arch.
 //
-// Maya v1.1.3 (merged into glm-dsa in wave 10, docs/strata/engine/MAYA-SYNC.md) brought five features; this header is
-// what the Maya-owned files ask (one line each, STRATA-EDITS.txt) to keep glm-dsa on the paths that serve it:
+// Maya v1.1.3 (merged into glm-dsa in wave 10, docs/speedy/engine/MAYA-SYNC.md) brought five features; this header is
+// what the Maya-owned files ask (one line each, SPEEDY-EDITS.txt) to keep glm-dsa on the paths that serve it:
 //
 //   * EXL3 packs (exllamav3 trellis experts, tools/exl3_pack.py) exist for GLM-5.3-Flash only: a glm-dsa pack with an
 //     exl3.txt is refused (glm_exl3_ok);
@@ -13,7 +13,7 @@
 //     the conversations one after the other (glm_rows_ok);
 //   * the expert profile (--expert-profile, glm-dsa's STRP file) is arch-neutral in the engine (n_layers + 1 layers of
 //     n_expert pairs), but the profile setup ships (data/expert-profile-glm.bin) is Flash's 46 x 288: a glm-dsa
-//     model needs its own (tools/strata/glm_dsa_profile.py), and the refusal says so (glm_profile_hint);
+//     model needs its own (tools/speedy/glm_dsa_profile.py), and the refusal says so (glm_profile_hint);
 //   * the disk-expert skip and MAYA_GLM_MTP_KEEP apply unchanged (the route kernel and fast_moe are arch-neutral).
 //
 // Every function is host-only and CUDA-free, so tests/glm_dsa/glm_maya_sync_test.cpp checks them on a CPU box.

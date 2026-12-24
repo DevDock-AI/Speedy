@@ -52,7 +52,7 @@ def identity(config: str) -> tuple[bool, str]:
     off = dict(base)
     off["args"] = list(base["args"])
     env = dict(base.get("env") or {})
-    env["STRATA_PF_FUSED"] = "0"
+    env["SPEEDY_PF_FUSED"] = "0"
     off["env"] = env
     off_path = WORK / "nofused.json"
     off_path.write_text(json.dumps(off, indent=1))
@@ -76,8 +76,8 @@ def main() -> int:
     ap.add_argument("--config", default="strata-iq3_s.json")
     ap.add_argument("--cell", default="4096:0:256")
     ap.add_argument("--tokens", type=int, default=12000)
-    ap.add_argument("--data-dir", default=os.environ.get("STRATA_DATA_DIR") or str(Path.home() / "Strata-data"),
-                    help="the data folder setup uses (default: $STRATA_DATA_DIR or ~/Strata-data)")
+    ap.add_argument("--data-dir", default=os.environ.get("SPEEDY_DATA_DIR") or str(Path.home() / "Strata-data"),
+                    help="the data folder setup uses (default: $SPEEDY_DATA_DIR or ~/Strata-data)")
     a = ap.parse_args()
     results = []
     t0 = time.time()

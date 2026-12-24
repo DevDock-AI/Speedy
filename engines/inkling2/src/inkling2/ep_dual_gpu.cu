@@ -22,9 +22,9 @@
 #include <unordered_map>
 #include <vector>
 
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "speedy/artifact/gguf_reader.hpp"
+#include "speedy/inkling2/inkling2_loop.hpp"
+#include "speedy/quant/sk_codecs.hpp"
 
 #define EP_CK(call)                                                                                                  \
     do {                                                                                                             \
@@ -48,8 +48,8 @@
 namespace ink2 {
 namespace {
 
-using namespace strata::inkling2;
-using namespace strata::quant::sk;
+using namespace speedy::inkling2;
+using namespace speedy::quant::sk;
 
 // ---- Device math helpers (portable sm_70 .. sm_121a) ----
 __device__ __forceinline__ float d_warp_sum(float v) {

@@ -1,4 +1,4 @@
-"""Smaller serve-side robustness fixes ported from Strata (round 0213): #4271 a streaming client that stops reading,
+"""Smaller serve-side robustness fixes ported from Speedy (round 0213): #4271 a streaming client that stops reading,
 #5044 a refused admission / a byte that is not UTF-8 on the engine's stdout, #4792 a failed engine start when another
 thread closed the process, #3443 ConvCacheLog.poll without a lock.  The fake engine and helpers are those of
 test_stream_ownership.py.
@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from serve.server import StrataEngine
+from serve.server import SpeedyEngine
 from serve.test_stream_ownership import FakeEngines, canary_script, collect, expected_reply, prompt_ids
 
 
@@ -97,13 +97,13 @@ class EngineOutputDecoding(FakeEngines, unittest.TestCase):
         bad = 'sys.stdout.buffer.write(b"INFO note=\\x8e\\n"); sys.stdout.flush()\nprint("READY 4096 stop", flush=True)'
         self.assertIn('print("READY 4096 stop", flush=True)', text)
         text = text.replace('print("READY 4096 stop", flush=True)', bad, 1)
-        script = Path(self.tmp.name) / "fake_strata.py"
+        script = Path(self.tmp.name) / "fake_speedy.py"
         script.write_text(text, encoding="utf-8")
         real = server.subprocess.Popen
         self.popen_patch = mock.patch.object(server.subprocess, "Popen",
                                              lambda cmd, **kw: real([sys.executable, str(script), *cmd[1:]], **kw))
         self.popen_patch.start()
-        engine = StrataEngine("strata", [])
+        engine = SpeedyEngine("speedy", [])
         self.engines = [engine]
         self.assertTrue(engine.alive())
         got = []
@@ -114,14 +114,14 @@ class EngineOutputDecoding(FakeEngines, unittest.TestCase):
 class ConvCachePoll(unittest.TestCase):
     """ConvCacheLog.poll ran outside any lock: a second poll that moved `pos` between the first one's size check and
     its read left a negative read length (ValueError).  Found by HWSTALL while triaging #3443."""
-    PARK = ("strata serve: conversation cache: parked 5000 tokens in 12.0 ms; parked=1 bytes=104857600 evictions=0 "
+    PARK = ("speedy serve: conversation cache: parked 5000 tokens in 12.0 ms; parked=1 bytes=104857600 evictions=0 "
             "snapshot_bytes=104857600 reused_kv_bytes=0\n")
 
     def test_a_poll_that_overlaps_another_one_does_not_raise(self):
         import os
         from serve.server import ConvCacheLog
         with tempfile.TemporaryDirectory() as d:
-            log = Path(d) / "strata.log"
+            log = Path(d) / "speedy.log"
             log.write_text(self.PARK, encoding="utf-8")
             c = ConvCacheLog()
             c.poll(str(log), 0)
@@ -191,13 +191,13 @@ class FailedStart(unittest.TestCase):
             def kill(self):
                 pass
 
-        engine = StrataEngine.__new__(StrataEngine)
+        engine = SpeedyEngine.__new__(SpeedyEngine)
         holder["engine"] = engine
         with mock.patch.object(server, "popen", lambda *a, **k: Proc()), \
                 mock.patch.object(server, "end_leftover_engines", lambda exe: None), \
                 mock.patch.object(server, "transient_start_failure", lambda *a, **k: False):
             with self.assertRaises(server.EngineDied):
-                engine.__init__("strata", [])
+                engine.__init__("speedy", [])
 
 
 if __name__ == "__main__":

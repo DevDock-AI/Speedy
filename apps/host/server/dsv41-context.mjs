@@ -1,5 +1,5 @@
 // DeepSeek-V4.1-Flash's own context limit, read from its pack (the app offers sizes up to it: src/lib/deepseek-context.ts).
-// Project Maya v1.1.28 (#442, @needmorevram, MIT) did the same in its dashboard. strata_control/dsv41_context.py reads the same file for setup and the Terminal.
+// Project Maya v1.1.28 (#442, @needmorevram, MIT) did the same in its dashboard. speedy_control/dsv41_context.py reads the same file for setup and the Terminal.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

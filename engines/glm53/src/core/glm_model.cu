@@ -1425,7 +1425,7 @@ bool Glm5Model::load_pack_split(const std::string& pack_dir, int64_t max_ctx, co
         }
     }
     }
-    // the chunks are the smallest part's (as Strata's split): the others keep their pinned staging to that, and a
+    // the chunks are the smallest part's (as Speedy's split): the others keep their pinned staging to that, and a
     // later card that holds the first one's chunk down is named (upstream #448: a small card in a split caps every
     // stage's chunk - prompts read slower than on the first card alone)
     int tmin = 0;
@@ -1551,27 +1551,27 @@ static double host_read_bps(bool dsa) {
     return sink.load() == 1 ? best + 1.0 : best;   // (the sum keeps the reads)
 }
 
-// ---------------------------------------------------------------- --layer-split auto: Strata's split search
+// ---------------------------------------------------------------- --layer-split auto: Speedy's split search
 // Every placement of the layers on the GPUs is priced by the decode time it predicts, and the cheapest one that can
-// start is taken - Strata's `--layer-split auto` (src/program/generate.cpp), with this engine's own measured terms
-// where Strata's are fits to its model:
+// start is taken - Speedy's `--layer-split auto` (src/program/generate.cpp), with this engine's own measured terms
+// where Speedy's are fits to its model:
 //   - a part's room for experts: its free VRAM less its layers' dense weights and state at the context (index.txt and
 //     the GGUF directory, as load_pack sizes them), the head and the draft block on the last part, its scratch, and
 //     the reserve fast_setup keeps (pool_budget: --vram-reserve-mib, or --expert-cache N on the first GPU); the pool
 //     gives every layer the same number of slots;
 //   - the experts those slots hold: each layer's most routed, their share of its routes read off the usage file's
-//     counts (MAYA_GLM_USAGE, opt-in; the pack's expert_counts.txt without it; Strata's coverage curve 1 - (1 - f)^3,
-//     an EXL3 pack's ^1.4, MAYA_SPLIT_COVER_B, without either - that is what Strata has to assume, its profile
+//     counts (MAYA_GLM_USAGE, opt-in; the pack's expert_counts.txt without it; Speedy's coverage curve 1 - (1 - f)^3,
+//     an EXL3 pack's ^1.4, MAYA_SPLIT_COVER_B, without either - that is what Speedy has to assume, its profile
 //     carries only a ranking);
 //   - a layer's time on its card: the bytes it reads (its dense weights and its VRAM experts' share of the routed
-//     ones) over the card's memory bandwidth - Strata scales a fitted per-layer time by SMs x clock; and each miss:
+//     ones) over the card's memory bandwidth - Speedy scales a fitted per-layer time by SMs x clock; and each miss:
 //     the expert's bytes over the parts' share of the host's RAM read speed, measured here - the CPU lane computes
-//     the experts VRAM does not hold (Strata prices a fitted miss over the PCIe link);
-//   - a token: the parts' times added (Strata), the slowest part breaking a tie - except the pipelined decode of a
+//     the experts VRAM does not hold (Speedy prices a fitted miss over the PCIe link);
+//   - a token: the parts' times added (Speedy), the slowest part breaking a tie - except the pipelined decode of a
 //     two-part split with the draft block, where the GPUs work on consecutive tokens: there a token costs the slower
 //     part (the draft on the last one), and the sum breaks the tie;
 //   - the startability gate (upstream #1094): every part keeps its pool's floor and can lend a 512-token prompt chunk.
-// Two to four GPUs try every placement (memoised per part and range, as Strata's four-way search); more keep the
+// Two to four GPUs try every placement (memoised per part and range, as Speedy's four-way search); more keep the
 // proportional split (glm_auto_bounds) - except a DFlash drafter's pipelined window, whose slowest part paces every
 // draft: there a DP over the layers for each cap on the slowest part.  MAYA_GLM_SPLIT_LOG=1 prints every
 // placement's prediction.
@@ -2225,7 +2225,7 @@ bool Glm5Model::load_pack_place(const std::string& pack_dir, int64_t max_ctx, st
         }
         if (devs.size() == 2 && getenv("MAYA_GLM_DEVS") == nullptr)
             if (const char* d1 = getenv("MAYA_GLM_DEV1")) devs[1] = std::atoi(d1);
-        // --layer-split auto: Strata's split search over two to four GPUs (and over more for a DFlash drafter's
+        // --layer-split auto: Speedy's split search over two to four GPUs (and over more for a DFlash drafter's
         // pipelined window); more (or a pack it cannot read) share the layers by free VRAM - two GPUs at the midpoint, plus two layers for the head half when the tail also runs
         // the NextN draft block (2x V100, split 22 / 23 / 24 / 25 / 26 -> 36.3 / 36.7 / 40.0 / 37.3 / 39.4 tok/s)
         const char* dfl = getenv("MAYA_GLM_DFLASH");

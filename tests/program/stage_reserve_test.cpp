@@ -1,13 +1,13 @@
 // tests/program/stage_reserve_test.cpp - #3702: the later-stage reserve arithmetic of the layer split search.
 // reserve_mib / room_bytes must equal generate.cpp's `stage_room` expression as it was written there; the proposal
 // functions are pinned too (they are not used by the default placement).
-#include "strata/program/stage_reserve.hpp"
+#include "speedy/program/stage_reserve.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <string>
 
-using namespace strata::program::stage_reserve;
+using namespace speedy::program::stage_reserve;
 
 namespace {
 int g_fail = 0;
@@ -72,7 +72,7 @@ int main() {
         in.later = true;
         check(reserve_mib(in) == 1496, "the workaround reserve: 1400 + 96");
     }
-    // a bigger native MTP pack books its own size (Strata #6582; Qwen4-35B-A3B's Q8_0 sidecar)
+    // a bigger native MTP pack books its own size (Speedy #6582; Qwen4-35B-A3B's Q8_0 sidecar)
     {
         Inputs in;
         in.base_reserve_mib = 1800;

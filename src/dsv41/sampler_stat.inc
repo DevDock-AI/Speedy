@@ -13,11 +13,11 @@
 #include <vector>
 
 #include <cuda_runtime.h>
-#include "strata/dsv41/sampler.hpp"
+#include "speedy/dsv41/sampler.hpp"
 
 namespace sampler_stat {
-using strata::dsv41k::SamplerParams;
-using strata::dsv41k::SpecList;
+using speedy::dsv41k::SamplerParams;
+using speedy::dsv41k::SpecList;
 
 inline int run(int argc, char** argv) {
     if (argc < 5) {
@@ -86,13 +86,13 @@ inline int run(int argc, char** argv) {
             const int n = std::min(B, N - base);
             p.counter = (uint64_t) base;
             if (c == 3) {
-                strata::dsv41k::sample_draft(dq, n, V, p, dql, dd, nullptr);
-                strata::dsv41k::sample_verify(dl, n, V, p, dql, dd, dout, nullptr);
+                speedy::dsv41k::sample_draft(dq, n, V, p, dql, dd, nullptr);
+                speedy::dsv41k::sample_verify(dl, n, V, p, dql, dd, dout, nullptr);
                 cudaDeviceSynchronize();
                 cudaMemcpy(res.data(), dd, (size_t) n * 4, cudaMemcpyDeviceToHost);
                 all_d.insert(all_d.end(), res.begin(), res.begin() + n);
             } else {
-                strata::dsv41k::sample_tokens(dl, n, V, c == 2 ? dhist : nullptr, c == 2 ? 64 : 0, p, dout, nullptr);
+                speedy::dsv41k::sample_tokens(dl, n, V, c == 2 ? dhist : nullptr, c == 2 ? 64 : 0, p, dout, nullptr);
                 cudaDeviceSynchronize();
             }
             cudaMemcpy(res.data(), dout, (size_t) n * 4, cudaMemcpyDeviceToHost);

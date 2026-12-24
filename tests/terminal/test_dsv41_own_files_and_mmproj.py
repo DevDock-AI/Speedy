@@ -78,7 +78,7 @@ class OwnDeepSeekFiles(unittest.TestCase):
             (folder / n).write_bytes(b"x")
 
     def test_the_pinned_shard_names_are_recognised_in_the_folder_above_and_in_the_first_releases_folder(self):
-        from strata_cli.launch.runner import Runner
+        from speedy_cli.launch.runner import Runner
         fam = setup.MULTI_FILE_FAMILIES["deepseek41"]
         new = fam["models"]["IST-DAS-2.00bpw"]["shards"]
         with tempfile.TemporaryDirectory() as d:
@@ -94,22 +94,22 @@ class OwnDeepSeekFiles(unittest.TestCase):
             self.assertEqual(Runner.deepseek_set_in(setup, d / "c")[0], "UD-Q8_K_XL")
 
     def test_other_models_files_are_not_deepseeks(self):
-        from strata_cli.launch.runner import Runner
+        from speedy_cli.launch.runner import Runner
         with tempfile.TemporaryDirectory() as d:
             self.touch_set(Path(d), ["Qwen3.8-Flash-Next-GSQ-RCO-Q2_0-00001-of-00002.gguf"])
             self.assertIsNone(Runner.deepseek_set_in(setup, Path(d)))
 
     def screen(self, settings):
-        from strata_cli.launch.screens import ModelScreen
+        from speedy_cli.launch.screens import ModelScreen
         f = mock.MagicMock()
         f.ctx.settings = settings
-        f.ctx.catalog.strata.setup_module.return_value = setup
+        f.ctx.catalog.speedy.setup_module.return_value = setup
         said = []
         f.say = lambda text, err=False: said.append(text)
         return ModelScreen, f, said
 
     def test_the_guided_screen_takes_the_ud_files_as_deepseek_instead_of_saying_a_shard_could_not_be_read(self):
-        from strata_cli.launch import settings as S
+        from speedy_cli.launch import settings as S
         with tempfile.TemporaryDirectory() as d:
             self.touch_set(Path(d), [setup.DSV41_SHARD.format(i=i) for i in range(1, 10)])
             cls, f, said = self.screen(S.LaunchSettings())
@@ -120,7 +120,7 @@ class OwnDeepSeekFiles(unittest.TestCase):
             self.assertNotIn("cannot be used", " ".join(said))
 
     def test_a_part_that_is_missing_is_said_plainly(self):
-        from strata_cli.launch import settings as S
+        from speedy_cli.launch import settings as S
         with tempfile.TemporaryDirectory() as d:
             self.touch_set(Path(d), [setup.DSV41_SHARD.format(i=i) for i in range(1, 9)])      # shard 9 is missing
             cls, f, said = self.screen(S.LaunchSettings())
@@ -129,7 +129,7 @@ class OwnDeepSeekFiles(unittest.TestCase):
             self.assertIsNone(f.ctx.settings.model_path)
 
     def test_files_of_another_model_go_on_to_the_usual_check(self):
-        from strata_cli.launch import settings as S
+        from speedy_cli.launch import settings as S
         with tempfile.TemporaryDirectory() as d:
             self.touch_set(Path(d), ["x-00001-of-00002.gguf"])
             cls, f, said = self.screen(S.LaunchSettings())

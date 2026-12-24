@@ -1,27 +1,27 @@
 {
   "carrier": "tauri",
   "error": "",
-  "kind": "strata-desktop-self-test",
+  "kind": "speedy-desktop-self-test",
   "ok": true,
   "schemaVersion": 1,
   "steps": [
     {
-      "detail": "/Volumes/Strata 0.1.0/Strata.app/Contents/Resources",
+      "detail": "/Volumes/Strata 0.1.0/Speedy.app/Contents/Resources",
       "name": "resources-packaged",
       "ok": true
     },
     {
-      "detail": "/Volumes/Strata 0.1.0/Strata.app/Contents/Resources/host/server/index.mjs",
+      "detail": "/Volumes/Strata 0.1.0/Speedy.app/Contents/Resources/host/server/index.mjs",
       "name": "host-entry-present",
       "ok": true
     },
     {
-      "detail": "/Volumes/Strata 0.1.0/Strata.app/Contents/Resources/host/dist",
+      "detail": "/Volumes/Strata 0.1.0/Speedy.app/Contents/Resources/host/dist",
       "name": "ui-dist-present",
       "ok": true
     },
     {
-      "detail": "/Volumes/Strata 0.1.0/Strata.app/Contents/Resources/node/node",
+      "detail": "/Volumes/Strata 0.1.0/Speedy.app/Contents/Resources/node/node",
       "name": "private-node-runtime",
       "ok": true
     },

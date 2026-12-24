@@ -1,9 +1,9 @@
 // src/kernels/mk_gdn_parity.cpp - the persistent GDN dense kernel (megakernel.hpp) against the window's six kernels,
 // bitwise, and timed over 36 layers of distinct weights (>= 256 MB rotate past the Infinity Cache).
-// Run with STRATA_RDNA_MMVQ_WAVE=3 (the window's Q8_0 kernel on gfx1100); --selftest for the parity only.
-#include "strata/kernels/megakernel.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/verify_kernels.hpp"
+// Run with SPEEDY_RDNA_MMVQ_WAVE=3 (the window's Q8_0 kernel on gfx1100); --selftest for the parity only.
+#include "speedy/kernels/megakernel.hpp"
+#include "speedy/kernels/native_mmvq.hpp"
+#include "speedy/kernels/verify_kernels.hpp"
 
 #include <cuda_runtime.h>
 #include <atomic>
@@ -47,13 +47,13 @@ template <class T> size_t ndiff(const std::vector<T>& a, const std::vector<T>& b
 }  // namespace
 
 int main(int argc, char** argv) {
-    using namespace strata::kernels;
+    using namespace speedy::kernels;
     const bool selftest = argc > 1 && std::string(argv[1]) == "--selftest";
     const int N = 2560, HK = 8, HV = 24, S = 128;   // TP's half geometry (card 0)
     const int C = 2 * HK * S + HV * S, ZV = HV * S;
     const float eps = 1e-6f;
-    const int T = std::getenv("STRATA_MK_T") ? std::atoi(std::getenv("STRATA_MK_T")) : 4;   // 1..8 tokens
-    const int L = std::getenv("STRATA_MK_L") ? std::atoi(std::getenv("STRATA_MK_L")) : (selftest ? 2 : 36);
+    const int T = std::getenv("SPEEDY_MK_T") ? std::atoi(std::getenv("SPEEDY_MK_T")) : 4;   // 1..8 tokens
+    const int L = std::getenv("SPEEDY_MK_L") ? std::atoi(std::getenv("SPEEDY_MK_L")) : (selftest ? 2 : 36);
     std::mt19937 rng(7);
     std::uniform_real_distribution<float> xs(-1.0f, 1.0f), small(-0.05f, 0.05f), ws(-0.2f, 0.2f);
     // the activations
@@ -91,13 +91,13 @@ int main(int argc, char** argv) {
     };
     Buf ref = mk_buf(), mk = mk_buf();
     cudaStream_t st; CK(cudaStreamCreate(&st));
-    // the counters live in coherent mapped host memory under STRATA_MK_HOSTCNT so a watchdog thread can print them
+    // the counters live in coherent mapped host memory under SPEEDY_MK_HOSTCNT so a watchdog thread can print them
     // while the kernel runs (a hung phase is then visible)
     unsigned* counters = nullptr;
     unsigned* host_cnt = nullptr;
     std::atomic<bool> watch_stop{false};
     std::thread watch;
-    if (std::getenv("STRATA_MK_HOSTCNT")) {
+    if (std::getenv("SPEEDY_MK_HOSTCNT")) {
         CK(cudaHostAlloc((void**) &host_cnt, 64, cudaHostAllocMapped));
         std::memset(host_cnt, 0, 64);
         CK(cudaHostGetDevicePointer((void**) &counters, host_cnt, 0));
@@ -127,11 +127,11 @@ int main(int argc, char** argv) {
         a.x = d_x; a.xq = mk.xq; a.w_qkv = lay[l].qkv; a.w_z = lay[l].z; a.w_out = lay[l].out; a.qkv = mk.qkv; a.z = mk.z;
         a.hist = lay[l].hist; a.w_conv = lay[l].conv; a.h = mk.h; a.w_alpha = lay[l].wa; a.w_beta = lay[l].wb; a.dt = lay[l].dt;
         a.ssm_a = lay[l].a; a.gate = mk.gate; a.beta = mk.beta; a.state = lay[l].state; a.gamma = lay[l].gamma; a.y = mk.y; a.yq = mk.yq;
-        a.bo = mk.bo; a.phases = std::getenv("STRATA_MK_PHASES") ? std::atoi(std::getenv("STRATA_MK_PHASES")) : 5; a.diag = std::getenv("STRATA_MK_DIAG") ? std::atoi(std::getenv("STRATA_MK_DIAG")) : 0; a.grid = std::getenv("STRATA_MK_GRID") ? std::atoi(std::getenv("STRATA_MK_GRID")) : 0; a.chunk = std::getenv("STRATA_MK_CHUNK") ? std::atoi(std::getenv("STRATA_MK_CHUNK")) : 0; a.n_embd = N; a.conv_channels = C; a.value_dim = ZV; a.h_k = HK; a.h_v = HV; a.eps = eps; a.counters = counters;
+        a.bo = mk.bo; a.phases = std::getenv("SPEEDY_MK_PHASES") ? std::atoi(std::getenv("SPEEDY_MK_PHASES")) : 5; a.diag = std::getenv("SPEEDY_MK_DIAG") ? std::atoi(std::getenv("SPEEDY_MK_DIAG")) : 0; a.grid = std::getenv("SPEEDY_MK_GRID") ? std::atoi(std::getenv("SPEEDY_MK_GRID")) : 0; a.chunk = std::getenv("SPEEDY_MK_CHUNK") ? std::atoi(std::getenv("SPEEDY_MK_CHUNK")) : 0; a.n_embd = N; a.conv_channels = C; a.value_dim = ZV; a.h_k = HK; a.h_v = HV; a.eps = eps; a.counters = counters;
         mk_gdn_dense(a, T, s);
     };
     // ---- parity
-    const char* skip_env = std::getenv("STRATA_MK_SKIP");
+    const char* skip_env = std::getenv("SPEEDY_MK_SKIP");
     const std::string skip = skip_env ? skip_env : "";
     std::printf("setup done (T %d, L %d)\n", T, L); std::fflush(stdout);
     size_t bad = 0;
@@ -190,7 +190,7 @@ int main(int argc, char** argv) {
         (void) cudaGraphExecDestroy(ex); (void) cudaGraphDestroy(g);
         return us;
     };
-    if (std::getenv("STRATA_MK_REFSPLIT")) {   // each reference kernel in its own graph of L layers
+    if (std::getenv("SPEEDY_MK_REFSPLIT")) {   // each reference kernel in its own graph of L layers
         timed("ref: quantize q8_1", [&](int l, cudaStream_t s) { native_quantize_q8_1(d_x, ref.xq, N, T, s); });
         timed("ref: qkv gemv", [&](int l, cudaStream_t s) { native_mmvq(8, lay[l].qkv, ref.xq, ref.qkv, N, C, T, s); });
         timed("ref: z gemv", [&](int l, cudaStream_t s) { native_mmvq(8, lay[l].z, ref.xq, ref.z, N, ZV, T, s); });
@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
                 a.x = d_x; a.xq = mk.xq; a.w_qkv = lay[l].qkv; a.w_z = lay[l].z; a.w_out = lay[l].out; a.qkv = mk.qkv; a.z = mk.z;
                 a.hist = lay[l].hist; a.w_conv = lay[l].conv; a.h = mk.h; a.w_alpha = lay[l].wa; a.w_beta = lay[l].wb; a.dt = lay[l].dt;
                 a.ssm_a = lay[l].a; a.gate = mk.gate; a.beta = mk.beta; a.state = lay[l].state; a.gamma = lay[l].gamma; a.y = mk.y; a.yq = mk.yq;
-                a.bo = mk.bo; a.phases = ph; a.diag = std::getenv("STRATA_MK_DIAG") ? std::atoi(std::getenv("STRATA_MK_DIAG")) : 0; a.chunk = std::getenv("STRATA_MK_CHUNK") ? std::atoi(std::getenv("STRATA_MK_CHUNK")) : 0; a.n_embd = N; a.conv_channels = C; a.value_dim = ZV; a.h_k = HK; a.h_v = HV; a.eps = eps; a.counters = counters;
+                a.bo = mk.bo; a.phases = ph; a.diag = std::getenv("SPEEDY_MK_DIAG") ? std::atoi(std::getenv("SPEEDY_MK_DIAG")) : 0; a.chunk = std::getenv("SPEEDY_MK_CHUNK") ? std::atoi(std::getenv("SPEEDY_MK_CHUNK")) : 0; a.n_embd = N; a.conv_channels = C; a.value_dim = ZV; a.h_k = HK; a.h_v = HV; a.eps = eps; a.counters = counters;
                 mk_gdn_dense(a, T, s); });
     }
     const double a = timed("six kernels (the window's)", run_ref);

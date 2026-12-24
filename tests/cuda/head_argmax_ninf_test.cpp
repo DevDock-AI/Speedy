@@ -2,7 +2,7 @@
 // head_argmax_combine) on an all -inf row returns 0, as argmax_rows and the unsplit head do, not the sentinel
 // (llama.cpp #33974); ordinary rows, ties (the lower slice wins) and a one-slice -inf row keep their ids.  GPU,
 // synthetic, no model; 77 without a GPU.
-#include "strata/kernels/verify_kernels.hpp"
+#include "speedy/kernels/verify_kernels.hpp"
 
 #include <cuda_runtime.h>
 
@@ -15,7 +15,7 @@
 int main() {
     int ndev = 0;
     if (cudaGetDeviceCount(&ndev) != cudaSuccess || ndev == 0) { std::puts("no GPU: skipped"); return 77; }
-    namespace k = strata::kernels;
+    namespace k = speedy::kernels;
     constexpr int kN = 1000, kRows = 5, kSentinel = 0x7fffffff;   // each slice: kN ids; own = [0, kN), peer = [kN, 2kN)
     const float ninf = -std::numeric_limits<float>::infinity();
     std::vector<float> lo((size_t) kRows * kN, ninf), hi((size_t) kRows * kN, ninf);

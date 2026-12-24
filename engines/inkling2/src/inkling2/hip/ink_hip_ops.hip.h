@@ -8,7 +8,7 @@
 #include "ink_hip_codecs.hip.h"
 #include "../cuda/ink_tail_skip.cuh"
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
 constexpr float kRmsEps        = 1e-6f;
 constexpr float kQkL2Clip      = 22.627416997969522f;
@@ -2425,11 +2425,11 @@ __device__ __forceinline__ void hip_tail_apply(const float* s_prob, const int32_
     }
 }
 
-// Host side: the arguments of one router launch (off unless STRATA_INK_TAIL_SKIP is set, the visit is in its mask and the path is the direct one).
+// Host side: the arguments of one router launch (off unless SPEEDY_INK_TAIL_SKIP is set, the visit is in its mask and the path is the direct one).
 inline HipTailArgs hip_tail_args(int visit_no, bool direct_path) {
     HipTailArgs ta;
-    const strata::ink::InkTailCfg& tc = strata::ink::ink_tail_cfg();
-    if (!direct_path || !tc.on || visit_no < 0 || visit_no >= strata::ink::kInkTailVisits || !((tc.visit_mask >> visit_no) & 1ull)) return ta;
+    const speedy::ink::InkTailCfg& tc = speedy::ink::ink_tail_cfg();
+    if (!direct_path || !tc.on || visit_no < 0 || visit_no >= speedy::ink::kInkTailVisits || !((tc.visit_mask >> visit_no) & 1ull)) return ta;
     ta.on = 1; ta.first_rank0 = tc.first_rank - 1; ta.renorm = tc.renorm; ta.visit = visit_no; ta.thr = tc.thr; ta.cap = tc.cap;
     return ta;
 }
@@ -2579,7 +2579,7 @@ __global__ void __launch_bounds__(128) k4_moe_router_topk_f16(
 // =================================================================================================
 // k5: Persistent On-GPU DSpark Block-8 Recurrent Markov Head (markov_rank=256, zero host sync!)
 // =================================================================================================
-// Exact match to strata::inkling2::dspark_markov_step_f32:
+// Exact match to speedy::inkling2::dspark_markov_step_f32:
 //   joint = [state (rank); markov_w1[prev_token] (rank); hidden (D); context (D)]
 //   proj = rnn_proj_w @ joint + rnn_proj_b  (3*rank)
 //   gate = sigmoid(proj[0..rank-1]), cand = tanh(proj[rank..2*rank-1]), latent = tanh(proj[2*rank..3*rank-1])
@@ -2916,7 +2916,7 @@ __global__ void __launch_bounds__(256) k5_dspark_argmax_stage2(
 }
 
 // =================================================================================================
-// GPU Vision (Inkling-2-Mini-Vision.strata): 23-Layer BF16 ViT LayerNorm + LayerScale + GELU + 2x2 Merge
+// GPU Vision (Inkling-2-Mini-Vision.speedy): 23-Layer BF16 ViT LayerNorm + LayerScale + GELU + 2x2 Merge
 // =================================================================================================
 
 __global__ void __launch_bounds__(256) k_vit_layernorm_f32(
@@ -4127,7 +4127,7 @@ __global__ void __launch_bounds__(64) k_vit_full_attn(
     O[(static_cast<size_t>(qi) * H + h) * hd + d] = o_acc / fmaxf(sum_e, 1e-30f);
 }
 
-// #6671 diagnostics (STRATA_INK_HASH=1): an order independent 64-bit hash of every FP32 bit of one row, so a verify window
+// #6671 diagnostics (SPEEDY_INK_HASH=1): an order independent 64-bit hash of every FP32 bit of one row, so a verify window
 // can be compared stage by stage with the one-token steps.  Block per row, 256 threads.
 __global__ void __launch_bounds__(256) k_dbg_hash_rows(const float* __restrict__ x, int D, unsigned long long* __restrict__ out,
                                                         int slot, int nslots) {
@@ -4148,4 +4148,4 @@ __global__ void __launch_bounds__(256) k_dbg_hash_rows(const float* __restrict__
     if (threadIdx.x == 0) out[static_cast<size_t>(blockIdx.x) * nslots + slot] = sh[0];
 }
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

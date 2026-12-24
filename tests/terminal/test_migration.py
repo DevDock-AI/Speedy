@@ -1,6 +1,6 @@
-"""An install made by today's Strata is found and used in place by the terminal.
+"""An install made by today's Speedy is found and used in place by the terminal.
 
-The fixture is today's layout: a Strata folder with strata-<model>.json run configs (absolute paths into it and into
+The fixture is today's layout: a Speedy folder with strata-<model>.json run configs (absolute paths into it and into
 the data folder), an engine/ folder, run-<model> scripts, a .venv, and a separate data folder (Strata-data) holding the
 GGUF files, prepared packs and the MTP layer; the user's settings.json remembers the data folder and the install. The
 terminal archive is a NEW folder. Nothing may be copied, moved, created or rewritten in the old layout, and the real
@@ -20,8 +20,8 @@ from pathlib import Path
 from unittest import mock
 
 import setup
-from strata_cli.cli import main
-from strata_control import models, profiles
+from speedy_cli.cli import main
+from speedy_control import models, profiles
 
 from tests.terminal.test_models import gguf_fixture
 
@@ -44,23 +44,23 @@ class ExistingInstallIsFoundInPlace(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)
         self.appdata = base / "appdata"
-        self.old = base / "Strata"                       # today's install (a checkout or an unzipped release)
+        self.old = base / "Speedy"                       # today's install (a checkout or an unzipped release)
         self.data = base / "Strata-data"                 # the data folder settings.json remembers
-        self.terminal = base / "Strata-terminal"         # the new archive, extracted elsewhere
+        self.terminal = base / "Speedy-terminal"         # the new archive, extracted elsewhere
         self.profiles = base / "profiles"                # profile storage is outside both layouts
         for d in (self.appdata, self.old, self.data, self.terminal):
             d.mkdir()
         env = mock.patch.dict(os.environ, {"APPDATA": str(self.appdata), "XDG_CONFIG_HOME": str(self.appdata),
-                                           "STRATA_PROFILE_DIR": str(self.profiles),
-                                           "STRATA_RUNTIME_DIR": str(base / "runtime"),
+                                           "SPEEDY_PROFILE_DIR": str(self.profiles),
+                                           "SPEEDY_RUNTIME_DIR": str(base / "runtime"),
                                            # the desktop app's folders of whoever runs the tests are not part of this fixture
                                            "LOCALAPPDATA": str(base / "local"), "XDG_DATA_HOME": str(base / "localshare"),
-                                           "STRATA_COMPONENTS_DIR": ""})
+                                           "SPEEDY_COMPONENTS_DIR": ""})
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("STRATA_INSTALL_DIR", None)
+        os.environ.pop("SPEEDY_INSTALL_DIR", None)
 
-        exe_name = "strata.exe" if os.name == "nt" else "strata"
+        exe_name = "speedy.exe" if os.name == "nt" else "speedy"
         (self.old / "engine").mkdir()
         (self.old / "engine" / exe_name).write_bytes(b"engine")
         (self.old / "engine" / exe_name).chmod(0o700)
@@ -149,12 +149,12 @@ class ExistingInstallIsFoundInPlace(unittest.TestCase):
         self.assertEqual(models.resolve_install(), (self.terminal, "here"))
         (self.terminal / "strata-local.json").unlink()
         self.assertEqual(models.resolve_install(str(self.old)), (self.old.resolve(), "explicit"))
-        with mock.patch.dict(os.environ, {"STRATA_INSTALL_DIR": str(self.old)}):
+        with mock.patch.dict(os.environ, {"SPEEDY_INSTALL_DIR": str(self.old)}):
             self.assertEqual(models.resolve_install()[1], "explicit")
 
     def test_nothing_remembered_means_this_folder_and_no_error(self):
         # nothing found anywhere: the folder a new model would be installed into (the desktop app's, which the Terminal shares), no error
-        from strata_control import discovery
+        from speedy_control import discovery
         default = (discovery.app_install_dir(), "default")
         setup.settings_path().unlink()
         self.assertEqual(models.resolve_install(), default)
@@ -181,12 +181,12 @@ class ExistingInstallIsFoundInPlace(unittest.TestCase):
         # starting touches the most recently used config (its mtime) and nothing else
         after = snapshot(self.base)
         changed = [rel for rel in self.before if after.get(rel) != self.before[rel]]
-        self.assertEqual([c for c in changed if not c.startswith("Strata/strata-")], [])
+        self.assertEqual([c for c in changed if not c.startswith("Speedy/strata-")], [])
         self.assertEqual(sorted(set(after) - set(self.before)), [])
 
     def test_setup_from_a_new_copy_reuses_the_data_folder_and_moves_no_model_file(self):
         """The explicit setup path (which does gather files) finds the model files already in the data folder."""
-        new_copy = self.base / "Strata-new"
+        new_copy = self.base / "Speedy-new"
         new_copy.mkdir()
         (new_copy / "setup.py").write_text("# a new copy\n")
         models_before = {k: v for k, v in self.before.items() if k.startswith("Strata-data/")}
@@ -196,8 +196,8 @@ class ExistingInstallIsFoundInPlace(unittest.TestCase):
         self.assertEqual(elsewhere, [])
         after = snapshot(self.base)
         self.assertEqual({k: v for k, v in after.items() if k.startswith("Strata-data/")}, models_before)
-        self.assertEqual({k: v for k, v in after.items() if k.startswith("Strata/")},
-                         {k: v for k, v in self.before.items() if k.startswith("Strata/")})
+        self.assertEqual({k: v for k, v in after.items() if k.startswith("Speedy/")},
+                         {k: v for k, v in self.before.items() if k.startswith("Speedy/")})
         saved = json.loads(setup.settings_path().read_text())
         self.assertTrue(Path(saved["data_dir"]).samefile(self.data))
         self.assertIn(str(self.old), saved["installs"])                    # the old install stays remembered

@@ -5,8 +5,8 @@
 // every block with d < 1 got a zero low byte (0x11bd -> 0x1100).  The kernel now builds the bits with
 // f16_from_f32; this test checks all 34 bytes of every block against a host reference, with scales spread
 // over many binades below and above 1.0 so a zeroed (or truncated) low byte cannot pass.
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/f16_bits.hpp"
+#include "speedy/kernels/fused_gr.hpp"
+#include "speedy/kernels/f16_bits.hpp"
 
 #include <cuda_runtime.h>
 
@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
         float amax = 0.0f;
         for (int j = 0; j < 32; ++j) amax = std::fmax(amax, std::fabs(bf16_to_f32(w[(size_t) b * 32 + j])));
         const float d = amax / 127.0f, id = d != 0.0f ? 1.0f / d : 0.0f;
-        const uint16_t h = strata::kernels::f16_from_f32(d);
+        const uint16_t h = speedy::kernels::f16_from_f32(d);
         uint8_t* o = ref.data() + b * 34;
         o[0] = (uint8_t) (h & 255u);
         o[1] = (uint8_t) (h >> 8);
@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
     check(cudaMalloc(&dq, ref.size()), "cudaMalloc q");
     check(cudaMemcpy(dw, w.data(), w.size() * 2, cudaMemcpyHostToDevice), "copy w");
     check(cudaMemset(dq, 0xA5, ref.size()), "memset q");
-    strata::kernels::fused_gr_quantize_q8_0(dw, dq, nb, nullptr);
+    speedy::kernels::fused_gr_quantize_q8_0(dw, dq, nb, nullptr);
     check(cudaGetLastError(), "launch");
     check(cudaDeviceSynchronize(), "sync");
     std::vector<uint8_t> got(ref.size());

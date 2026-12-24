@@ -20,8 +20,8 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-#include "strata/kernels/native_moe.hpp"
-#include "strata/kernels/dp4a.hpp"
+#include "speedy/kernels/native_moe.hpp"
+#include "speedy/kernels/dp4a.hpp"
 #include <cuda_runtime.h>
 #include <atomic>
 #include <cstddef>
@@ -30,10 +30,10 @@
 #include <limits>
 #include <stdexcept>
 
-namespace strata::kernels {
+namespace speedy::kernels {
 namespace {
 std::atomic<bool> enabled{false};
-// GATED (S26 STRATA_LFUSE): `shared` is the shared expert's unscaled output and sg its raw gate logit per token;
+// GATED (S26 SPEEDY_LFUSE): `shared` is the shared expert's unscaled output and sg its raw gate logit per token;
 // the row is scaled here as shared_expert_multi did (native_scalar_sigmoid_multi_kernel's expression, then one
 // rounded multiply = scale_rows_kernel's `out *= g`), then added as before
 template<bool ZADD = false, bool GATED = false>
@@ -65,7 +65,7 @@ __global__ void combine(const float* __restrict__ parts, const float* __restrict
     }
     output[col] = sum;
 }
-// K = 10 (Flash-Next) always; K = 8 (Qwen4 top-8) under STRATA_COMBINE_V4K8=1.  Same arithmetic as the scalar
+// K = 10 (Flash-Next) always; K = 8 (Qwen4 top-8) under SPEEDY_COMBINE_V4K8=1.  Same arithmetic as the scalar
 // combine for every K: the first product rounded, then one FMA per expert in order, then the shared add.
 template<int K = 10>
 __global__ void combine_k10_vec4(const float4* __restrict__ parts4, const float* __restrict__ weights,
@@ -100,8 +100,8 @@ __global__ void combine_k10_vec4(const float4* __restrict__ parts4, const float*
     sum.w += sh.w;
     output4[c4] = sum;
 }
-#if defined(__HIPCC__)   // the CPU-share combine is an RDNA3-port path (STRATA_COMBINE_CPU); not in the CUDA image
-// STRATA_COMBINE_CPU: combine_k10_vec4 with each part read where the window left it (see native_moe_combine_multi_cpu)
+#if defined(__HIPCC__)   // the CPU-share combine is an RDNA3-port path (SPEEDY_COMBINE_CPU); not in the CUDA image
+// SPEEDY_COMBINE_CPU: combine_k10_vec4 with each part read where the window left it (see native_moe_combine_multi_cpu)
 template <bool GATED>
 __global__ void combine_cpu_k10_vec4(const volatile float4* cpu4, const float4* __restrict__ hit4,
                                      const int32_t* __restrict__ hit_rows, const int32_t* __restrict__ count,
@@ -110,8 +110,8 @@ __global__ void combine_cpu_k10_vec4(const volatile float4* cpu4, const float4* 
                                      const volatile uint32_t* flag, uint32_t value) {
     const int64_t tk = blockIdx.y;
     __shared__ int hit[10];
-    if (flag != nullptr && threadIdx.x == 0) {   // STRATA_WAIT_FUSE: the CPU-share wait in every block
-        while (*flag < value) strata_spin_pause();
+    if (flag != nullptr && threadIdx.x == 0) {   // SPEEDY_WAIT_FUSE: the CPU-share wait in every block
+        while (*flag < value) speedy_spin_pause();
         __threadfence_system();
     }
     if (threadIdx.x < 10) {
@@ -201,7 +201,7 @@ __global__ void combine_k10_vec4_hits(const float4* __restrict__ parts4, const f
     sum.w += sh.w;
     output4[c4] = sum;
 }
-// TENSOR PARALLEL by id (STRATA_TP_NOMEMSET=1, verify.cpp post()): this card's experts wrote their rows of `parts` - the
+// TENSOR PARALLEL by id (SPEEDY_TP_NOMEMSET=1, verify.cpp post()): this card's experts wrote their rows of `parts` - the
 // entries listed in dst[0, *count) (entry index = token * k + expert) - and the other card's rows were never written
 // this layer.  Bitwise what the memset of `parts` to zero followed by combine<ZADD, GATED> / combine_k10_vec4 computes:
 // an unlisted row is read as 0.0f and goes through the same arithmetic.
@@ -277,10 +277,10 @@ __global__ void combine_k10_vec4_rows(const float4* __restrict__ parts4, const i
     sum.w += sh.w;
     output4[c4] = sum;
 }
-// STRATA_COMBINE_V4K8=1: the float4 combine also for k = 8 (Qwen4 top-8); unset / 0 keeps the scalar combine there.
+// SPEEDY_COMBINE_V4K8=1: the float4 combine also for k = 8 (Qwen4 top-8); unset / 0 keeps the scalar combine there.
 // Read once.  Bitwise the scalar result (same rounded first product, FMA order and shared add): native_moe_v4k8_parity.
 bool v4k8_on() {
-    static const bool on = [] { const char* e = std::getenv("STRATA_COMBINE_V4K8"); return e && e[0] == '1'; }();
+    static const bool on = [] { const char* e = std::getenv("SPEEDY_COMBINE_V4K8"); return e && e[0] == '1'; }();
     return on;
 }
 // the vec4 kernel's K for this call, or 0 for the scalar kernel
@@ -425,7 +425,7 @@ void native_moe_combine_multi_cpu(const float* cpu, const float* hit, const int3
                                   int64_t n_embd, int n_tok, void* stream, const uint32_t* wait_flag, uint32_t wait_value) {
     (void) cpu; (void) hit; (void) hit_rows; (void) count; (void) weights; (void) shared; (void) shared_gate; (void) output;
     (void) n_embd; (void) n_tok; (void) stream; (void) wait_flag; (void) wait_value;
-    throw std::invalid_argument("native MoE combine (cpu): HIP builds only (STRATA_COMBINE_CPU)");
+    throw std::invalid_argument("native MoE combine (cpu): HIP builds only (SPEEDY_COMBINE_CPU)");
 }
 #endif
 }

@@ -1,5 +1,5 @@
 """DeepSeek's engine as its own signed package (feed member ``dsv41``): fetched with resume, verified, unpacked beside the engine, and the
-engine's own files are not touched.  A local signed feed on a loopback server, a stub strata-dsv41, a throwaway key."""
+engine's own files are not touched.  A local signed feed on a loopback server, a stub speedy-dsv41, a throwaway key."""
 from __future__ import annotations
 
 import hashlib
@@ -15,8 +15,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packaging"))
 import feed_tool  # noqa: E402
 import package_engine  # noqa: E402
-from strata_control import components, dsv41_engine, engine_component as ec, signing  # noqa: E402
-from strata_control.targets import host_platform  # noqa: E402
+from speedy_control import components, dsv41_engine, engine_component as ec, signing  # noqa: E402
+from speedy_control.targets import host_platform  # noqa: E402
 from tests.terminal import update_fixture as fx  # noqa: E402
 
 EXE = dsv41_engine.exe_name()
@@ -25,7 +25,7 @@ EXE = dsv41_engine.exe_name()
 def build(parent: Path, version: str, key: dict, padding: int = 0) -> Path:
     src = parent / f"src-{version}"
     src.mkdir(parents=True)
-    (src / EXE).write_bytes(b"stub strata-dsv41 " + (os.urandom(padding) if padding else b"x" * 100))
+    (src / EXE).write_bytes(b"stub speedy-dsv41 " + (os.urandom(padding) if padding else b"x" * 100))
     library = "cudart64_13.dll" if os.name == "nt" else "libcudart.so.13"
     (src / library).write_bytes(b"a runtime library " * 50)
     out = parent / "built"
@@ -38,13 +38,13 @@ def build(parent: Path, version: str, key: dict, padding: int = 0) -> Path:
 
 class Dsv41Engine(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="strata-dsv41-eng-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="speedy-dsv41-eng-")
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.key = fx.make_key()
         trust = self.root / "trust.json"
         trust.write_text(json.dumps({"keys": [signing.public_part(self.key)]}))
-        for p in (mock.patch.dict(os.environ, {"STRATA_UPDATE_TRUSTED_KEYS": str(trust), "STRATA_COMPONENTS_DIR": str(self.root / "c")}),
+        for p in (mock.patch.dict(os.environ, {"SPEEDY_UPDATE_TRUSTED_KEYS": str(trust), "SPEEDY_COMPONENTS_DIR": str(self.root / "c")}),
                   mock.patch.object(signing, "BUILTIN_KEYS", self.root / "none.json"),
                   mock.patch.object(ec, "cuda_archs_present", return_value=["sm_86"]),
                   mock.patch.object(ec, "nvidia_driver_version", return_value="610.47")):
@@ -59,7 +59,7 @@ class Dsv41Engine(unittest.TestCase):
         self.addCleanup(self.server.__exit__)
         self.eng = self.root / "data" / "engine"                    # a stand-in Qwen engine folder: its hash must not change
         self.eng.mkdir(parents=True)
-        for n in ("strata", "BUILD.json"):
+        for n in ("speedy", "BUILD.json"):
             (self.eng / n).write_bytes(os.urandom(500))
         self.before = self.tree(self.eng)
 
@@ -137,7 +137,7 @@ class ManualPackage(Dsv41Engine):
         folder = build(self.root / f"man-{version}", version, self.key)
         out = self.root / "dl"
         out.mkdir(exist_ok=True)
-        entry = feed_tool.pack_engine(folder, out, prefix="strata-dsv41")
+        entry = feed_tool.pack_engine(folder, out, prefix="speedy-dsv41")
         return folder, out / Path(entry["url"]).name
 
     def test_a_downloaded_archive_is_checked_and_installed_beside_the_engine(self):
@@ -170,11 +170,11 @@ class ManualPackage(Dsv41Engine):
         self.assertIsNone(dsv41_engine.install_package(self.root / "data" / "engine-dsv41", folder, emit=lines.append))
         self.assertIn("did not pass its check", " ".join(lines))
 
-    def test_the_strata_engine_package_is_not_taken_for_deepseeks(self):
+    def test_the_speedy_engine_package_is_not_taken_for_deepseeks(self):
         src = self.root / "qsrc"
         src.mkdir()
-        (src / "strata").write_bytes(b"qwen engine")
-        folder = package_engine.build(src, "cuda", "0.1.49", components.host_platform(), self.root / "qout", entry="strata", archs=("sm_86",),
+        (src / "speedy").write_bytes(b"qwen engine")
+        folder = package_engine.build(src, "cuda", "0.1.49", components.host_platform(), self.root / "qout", entry="speedy", archs=("sm_86",),
                                       min_driver={"nvidia": "580.65"}, build_id="q", variant="cuda13")
         feed_tool.sign_package(folder, self.key)
         lines = []
@@ -204,7 +204,7 @@ class HipPackageLibraryPath(unittest.TestCase):
     so the engine's folder list must carry it or a clean PC starts with 0xC0000135 (found on strix, 2026-10-25)."""
 
     def package(self, build_json=None) -> Path:
-        tmp = tempfile.TemporaryDirectory(prefix="strata-dsv41-hip-")
+        tmp = tempfile.TemporaryDirectory(prefix="speedy-dsv41-hip-")
         self.addCleanup(tmp.cleanup)
         folder = Path(tmp.name) / "0.1.51-windows-x86_64-hip-rdna3"
         (folder / "rocm" / "bin").mkdir(parents=True)
@@ -231,9 +231,9 @@ class HipPackageLibraryPath(unittest.TestCase):
         self.assertEqual(dsv41_engine.lib_dirs(folder / EXE), [str(folder), str(folder / "rocm" / "bin")])
 
     def test_the_feed_offers_a_windows_hip_package_to_strix_halo_only(self):
-        from strata_control import feed as feedmod
+        from speedy_control import feed as feedmod
         p = {"version": "0.1.51", "platform": "windows-x86_64", "backend": "hip", "variant": "rdna3", "archs": ["gfx1151"],
-             "min_driver": {}, "min_runtime": None, "build_id": "dsv41-hip", "format": "tar.gz", "url": "strata-dsv41-0.1.51-windows-x86_64-hip-rdna3.tar.gz",
+             "min_driver": {}, "min_runtime": None, "build_id": "dsv41-hip", "format": "tar.gz", "url": "speedy-dsv41-0.1.51-windows-x86_64-hip-rdna3.tar.gz",
              "size": 1, "sha256": "a" * 64, "manifest_sha256": "b" * 64, "installed_bytes": 2, "notes": ""}
         packages = [feedmod._engine_package(p)]
         halo = {"platform": "windows-x86_64", "backend": "hip", "runtime": None, "nvidia_driver": None, "cuda_archs": [], "gfx": ["gfx1151"]}

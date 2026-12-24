@@ -18,7 +18,7 @@
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { std::printf("CUDA error %s at %s:%d\n", cudaGetErrorString(e_), __FILE__, __LINE__); std::exit(2); } } while (0)
 
-using namespace strata::ds4;
+using namespace speedy::ds4;
 
 static uint64_t g_rng = 0x2545f4914f6cdd1dull;
 static uint64_t rnd() { g_rng ^= g_rng << 13; g_rng ^= g_rng >> 7; g_rng ^= g_rng << 17; return g_rng; }
@@ -291,7 +291,7 @@ static void test_attn(int T, int ncache) {
         auto run = [&](const char* nm, auto launch_fn, int R) {
             const int nsplit = (total + R - 1) / R;
             Dev<float> part, ml; part.alloc((size_t) T * heads * nsplit * d); ml.alloc((size_t) T * heads * nsplit * 2);
-            strata::ds4lab::AttnSplitScratch ss; ss.part = part.p; ss.ml = ml.p; ss.nsplit = nsplit; ss.max_t = T;
+            speedy::ds4lab::AttnSplitScratch ss; ss.part = part.p; ss.ml = ml.p; ss.nsplit = nsplit; ss.max_t = T;
             Dev<float> o3; o3.alloc((size_t) T * heads * d);
             auto go = [&] { launch_fn(dq.p, dwin.p, dck.p, rb, dsel.p, nsel, ar, dsink.p, heads, T, scale, o3.p, ss, total, g_s); };
             go(); CK(cudaStreamSynchronize(g_s)); CK(cudaGetLastError());
@@ -299,10 +299,10 @@ static void test_attn(int T, int ncache) {
             for (int t = 0; t < T; t += std::max(1, T / 2)) for (int h = 0; h < heads; h += 7) for (int e = 0; e < d; ++e) g3.push_back(oo[((size_t) t * heads + h) * d + e]);
             report(nm, T, max_rel(g3, rr), 1e-4, time_us(go), ex);
         };
-        run("attn_split G4 R40", [](auto... a) { strata::ds4lab::sparse_attn_split<4, 40>(a...); }, 40);
-        run("attn_split G8 R40", [](auto... a) { strata::ds4lab::sparse_attn_split<8, 40>(a...); }, 40);
-        run("attn_split G4 R20", [](auto... a) { strata::ds4lab::sparse_attn_split<4, 20>(a...); }, 20);
-        run("attn_split G2 R32", [](auto... a) { strata::ds4lab::sparse_attn_split<2, 32>(a...); }, 32);
+        run("attn_split G4 R40", [](auto... a) { speedy::ds4lab::sparse_attn_split<4, 40>(a...); }, 40);
+        run("attn_split G8 R40", [](auto... a) { speedy::ds4lab::sparse_attn_split<8, 40>(a...); }, 40);
+        run("attn_split G4 R20", [](auto... a) { speedy::ds4lab::sparse_attn_split<4, 20>(a...); }, 20);
+        run("attn_split G2 R32", [](auto... a) { speedy::ds4lab::sparse_attn_split<2, 32>(a...); }, 32);
     }
     // the packed-rows kernel (no scratch): used from 8 queries on, timed here at this T for comparison
     sparse_attn(dq.p, dwin.p, dck.p, dsel.p, nsel, ar, dsink.p, heads, d, T, scale, dout.p, g_s, kKvFp4, 0, nullptr); CK(cudaStreamSynchronize(g_s));

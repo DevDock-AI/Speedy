@@ -37,7 +37,7 @@ class ArgKeyCase(unittest.TestCase):
         self.assertEqual(repair_arguments({"tabID": 3}, None), {"tabID": 3})
 
     def test_disabled(self):
-        with mock.patch.dict(os.environ, {"STRATA_TOOLCALL_ARGKEY_REPAIR": "0"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_TOOLCALL_ARGKEY_REPAIR": "0"}):
             self.assertEqual(repair_arguments({"tabID": 3}, sch("tabId")), {"tabID": 3})
 
     def test_qwen_path(self):
@@ -86,10 +86,10 @@ class ReplaySession(unittest.TestCase):
         return [e.call.arguments for e in ev if e.kind == "tool_call"]
 
     def test_on(self):
-        env = {k: v for k, v in os.environ.items() if k != "STRATA_TOOLCALL_ARGKEY_REPAIR"}
+        env = {k: v for k, v in os.environ.items() if k != "SPEEDY_TOOLCALL_ARGKEY_REPAIR"}
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(self._args(), [{"tabId": "tab_1_c12bd6fc-0c6c-4b6a-aa79-d9f43c87fc56"}])
 
     def test_off(self):
-        with mock.patch.dict(os.environ, {"STRATA_TOOLCALL_ARGKEY_REPAIR": "0"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_TOOLCALL_ARGKEY_REPAIR": "0"}):
             self.assertEqual(self._args(), [{"tabID": "tab_1_c12bd6fc-0c6c-4b6a-aa79-d9f43c87fc56"}])

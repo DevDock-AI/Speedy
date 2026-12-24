@@ -2,8 +2,8 @@ name: Release
 
 # Builds the ready-made engines that setup.py and tools/setup_qwen4.py download, one card family per run (a tag push builds rtx30), and
 # attaches them to the release of the pushed tag:
-#   Linux (0.7.2+): strata-linux-x64-<family>.zip, the one-engine strata (engines/one: every model) + the Qwen4 picture reader
-#   Windows: strata-windows-x64-<family>.zip (strata + strata-inkling) and strata-windows-x64-<family>-qwen4.zip
+#   Linux (0.7.2+): speedy-linux-x64-<family>.zip, the one-engine speedy (engines/one: every model) + the Qwen4 picture reader
+#   Windows: speedy-windows-x64-<family>.zip (speedy + speedy-inkling) and speedy-windows-x64-<family>-qwen4.zip
 # A test build before tagging: dispatch with tag=v<next version> and ref=<branch>; with no release of that tag the zips
 # are only workflow artifacts. CUDA 13.0 matches the CUDA wheels setup.py installs next to the engine.
 on:
@@ -23,6 +23,10 @@ on:
       family:
         description: "card family: rtx20, rtx30, rtx40 or rtx50"
         default: rtx30
+      windows_new_core:
+        description: "also build the new core for Windows (a workflow artifact to try, never part of the release)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -38,20 +42,24 @@ env:
   SRC_REF: ${{ inputs.ref || inputs.tag || github.ref_name }}
   FAM: ${{ inputs.family || 'rtx30' }}
   ARCHS: ${{ fromJSON('{"rtx20":"75","rtx30":"86","rtx40":"89","rtx50":"120"}')[inputs.family || 'rtx30'] }}
-  FLAGS: -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_PORTABLE=ON -DSTRATA_MMQ_KQUANTS=ON -DSTRATA_MMQ_TQ_OVERLAY=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_Q6K_EXPERTS=ON
+  FLAGS: -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON -DSPEEDY_PORTABLE=ON -DSPEEDY_MMQ_KQUANTS=ON -DSPEEDY_MMQ_TQ_OVERLAY=ON -DSPEEDY_NATIVE_EXPERTS=ON -DSPEEDY_Q6K_EXPERTS=ON
 
 jobs:
-  # Linux: the one-engine strata (flash_next + qwen4_35b + inkling + dsv41 + glm53, engines/one) and the Qwen4 picture reader
+  # Linux: the one-engine speedy (every part of engines/one, the new core included) and the Qwen4 picture reader
   # built against the first upstream llama.cpp that knows Qwen4 (QWEN4_LLAMA_CPP_COMMIT in tools/setup_qwen4.py)
   linux:
     name: Linux engine (one binary)
     if: inputs.os != 'windows'
     runs-on: ubuntu-24.04
-    container: nvidia/cuda:13.0.3-devel-ubuntu22.04
+    container:
+      image: nvidia/cuda:13.0.3-devel-ubuntu22.04
+      volumes: [/usr/local/lib/android:/runner/android, /usr/share/dotnet:/runner/dotnet, /opt/hostedtoolcache:/runner/toolcache]
     timeout-minutes: 340
     env:
       QWEN4_LLAMA: 73fea302f79394ea56cf0a2d057fdd13f663f571
     steps:
+      # the ten parts and the final link need more disk than the runner has free: its Android, .NET and tool folders are not used here
+      - run: df -h . && rm -rf /runner/android/* /runner/dotnet/* /runner/toolcache/* && df -h .
       - run: apt-get update && apt-get install -y ninja-build git python3 python3-pip zip unzip curl && pip3 install cmake==3.31.6
       - run: |
           curl -fsSL https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz | tar xz
@@ -67,7 +75,7 @@ jobs:
           sparse-checkout: |
             tools/ci
             .github/workflows
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE" && git config --global --add safe.directory "$GITHUB_WORKSPACE/.ci-tools"
       - name: The pin matches tools/setup_qwen4.py
         run: grep -q "QWEN4_LLAMA_CPP_COMMIT = \"$QWEN4_LLAMA\"" tools/setup_qwen4.py
       # the same script and packages as ci.yml's release preflight, which runs it on every PR
@@ -76,8 +84,8 @@ jobs:
         run: |
           SRC="$PWD" PYTHON=python3 .ci-tools/tools/ci/release_python_tests.sh
           python3 .ci-tools/tools/ci/release_preflight.py --online --src "$PWD"
-      # the five parts one after another, each with every core (engines/one/CMakeLists.txt)
-      - run: cmake -S engines/one -B build-one -G Ninja "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS" "-DSTRATA_ONE_JOBS=$(nproc)"
+      # the parts one after another, each with every core (engines/one/CMakeLists.txt)
+      - run: cmake -S engines/one -B build-one -G Ninja "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS" "-DSPEEDY_ONE_JOBS=$(nproc)" -DSPEEDY_ONE_DROP_OBJECTS=ON
       - run: cmake --build build-one
       - name: The one binary starts and knows every engine (no GPU, the CUDA stub stands in for libcuda.so.1)
         shell: bash
@@ -85,25 +93,26 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/stub && ln -sf /usr/local/cuda/lib64/stubs/libcuda.so /tmp/stub/libcuda.so.1
           export LD_LIBRARY_PATH=/tmp/stub${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-          test -L build-one/strata-inkling
-          build-one/strata --engines | tee /tmp/engines.txt
-          for e in flash_next qwen4_35b inkling dsv41 glm53; do grep -q "$e" /tmp/engines.txt; done
-          build-one/strata --version
+          test -L build-one/speedy-inkling
+          build-one/speedy --engines | tee /tmp/engines.txt
+          new="mistral5_fast muse fastcore fastcore_flash_next"; [ "$FAM" != rtx20 ] || new=""     # RTX 20 cards cannot run the new parts (engines/one/CMakeLists.txt)
+          for e in flash_next qwen4_35b inkling dsv41 glm53 mistral5 $new; do grep "^parts:" /tmp/engines.txt | grep -qw "$e" || { echo "no part $e"; exit 1; }; done
+          build-one/speedy --version
       - run: |
           curl -fsSL -o llama.zip https://github.com/ggml-org/llama.cpp/archive/$QWEN4_LLAMA.zip
           unzip -q llama.zip && mv llama.cpp-$QWEN4_LLAMA llama-qwen4
       - run: cmake -S tools/vision -B build-vision-qwen4 -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_DIR=$PWD/llama-qwen4
-      - run: cmake --build build-vision-qwen4 --target strata-vision -j 4
+      - run: cmake --build build-vision-qwen4 --target speedy-vision -j 4
       - name: Package
         shell: bash
         run: python3 .ci-tools/tools/ci/package_release.py --kind one --os linux --fam "$FAM" --tag "$TAG" --llama "$QWEN4_LLAMA"
-      - run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-linux-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
+      - run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" *-linux-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: strata-linux-x64-${{ env.FAM }}.zip
-          path: strata-linux-x64-${{ env.FAM }}.zip
+          name: speedy-linux-x64-${{ env.FAM }}.zip
+          path: "*-linux-x64-${{ env.FAM }}.zip"
 
   windows:
     name: Windows engine
@@ -128,23 +137,47 @@ jobs:
           method: local
       - uses: ilammy/msvc-dev-cmd@v1
       - run: cmake -S . -B build -G Ninja ${{ env.FLAGS }} "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
-      - run: cmake --build build --target strata -j 4
-      # Inkling 2 Mini engine: its own standalone build (engines/inkling2), static MSVC runtime like strata.exe (STRATA_PORTABLE)
-      - run: cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" "-DSTRATA_INK_CUDA_ARCHS=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
-      - run: cmake --build build-inkling --target strata-inkling -j 4
+      - run: cmake --build build --target speedy -j 4
+      # Inkling 2 Mini engine: its own standalone build (engines/inkling2), static MSVC runtime like speedy.exe (SPEEDY_PORTABLE)
+      - run: cmake -S engines/inkling2/src/inkling2 -B build-inkling -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_ENABLE_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" "-DSPEEDY_INK_CUDA_ARCHS=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - run: cmake --build build-inkling --target speedy-inkling -j 4
       - name: Package
         shell: bash
         run: python .ci-tools/tools/ci/package_release.py --kind main --os windows --fam "$FAM" --tag "$TAG"
       - shell: bash
-        run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-windows-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
+        run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" *-windows-x64-$FAM.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: strata-windows-x64-${{ env.FAM }}.zip
-          path: strata-windows-x64-${{ env.FAM }}.zip
+          name: speedy-windows-x64-${{ env.FAM }}.zip
+          path: "*-windows-x64-${{ env.FAM }}.zip"
 
-  # Qwen4-35B-A3B on Windows: the windows job's toolchain and flags, the Qwen4 shape, and strata-vision (static runtime)
+  # The new core on Windows: built on request only and never attached to a release. The Windows zips keep the engines of the earlier
+  # releases until this one has run on a real Windows PC; then `--new-core` puts it into the -qwen4 zip (package_release.py) and
+  # tools/engine_pick.py gets the row. The same steps as fastcore-windows.yml.
+  windows-new-core:
+    name: Windows, the new core (not released)
+    if: inputs.windows_new_core && inputs.os != 'linux'
+    runs-on: windows-2022
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SRC_REF }}
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: "13.0.3"
+          method: local
+      - run: cmake -S src/fastcore -B build-fastcore -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_PORTABLE=ON "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
+      - run: cmake --build build-fastcore --target speedy-fastcore -j 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: speedy-new-core-windows-${{ env.FAM }}
+          path: build-fastcore/speedy-fastcore.exe
+
+  # Qwen4-35B-A3B on Windows: the windows job's toolchain and flags, the Qwen4 shape, and speedy-vision (static runtime)
   windows-qwen4:
     name: Windows engine, Qwen4-35B-A3B
     if: inputs.os != 'linux'
@@ -178,23 +211,23 @@ jobs:
           cuda: "13.0.3"
           method: local
       - uses: ilammy/msvc-dev-cmd@v1
-      - run: cmake -S . -B build-qwen4 -G Ninja ${{ env.FLAGS }} -DSTRATA_SHAPE=qwen4_35b "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
-      - run: cmake --build build-qwen4 --target strata -j 4
+      - run: cmake -S . -B build-qwen4 -G Ninja ${{ env.FLAGS }} -DSPEEDY_SHAPE=qwen4_35b "-DCMAKE_CUDA_ARCHITECTURES=${{ env.ARCHS }}" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
+      - run: cmake --build build-qwen4 --target speedy -j 4
       - name: llama.cpp for the picture reader
         shell: bash
         run: |
           curl -fsSL -o llama.zip https://github.com/ggml-org/llama.cpp/archive/$QWEN4_LLAMA.zip
           7z x -y llama.zip > /dev/null && mv llama.cpp-$QWEN4_LLAMA llama-qwen4
       - run: cmake -S tools/vision -B build-vision-qwen4 -G Ninja -DCMAKE_BUILD_TYPE=Release "-DLLAMA_DIR=${{ github.workspace }}/llama-qwen4"
-      - run: cmake --build build-vision-qwen4 --target strata-vision -j 4
+      - run: cmake --build build-vision-qwen4 --target speedy-vision -j 4
       - name: Package
         shell: bash
         run: python .ci-tools/tools/ci/package_release.py --kind qwen4 --os windows --fam "$FAM" --tag "$TAG" --llama "$QWEN4_LLAMA"
       - shell: bash
-        run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" strata-windows-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
+        run: if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then gh release upload "$TAG" *-windows-x64-$FAM-qwen4.zip --clobber -R "$GITHUB_REPOSITORY"; else echo "no release $TAG, workflow artifact only (a test build)"; fi
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: strata-windows-x64-${{ env.FAM }}-qwen4.zip
-          path: strata-windows-x64-${{ env.FAM }}-qwen4.zip
+          name: speedy-windows-x64-${{ env.FAM }}-qwen4.zip
+          path: "*-windows-x64-${{ env.FAM }}-qwen4.zip"

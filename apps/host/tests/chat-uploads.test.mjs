@@ -14,7 +14,7 @@ const multipart = (parts, boundary = 'XBOUND') => ({
 });
 
 test('pictures and files arrive as multipart, a data address or raw bytes; pictures get an id, files land in the chat folder', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-up-'));
+  const dir = mkdtempSync(join(tmpdir(), 'speedy-up-'));
   try {
     const proj = join(dir, 'proj'); mkdirSync(proj);
     const att = createAttachments();

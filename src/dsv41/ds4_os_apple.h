@@ -1,5 +1,5 @@
-#ifndef STRATA_METAL_DS4_OS_APPLE_H
-#define STRATA_METAL_DS4_OS_APPLE_H
+#ifndef SPEEDY_METAL_DS4_OS_APPLE_H
+#define SPEEDY_METAL_DS4_OS_APPLE_H
 // ds4_os_apple.h - the Linux OS surface ds4_os.hpp uses, on macOS.
 //
 // ds4_os.hpp is the engine's storage/output helpers: unbuffered reads, "is this page resident", huge pages, CPU affinity.
@@ -54,4 +54,4 @@ static inline int sched_setaffinity(pid_t, size_t, const cpu_set_t*) { return 0;
 static inline int pthread_setaffinity_np(pthread_t, size_t, const cpu_set_t*) { return 0; }
 
 #endif   // __APPLE__
-#endif   // STRATA_METAL_DS4_OS_APPLE_H
+#endif   // SPEEDY_METAL_DS4_OS_APPLE_H

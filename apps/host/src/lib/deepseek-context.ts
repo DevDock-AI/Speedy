@@ -1,6 +1,6 @@
 /**
  * DeepSeek-V4.1-Flash's context sizes in the app: 8K up to the pack's own limit (the model reads 1,048,576 positions natively).
- * Project Maya v1.1.28 (#442, @needmorevram, MIT) offered 512K and 1M the same way. strata_control/dsv41_context.py says the same for setup and the
+ * Project Maya v1.1.28 (#442, @needmorevram, MIT) offered 512K and 1M the same way. speedy_control/dsv41_context.py says the same for setup and the
  * Terminal (tests/terminal/test_dsv41_context.py compares the two). The engine takes whatever --max-context it is given; the rope settings come from the pack.
  */
 export const CONTEXT_CHOICES = [8192, 32768, 65536, 131072, 262144, 524288, 1048576];

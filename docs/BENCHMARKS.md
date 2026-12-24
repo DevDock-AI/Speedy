@@ -146,8 +146,8 @@ optional [gpu-unlock](GPU-UNLOCK.md) module; without it expect lower prefill and
 | Strata 0.1.45, run 1 | 2651 / 122 | 2552 / 139 | 2394 / 132 | 1.8-2.2 s |
 | Strata 0.1.45, run 2 | 2623 / 129 | 2544 / 135 | 2400 / 121 | |
 | v0.2.7.1 (a) our env | 2583 / 148 | 2498 / 165 | 2383 / 152 | 1.86 s |
-| (b) + `STRATA_MMVQ_IL_PF=1` | 2615 / 151 | 2502 / 153 | 2384 / 146 | 1.86 s |
-| (c) + `STRATA_GRAPH_PRIO=1` | 2617 / 156 | 2508 / 158 | 2387 / 150 | 2.1 s |
+| (b) + `SPEEDY_MMVQ_IL_PF=1` | 2615 / 151 | 2502 / 153 | 2384 / 146 | 1.86 s |
+| (c) + `SPEEDY_GRAPH_PRIO=1` | 2617 / 156 | 2508 / 158 | 2387 / 150 | 2.1 s |
 
 ABBA repeat (ctl, a, a, ctl; 60K x3, 120K x2): decode ctl 145 / 137, 142 / 136 vs (a) 156 / 158, 161: **decode +8-17 %,
 prefill -1.5-2 %.** (b) and (c) add nothing beyond noise and were not adopted.
@@ -252,19 +252,19 @@ Output checksums identical; no Xid errors under ~1 h of load (max 74 C).
 Prefill paths after the unlock (0.1.45; prefill / decode at 16K / 32K / 128K): Q2_0 fused INT8 (default) 2257 / 150,
 2552 / 146, 2503 / 136; Q2_0 dequant + cuBLAS FP16 1867 / 145, 1989 / 146, 1971 / 137; IQ3_S fused (default)
 1691 / 124, 1799 / 123, 1844 / 117; IQ3_S FP16 1567 / 128, 1648 / 119, 1663 / 121; UD-Q4_K_XL FP16 (default)
-1093 / 76, 1120 / 76, 1100 / 74; UD-Q4_K_XL `STRATA_MMQ_KQ=1` 915 / 76, 1007 / 72, 1043 / 74. The defaults stay.
+1093 / 76, 1120 / 76, 1100 / 74; UD-Q4_K_XL `SPEEDY_MMQ_KQ=1` 915 / 76, 1007 / 72, 1043 / 74. The defaults stay.
 
 ## Earlier adopted changes (0.1.45 base)
 | Change | Result |
 |---|---|
-| `STRATA_PROMPT_ATTN_IMMA=1` | Q2 32K prefill +2.0 %, decode +2.1 % (ABBA 2x5); suite PASS; needle 3/3 (89.6K, 127.3K) |
-| `STRATA_KV_PREFETCH=1` | Q2 32K 2557 -> 2595 (+1.5 %), 128K 2490 -> 2525 (+1.4 %), two of two blocks |
+| `SPEEDY_PROMPT_ATTN_IMMA=1` | Q2 32K prefill +2.0 %, decode +2.1 % (ABBA 2x5); suite PASS; needle 3/3 (89.6K, 127.3K) |
+| `SPEEDY_KV_PREFETCH=1` | Q2 32K 2557 -> 2595 (+1.5 %), 128K 2490 -> 2525 (+1.4 %), two of two blocks |
 | `--resident-budget-gib 80` (Q4 packs) | UD-Q4_K_XL decode 76 -> 95 t/s (+25 %), prefill +1 %, 41 GB RAM still free |
 
 Rejected changes with their numbers: [TUNING-HISTORY.md](TUNING-HISTORY.md). Per-change ledger: [SPEEDY.md](../SPEEDY.md).
 
 ## Repeatable output for test gates
 
-With the route prior off (`STRATA_ROUTE_PRIOR=0`) and `--adapt-async 0 --adapt-swaps 0`, greedy output repeats exactly
+With the route prior off (`SPEEDY_ROUTE_PRIOR=0`) and `--adapt-async 0 --adapt-swaps 0`, greedy output repeats exactly
 from run to run. It costs about 20% speed, so use it only for tests that compare outputs, not for speed numbers or
 daily use.

@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.cli import main
+from speedy_cli.cli import main
 
 
 def gguf_fixture(*, architecture="qwen4exp", tokenizer=True, expert_type=42,
@@ -130,7 +130,7 @@ class ModelInventoryTests(unittest.TestCase):
         snapshot = {"model": {"id": "served-demo", "loaded": True},
                     "instance": {"id": "instance-123"}}
         output = io.StringIO()
-        with mock.patch("strata_cli.client.Endpoint.snapshot", return_value=snapshot) as fetch, \
+        with mock.patch("speedy_cli.client.Endpoint.snapshot", return_value=snapshot) as fetch, \
                 redirect_stdout(output):
             code = main(["models", "list", "--served", "--url", "http://127.0.0.1:8095",
                          "--output", "json"])
@@ -142,7 +142,7 @@ class ModelInventoryTests(unittest.TestCase):
                                               "execution_compatibility": "unverified"}])
         fetch.assert_called_once_with()
         output = io.StringIO()
-        with mock.patch("strata_cli.client.Endpoint.snapshot", return_value={
+        with mock.patch("speedy_cli.client.Endpoint.snapshot", return_value={
                 "model": {"id": None, "loaded": None}, "instance": {"id": "i"}}), \
                 redirect_stdout(output):
             code = main(["models", "list", "--served", "--url", "http://127.0.0.1:8095",
@@ -176,11 +176,11 @@ class ModelInventoryTests(unittest.TestCase):
         thread.start()
         try:
             output = io.StringIO()
-            with mock.patch.dict(os.environ, {"STRATA_TELEMETRY_KEY": "read-only"}), \
+            with mock.patch.dict(os.environ, {"SPEEDY_TELEMETRY_KEY": "read-only"}), \
                     redirect_stdout(output):
                 code = main(["models", "list", "--served", "--url",
                              f"http://127.0.0.1:{server.server_port}",
-                             "--credential-env", "STRATA_TELEMETRY_KEY", "--output", "json"])
+                             "--credential-env", "SPEEDY_TELEMETRY_KEY", "--output", "json"])
             self.assertEqual(code, 0)
             self.assertEqual(json.loads(output.getvalue())["models"][0]["loaded"], False)
             self.assertEqual(seen, [("/v1/telemetry", "Bearer read-only")])

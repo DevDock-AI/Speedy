@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-gp = os.environ.get("STRATA_GGUF_PY")
+gp = os.environ.get("SPEEDY_GGUF_PY")
 if gp:
     sys.path.insert(0, gp)
 import gguf  # noqa: E402

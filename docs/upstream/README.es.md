@@ -2,8 +2,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../apps/host/public/brand/strata-lockup-dark.svg">
-    <img src="../../apps/host/public/brand/strata-lockup-light.svg" alt="Strata" width="340">
+    <source media="(prefers-color-scheme: dark)" srcset="../../apps/host/public/brand/speedy-lockup-dark.svg">
+    <img src="../../apps/host/public/brand/speedy-lockup-light.svg" alt="Speedy" width="340">
   </picture>
 </p>
 
@@ -13,18 +13,18 @@
 <p align="center">
   <a href="#modelos">Modelos</a> · <a href="#instalación"><b>Instalación</b></a> ·
   <a href="#hardware">Hardware</a> · <a href="#herramientas">Herramientas</a> ·
-  <a href="#ayuda">Ayuda</a> · <a href="#apoya-strata">Apoyar</a>
+  <a href="#ayuda">Ayuda</a> · <a href="#apoya-speedy">Apoyar</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="Descargar Strata"></a>
+  <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="Descargar Speedy"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Niko1221/Strata" alt="Licencia MIT"></a>
-  <a href="https://buymeacoffee.com/strataengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Apoya Strata en Buy Me a Coffee"></a>
+  <a href="https://buymeacoffee.com/strataengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Apoya Speedy en Buy Me a Coffee"></a>
 </p>
 
 <p align="center"><sub><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <b>Español</b> · <a href="README.pt-BR.md">Português</a> · <a href="README.pl.md">Polski</a></sub></p>
 
-**Gratis, de código abierto y tuyo para ejecutar.** Usa Strata en tu escritorio o con tus herramientas de programación favoritas. No necesitas cuenta.
+**Gratis, de código abierto y tuyo para ejecutar.** Usa Speedy en tu escritorio o con tus herramientas de programación favoritas. No necesitas cuenta.
 
 ## Modelos
 
@@ -67,10 +67,10 @@ En la **aplicación de escritorio** y en el **Terminal**. Lo que no cabe en la m
 Funciona en NVIDIA RTX 30, 40 y 50 (Windows y Linux) y en AMD Radeon AI PRO R9700 (Linux). La instalación descarga los archivos y el motor de DeepSeek, y después inicia el modelo.
 
 ```sh
-strata launch --family deepseek41 --model ist-das-2.00bpw --plan
+speedy launch --family deepseek41 --model ist-das-2.00bpw --plan
 ```
 
-Medido con el conjunto de 2.00 bpw en Strata 0.2.5. «Salida» es la velocidad de la respuesta; «Prompt» es la rapidez con la que Strata lee tu texto.
+Medido con el conjunto de 2.00 bpw en Strata 0.2.5. «Salida» es la velocidad de la respuesta; «Prompt» es la rapidez con la que Speedy lee tu texto.
 
 | Hardware | Salida | Prompt |
 | --- | ---: | ---: |
@@ -89,18 +89,18 @@ Medido con el conjunto de 2.00 bpw en Strata 0.2.5. «Salida» es la velocidad d
 
 ## Instalación
 
-<a id="option-a-the-strata-app"></a>
+<a id="option-a-the-speedy-app"></a>
 
 ### Aplicación de escritorio
 
-**[Descargar Strata para Windows, Linux o Mac →](https://github.com/Niko1221/Strata/releases/latest)**
+**[Descargar Speedy para Windows, Linux o Mac →](https://github.com/Niko1221/Strata/releases/latest)**
 
 Instala la aplicación, elige un modelo y empieza a chatear. Hay un instalador por sistema. En el primer arranque, la aplicación descarga el motor para tu tarjeta gráfica. [Ayuda con el instalador](../../docs/INSTALL.md#the-app).
 
 <sub>Archivos: `Strata-0.2.7-windows-x64-setup.exe` · `Strata-0.2.7-linux-x86_64.AppImage` · `Strata-0.2.7-macos-arm64.dmg`</sub>
 
 <p align="center">
-  <img src="../../docs/media/app-chat.png" width="900" alt="Aplicación de escritorio de Strata con un chat y una vista previa del código en vivo, una junto a otra">
+  <img src="../../docs/media/app-chat.png" width="900" alt="Aplicación de escritorio de Speedy con un chat y una vista previa del código en vivo, una junto a otra">
   <br><sub>Chat, archivos y vista previa en vivo en una sola ventana.</sub>
 </p>
 
@@ -108,7 +108,7 @@ Instala la aplicación, elige un modelo y empieza a chatear. Hay un instalador p
 
 ### Aplicación de Terminal
 
-¿Prefieres la terminal? Instala Strata y ejecuta **`strata launch`**.
+¿Prefieres la terminal? Instala Speedy y ejecuta **`speedy launch`**.
 
 <details open>
 <summary><b>Comandos de instalación</b></summary>
@@ -128,7 +128,7 @@ irm https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | ie
 En Windows, abre una terminal nueva después. Luego:
 
 ```sh
-strata launch
+speedy launch
 ```
 
 Sigue las indicaciones para descargar e iniciar un modelo. [Guía del Terminal](../../docs/TERMINAL_LAUNCH.md).
@@ -136,7 +136,7 @@ Sigue las indicaciones para descargar e iniciar un modelo. [Guía del Terminal](
 </details>
 
 <p align="center">
-  <img src="../../docs/media/terminal-monitor.png" width="900" alt="Aplicación de Terminal de Strata con la actividad del modelo, la velocidad, la memoria y las peticiones recientes">
+  <img src="../../docs/media/terminal-monitor.png" width="900" alt="Aplicación de Terminal de Speedy con la actividad del modelo, la velocidad, la memoria y las peticiones recientes">
   <br><sub>Observa tu modelo y tu hardware mientras se ejecuta.</sub>
 </p>
 
@@ -163,7 +163,7 @@ Sigue las indicaciones para descargar e iniciar un modelo. [Guía del Terminal](
 
 **Claude Code · Codex CLI · OpenCode · oh-my-pi · pi.dev · Hermes Agent · OpenClaw**, y más, mediante las API compatibles con OpenAI y Anthropic.
 
-Ejecuta **`strata connect`** para ver las instrucciones de tu herramienta. [Guía de conexión](../../docs/TERMINAL_LAUNCH.md#connect-your-apps-strata-connect).
+Ejecuta **`speedy connect`** para ver las instrucciones de tu herramienta. [Guía de conexión](../../docs/TERMINAL_LAUNCH.md#connect-your-apps-speedy-connect).
 
 <a id="guides"></a>
 <a id="how-fast-is-it"></a>
@@ -175,11 +175,11 @@ Ejecuta **`strata connect`** para ver las instrucciones de tu herramienta. [Guí
 [Todas las guías](../../docs) · [Solución de problemas](../../docs/TROUBLESHOOTING.md) · [Informar de un error](https://github.com/Niko1221/Strata/issues/new/choose) ·
 [Benchmarks](../../docs/COMMUNITY_BENCHMARKS.md) · [Cómo funciona](../../docs/HOW_IT_WORKS.md) · [Contribuir](../../CONTRIBUTING.md)
 
-## Apoya Strata
+## Apoya Speedy
 
 **Ayuda a mantener la IA local abierta a todos.** Un café ayuda a financiar el desarrollo y las pruebas en más hardware.
 
-<a href="https://buymeacoffee.com/strataengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: apoya Strata" height="48"></a>
+<a href="https://buymeacoffee.com/strataengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: apoya Speedy" height="48"></a>
 
 [Licencia MIT](../../LICENSE) · [Créditos y licencias de los modelos](../../docs/HOW_IT_WORKS.md#credits) · [Privacidad](../../docs/SAFETY.md)
 

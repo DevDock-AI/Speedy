@@ -109,7 +109,7 @@ def _host_skipped_for_target(target: str) -> list:
 
 def build_lock(target: str) -> str:
     spec = TARGETS[target]
-    with tempfile.TemporaryDirectory(prefix="strata-lock-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="speedy-lock-") as tmp:
         cmd = [sys.executable, "-m", "pip", "download", "--quiet", "--only-binary=:all:",
                "--python-version", PYTHON, "--implementation", "cp", "--abi", ABI, "-d", tmp]
         for p in spec["platforms"]:

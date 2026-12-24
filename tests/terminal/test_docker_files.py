@@ -28,7 +28,7 @@ def sh_path(p) -> str:
 class Scripts(unittest.TestCase):
     @unittest.skipIf(SH is None, "needs sh")
     def test_shell_scripts_parse(self):
-        for name in ("entrypoint.sh", "strata-wrapper.sh", "healthcheck.sh", "build.sh", "publish.sh"):
+        for name in ("entrypoint.sh", "speedy-wrapper.sh", "healthcheck.sh", "build.sh", "publish.sh"):
             r = subprocess.run([SH, "-n", sh_path(DOCKER / name)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, f"{name}: {r.stderr}")
 
@@ -44,9 +44,9 @@ class Scripts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pkg = Path(tmp) / "pkg"
             pkg.mkdir()
-            (pkg / "engine-component.json").write_text('{"entrypoint": "strata"}', encoding="utf-8")
-            (pkg / "strata").write_text("#!/bin/sh\n", encoding="utf-8")
-            (pkg / "strata").chmod(0o755)
+            (pkg / "engine-component.json").write_text('{"entrypoint": "speedy"}', encoding="utf-8")
+            (pkg / "speedy").write_text("#!/bin/sh\n", encoding="utf-8")
+            (pkg / "speedy").chmod(0o755)
             ctx = Path(tmp) / "ctx"
             r = subprocess.run([SH, sh_path(DOCKER / "build.sh"), "--flavor", "cuda", "--engine", sh_path(pkg), "--ctx", sh_path(ctx), "--ctx-only"],
                                capture_output=True, text=True)
@@ -66,7 +66,7 @@ class Scripts(unittest.TestCase):
                 self.assertTrue((ctx / "terminal-src" / "tools" / f"{name}.py").is_file(), f"build.sh did not copy tools/{name}.py into the context")
 
     def test_scripts_use_unix_line_ends(self):
-        for name in ("entrypoint.sh", "strata-wrapper.sh", "healthcheck.sh", "build.sh", "publish.sh"):
+        for name in ("entrypoint.sh", "speedy-wrapper.sh", "healthcheck.sh", "build.sh", "publish.sh"):
             self.assertNotIn(b"\r", (DOCKER / name).read_bytes(), name)       # build.sh strips CR for a CRLF checkout, the files themselves stay LF
 
 
@@ -85,9 +85,9 @@ class Dockerfiles(unittest.TestCase):
             text = f.read_text(encoding="utf-8")
             self.assertIn("HEALTHCHECK", text, f.name)
             self.assertIn("STOPSIGNAL SIGTERM", text, f.name)
-            self.assertIn('ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/entrypoint.sh"]', text, f.name)
+            self.assertIn('ENTRYPOINT ["/usr/bin/tini", "--", "/opt/speedy/entrypoint.sh"]', text, f.name)
             self.assertIn("VOLUME [\"/data\"]", text, f.name)
-            self.assertIn("STRATA_COMPONENTS_DIR=/opt/strata/components", text, f.name)
+            self.assertIn("SPEEDY_COMPONENTS_DIR=/opt/speedy/components", text, f.name)
 
     def test_component_image_checks_the_package_before_use(self):
         text = (DOCKER / "Dockerfile").read_text(encoding="utf-8")
@@ -103,32 +103,32 @@ class Dockerfiles(unittest.TestCase):
 class Compose(unittest.TestCase):
     def load(self, name: str) -> dict:
         data = yaml.safe_load((DOCKER / "compose" / name).read_text(encoding="utf-8"))
-        self.assertIn("strata", data["services"], name)
+        self.assertIn("speedy", data["services"], name)
         return data
 
     def test_common_settings(self):
         for name in ("docker-compose.nvidia.yml", "docker-compose.amd.yml", "docker-compose.intel.yml"):
-            svc = self.load(name)["services"]["strata"]
+            svc = self.load(name)["services"]["speedy"]
             self.assertIn("strata-data:/data", svc["volumes"], name)
             self.assertEqual(svc["ulimits"]["memlock"], {"soft": -1, "hard": -1}, name)
             self.assertEqual(svc["shm_size"], "2gb", name)
             self.assertEqual(svc["stop_grace_period"], "2m", name)
-            self.assertTrue(svc["ports"][0].startswith("${STRATA_BIND:-127.0.0.1}:"), f"{name}: the port must default to this computer only")
+            self.assertTrue(svc["ports"][0].startswith("${SPEEDY_BIND:-127.0.0.1}:"), f"{name}: the port must default to this computer only")
             for var in ("MODEL", "MODEL_PATH", "CONTEXT", "PARALLEL", "VISION", "TUNE", "API_KEY"):
                 self.assertIn(var, svc["environment"], f"{name}: {var}")
             self.assertIn("strata-data", self.load(name)["volumes"], name)
 
     def test_gpu_access_per_vendor(self):
-        nv = self.load("docker-compose.nvidia.yml")["services"]["strata"]
+        nv = self.load("docker-compose.nvidia.yml")["services"]["speedy"]
         dev = nv["deploy"]["resources"]["reservations"]["devices"][0]
         self.assertEqual(dev["driver"], "nvidia")
         self.assertIn("gpu", dev["capabilities"])
-        amd = self.load("docker-compose.amd.yml")["services"]["strata"]
+        amd = self.load("docker-compose.amd.yml")["services"]["speedy"]
         self.assertIn("/dev/kfd:/dev/kfd", amd["devices"])
         self.assertIn("/dev/dri:/dev/dri", amd["devices"])
         self.assertIn("video", amd["group_add"])
         self.assertTrue(any("render" in str(g).lower() or "RENDER" in str(g) for g in amd["group_add"]))
-        intel = self.load("docker-compose.intel.yml")["services"]["strata"]
+        intel = self.load("docker-compose.intel.yml")["services"]["speedy"]
         self.assertIn("/dev/dri:/dev/dri", intel["devices"])
         self.assertNotIn("/dev/kfd:/dev/kfd", intel["devices"])
 
@@ -199,7 +199,7 @@ class Document(unittest.TestCase):
         for line in section.splitlines():
             if line.startswith("| `"):
                 names.update(re.findall(r"`([A-Z][A-Z_]+)`", line.split("|")[1]))
-        self.assertTrue({"MODEL", "CONTEXT", "API_KEY", "TUNE", "VISION", "MODEL_PATH", "STRATA_SET"} <= names, names)
+        self.assertTrue({"MODEL", "CONTEXT", "API_KEY", "TUNE", "VISION", "MODEL_PATH", "SPEEDY_SET"} <= names, names)
         for name in sorted(names):
             self.assertIn(name, entry, f"docs/DOCKER.md lists {name} but docker/entrypoint.sh does not read it")
 
@@ -221,7 +221,7 @@ class Document(unittest.TestCase):
 
 class Publishing(unittest.TestCase):
     """The scripts and the workflow that publish the images (docker/publish.sh, docker/fetch-engines.py, .github/workflows/docker-images.yml)."""
-    # Speedy does not run Strata's image workflow; the reference copy lives in docs/upstream/github/ (it moves back to
+    # Speedy does not run Speedy's image workflow; the reference copy lives in docs/upstream/github/ (it moves back to
     # .github/ when the images are published again), and it must still be a safe, manual-only workflow either way.
     WORKFLOW = next((p for p in (ROOT / ".github" / "workflows" / "docker-images.yml",
                                  ROOT / "docs" / "upstream" / "github" / "workflows" / "docker-images.yml") if p.exists()),
@@ -263,11 +263,11 @@ class Publishing(unittest.TestCase):
         docker/Dockerfile does; without it package_terminal.py stops (#3644). The documented source-build commands pass it."""
         for dockerfile in (ROOT / "Dockerfile", DOCKER / "Dockerfile"):
             text = dockerfile.read_text(encoding="utf-8")
-            self.assertRegex(text, r"(?m)^ARG STRATA_COMMIT=", dockerfile.name)
-            self.assertIn("ENV STRATA_BUILD_COMMIT=${STRATA_COMMIT}", text, dockerfile.name)
+            self.assertRegex(text, r"(?m)^ARG SPEEDY_COMMIT=", dockerfile.name)
+            self.assertIn("ENV SPEEDY_BUILD_COMMIT=${SPEEDY_COMMIT}", text, dockerfile.name)
         self.assertIn(".git", (ROOT / ".dockerignore").read_text(encoding="utf-8").split())
         doc = (ROOT / "docs" / "DOCKER.md").read_text(encoding="utf-8")
-        self.assertEqual(doc.count("docker build -t strata:src"), doc.count("--build-arg STRATA_COMMIT=$(git rev-parse HEAD)"))
+        self.assertEqual(doc.count("docker build -t speedy:src"), doc.count("--build-arg SPEEDY_COMMIT=$(git rev-parse HEAD)"))
         self.assertIn("/data/install/", (ROOT / ".dockerignore").read_text(encoding="utf-8"))
 
     def test_workflow_is_manual_and_pushes_only_on_request(self):

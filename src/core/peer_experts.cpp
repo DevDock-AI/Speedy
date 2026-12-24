@@ -1,15 +1,15 @@
-// src/core/peer_experts.cpp - see include/strata/core/peer_experts.hpp.
-#include "strata/core/peer_experts.hpp"
+// src/core/peer_experts.cpp - see include/speedy/core/peer_experts.hpp.
+#include "speedy/core/peer_experts.hpp"
 
-#include "strata/core/device.hpp"   // primary_device() (STRATA_PRIMARY_DEVICE)
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/hadamard.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/s2_expert_grouped.hpp"
+#include "speedy/core/device.hpp"   // primary_device() (SPEEDY_PRIMARY_DEVICE)
+#include "speedy/kernels/cpu/expert_layout.hpp"
+#include "speedy/kernels/cpu/hadamard.hpp"
+#include "speedy/kernels/elementwise.hpp"
+#include "speedy/kernels/iq_kernels.hpp"
+#include "speedy/kernels/quantize_act.hpp"
+#include "speedy/kernels/s2_expert_grouped.hpp"
 
-#include "strata/core/sm120_series.hpp"
+#include "speedy/core/sm120_series.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -18,13 +18,13 @@
 #include <cstring>
 #include <cstdlib>
 #include <stdexcept>
-#if defined(STRATA_USE_HIP) && defined(__linux__)
+#if defined(SPEEDY_USE_HIP) && defined(__linux__)
 #include <rccl/rccl.h>
 #include <dlfcn.h>
 #endif
 #include <vector>
 
-namespace strata::core {
+namespace speedy::core {
 
 static bool g_peer_portable = false;
 void set_peer_portable(bool on) { g_peer_portable = on; }
@@ -54,7 +54,7 @@ void unregister_p2p_rows(const float* host) {
                        g_p2p_blocks.end());
 }
 bool p2p_rows_requested() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_PEER_P2P_ROWS"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool on = [] { const char* v = std::getenv("SPEEDY_PEER_P2P_ROWS"); return v != nullptr && std::atoi(v) != 0; }();
     return on;
 }
 /// the device-0 address that mirrors `out` (a row inside a registered mapped block), or null
@@ -69,8 +69,8 @@ static float* p2p_dst_of(const float* out, size_t row_bytes) {
 
 namespace {
 
-constexpr int64_t H = strata::kernels::cpu::H;
-constexpr int64_t CAP = strata::kernels::cpu::MAXT * 10;   // entries per layer: MAXT tokens x top-10
+constexpr int64_t H = speedy::kernels::cpu::H;
+constexpr int64_t CAP = speedy::kernels::cpu::MAXT * 10;   // entries per layer: MAXT tokens x top-10
 
 struct Meta {                           // one block, uploaded with one copy per layer
     unsigned long long ptr[CAP];
@@ -150,7 +150,7 @@ bool p2p_stores_land(int device) {
             cudaMemcpy(src, h.data(), h.size() * 4, cudaMemcpyHostToDevice) == cudaSuccess &&
             cudaMemcpy(rows, perm, sizeof perm, cudaMemcpyHostToDevice) == cudaSuccess) {
             try {
-                strata::kernels::scatter_rows_f32(src, dst, rows, kRows, kW, nullptr);
+                speedy::kernels::scatter_rows_f32(src, dst, rows, kRows, kW, nullptr);
                 ok = cudaDeviceSynchronize() == cudaSuccess;
             } catch (...) { ok = false; }
         }
@@ -182,7 +182,7 @@ PeerExperts::~PeerExperts() { close(); }
 void PeerExperts::report_transport() {
     if(transport_)transport_->report(ms_wait);
     if(profile_on_ && profile_calls_) {
-        std::fprintf(stderr,"strata helper stages: calls %lld input_plan_ms %.3f quant_ms %.3f experts_ms %.3f scatter_ms %.3f; helper-stream intervals overlap primary GPU and CPU work\n",
+        std::fprintf(stderr,"speedy helper stages: calls %lld input_plan_ms %.3f quant_ms %.3f experts_ms %.3f scatter_ms %.3f; helper-stream intervals overlap primary GPU and CPU work\n",
                      (long long)profile_calls_,profile_ms_[0],profile_ms_[1],profile_ms_[2],profile_ms_[3]);
         for(double& v:profile_ms_)v=0;
         profile_calls_=0;
@@ -192,7 +192,7 @@ void PeerExperts::report_transport() {
 void PeerExperts::close() {
     if (device_ < 0) return;
     if (entries_ > 0)   // R17: the lane's per-run summary (transport, rows, host wait)
-        std::fprintf(stderr, "strata: peer GPU %d summary: transport %s, %lld routed entries (%lld by P2P), %lld expert launches, "
+        std::fprintf(stderr, "speedy: peer GPU %d summary: transport %s, %lld routed entries (%lld by P2P), %lld expert launches, "
                              "%lld swaps, %.1f ms host wait\n", device_, p2p_rows_ ? "P2P rows" : "mapped host", (long long) entries_,
                      (long long) p2p_row_count_, (long long) experts_, (long long) swaps_, ms_wait);
     {
@@ -235,7 +235,7 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
               " devices; set CUDA_VISIBLE_DEVICES)";
         return false;
     }
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = speedy::kernels::cpu::expert_layout();
     n_layers_ = n_layers;
     n_expert_ = n_expert;
     src_ = &src;
@@ -244,7 +244,7 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
         int a = 0, b = 0;
         cudaDeviceCanAccessPeer(&a, primary_device(), device);
         cudaDeviceCanAccessPeer(&b, device, primary_device());
-        if (const char* np = std::getenv("STRATA_PEER_NO_P2P"); np != nullptr && std::atoi(np) != 0) a = 0;   // test knob: pretend the pair has no P2P
+        if (const char* np = std::getenv("SPEEDY_PEER_NO_P2P"); np != nullptr && std::atoi(np) != 0) a = 0;   // test knob: pretend the pair has no P2P
         p2p_ = a && b;
         if (p2p_) {
             On on0(primary_device());
@@ -256,9 +256,9 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
             p2p_ = e0 == cudaSuccess && e1 == cudaSuccess;
             // recommend, never force: the direct path is used only if a test copy each way arrives exact (#2666)
             if (p2p_ && !p2p_copies_data(device)) {
-                std::fprintf(stderr, "strata: peer GPU %d: peer access is enabled but a test copy between the two GPUs arrived wrong "
+                std::fprintf(stderr, "speedy: peer GPU %d: peer access is enabled but a test copy between the two GPUs arrived wrong "
                                      "(a host bridge between them, no real P2P): the prompt path takes the host route instead "
-                                     "(STRATA_PEER_NO_P2P=1 does that by hand)\n", device);
+                                     "(SPEEDY_PEER_NO_P2P=1 does that by hand)\n", device);
                 { On q0(0); cudaDeviceDisablePeerAccess(device); cudaGetLastError(); }
                 { On q1(device); cudaDeviceDisablePeerAccess(0); cudaGetLastError(); }
                 p2p_ = false;
@@ -268,10 +268,10 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
     {   // R17 1a: the decode rows' transport (sm120_series.hpp peer_tier_transport): P2P only when asked, with peer access both ways
         // and both readback tests exact (the copy engine's p2p_copies_data above, and a kernel's stores here); else mapped host
         const bool stores = p2p_ && p2p_rows_requested() && p2p_stores_land(device);
-        p2p_rows_ = strata::peer_tier_transport(p2p_, stores, p2p_rows_requested()) == 1;
+        p2p_rows_ = speedy::peer_tier_transport(p2p_, stores, p2p_rows_requested()) == 1;
         if (p2p_rows_requested())
-            std::fprintf(stderr, p2p_rows_ ? "strata: peer GPU %d: P2P rows on (decode rows by P2P stores into GPU 0, readback exact both ways)\n"
-                                           : "strata: peer GPU %d: P2P rows asked (STRATA_PEER_P2P_ROWS=1) but %s: the decode rows keep the mapped host route\n",
+            std::fprintf(stderr, p2p_rows_ ? "speedy: peer GPU %d: P2P rows on (decode rows by P2P stores into GPU 0, readback exact both ways)\n"
+                                           : "speedy: peer GPU %d: P2P rows asked (SPEEDY_PEER_P2P_ROWS=1) but %s: the decode rows keep the mapped host route\n",
                          device, !p2p_ ? "the pair has no working peer access (cudaDeviceCanAccessPeer / enable / copy readback)"
                                        : "a peer kernel's stores into GPU 0 did not arrive exact");
         if (g_tier_log.on) {
@@ -285,11 +285,11 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
     On on(device);
     device_ = device;
     // scratch first, so the slots take what is really left
-    int64_t ff = strata::kernels::cpu::FF;
+    int64_t ff = speedy::kernels::cpu::FF;
     if (lay.native)
         for (const auto& f : lay.fmt) ff = std::max<int64_t>(ff, f.n_ff);
-    const size_t scratch = std::max<size_t>((size_t) strata::kernels::moe_hit_grouped_scratch_bytes(CAP, H, ff),
-                                            strata::kernels::native_expert_scratch_bytes(CAP, ff));
+    const size_t scratch = std::max<size_t>((size_t) speedy::kernels::moe_hit_grouped_scratch_bytes(CAP, H, ff),
+                                            speedy::kernels::native_expert_scratch_bytes(CAP, ff));
     const bool alloc_ok =
         ck(cudaStreamCreateWithFlags(&stream_, cudaStreamNonBlocking), "stream", err) &&
         ck(cudaStreamCreateWithFlags(&refill_, cudaStreamNonBlocking), "refill stream", err) &&
@@ -303,18 +303,18 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
         ck(cudaMalloc((void**) &d_q8_, (size_t) CAP * (H / 32) * 36), "activations", err) &&
         ck(cudaMalloc(&d_scratch_, scratch), "scratch", err);
     if (!alloc_ok) { close(); return false; }
-    if (strata::kernels::cpu::hadamard_spec().any()) {   // APR: this device's copies of the sign vectors
-        d_sx_ = strata::kernels::hadamard_device_signs(strata::kernels::cpu::hadamard_signs((int) H), (int) H);
-        d_sh_ = strata::kernels::hadamard_device_signs(strata::kernels::cpu::hadamard_signs((int) ff), (int) ff);
+    if (speedy::kernels::cpu::hadamard_spec().any()) {   // APR: this device's copies of the sign vectors
+        d_sx_ = speedy::kernels::hadamard_device_signs(speedy::kernels::cpu::hadamard_signs((int) H), (int) H);
+        d_sh_ = speedy::kernels::hadamard_device_signs(speedy::kernels::cpu::hadamard_signs((int) ff), (int) ff);
     }
 
-    profile_on_ = std::getenv("STRATA_HELPER_PROFILE") != nullptr;
+    profile_on_ = std::getenv("SPEEDY_HELPER_PROFILE") != nullptr;
     if(profile_on_)for(auto& e:profile_ev_)if(!ck(cudaEventCreate(&e),"profile event",err)){close();return false;}
-    const char* transport = std::getenv("STRATA_PEER_TRANSPORT");
+    const char* transport = std::getenv("SPEEDY_PEER_TRANSPORT");
     if(profile_on_ && transport && std::strcmp(transport,"host")!=0) {
         err="helper profiling currently supports the baseline host transport only";close();return false;
     }
-#if !defined(STRATA_USE_HIP)
+#if !defined(SPEEDY_USE_HIP)
     if (transport && std::strcmp(transport,"host") != 0) { err="peer transport: the experimental transports are HIP builds only";close();return false; }
 #endif
     if (transport && std::strcmp(transport,"host") != 0) {
@@ -383,7 +383,7 @@ bool PeerExperts::launch(int64_t layer, const float* x, const int32_t* ids, int6
         ~LaunchTimer(){if(p)p->launch_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();}
     } launch_timer{transport_};
     if(transport_ && (!device_x || !device_out)) {err="peer transport: verifier device buffers unavailable";return false;}
-    static const bool direct_env = [] { const char* v = std::getenv("STRATA_PEER_DIRECT"); return v == nullptr || std::atoi(v) != 0; }();
+    static const bool direct_env = [] { const char* v = std::getenv("SPEEDY_PEER_DIRECT"); return v == nullptr || std::atoi(v) != 0; }();
     const bool direct = direct_env && out != nullptr;
     launched_direct_ = false;
     launched_rows_ = 0;
@@ -440,16 +440,16 @@ bool PeerExperts::launch(int64_t layer, const float* x, const int32_t* ids, int6
     if(!ck(cudaMemcpyAsync(d_meta_,h_meta_,sizeof(Meta),cudaMemcpyHostToDevice,s),"plan",err))return false;
     if(profile_on_ && !ck(cudaEventRecord(profile_ev_[1],s),"profile plan",err))return false;
     Meta* dm = (Meta*) d_meta_;
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = speedy::kernels::cpu::expert_layout();
     if (lay.native) {
         const auto& f = lay.fmt[(size_t) layer];
         // APR: Hadamard-folded gate/up take H (s * x); d_x_ is this device's private copy, rotated in place
-        if (f.had_gu) strata::kernels::hadamard_rows(d_x_, d_x_, n_tok, H, f.had_block, d_sx_, s);
-        strata::kernels::quantize_q8_1_rows(d_x_, n_tok, H, d_q8_, s);
+        if (f.had_gu) speedy::kernels::hadamard_rows(d_x_, d_x_, n_tok, H, f.had_block, d_sx_, s);
+        speedy::kernels::quantize_q8_1_rows(d_x_, n_tok, H, d_q8_, s);
         if(profile_on_ && !ck(cudaEventRecord(profile_ev_[2],s),"profile quant",err))return false;
-        auto L = strata::kernels::native_expert_layout(f.gu_type, f.d_type, f.n_embd, f.n_ff);
+        auto L = speedy::kernels::native_expert_layout(f.gu_type, f.d_type, f.n_embd, f.n_ff);
         if (f.had_d) { L.had_block = f.had_block; L.d_signs = d_sh_; }
-        strata::kernels::native_expert_grouped(L, dm->ptr, dm->start, dm->count, dm->dst, dm->tok, groups, rows, d_q8_,
+        speedy::kernels::native_expert_grouped(L, dm->ptr, dm->start, dm->count, dm->dst, dm->tok, groups, rows, d_q8_,
                                                d_scratch_, d_out_, s);
     } else {
         err = "peer experts: only native packs are supported";
@@ -463,7 +463,7 @@ bool PeerExperts::launch(int64_t layer, const float* x, const int32_t* ids, int6
             for (int q = 0; q < 4; ++q) mark[q] = kP2PRowSentinel;
         }
         try {
-            strata::kernels::scatter_rows_f32(d_out_, p2p_dst, dm->out_row, rows, H, s);
+            speedy::kernels::scatter_rows_f32(d_out_, p2p_dst, dm->out_row, rows, H, s);
         } catch (const std::exception& e) { err = std::string("peer experts: P2P scatter: ") + e.what(); return false; }
         launched_direct_ = true;
         p2p_row_count_ += rows;
@@ -473,19 +473,19 @@ bool PeerExperts::launch(int64_t layer, const float* x, const int32_t* ids, int6
         transport_->result_target=device_out;transport_->result_entries=(size_t)n;
         try {
             if((transport_->mode=="store" || transport_->mode=="pushstore" || transport_->mode=="hoststore")) {
-                strata::kernels::scatter_rows_f32(d_out_,device_out,dm->out_row,rows,H,s);
+                speedy::kernels::scatter_rows_f32(d_out_,device_out,dm->out_row,rows,H,s);
                 transport_->output_bytes+=(size_t)rows*H*sizeof(float);
             }else{
                 transport_->result(d_out_,(size_t)rows*H*sizeof(float),s);
                 On on0(0);
-                strata::kernels::scatter_rows_f32(transport_->receive,device_out,((Meta*)h_meta_)->out_row,rows,H,transport_->primary_stream);
+                speedy::kernels::scatter_rows_f32(transport_->receive,device_out,((Meta*)h_meta_)->out_row,rows,H,transport_->primary_stream);
             }
         }catch(const std::exception& e){err=std::string("peer transport output: ")+e.what();return false;}
         launched_direct_=true;return true;
     }
     if (direct) {   // the rows straight into the host `out` (zero-copy, coalesced float4 writes)
         try {
-            strata::kernels::scatter_rows_f32(d_out_, out, dm->out_row, rows, H, s);
+            speedy::kernels::scatter_rows_f32(d_out_, out, dm->out_row, rows, H, s);
         } catch (const std::exception& e) { err = std::string("peer experts: scatter: ") + e.what(); return false; }
         if(profile_on_ && !ck(cudaEventRecord(profile_ev_[4],s),"profile scatter",err))return false;
         launched_direct_ = true;
@@ -503,15 +503,15 @@ bool PeerExperts::finish(float* out, std::string& err) {
         On on(primary?0:device_);
         const cudaStream_t completion = primary?transport_->primary_stream:stream_;
         // spin on the stream (a blocking sync would sleep the pool thread and wake it late)
-        // R17: bounded (STRATA_PEER_WAIT_MS, default 10000): a peer that never finishes fails the window with a message
+        // R17: bounded (SPEEDY_PEER_WAIT_MS, default 10000): a peer that never finishes fails the window with a message
         // instead of hanging the pool (and the graph spinning on its flag) forever
-        static const double limit_ms = [] { const char* v = std::getenv("STRATA_PEER_WAIT_MS"); return v != nullptr && std::atof(v) > 0 ? std::atof(v) : 10000.0; }();
+        static const double limit_ms = [] { const char* v = std::getenv("SPEEDY_PEER_WAIT_MS"); return v != nullptr && std::atof(v) > 0 ? std::atof(v) : 10000.0; }();
         cudaError_t e;
         uint32_t polls = 0;
         while ((e = cudaStreamQuery(completion)) == cudaErrorNotReady) {
             if ((++polls & 1023u) == 0 &&
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() > limit_ms) {
-                err = "peer experts: the peer GPU did not finish its rows within " + std::to_string((int) limit_ms) + " ms (STRATA_PEER_WAIT_MS)";
+                err = "peer experts: the peer GPU did not finish its rows within " + std::to_string((int) limit_ms) + " ms (SPEEDY_PEER_WAIT_MS)";
                 return false;
             }
         }
@@ -545,7 +545,7 @@ bool PeerExperts::finish(float* out, std::string& err) {
 
 bool PeerExperts::adapt(const float* usage, const int32_t* res0, int max_swaps, std::string& err) {
     if (!pending_.empty() || max_swaps <= 0) return true;
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = speedy::kernels::cpu::expert_layout();
     struct Swap { float gain; int32_t layer, in, out; };
     std::vector<Swap> swaps;
     std::vector<std::pair<float, int32_t>> cand, vict;
@@ -599,4 +599,4 @@ void PeerExperts::apply_pending(bool wait) {
     pending_.clear();
 }
 
-}  // namespace strata::core
+}  // namespace speedy::core

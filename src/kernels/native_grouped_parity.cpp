@@ -13,7 +13,7 @@
 //
 // Random bytes are valid codes for every format here (every grid index is in range); only the fp16 block scales are
 // set, small enough that the SwiGLU outputs keep a finite fp16 q8_1 scale.
-#include "strata/kernels/iq_kernels.hpp"
+#include "speedy/kernels/iq_kernels.hpp"
 
 #include <cuda_runtime.h>
 
@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = speedy::kernels;
 
 namespace {
 
@@ -244,8 +244,8 @@ void check(int gu, int dt, int64_t H, int64_t FF, cudaStream_t s, std::mt19937& 
     g_fail += bad;
 }
 
-#ifdef STRATA_Q4_OPT
-// Mode 8's K-quant / Q8_0 kernels (gate/up + SwiGLU + q8_1 fused, down) against mode 0's, which is what STRATA_EXP_MODE=0
+#ifdef SPEEDY_Q4_OPT
+// Mode 8's K-quant / Q8_0 kernels (gate/up + SwiGLU + q8_1 fused, down) against mode 0's, which is what SPEEDY_EXP_MODE=0
 // runs: the same output and q8_1 bits.  Mode 8 must really take both halves, and the outputs must be finite.
 void check_kq(int gu, int dt, cudaStream_t s, std::mt19937& rng) {
     Setup S(gu, dt, 2048, 512, 6, 4, 9, rng, s);
@@ -401,12 +401,12 @@ int main(int argc, char** argv) {
     ck(cudaStreamCreate(&s), "stream");
     std::mt19937 rng(316);
     if (kq_only) {
-#ifdef STRATA_Q4_OPT
+#ifdef SPEEDY_Q4_OPT
         bool g8 = false, d8 = false;
         k::native_expert_kq_mode8(k::native_expert_layout(12, 12, 2048, 512), g8, d8);
         std::printf("this card and environment: Q4_K gate/up mode %d, down mode %d\n", g8 ? 8 : 0, d8 ? 8 : 0);
         const std::vector<int> types = {8, 12, 13,
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef SPEEDY_Q6K_EXPERTS
                                         14,
 #endif
         };
@@ -420,11 +420,11 @@ int main(int argc, char** argv) {
         return g_fail ? 1 : 0;
     }
     for (int gu : {16, 17, 18, 21, 22, 23, 29, 42, 12, 13,
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef SPEEDY_Q6K_EXPERTS
                    14,
 #endif
-                   8})        // STRATA_GU_FMTS
-        for (int dt : {20, 21, 23, 42, 12, 7, 8}) check(gu, dt, 512, 256, s, rng);   // STRATA_D_FMTS; IQ4_XS: n_ff % 256
+                   8})        // SPEEDY_GU_FMTS
+        for (int dt : {20, 21, 23, 42, 12, 7, 8}) check(gu, dt, 512, 256, s, rng);   // SPEEDY_D_FMTS; IQ4_XS: n_ff % 256
     check(42, 42, 2560, 640, s, rng);
     check(21, 20, 2560, 640, s, rng);                                   // a model's shapes
     check(21, 23, 2560, 768, s, rng);

@@ -1,20 +1,22 @@
 """serve/test_reasoning_cache.py - a tool-call turn sent back without its thinking gets back the thinking of the reply
 that made it, found by the reply's tool call ids: every turn its own (the same call made many times with the same
 result included), on /v1/chat/completions and /v1/messages, streamed or not, with parallel calls, with the repeat note
-(STRATA_REPEAT_WARN) in the prompt, and as the ids the engine generated (the prompt stays in the conversation cache).
-Also: what is not restored (a rewritten turn, a restart, a bounded memory), the opt-in STRATA_SKIP_EMPTY_THINK and
+(SPEEDY_REPEAT_WARN) in the prompt, and as the ids the engine generated (the prompt stays in the conversation cache).
+Also: what is not restored (a rewritten turn, a restart, a bounded memory), the opt-in SPEEDY_SKIP_EMPTY_THINK and
 chat_template_kwargs.preserve_thinking.  Mock engine, no GPU.
 
     python -m unittest serve.test_reasoning_cache -v
 """
 from __future__ import annotations
 
+import collections
 import contextlib
 import copy
 import io
 import json
 import os
 import sys
+import threading
 import types
 import unittest
 import urllib.request
@@ -24,7 +26,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from serve import responses, toolguard  # noqa: E402
 from serve.frontend import LITERAL_TAGS, CallList, ChatTemplate, anthropic_to_messages, openai_to_messages  # noqa: E402
-from serve.server import ByteTokenizer, MockEngine, Service, _Written, serve  # noqa: E402
+from serve.server import ByteTokenizer, MockEngine, Service, _Written, content_cuts, encode_with_cuts, same_calls, serve  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CALL = "<tool_call>\n<function={}>\n<parameter=path>\n{}\n</parameter>\n</function>\n</tool_call>"
@@ -59,7 +61,7 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         self.reset()
-        self.svc.configure_toolguard({"STRATA_LOOP_BREAKER": "0"})   # these cases test the repeat note (0.5.0: breaker on by default)
+        self.svc.configure_toolguard({"SPEEDY_LOOP_BREAKER": "0"})   # these cases test the repeat note (0.5.0: breaker on by default)
         self.svc.template.skip_empty_think = False
 
     def reset(self):
@@ -274,7 +276,7 @@ class ToolChain(Base):
 
     def test_switched_off(self):
         msgs, _ = self.chain(2)
-        self.svc.configure_toolguard({"STRATA_REASONING_RESTORE": "0"})
+        self.svc.configure_toolguard({"SPEEDY_REASONING_RESTORE": "0"})
         _, prompt, _, _, _ = self.chat(msgs)
         self.assertEqual(prompt.count(EMPTY), 2)
         self.svc.configure_toolguard({})
@@ -485,21 +487,21 @@ class Conversions(unittest.TestCase):
 
 
 class SkipEmptyThink(Base):
-    """STRATA_SKIP_EMPTY_THINK=1 (opt-in): a history turn whose thinking is not known renders without a thinking block."""
+    """SPEEDY_SKIP_EMPTY_THINK=1 (opt-in): a history turn whose thinking is not known renders without a thinking block."""
 
     def test_default_is_unchanged(self):
         msgs, _ = self.chain(2)
         self.reset()
         _, prompt, _, _, _ = self.chat(msgs)
         self.assertEqual(prompt.count(EMPTY), 2)
-        self.svc.configure_toolguard({"STRATA_SKIP_EMPTY_THINK": "0", "STRATA_LOOP_BREAKER": "0"})
+        self.svc.configure_toolguard({"SPEEDY_SKIP_EMPTY_THINK": "0", "SPEEDY_LOOP_BREAKER": "0"})
         _, again, _, _, _ = self.chat(msgs)
         self.assertEqual(prompt, again)
 
     def test_unknown_turns_get_no_block_and_known_ones_keep_theirs(self):
         msgs, _ = self.chain(2)
         self.reset()                                         # a restart: those two cannot be restored
-        self.svc.configure_toolguard({"STRATA_SKIP_EMPTY_THINK": "1"})
+        self.svc.configure_toolguard({"SPEEDY_SKIP_EMPTY_THINK": "1"})
         msgs, _ = self.step(msgs)                            # a third step, remembered
         _, prompt, _, _, log = self.chat(msgs)
         self.assertNotIn(EMPTY, prompt)
@@ -513,7 +515,7 @@ class SkipEmptyThink(Base):
     def test_with_the_effort_turn_at_the_end(self):
         msgs, _ = self.chain(1)
         self.reset()
-        self.svc.configure_toolguard({"STRATA_SKIP_EMPTY_THINK": "1"})
+        self.svc.configure_toolguard({"SPEEDY_SKIP_EMPTY_THINK": "1"})
         with mock.patch.object(self.svc, "effort_end", True):
             for extra in ({"reasoning_effort": "low"}, {"chat_template_kwargs": {"enable_thinking": False}}, {}):
                 _, prompt, _, _, _ = self.chat(msgs, **extra)
@@ -561,17 +563,17 @@ class PreserveThinking(Base):
         self.assertEqual(self.plans(prompt), [0, 1, 5])
 
 
-PACK_TOK = Path(os.environ.get("STRATA_TEST_PACK_TOK", ""))   # the Qwen3.8 pack tokenizer dir; the test skips when unset
+PACK_TOK = Path(os.environ.get("SPEEDY_TEST_PACK_TOK", ""))   # the Qwen3.8 pack tokenizer dir; the test skips when unset
 
 
-@unittest.skipUnless(os.environ.get("STRATA_TEST_PACK_TOK") and (PACK_TOK / "vocab.json").exists(), "needs the Qwen3.8 pack tokenizer")
+@unittest.skipUnless(os.environ.get("SPEEDY_TEST_PACK_TOK") and (PACK_TOK / "vocab.json").exists(), "needs the Qwen3.8 pack tokenizer")
 class ToolTurnKeepsItsIds(unittest.TestCase):
     """A restored tool-call turn is encoded as the ids the engine generated when they decode to what the template
     renders for it, also when its thinking began with whitespace (real tokenizer, no engine); else the plain encode."""
 
     def setUp(self):
         sys.path.insert(0, str(ROOT / "tools"))
-        import strata_tokenizer as ST
+        import speedy_tokenizer as ST
         vocab = json.loads((PACK_TOK / "vocab.json").read_text(encoding="utf-8"))
         tokens = [None] * len(vocab)
         for t, i in vocab.items():
@@ -642,6 +644,204 @@ class ToolTurnKeepsItsIds(unittest.TestCase):
                 ids, log = self.encode(msgs)
                 self.assertIn("restored turn not spliced", log)
                 self.assertEqual(ids, self.enc(self.tpl.render(msgs, TOOLS, add_generation_prompt=True)))
+
+    def test_the_same_call_written_otherwise_keeps_its_ids(self):
+        """Swapped parameters, compact JSON, True for true: the reply's ids stay; another value: the plain encode."""
+        args = {"path": "a.py", "all": True, "opt": {"a": 1, "b": [1, 2]}}
+        other = {"path": "a.py", "all": True, "opt": {"a": 1, "b": [2, 1]}}
+        for params, sent, kept in ((["opt", "path", "all"], args, True), (["path", "all", "opt"], other, False)):
+            with self.subTest(kept=kept):
+                prompt_ids, _ = self.encode([USER])
+                text = {"path": "a.py", "all": "True", "opt": '{"b":[1,2],"a":1}'}
+                gen, m = self.turn(prompt_ids, "\nOkay, so", "", [("read", "a.py")])
+                gen = self.enc("\nOkay, so the plan.\n</think>\n\n" + written_call("read", [(k, text[k]) for k in params]))
+                m["reasoning_content"] = _Written(str(m["reasoning_content"]), prompt_ids, gen)
+                m["tool_calls"] = [{"function": {"name": "read", "arguments": sent}}]
+                msgs = [USER, m, {"role": "tool", "content": "r"}]
+                ids, log = self.encode(msgs)
+                held = prompt_ids + gen
+                if kept:
+                    self.assertNotIn("not spliced", log)
+                    self.assertEqual(ids[:len(held)], held)
+                else:
+                    self.assertIn("restored turn not spliced", log)
+                    self.assertEqual(ids, self.enc(self.tpl.render(msgs, TOOLS, add_generation_prompt=True)))
+
+
+class Qwen4TurnKeepsItsIds(unittest.TestCase):
+    """Qwen4 opens a reply with '<think>' alone and joins '</think>' to the answer: the server reads that from the template,
+    and a restored turn goes back as the ids the model generated."""
+    Q4 = ROOT / "serve/fixtures/qwen4_chat_template.jinja"
+
+    def toks(self):
+        yield "bytes", ByteTokenizer()
+        if os.environ.get("SPEEDY_TEST_PACK_TOK") and (PACK_TOK / "vocab.json").exists():
+            case = ToolTurnKeepsItsIds()
+            case.setUp()
+            yield "pack", case.tok
+
+    def service(self, tok, template=None):
+        svc = types.SimpleNamespace(tok=tok, stop_ids=set(tok.encode("<|im_end|>", parse_special=True)), prompts=None,
+                                    literals=LITERAL_TAGS, template=ChatTemplate(template or self.Q4), recent_reasoning=collections.OrderedDict(),
+                                    reasoning_by_call=collections.OrderedDict(), reasoning_mu=threading.Lock(), reasoning_size=[0, 0])
+        svc.render_prompt = lambda m, t, kw: svc.template.render(m, t, add_generation_prompt=True, **kw)
+        for name in ("_splice_restored", "_restored_ids", "_remember_reasoning", "_restore_reasoning_locked", "_reasoning_by_id"):
+            setattr(svc, name, types.MethodType(getattr(Service, name), svc))
+        for name in ("_answer_key", "_reasoning_size", "_turn_call_ids", "_reasoning_for"):
+            setattr(svc, name, getattr(Service, name))
+        return svc
+
+    def ask(self, svc, msgs, **kw):
+        """A request as a client sends it (no thinking): its ids and what was logged."""
+        msgs = copy.deepcopy(msgs)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            svc._restore_reasoning_locked(msgs, True)
+            ids = Service.encode_prompt(svc, msgs, TOOLS, kw)
+        return ids, out.getvalue()
+
+    def reply(self, svc, ids, think, text, written="", calls=()):
+        """The model generates this; the client gets the answer and the calls, and sends them back."""
+        gen = svc.tok.encode(think, parse_special=True) + svc.tok.encode("</think>", parse_special=True) + \
+            svc.tok.encode(text + written, parse_special=True)
+        svc._remember_reasoning(ids, True, text, [types.SimpleNamespace(name=n, arguments=a, id=i) for n, a, i in calls],
+                                think.strip(), gen + svc.tok.encode("<|im_end|>", parse_special=True))
+        m = {"role": "assistant", "content": text.strip()}
+        if calls:
+            m["tool_calls"] = [{"id": i, "type": "function", "function": {"name": n, "arguments": a}} for n, a, i in calls]
+        return ids + gen, m
+
+    def step(self, svc, msgs, held, k, chat="", **kw):
+        ids, log = self.ask(svc, msgs, **kw)
+        if held:
+            self.assertEqual(ids[:len(held)], held, f"step {k} left the cache")
+        self.assertNotIn("not spliced", log)
+        think = ("Okay.", "\nOkay.", "\n\nOkay, so\n", " Okay. ")[k % 4]
+        text = ("", "Let me look.\n\n", "Now this: ")[k % 3]
+        args = {"path": f"{chat}{k}.py", "all": True, "opt": {"a": 1, "b": [k]}}
+        params = [("path", args["path"]), ("all", "true"), ("opt", json.dumps(args["opt"]))]
+        if k % 2:                                        # as the template never writes it
+            params = [("opt", '{"b":[%d],"a":1}' % k), ("all", "True"), params[0]]
+        held, m = self.reply(svc, ids, think, text, written_call("read", params), [("read", args, f"call_{chat}{k}")])
+        return msgs + [m, {"role": "tool", "content": "line\n" * (k % 3) + "\n", "tool_call_id": f"call_{chat}{k}"}], held
+
+    def test_the_layout_comes_from_the_template(self):
+        for tpl, shape in ((self.Q4, ("<think>", "</think>")), (ROOT / "serve/chat_template.jinja", None)):
+            self.assertEqual(Service._turn_shape(types.SimpleNamespace(template=ChatTemplate(tpl))), shape)
+        with mock.patch.dict(os.environ, {"SPEEDY_QWEN4_SPLICE": "0"}):
+            self.assertIsNone(Service._turn_shape(types.SimpleNamespace(template=ChatTemplate(self.Q4))))
+
+    def test_tool_turns_stay_in_cache(self):
+        for name, tok in self.toks():
+            with self.subTest(name):
+                svc, msgs, held = self.service(tok), [USER], None
+                for k in range(8):
+                    msgs, held = self.step(svc, msgs, held, k)
+                ids, log = self.ask(svc, msgs)
+                self.assertEqual(ids[:len(held)], held)
+                # a plain answer, then a question with the thinking off: the turns before it keep their ids
+                held, m = self.reply(svc, ids, "\nDone.", "All done.\n")
+                off, log = self.ask(svc, msgs + [m, {"role": "user", "content": "thanks"}], enable_thinking=False)
+                self.assertNotIn("not spliced", log)
+                # (the effort line at the top differs with the thinking off: compared from the first reply on)
+                body = held[held.index(svc.tok.encode("<|im_start|>assistant", parse_special=True)[0], 1):]
+                self.assertTrue(any(off[i:i + len(body)] == body for i in range(len(off))))
+                self.assertTrue(tok.decode(off).endswith("<think></think>"))
+
+    def test_two_chats_at_once(self):
+        for name, tok in self.toks():
+            with self.subTest(name):
+                svc = self.service(tok)
+                chats = {c: ([{"role": "user", "content": f"chat {c}"}], None) for c in "ab"}
+                for k in range(6):
+                    for c in chats:
+                        chats[c] = self.step(svc, *chats[c], k, chat=c)
+
+    def test_a_reply_without_thinking_and_another_call_stay_plain(self):
+        for name, tok in self.toks():
+            with self.subTest(name):
+                svc = self.service(tok)
+                msgs, _ = self.step(svc, [USER], None, 0)
+                changed = copy.deepcopy(msgs)
+                changed[1]["tool_calls"][0]["function"]["arguments"]["all"] = False
+                for sent in (changed, [USER, {"role": "assistant", "content": "hi"}, USER]):
+                    with mock.patch.dict(os.environ, {"SPEEDY_QWEN4_SPLICE": "0"}):
+                        plain, _ = self.ask(svc, sent)
+                    self.assertEqual(self.ask(svc, sent)[0], plain)
+
+    def test_switched_off_is_the_plain_encode(self):
+        for name, tok in self.toks():
+            with self.subTest(name), mock.patch.dict(os.environ, {"SPEEDY_QWEN4_SPLICE": "0"}):
+                svc = self.service(tok)
+                ids, _ = self.ask(svc, [USER])
+                _, m = self.reply(svc, ids, "\nOkay.", "Yes.")
+                msgs = [USER, m, USER]
+                ids, log = self.ask(svc, msgs)
+                self.assertIn("did not end with the thinking opener", log)
+                full = [USER, {**m, "reasoning_content": "Okay."}, USER]
+                prompt = svc.template.render(full, TOOLS, add_generation_prompt=True)
+                self.assertEqual(ids, encode_with_cuts(tok, prompt, content_cuts(prompt, full)))
+
+
+def written_call(name, params):
+    return f"<tool_call>\n<function={name}>\n" + "".join(f"<parameter={k}>\n{v}\n</parameter>\n" for k, v in params) + \
+        "</function>\n</tool_call>"
+
+
+class SameCalls(unittest.TestCase):
+    """same_calls: is the call the model wrote the call that came back?  (the real template, no tokenizer)"""
+
+    def same(self, written, *calls, text="", sent_text=None):
+        msg = {"role": "assistant", "content": text if sent_text is None else sent_text, "reasoning_content": "r",
+               "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in calls]}
+        tpl = ChatTemplate(ROOT / "serve/chat_template.jinja")
+        rendered = tpl.render([USER, msg], TOOLS, add_generation_prompt=False).rsplit("</think>\n\n", 1)[1].split("<|im_end|>")[0]
+        return same_calls(text + written, rendered, msg["tool_calls"])
+
+    def test_the_same_call(self):
+        w = written_call
+        for name, written, args in (
+                ("as rendered", w("f", [("a", "x"), ("n", "1")]), {"a": "x", "n": 1}),
+                ("swapped parameters", w("f", [("n", "1"), ("a", "x")]), {"a": "x", "n": 1}),
+                ("compact", w("f", [("o", '{"a":1,"b":[1,2]}')]), {"o": {"a": 1, "b": [1, 2]}}),
+                ("swapped keys inside", w("f", [("o", '{"b": 2, "a": 1}')]), {"o": {"a": 1, "b": 2}}),
+                ("True", w("f", [("b", "True")]), {"b": True}),
+                ("None", w("f", [("b", "None")]), {"b": None}),
+                ("Python inside", w("f", [("o", "{'a': True, 'b': None}")]), {"o": {"a": True, "b": None}}),
+                ("text over lines", w("f", [("z", "1"), ("a", "x\n  y\n")]), {"a": "x\n  y\n", "z": 1}),
+                ("no parameters", w("f", []), {})):
+            with self.subTest(name):
+                self.assertTrue(self.same(written, ("f", args)))
+        two = w("f", [("n", "1"), ("a", "x")]) + "\n" + w("g", [("b", "True")])
+        self.assertTrue(self.same(two, ("f", {"a": "x", "n": 1}), ("g", {"b": True})))
+        self.assertTrue(self.same(two, ("f", {"a": "x", "n": 1}), ("g", {"b": True}), text="Let me look.\n\n"))
+
+    def test_another_call(self):
+        w = written_call
+        for name, written, args in (
+                ("value", w("f", [("a", "x")]), {"a": "y"}), ("space in a text", w("f", [("a", "x ")]), {"a": "x"}),
+                ("True in a text", w("f", [("a", "True")]), {"a": "true"}), ("compact JSON in a text", w("f", [("a", '{"a":1}')]), {"a": '{"a": 1}'}),
+                ("number and text", w("f", [("a", "1")]), {"a": [1]}), ("true and 1", w("f", [("a", "1")]), {"a": True}),
+                ("1 and true", w("f", [("a", "True")]), {"a": 1}), ("1 and 1.0", w("f", [("a", "1.0")]), {"a": 1}),
+                ("list order", w("f", [("a", "[1,2]")]), {"a": [2, 1]}), ("true inside", w("f", [("a", '{"k":1}')]), {"a": {"k": True}}),
+                ("a key more", w("f", [("a", "x"), ("b", "1")]), {"a": "x"}), ("a key less", w("f", [("a", "x")]), {"a": "x", "b": 1}),
+                ("a parameter twice", w("f", [("a", "x"), ("a", "x")]), {"a": "x"}),
+                ("a key twice inside", w("f", [("a", '{"k":1,"k":2}')]), {"a": {"k": 2}}),
+                ("a key twice, as Python", w("f", [("a", "{'k': 1, 'k': 2}")]), {"a": {"k": 2}}),
+                ("a tuple", w("f", [("a", "(1, 2)")]), {"a": [1, 2]}), ("code", w("f", [("a", "__import__('os')")]), {"a": {}}),
+                ("a closer in the value", w("f", [("a", "x\n</parameter>\n<parameter=b>\ny")]), {"a": "x\n</parameter>\n<parameter=b>\ny"}),
+                ("another layout", "<tool_call>\n<function=f>\n<parameter=a>x</parameter>\n</function>\n</tool_call>", {"a": "x"}),
+                ("cut off", w("f", [("a", "x")])[:-12], {"a": "x"}), ("text behind", w("f", [("a", "x")]) + "\nmore", {"a": "x"}),
+                ("another function", w("g", [("a", "x")]), {"a": "x"})):
+            with self.subTest(name):
+                self.assertFalse(self.same(written, ("f", args)))
+        f, g = ("f", {"a": "x"}), ("g", {"a": "x"})
+        both = w("f", [("a", "x")]) + "\n" + w("g", [("a", "x")])
+        self.assertTrue(self.same(both, f, g))
+        for calls in ((g, f), (f,), (f, g, g)):
+            self.assertFalse(self.same(both, *calls))
+        self.assertFalse(self.same(w("f", [("a", "x")]), f, text="One.\n\n", sent_text="Two."))
+        self.assertFalse(same_calls("", "", None))
 
 
 if __name__ == "__main__":

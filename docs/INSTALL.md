@@ -1,7 +1,7 @@
-# Install Strata
+# Install Speedy
 
-This page is for anyone installing or updating Strata (version 0.2.5). Use the **desktop app** for a graphical
-interface, or the **Terminal** for `strata launch` and coding tools. Both use released engine packages. A normal
+This page is for anyone installing or updating Speedy (version 0.2.5). Use the **desktop app** for a graphical
+interface, or the **Terminal** for `speedy launch` and coding tools. Both use released engine packages. A normal
 install does not need a source checkout or a startup `.bat` file.
 
 ## Quick start
@@ -9,8 +9,8 @@ install does not need a source checkout or a startup `.bat` file.
 | I want | Do this |
 | --- | --- |
 | A window with chat | Download the installer from the [latest release](https://github.com/DevDock-AI/Speedy/releases/latest) ([steps](#the-app)) |
-| The terminal, or my coding tool | Run the one-line install, then `strata launch` ([steps](#the-terminal)) |
-| DeepSeek V4.1-Flash | Pick it in the app, or run `strata launch --family deepseek41` ([model page](MODELS.md#deepseek-v41-flash)) |
+| The terminal, or my coding tool | Run the one-line install, then `speedy launch` ([steps](#the-terminal)) |
+| DeepSeek V4.1-Flash | Pick it in the app, or run `speedy launch --family deepseek41` ([model page](MODELS.md#deepseek-v41-flash)) |
 
 [Requirements](#what-you-need) · [Desktop app](#the-app) · [Terminal](#the-terminal) ·
 [Update](#updating) · [Files and folders](#where-things-are-stored) · [Build from source](SOURCE_INSTALL.md)
@@ -41,7 +41,7 @@ hardware drivers. Models and updates need an internet connection to download.
    - **Windows:** run `Strata-0.2.7-windows-x64-setup.exe`. It installs for your user and needs no administrator rights.
    - **Linux:** make `Strata-0.2.7-linux-x86_64.AppImage` executable, then open it. If FUSE is unavailable, run the
      downloaded file with `--appimage-extract-and-run`. [Linux help](TROUBLESHOOTING.md).
-   - **Mac:** open `Strata-0.2.7-macos-arm64.dmg`, drag Strata into Applications, then open it. [Mac help](MAC.md).
+   - **Mac:** open `Strata-0.2.7-macos-arm64.dmg`, drag Speedy into Applications, then open it. [Mac help](MAC.md).
 3. On Windows and Linux the installer has no engine inside. On first start the app shows the engine for your
    graphics card with its size and one **Download** button, with progress and resume. If you already downloaded the
    engine file, choose **I already have the file** and it installs without internet. The Mac file keeps its small
@@ -50,7 +50,7 @@ hardware drivers. Models and updates need an internet connection to download.
    the supported cards ([model page](MODELS.md#deepseek-v41-flash)); it has three sizes, an 8K context and a **Speed**
    choice, Faster or Full quality.
 
-The `strata-engine-…` and `strata-control-…` archives on the release page are components, not installers. The
+The `strata-engine-…` and `speedy-control-…` archives on the release page are components, not installers. The
 installer is the same file for a first install and for an update. There is no Intel desktop installer yet; Intel Arc
 runs on Linux only, through the [Terminal](INTEL_ARC.md).
 
@@ -62,7 +62,7 @@ Current app recommendations can differ; choose the model explicitly when you wan
 
 ## The Terminal
 
-Install once, then use `strata launch`. The Terminal includes Python and downloads the engine for your computer.
+Install once, then use `speedy launch`. The Terminal includes Python and downloads the engine for your computer.
 
 **Linux / Mac**
 
@@ -76,30 +76,30 @@ curl -fsSL https://github.com/DevDock-AI/Speedy/releases/latest/download/install
 irm https://github.com/DevDock-AI/Speedy/releases/latest/download/install.ps1 | iex
 ```
 
-On Windows, open a **new terminal** afterwards. On Linux and Mac, if `strata` is not found, use the full path printed
-by the installer (normally `~/.local/bin/strata`) or add that folder to your shell's PATH.
+On Windows, open a **new terminal** afterwards. On Linux and Mac, if `speedy` is not found, use the full path printed
+by the installer (normally `~/.local/bin/speedy`) or add that folder to your shell's PATH.
 
 ```sh
-strata launch
+speedy launch
 ```
 
 Follow the screens to choose a model, context, storage folder and access settings. The monitor opens after startup.
-Use the address printed by Strata; the default local endpoint is `http://127.0.0.1:8080`.
+Use the address printed by Speedy; the default local endpoint is `http://127.0.0.1:8080`.
 The Terminal opens a browser only when you add `--open`.
 
 For a script or AI agent, inspect a plan before downloading. This example selects ISTA-DASLab Q2_0 explicitly:
 
 ```sh
-strata launch --family qwen --model q2_0 --plan
-strata launch --family qwen --model q2_0 --yes --no-tui
+speedy launch --family qwen --model q2_0 --plan
+speedy launch --family qwen --model q2_0 --yes --no-tui
 ```
 
 `--no-tui` leaves the server running in the background. Check it, connect a tool, or stop it:
 
 ```sh
-strata launch --status
-strata connect
-strata launch --stop
+speedy launch --status
+speedy connect
+speedy launch --stop
 ```
 
 If a model is already running with different settings, add `--restart` to replace that run; `--yes` alone does not
@@ -114,29 +114,29 @@ Unload running models before replacing the engine. Your model files and settings
 **Terminal:**
 
 ```sh
-strata update --check
-strata update
-strata --version
+speedy update --check
+speedy update
+speedy --version
 ```
 
 Stop models first. The next Terminal command uses the updated Control component. The app, Control and engine have
 separate version numbers, so they can differ.
 
-Use `strata components rollback` to return to the previous engine. See [update details](../packaging/UPDATES.md).
+Use `speedy components rollback` to return to the previous engine. See [update details](../packaging/UPDATES.md).
 Source checkouts have a [separate update workflow](SOURCE_INSTALL.md#updating).
 
 ## Where things are stored
 
 | Item | Default location |
 | --- | --- |
-| Desktop chats and host state | `~/.strata` (or `STRATA_HOME`) |
-| Engine components, Windows | `%LOCALAPPDATA%\Strata\components` |
-| Engine components, Linux / Mac | `$XDG_DATA_HOME/strata/components`, normally `~/.local/share/strata/components` |
+| Desktop chats and host state | `~/.strata` (or `SPEEDY_HOME`) |
+| Engine components, Windows | `%LOCALAPPDATA%\Speedy\components` |
+| Engine components, Linux / Mac | `$XDG_DATA_HOME/speedy/components`, normally `~/.local/share/speedy/components` |
 | Terminal files | The `terminal` folder beside `components`; the installer prints the exact path |
 | Models | The folder chosen in the app or launch screens; an existing model library is reused |
 
-The desktop app normally proposes `Documents/Strata/Models` for a new library. The Terminal discovers saved
-folders from earlier installs. Use the path shown by the app or `strata models list`, not an assumed folder name.
+The desktop app normally proposes `Documents/Speedy/Models` for a new library. The Terminal discovers saved
+folders from earlier installs. Use the path shown by the app or `speedy models list`, not an assumed folder name.
 `--data-dir` changes where new downloads go; it does not move existing models unless you add `--move-data`.
 See [model discovery](TERMINAL_LAUNCH.md#models-you-already-have).
 

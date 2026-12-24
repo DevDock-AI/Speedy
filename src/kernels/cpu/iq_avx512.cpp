@@ -8,8 +8,8 @@
 //
 // Formats: IQ2_XXS (16), IQ2_XS (17), IQ3_XXS (18), IQ3_S (21), IQ2_S (22).  IQ1_M stays on ggml-cpu (no shipped
 // model has IQ1_M expert rows: the 'Coder IQ1_M' pack's gate/up are IQ2_S / IQ3_XXS / IQ3_S).
-#include "strata/kernels/cpu/iq_avx512.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
+#include "speedy/kernels/cpu/iq_avx512.hpp"
+#include "speedy/kernels/cpu/expert_layout.hpp"
 
 #define GGML_COMMON_DECL_CPP
 #define GGML_COMMON_IMPL_CPP
@@ -27,7 +27,7 @@
 #include <cstring>
 #include <vector>
 
-namespace strata::kernels::cpu {
+namespace speedy::kernels::cpu {
 namespace {
 
 inline float h2f(uint16_t h) { return _mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128((int) h))); }
@@ -36,19 +36,19 @@ inline uint16_t u16(const uint8_t* p) { uint16_t v; std::memcpy(&v, p, 2); retur
 inline uint64_t u64(const uint8_t* p) { uint64_t v; std::memcpy(&v, p, 8); return v; }
 
 // E-2: the IQ3 grids by one AVX-512 gather (the same words, the same results) - measured 3-5% SLOWER than the scalar
-// lookups on a Ryzen 5 7600 (Zen 4 gathers are microcoded), so opt-in: STRATA_IQ_GATHER=1
+// lookups on a Ryzen 5 7600 (Zen 4 gathers are microcoded), so opt-in: SPEEDY_IQ_GATHER=1
 // 0.2.5: DEFAULT on where gathers are fast (Intel server and HEDT cores with AVX-512: cpu_gather_fast), off on Zen 4 (microcoded);
-// STRATA_IQ_GATHER=1 / 0 force it either way.  The same words are loaded, so the results are bit for bit the scalar decode's.
+// SPEEDY_IQ_GATHER=1 / 0 force it either way.  The same words are loaded, so the results are bit for bit the scalar decode's.
 const bool gather = [] {
-    const char* v = std::getenv("STRATA_IQ_GATHER");
+    const char* v = std::getenv("SPEEDY_IQ_GATHER");
     return v != nullptr && v[0] != '\0' ? std::atoi(v) != 0 : cpu_gather_fast();
 }();
 // the grid lookups by one 64-bit gather of eight entries (IQ2_XXS / IQ2_XS / IQ2_S): `idx` = eight 32-bit indices
 inline __m512i gather64(__m256i idx, const void* grid) { return _mm512_i32gather_epi64(idx, grid, 8); }
-// E-2: software prefetch distance in bytes (STRATA_IQ_PREFETCH; 0 = off): -2-3% gate/up time on IQ3_S decode
+// E-2: software prefetch distance in bytes (SPEEDY_IQ_PREFETCH; 0 = off): -2-3% gate/up time on IQ3_S decode
 // (the rows are read at ~30 GB/s by 6 cores, near what DDR5 with 4 KB pages gives: the pool is memory-bound)
 const int prefetch_ahead = [] {
-    const char* v = std::getenv("STRATA_IQ_PREFETCH");
+    const char* v = std::getenv("SPEEDY_IQ_PREFETCH");
     return v ? std::atoi(v) : 2048;
 }();
 
@@ -303,12 +303,12 @@ alignas(64) uint8_t iq3s_plane[4][512];
 #if defined(__GNUC__) && !defined(__clang__)
 // This translation unit is compiled with AVX-512 enabled.  Keep support probes and table builders AVX2-safe:
 // they can be called before dispatch, and a global table initializer is vectorized with ZMM moves on GCC.
-#define STRATA_AVX512_SAFE_INIT \
+#define SPEEDY_AVX512_SAFE_INIT \
     __attribute__((target("no-avx512f,no-avx512bw,no-avx512vl,no-avx512dq,no-avx512vnni,no-avx512vbmi"), noinline))
 #else
-#define STRATA_AVX512_SAFE_INIT
+#define SPEEDY_AVX512_SAFE_INIT
 #endif
-STRATA_AVX512_SAFE_INIT static bool iq3s_planes_ready() noexcept {
+SPEEDY_AVX512_SAFE_INIT static bool iq3s_planes_ready() noexcept {
     static const bool ready = [] {
         for (int e = 0; e < 512; ++e)
             for (int b = 0; b < 4; ++b) iq3s_plane[b][e] = (uint8_t) (iq3s_grid[e] >> (8 * b));
@@ -392,7 +392,7 @@ inline float iq3s_row_1t(const uint8_t* row, int nb, const block_q8_K* y, const 
 // FMA order and final 0.25 * hsum.
 alignas(64) uint8_t iq3xxs_plane[4][256];
 alignas(64) uint8_t ksigns_bits[128];   // ksigns_iq2xs: bit b = the sign of weight b (ggml-cpu's keven_signs_q2xs bytes)
-STRATA_AVX512_SAFE_INIT static bool iq3xxs_tables_ready() noexcept {
+SPEEDY_AVX512_SAFE_INIT static bool iq3xxs_tables_ready() noexcept {
     static const bool ready = [] {
         for (int e = 0; e < 256; ++e)
             for (int b = 0; b < 4; ++b) iq3xxs_plane[b][e] = (uint8_t) (iq3xxs_grid[e] >> (8 * b));
@@ -760,7 +760,7 @@ void rows_m_nt(int nt, const uint8_t* w, size_t rb, int n, const void* const* ac
 
 }  // namespace
 
-STRATA_AVX512_SAFE_INIT bool iq3xxs_1t_supported() noexcept {
+SPEEDY_AVX512_SAFE_INIT bool iq3xxs_1t_supported() noexcept {
     return iq3s_1t_supported() && iq3xxs_tables_ready();
 }
 
@@ -778,7 +778,7 @@ void iq3xxs_gu_rows_1t(const uint8_t* blob, size_t gu_row, size_t up_off, int n,
     }
 }
 
-STRATA_AVX512_SAFE_INIT bool iq3s_1t_supported() noexcept {
+SPEEDY_AVX512_SAFE_INIT bool iq3s_1t_supported() noexcept {
     static const bool ok = [] {
         unsigned a = 0, b = 0, c = 0, d = 0;
 #if defined(_MSC_VER)
@@ -884,4 +884,4 @@ void iq512x_rows(int type, const uint8_t* w, size_t row_bytes, int n, const void
     }
 }
 
-}  // namespace strata::kernels::cpu
+}  // namespace speedy::kernels::cpu

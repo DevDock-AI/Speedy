@@ -1,5 +1,5 @@
-"""0.2.2: the words for a model download and its preparation are plain and true (strata_control/progress_words.py), and the app's
-and the Terminal's progress read the same lines the same way (tools/strata_mcp.py install_progress / combined_progress).
+"""0.2.2: the words for a model download and its preparation are plain and true (speedy_control/progress_words.py), and the app's
+and the Terminal's progress read the same lines the same way (tools/speedy_mcp.py install_progress / combined_progress).
 
 The excerpts are from real setup logs (Gyro-S on the RTX 5070 PC, 2026-10-19) and from the steps a Q2_0 install adds."""
 
@@ -13,21 +13,21 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-import strata_mcp  # noqa: E402
-from strata_control import progress_words as W  # noqa: E402
+import speedy_mcp  # noqa: E402
+from speedy_control import progress_words as W  # noqa: E402
 
-HEAD = ["Strata - Qwen3.8-Flash-Next on a normal PC", "=== Step 1: checking your PC ===", "  [ok] GPU: NVIDIA GeForce RTX 5070",
+HEAD = ["Speedy - Qwen3.8-Flash-Next on a normal PC", "=== Step 1: checking your PC ===", "  [ok] GPU: NVIDIA GeForce RTX 5070",
         "=== Step 2: your choices ===", "  [ok] size: Gyro-S", "=== Step 3: Python packages ===", "  [ok] numpy ...",
-        "=== Step 4: the Strata engine ==="]
+        "=== Step 4: the Speedy engine ==="]
 STEP5 = ["=== Step 5: downloading Qwen3.8-Flash-Next (Gyro) Gyro-S ===",
-         "  The model files go in C:\\Users\\x\\Documents\\Strata\\models\\gyro-Gyro-S"]
+         "  The model files go in C:\\Users\\x\\Documents\\Speedy\\models\\gyro-Gyro-S"]
 MODEL_PROGRESS = "  Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf:  30.53 / 58.49 GB (52%)   "
 CHECK = "  checking Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf (SHA-256, 58.5 GB) ..."
-STEP6 = ["=== Step 6: preparing the model for Strata ==="]
+STEP6 = ["=== Step 6: preparing the model for Speedy ==="]
 
 
 def prog(lines):
-    p = strata_mcp.install_progress(lines)
+    p = speedy_mcp.install_progress(lines)
     return p, p.get("label"), p.get("phase")
 
 
@@ -38,7 +38,7 @@ class StepWords(unittest.TestCase):
     def test_the_engine_and_the_helper_download_have_their_own_words(self):
         self.assertEqual(prog(HEAD + ["  llama.cpp source:   0.01 / 0.04 GB (21%)   "])[2], "helpers")
         self.assertIn("small tools", prog(HEAD + ["  llama.cpp source:   0.01 / 0.04 GB (21%)   "])[1])
-        self.assertEqual(prog(HEAD + ["  Strata engine:   0.20 / 0.90 GB (22%)   "])[1], "Downloading the engine for this PC")
+        self.assertEqual(prog(HEAD + ["  Speedy engine:   0.20 / 0.90 GB (22%)   "])[1], "Downloading the engine for this PC")
         self.assertEqual(prog(HEAD)[2], "engine")
 
     def test_the_model_download(self):
@@ -82,10 +82,10 @@ class StepWords(unittest.TestCase):
 
     def test_step_six_packing_the_experts(self):
         lines = HEAD + STEP5 + STEP6 + ["  Converting the Q2_0 experts for the AVX-512 kernel (one time, ~40 GB written, 2-5 min) ...",
-                                        "  > python tools/strata_pack.py build --gguf x --out y --skip-hash --force"]
+                                        "  > python tools/speedy_pack.py build --gguf x --out y --skip-hash --force"]
         self.assertEqual(prog(lines)[1:], ("Packing the model's experts for your processor (one time, a few minutes)", "pack"))
         self.assertEqual(prog(lines + ["  > python tools/pack_index.py --pack y"])[1], "Indexing the packed experts")
-        self.assertEqual(prog(lines + ["  > python tools/strata_tokenizer.py --gguf x --out y"])[1], "Preparing the tokenizer")
+        self.assertEqual(prog(lines + ["  > python tools/speedy_tokenizer.py --gguf x --out y"])[1], "Preparing the tokenizer")
 
     def test_step_six_the_draft_layer_download_then_its_preparation(self):
         fetch = ["  [ok] model prepared: y", "  The MTP draft layer (speculative decoding, ~2x faster output) comes from the original Qwen checkpoint:",
@@ -118,7 +118,7 @@ class StepWords(unittest.TestCase):
         self.assertEqual(prog(lines)[2], "pack")
 
     def test_no_step_yet(self):
-        self.assertEqual(prog(["Strata - Qwen3.8-Flash-Next"])[1:], ("Getting your model ready", "working"))
+        self.assertEqual(prog(["Speedy - Qwen3.8-Flash-Next"])[1:], ("Getting your model ready", "working"))
 
     def test_with_numbers(self):
         w = W.describe(5, STEP5, {"file": "x.gguf", "done_gb": 12.34, "total_gb": 58.49, "percent": 21})
@@ -141,14 +141,14 @@ class CombinedFigure(unittest.TestCase):
             import os
             with open(part, "r+b") as f:
                 f.truncate(1_000_000_000)
-            out = strata_mcp.files_progress(prog_, {"total_gb": 1.0}, files)
+            out = speedy_mcp.files_progress(prog_, {"total_gb": 1.0}, files)
             self.assertAlmostEqual(out["download"]["done_gb"], 0.5, places=2)
             self.assertEqual(out["download"]["percent"], 50)
 
     def test_the_hash_check_has_its_own_figure(self):
         lines = HEAD + STEP5 + [CHECK, "  checking Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf:  12.00 / 58.49 GB (20%)   "]
-        p = strata_mcp.install_progress(lines)
-        out = strata_mcp.combined_progress(p, {"folder": None, "total_gb": 58.5})
+        p = speedy_mcp.install_progress(lines)
+        out = speedy_mcp.combined_progress(p, {"folder": None, "total_gb": 58.5})
         self.assertEqual(out["download"]["file"], "checking files")
         self.assertEqual(out["download"]["percent"], 20)
 

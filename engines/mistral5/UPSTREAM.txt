@@ -1,0 +1,21 @@
+engines/mistral5 - origin of this tree
+======================================
+
+Taken from Speedy (https://github.com/Niko1221/Strata, MIT, (c) 2026 Niko1221 and the Strata contributors; LICENSE in this
+directory), commit 7c98495a367b22cd968bb46f0a474058dbaf377b. Only the GGUF / safetensors engine (engine/src/nemochonk/nc_*)
+and what it needs is here; paths are the upstream engine/ paths.
+
+Changed in Speedy (marked "Speedy:" in the files):
+  CMakeLists.txt                    new: this engine alone, or the mistral5 part of the one-engine speedy
+  src/nemochonk/nc_main.cpp         the one-engine entry name; the built-in HTTP server is left out (serve/ is the server)
+                                    --native and --max-context are other names of --model and --ctx; GENI (pictures by file, several
+                                    per prompt, prompt reuse with pictures) replaces the image= keys
+  src/nemochonk/nc_mmproj.hpp       ready-made RGB pixels as input; the CPU steps run on several threads; BF16 weights are not
+                                    converted to FP32 and back
+  src/nemochonk/nc_cpu_mxfp4.cpp    by default one CPU thread per core
+  src/nemochonk/nc_unit_test.cpp    skipped without a CUDA card; the HTTP server's test is left out
+  src/nemochonk/nc_engine.cu/.hpp   the lookup drafter (--lookup) is Speedy's, which keeps no hit statistics; picture positions
+                                    have their own ids, so a prompt with another picture is not taken for the same one
+  include/speedy/kernels/dp4a.hpp, spec/suffix_drafter   Speedy's own copies in the repository's include/ and src/ are used
+
+third_party/stb (MIT or public domain) keeps its own LICENSE file.

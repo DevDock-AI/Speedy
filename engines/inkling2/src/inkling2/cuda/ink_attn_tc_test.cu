@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ink;
+using namespace speedy::ink;
 
 static __device__ __forceinline__ uint32_t mix32(uint64_t x) {
     x += 0x9E3779B97F4A7C15ull;
@@ -81,7 +81,7 @@ static double now_ms_between(cudaEvent_t a, cudaEvent_t b) { float ms = 0; cudaE
 // Bandwidth probe: the same access pattern as the TC kernel (a block per (KV head, slice), 32-key tiles, 16-byte pieces, depth-D register prefetch), no arithmetic but an XOR.
 template <int FMT, int D>
 __global__ void __launch_bounds__(128, 2) k_bw_probe(InkKvVisitDesc kv, int nc, int nsp, uint32_t* sink) {
-    using namespace strata::ink::tcattn;
+    using namespace speedy::ink::tcattn;
     const int kh = blockIdx.x, sp = blockIdx.y, tid = threadIdx.x;
     const int per = slice_len(nc, nsp);
     const int lo = sp * per, hi = min(nc, lo + per);
@@ -112,9 +112,9 @@ static void run_probe(Bufs& b, int fmt, int nc) {
     const double bytes = (double)nc * kInkKVHeads * ((fmt == 0 ? 256.0 : 128.0 + 4.0) * 2);
     for (int D = 1; D <= 3; ++D) {
         auto go = [&]() {
-            const dim3 grid(kInkKVHeads, strata::ink::tcattn::splits_cur());
-            if (fmt == 1) { if (D == 1) k_bw_probe<1, 1><<<grid, 128>>>(b.kv, nc, strata::ink::tcattn::splits_cur(), sink); else if (D == 2) k_bw_probe<1, 2><<<grid, 128>>>(b.kv, nc, strata::ink::tcattn::splits_cur(), sink); else k_bw_probe<1, 3><<<grid, 128>>>(b.kv, nc, strata::ink::tcattn::splits_cur(), sink); }
-            else { if (D == 1) k_bw_probe<0, 1><<<grid, 128>>>(b.kv, nc, strata::ink::tcattn::splits_cur(), sink); else if (D == 2) k_bw_probe<0, 2><<<grid, 128>>>(b.kv, nc, strata::ink::tcattn::splits_cur(), sink); else k_bw_probe<0, 3><<<grid, 128>>>(b.kv, nc, strata::ink::tcattn::splits_cur(), sink); }
+            const dim3 grid(kInkKVHeads, speedy::ink::tcattn::splits_cur());
+            if (fmt == 1) { if (D == 1) k_bw_probe<1, 1><<<grid, 128>>>(b.kv, nc, speedy::ink::tcattn::splits_cur(), sink); else if (D == 2) k_bw_probe<1, 2><<<grid, 128>>>(b.kv, nc, speedy::ink::tcattn::splits_cur(), sink); else k_bw_probe<1, 3><<<grid, 128>>>(b.kv, nc, speedy::ink::tcattn::splits_cur(), sink); }
+            else { if (D == 1) k_bw_probe<0, 1><<<grid, 128>>>(b.kv, nc, speedy::ink::tcattn::splits_cur(), sink); else if (D == 2) k_bw_probe<0, 2><<<grid, 128>>>(b.kv, nc, speedy::ink::tcattn::splits_cur(), sink); else k_bw_probe<0, 3><<<grid, 128>>>(b.kv, nc, speedy::ink::tcattn::splits_cur(), sink); }
         };
         for (int i = 0; i < 3; ++i) go();
         cudaDeviceSynchronize();
@@ -149,8 +149,8 @@ static int run_chain(Bufs& b, int fmt, int B, int K, int nc, const char* tag) {
         rtx5090::k_ink_flash_gqa_bspec<<<dim3(kInkKVHeads, M), 128, 0, st>>>(b.q, b.rel, b.sinks, nullptr, b.kv, dslots, b.pos, b.tk, b.tv, b.out[0], K, M);
     };
     auto new_path = [&](cudaStream_t st) -> bool {
-        const bool ok = strata::ink::tcattn::launch(st, b.q, b.rel, b.sinks, b.kv, dslots, 0, b.pos, b.tk, b.tv, nullptr, nullptr, 0, b.pm, b.pl, b.po, M, K, 0, g_nbuf, g_depth);
-        if (ok) strata::ink::tcattn::merge(st, b.pm, b.pl, b.po, nullptr, b.out[1], nullptr, b.pos, true, b.kv.cap_pos, M, K);
+        const bool ok = speedy::ink::tcattn::launch(st, b.q, b.rel, b.sinks, b.kv, dslots, 0, b.pos, b.tk, b.tv, nullptr, nullptr, 0, b.pm, b.pl, b.po, M, K, 0, g_nbuf, g_depth);
+        if (ok) speedy::ink::tcattn::merge(st, b.pm, b.pl, b.po, nullptr, b.out[1], nullptr, b.pos, true, b.kv.cap_pos, M, K);
         return ok;
     };
     old_path(0);
@@ -200,7 +200,7 @@ static int run_case(Bufs& b, int fmt, int M, int nc, bool tree, uint32_t seed, c
     b.kv.kv_fmt = (uint8_t)fmt;
 
     const int n_old = kInkAttnMaxSplits;
-    const int n_new = strata::ink::tcattn::kSlots;   // partial slots per (row, head)
+    const int n_new = speedy::ink::tcattn::kSlots;   // partial slots per (row, head)
     auto old_path = [&](cudaStream_t st) {
         dim3 gsp(kInkKVHeads, n_old, M);
         k_ink_flash_gqa_splitk<<<gsp, 128, 0, st>>>(b.q, b.rel, b.sinks, b.kv, nullptr, 0, b.pos, tree ? b.tk : nullptr, tree ? b.tv : nullptr, tree ? b.anc : nullptr,
@@ -208,9 +208,9 @@ static int run_case(Bufs& b, int fmt, int M, int nc, bool tree, uint32_t seed, c
         k_ink_flash_gqa_merge<<<dim3(kInkHeads, M), 128, 0, st>>>(b.pm, b.pl, b.po, nullptr, b.out[0], M, n_old);
     };
     auto new_path = [&](cudaStream_t st) -> bool {
-        const bool ok = strata::ink::tcattn::launch(st, b.q, b.rel, b.sinks, b.kv, nullptr, 0, b.pos, tree ? b.tk : nullptr, tree ? b.tv : nullptr, tree ? b.anc : nullptr,
+        const bool ok = speedy::ink::tcattn::launch(st, b.q, b.rel, b.sinks, b.kv, nullptr, 0, b.pos, tree ? b.tk : nullptr, tree ? b.tv : nullptr, tree ? b.anc : nullptr,
                                                     tree ? b.dep : nullptr, kInkMaxTreeDepth, b.pm, b.pl, b.po, M, 0, 0, g_nbuf, g_depth);
-        if (ok) strata::ink::tcattn::merge(st, b.pm, b.pl, b.po, nullptr, b.out[1], nullptr, b.pos, tree, b.kv.cap_pos, M);
+        if (ok) speedy::ink::tcattn::merge(st, b.pm, b.pl, b.po, nullptr, b.out[1], nullptr, b.pos, tree, b.kv.cap_pos, M);
         return ok;
     };
     old_path(0);
@@ -288,7 +288,7 @@ int main(int argc, char** argv) {
     cudaMalloc(&b.tk, (size_t)MMAX * kInkKVHeads * kInkHeadDim * 4);
     cudaMalloc(&b.tv, (size_t)MMAX * kInkKVHeads * kInkHeadDim * 4);
     cudaMalloc(&b.pos, MMAX * 4); cudaMalloc(&b.anc, 32 * 8); cudaMalloc(&b.dep, 32);
-    const size_t np = (size_t)MMAX * kInkHeads * strata::ink::tcattn::kSlots;
+    const size_t np = (size_t)MMAX * kInkHeads * speedy::ink::tcattn::kSlots;
     cudaMalloc(&b.pm, np * 4); cudaMalloc(&b.pl, np * 4); cudaMalloc(&b.po, np * kInkHeadDim * 4);
     cudaMalloc(&b.out[0], (size_t)MMAX * kInkHeads * kInkHeadDim * 4); cudaMalloc(&b.out[1], (size_t)MMAX * kInkHeads * kInkHeadDim * 4);
     cudaDeviceSynchronize();

@@ -325,7 +325,7 @@ class McpPrefixDrift(unittest.TestCase):
         self.assertEqual([c.name for c in found], ["mcp__a__search"])
 
     def test_the_switch_off_keeps_the_old_behaviour(self):
-        with mock.patch.dict(os.environ, {"STRATA_TOOL_ALIAS_MCP": "0"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_TOOL_ALIAS_MCP": "0"}):
             for written in ("mcp__web_fetch", "files__read_file", "mcp__read_file"):
                 with self.subTest(written=written):
                     found, _evs, parser = self.calls(written)

@@ -1,9 +1,9 @@
 // src/core/lora.cpp - load-time GGUF LoRA adapter loader and FP32 weight merger.
-#include "strata/core/lora.hpp"
+#include "speedy/core/lora.hpp"
 
-#include "strata/artifact/model_family.hpp"
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/f16_bits.hpp"
+#include "speedy/artifact/model_family.hpp"
+#include "speedy/kernels/bf16_bits.hpp"
+#include "speedy/kernels/f16_bits.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -16,7 +16,7 @@
 #include <thread>
 #include <utility>
 
-namespace strata::core {
+namespace speedy::core {
 namespace {
 
 double now_ms() {
@@ -29,7 +29,7 @@ bool ends_with(const std::string& s, const char* suf) {
     return s.size() >= n && s.compare(s.size() - n, n, suf) == 0;
 }
 
-bool decode_lora_tensor_f32(const strata::GgufFile& gguf, const strata::TensorInfo& t,
+bool decode_lora_tensor_f32(const speedy::GgufFile& gguf, const speedy::TensorInfo& t,
                             std::vector<float>& out, std::string& err) {
     if (t.shape.empty()) {
         err = "LoRA tensor '" + t.name + "' has empty shape";
@@ -44,7 +44,7 @@ bool decode_lora_tensor_f32(const strata::GgufFile& gguf, const strata::TensorIn
         elems *= d;
     }
     const uint64_t payload = gguf.file_size() - gguf.data_start();
-    const uint64_t nbytes = strata::tensor_payload_bytes(t);
+    const uint64_t nbytes = speedy::tensor_payload_bytes(t);
     if (nbytes == 0 || t.offset > payload || nbytes > payload - t.offset) {
         err = "LoRA tensor '" + t.name + "' payload is out of bounds or truncated";
         return false;
@@ -67,7 +67,7 @@ bool decode_lora_tensor_f32(const strata::GgufFile& gguf, const strata::TensorIn
         for (uint64_t i = 0; i < elems; ++i) {
             uint16_t h;
             std::memcpy(&h, src + i * 2, 2);
-            out[(size_t) i] = strata::kernels::f32_from_f16(h);
+            out[(size_t) i] = speedy::kernels::f32_from_f16(h);
         }
         return true;
     }
@@ -79,12 +79,12 @@ bool decode_lora_tensor_f32(const strata::GgufFile& gguf, const strata::TensorIn
         for (uint64_t i = 0; i < elems; ++i) {
             uint16_t h;
             std::memcpy(&h, src + i * 2, 2);
-            out[(size_t) i] = strata::kernels::f32_from_bf16(h);
+            out[(size_t) i] = speedy::kernels::f32_from_bf16(h);
         }
         return true;
     }
     err = "LoRA tensor '" + t.name + "' uses unsupported type " +
-          std::string(strata::ggml_type_name(t.type)) + " (expected F32, F16, or BF16)";
+          std::string(speedy::ggml_type_name(t.type)) + " (expected F32, F16, or BF16)";
     return false;
 }
 
@@ -198,9 +198,9 @@ void add_token_embd_rows(float* w, int64_t n_embd, int64_t row0, int64_t row_cou
 
 }  // namespace
 
-std::vector<strata::GgufFile::MergedSplit> LoraSet::splits_for_geometry(const ModelGeometry& g) {
-    if (g.family != strata::ModelFamily::Qwen4Exp) return {};
-    std::vector<strata::GgufFile::MergedSplit> out;
+std::vector<speedy::GgufFile::MergedSplit> LoraSet::splits_for_geometry(const ModelGeometry& g) {
+    if (g.family != speedy::ModelFamily::Qwen4Exp) return {};
+    std::vector<speedy::GgufFile::MergedSplit> out;
     if (g.ssm_state_size > 0 && g.ssm_k_heads > 0 && g.ssm_value_dim > 0 &&
         g.ssm_value_dim % g.ssm_state_size == 0) {
         const uint64_t qkv = (uint64_t) (2 * g.ssm_state_size * g.ssm_k_heads + g.ssm_value_dim);
@@ -219,7 +219,7 @@ std::vector<strata::GgufFile::MergedSplit> LoraSet::splits_for_geometry(const Mo
 }
 
 bool LoraSet::load(const std::vector<LoraSpec>& specs, const ModelGeometry& g, std::string& err,
-                   const std::vector<strata::GgufFile::MergedSplit>& splits_in) {
+                   const std::vector<speedy::GgufFile::MergedSplit>& splits_in) {
     specs_.clear();
     dense_.clear();
     experts_.clear();
@@ -227,7 +227,7 @@ bool LoraSet::load(const std::vector<LoraSpec>& specs, const ModelGeometry& g, s
     if (specs.empty()) return true;
 
     const double t0 = now_ms();
-    const std::vector<strata::GgufFile::MergedSplit> splits =
+    const std::vector<speedy::GgufFile::MergedSplit> splits =
         splits_in.empty() ? splits_for_geometry(g) : splits_in;
 
     for (const auto& spec : specs) {
@@ -240,25 +240,25 @@ bool LoraSet::load(const std::vector<LoraSpec>& specs, const ModelGeometry& g, s
             return false;
         }
         try {
-            strata::GgufFile gguf(spec.path);
+            speedy::GgufFile gguf(spec.path);
 
             const auto* gtype = gguf.get("general.type");
-            if (!gtype || gtype->type != strata::MetaType::STRING || gtype->s != "adapter") {
+            if (!gtype || gtype->type != speedy::MetaType::STRING || gtype->s != "adapter") {
                 err = "LoRA '" + spec.path + "': expected general.type = \"adapter\"";
                 return false;
             }
             const auto* atype = gguf.get("adapter.type");
-            if (!atype || atype->type != strata::MetaType::STRING || atype->s != "lora") {
+            if (!atype || atype->type != speedy::MetaType::STRING || atype->s != "lora") {
                 err = "LoRA '" + spec.path + "': expected adapter.type = \"lora\"";
                 return false;
             }
             if (const auto* arch = gguf.get("general.architecture");
-                arch && arch->type == strata::MetaType::STRING && !arch->s.empty()) {
-                const strata::ModelFamily af = strata::model_family_from_arch(arch->s);
+                arch && arch->type == speedy::MetaType::STRING && !arch->s.empty()) {
+                const speedy::ModelFamily af = speedy::model_family_from_arch(arch->s);
                 if (af != g.family) {
                     err = "LoRA '" + spec.path + "': architecture '" + arch->s +
                           "' does not match base model architecture '" +
-                          strata::model_family_arch(g.family) + "'";
+                          speedy::model_family_arch(g.family) + "'";
                     return false;
                 }
             }
@@ -276,8 +276,8 @@ bool LoraSet::load(const std::vector<LoraSpec>& specs, const ModelGeometry& g, s
             }
 
             struct Pair {
-                const strata::TensorInfo* a = nullptr;
-                const strata::TensorInfo* b = nullptr;
+                const speedy::TensorInfo* a = nullptr;
+                const speedy::TensorInfo* b = nullptr;
             };
             std::unordered_map<std::string, Pair> pairs;
             std::vector<std::string> order;
@@ -364,7 +364,7 @@ bool LoraSet::load(const std::vector<LoraSpec>& specs, const ModelGeometry& g, s
                     }
                     const float eff_scale = (alpha != 0.0f) ? (spec.scale * alpha / (float) rank) : spec.scale;
 
-                    // Check if this 2D tensor is a fused Qwen4 tensor that Strata splits into two targets.
+                    // Check if this 2D tensor is a fused Qwen4 tensor that Speedy splits into two targets.
                     bool did_split = false;
                     if (!is_token_embd && base.rfind("blk.", 0) == 0) {
                         for (const auto& sp : splits) {
@@ -667,4 +667,4 @@ std::string LoraSet::summary() const {
     return std::string(buf);
 }
 
-}  // namespace strata::core
+}  // namespace speedy::core

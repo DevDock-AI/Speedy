@@ -1,6 +1,6 @@
 // tools/dsv41_lab/attn_split.cuh - split-KV ("flash-decoding") version of DeepSeek's sparse attention for a few queries
 // (decode T = 1, DSpark verify T = 2..5): 64 heads x d 512, MQA (K = V), window rows (BF16) + selected compressed rows (kKvFp4:
-// E2M1 codes + E4M3 scales per 16) + a learned sink logit per head.  Same inputs and outputs as strata::ds4::sparse_attn
+// E2M1 codes + E4M3 scales per 16) + a learned sink logit per head.  Same inputs and outputs as speedy::ds4::sparse_attn
 // (AttnRows gen 0, ckv kKvFp4); the shipped kernel runs one 256-thread block per (head, query) = 64 blocks on 48 SMs and takes
 // ~125 us per query; this one splits the keys over R-row chunks and groups G heads per block, which share the decoded rows.
 //   phase 1: block (head group, chunk, query): decode R rows to BF16 in shared memory (exact: window rows are BF16, packed
@@ -13,9 +13,9 @@
 #include "../../src/dsv41/ds4_numerics.cuh"
 #include <cuda_fp16.h>
 
-namespace strata::ds4lab {
+namespace speedy::ds4lab {
 
-using strata::ds4::AttnRows;
+using speedy::ds4::AttnRows;
 
 __device__ __forceinline__ float bf2f_(uint16_t b) { return __uint_as_float((uint32_t) b << 16); }
 __device__ __forceinline__ uint16_t f2bf_exact(float f) { return (uint16_t) (__float_as_uint(f) >> 16); }   // exact values only
@@ -94,7 +94,7 @@ __global__ void __launch_bounds__(256) attn_part(const float* __restrict__ q, co
             dst[0] = wa[i][0];
             dst[1] = wa[i][1];
         } else {
-            const float s = strata::ds4::e4m3_value((uint8_t) sbv[i]) * 16384.0f;   // (the nibbles decode to value * 2^-14)
+            const float s = speedy::ds4::e4m3_value((uint8_t) sbv[i]) * 16384.0f;   // (the nibbles decode to value * 2^-14)
             uint32_t o[8];
 #pragma unroll
             for (int w = 0; w < 2; ++w) {
@@ -199,4 +199,4 @@ void sparse_attn_split(const float* q, const uint16_t* win, const uint8_t* ckv, 
     attn_merge<<<dim3(heads, T), 256, 0, s>>>(sc.part, sc.ml, sink, heads, sc.nsplit, R, ar, out);
 }
 
-}  // namespace strata::ds4lab
+}  // namespace speedy::ds4lab

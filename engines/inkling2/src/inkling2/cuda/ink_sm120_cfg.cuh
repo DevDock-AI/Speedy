@@ -3,11 +3,11 @@
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// The decision itself (switch names, aliases, the card table, "refuse cleanly") lives in strata/core/ink_sm120_table.hpp, which has no CUDA
+// The decision itself (switch names, aliases, the card table, "refuse cleanly") lives in speedy/core/ink_sm120_table.hpp, which has no CUDA
 // dependency and a unit test. This header reads the device once (name, cc, SMs, VRAM), asks it, caches the answer per device ordinal, and
 // offers the answer to the CUDA code in two shapes the code already uses:
-//   * strata::ink::rtx5090::*_on()     the 5090 hand-over's part switches  (kept as thin wrappers so the call sites read as before)
-//   * strata::ink::ink_rtx5060ti_cfg() the 5060 Ti hand-over's config struct (kept the same way)
+//   * speedy::ink::rtx5090::*_on()     the 5090 hand-over's part switches  (kept as thin wrappers so the call sites read as before)
+//   * speedy::ink::ink_rtx5060ti_cfg() the 5060 Ti hand-over's config struct (kept the same way)
 // Neither reads the environment itself any more. With every switch unset (and kSm120FastDefault false) every flag below is false and every
 // number is the shipped one.
 #pragma once
@@ -23,14 +23,14 @@
 
 #include "ink_cuda.cuh"
 #include "ink_moe_fp4_sm120.cuh"
-#include "strata/core/ink_caps.hpp"
-#include "strata/core/ink_sm120_table.hpp"
+#include "speedy/core/ink_caps.hpp"
+#include "speedy/core/ink_sm120_table.hpp"
 
-namespace strata::ink {
+namespace speedy::ink {
 
 struct Sm120Cfg {
-    strata::core::Sm120Decision d;                   // what was decided and why
-    const strata::core::Sm120Row* row = nullptr;     // the row whose numbers apply (nullptr: none)
+    speedy::core::Sm120Decision d;                   // what was decided and why
+    const speedy::core::Sm120Row* row = nullptr;     // the row whose numbers apply (nullptr: none)
     bool ready = false;
 
     bool fast = false;     // mode Fast
@@ -79,8 +79,8 @@ inline float env_f32(const char* name, const char* alias, float def, float lo, f
     return std::max(lo, std::min(hi, (float)std::atof(e)));
 }
 
-inline void fill(Sm120Cfg& c, const strata::core::Sm120Decision& d) {
-    using namespace strata::core;
+inline void fill(Sm120Cfg& c, const speedy::core::Sm120Decision& d) {
+    using namespace speedy::core;
     c.d = d;
     c.row = d.row;
     c.fast = (d.mode == Sm120Decision::Fast);
@@ -109,17 +109,17 @@ inline void fill(Sm120Cfg& c, const strata::core::Sm120Decision& d) {
     c.prefill = (p & P_PREFILL) != 0;
     c.core_graph = (p & P_CORE_GRAPH) != 0;
     c.l2pf = (p & P_L2PF) != 0;
-    c.sf4_trunk = c.any && env_int("STRATA_INK_SM120_SF4_TRUNK", "STRATA_INK_5060TI_SF4_TRUNK", 0, 0, 1) != 0;
+    c.sf4_trunk = c.any && env_int("SPEEDY_INK_SM120_SF4_TRUNK", "SPEEDY_INK_5060TI_SF4_TRUNK", 0, 0, 1) != 0;
     c.deep_tree = c.dspark_opt || c.pld || c.core_graph;
     if (r) {
-        c.pcie_share = env_f32("STRATA_INK_SM120_PCIE_SHARE", "STRATA_INK_5060TI_PCIE_SHARE", r->pcie_share, 0.0f, 1.0f);
-        c.c64_draft_k = env_int("STRATA_INK_SM120_C64_DRAFT_K", "STRATA_INK_5060TI_C64_DRAFT_K", r->c64_draft_k, 1, 7);
-        c.c1_beam = env_int("STRATA_INK_SM120_BEAM", "STRATA_INK_5060TI_BEAM", 1, 1, 4);
-        c.c1_max_nodes = env_int("STRATA_INK_SM120_MAX_NODES", "STRATA_INK_5060TI_MAX_NODES", r->c1_max_nodes, 4, kInkMaxTree);
+        c.pcie_share = env_f32("SPEEDY_INK_SM120_PCIE_SHARE", "SPEEDY_INK_5060TI_PCIE_SHARE", r->pcie_share, 0.0f, 1.0f);
+        c.c64_draft_k = env_int("SPEEDY_INK_SM120_C64_DRAFT_K", "SPEEDY_INK_5060TI_C64_DRAFT_K", r->c64_draft_k, 1, 7);
+        c.c1_beam = env_int("SPEEDY_INK_SM120_BEAM", "SPEEDY_INK_5060TI_BEAM", 1, 1, 4);
+        c.c1_max_nodes = env_int("SPEEDY_INK_SM120_MAX_NODES", "SPEEDY_INK_5060TI_MAX_NODES", r->c1_max_nodes, 4, kInkMaxTree);
         c.c1_pld_max_m = std::max(c.c1_max_nodes,
-                                  env_int("STRATA_INK_SM120_PLD_MAX_M", "STRATA_INK_5060TI_PLD_MAX_M", r->c1_pld_max_m, 4, kInkMaxTree));
-        c.c1_spec_cost = std::max(0.2f, env_f32("STRATA_INK_SM120_SPEC_COST", "STRATA_INK_5060TI_SPEC_COST", r->spec_cost, 0.0f, 1000.0f));
-        c.c1_spec_plain = std::max(0.0f, env_f32("STRATA_INK_SM120_SPEC_PLAIN", "STRATA_INK_5060TI_SPEC_PLAIN", r->spec_plain, 0.0f, 1000.0f));
+                                  env_int("SPEEDY_INK_SM120_PLD_MAX_M", "SPEEDY_INK_5060TI_PLD_MAX_M", r->c1_pld_max_m, 4, kInkMaxTree));
+        c.c1_spec_cost = std::max(0.2f, env_f32("SPEEDY_INK_SM120_SPEC_COST", "SPEEDY_INK_5060TI_SPEC_COST", r->spec_cost, 0.0f, 1000.0f));
+        c.c1_spec_plain = std::max(0.0f, env_f32("SPEEDY_INK_SM120_SPEC_PLAIN", "SPEEDY_INK_5060TI_SPEC_PLAIN", r->spec_plain, 0.0f, 1000.0f));
         c.spec_beam = r->spec_beam;
         c.spec_cost = r->spec_cost;
         c.spec_plain = r->spec_plain;
@@ -138,12 +138,12 @@ inline void fill(Sm120Cfg& c, const strata::core::Sm120Decision& d) {
 }  // namespace sm120_cfg_detail
 
 /// The MoE tile size and kernel variants for a batch of M tokens, from the card's table row. `active` is false when no MoE part is on (the shipped
-/// dispatch then applies and every other field is the shipped value). STRATA_INK_SM120_MOE_FORCE=<sf4>[,<mx8>] forces a variant name for the A/B runs
+/// dispatch then applies and every other field is the shipped value). SPEEDY_INK_SM120_MOE_FORCE=<sf4>[,<mx8>] forces a variant name for the A/B runs
 /// (base | bk128 | direct | tr128 | tr128s | tr128bk) on every range where it exists.
 
 namespace sm120_cfg_detail {
-inline int variant_from_name(const char* s, strata::core::Sm120Tc* out) {
-    using strata::core::Sm120Tc;
+inline int variant_from_name(const char* s, speedy::core::Sm120Tc* out) {
+    using speedy::core::Sm120Tc;
     if (!s || !*s) return 0;
     if (!std::strcmp(s, "base")) { *out = Sm120Tc::Base; return 1; }
     if (!std::strcmp(s, "bk128")) { *out = Sm120Tc::Bk128; return 1; }
@@ -159,7 +159,7 @@ inline Sm120MoeSel sm120_moe_sel(const Sm120Cfg& c, int M) noexcept {
     Sm120MoeSel s;
     if (!c.row || !(c.moe_opt || c.tc_smallm)) return s;
     const auto& r = *c.row;
-    const auto& g = r.moe[strata::core::ink_sm120_moe_range(r, M)];
+    const auto& g = r.moe[speedy::core::ink_sm120_moe_range(r, M)];
     s.active = true;
     s.tile_rows = g.tile_rows;
     s.sf4 = g.sf4;
@@ -167,21 +167,21 @@ inline Sm120MoeSel sm120_moe_sel(const Sm120Cfg& c, int M) noexcept {
     s.pf_gu = g.pf_bytes;
     s.pf_dn = (c.l2pf || c.moe_opt) ? g.pf_bytes : 0;
     s.row_quant = sm120::sf4_variant_row_quant((int)g.sf4);
-    static const char* force = std::getenv("STRATA_INK_SM120_MOE_FORCE");
+    static const char* force = std::getenv("SPEEDY_INK_SM120_MOE_FORCE");
     if (force && *force) {
         char a[24] = {}, b[24] = {};
         const char* comma = std::strchr(force, ',');
         std::snprintf(a, sizeof(a), "%.*s", comma ? (int)(comma - force) : 23, force);
         if (comma) std::snprintf(b, sizeof(b), "%s", comma + 1);
-        strata::core::Sm120Tc v;
+        speedy::core::Sm120Tc v;
         const bool t128 = (g.tile_rows == 128);
         if (sm120_cfg_detail::variant_from_name(a, &v)) {
-            const bool is128 = (v == strata::core::Sm120Tc::Tr128 || v == strata::core::Sm120Tc::Tr128Small || v == strata::core::Sm120Tc::Tr128Bk128);
+            const bool is128 = (v == speedy::core::Sm120Tc::Tr128 || v == speedy::core::Sm120Tc::Tr128Small || v == speedy::core::Sm120Tc::Tr128Bk128);
             if (is128 == t128) { s.sf4 = v; s.row_quant = sm120::sf4_variant_row_quant((int)v); }
         }
         if (sm120_cfg_detail::variant_from_name(b, &v)) {
-            const bool is128 = (v == strata::core::Sm120Tc::Tr128);
-            if (is128 == t128 && (v == strata::core::Sm120Tc::Base || v == strata::core::Sm120Tc::Bk128 || v == strata::core::Sm120Tc::Tr128)) s.mx8 = v;
+            const bool is128 = (v == speedy::core::Sm120Tc::Tr128);
+            if (is128 == t128 && (v == speedy::core::Sm120Tc::Base || v == speedy::core::Sm120Tc::Bk128 || v == speedy::core::Sm120Tc::Tr128)) s.mx8 = v;
         }
     }
     return s;
@@ -198,7 +198,7 @@ inline const Sm120Cfg& sm120_cfg(int dev) noexcept {
         while (state[d].load(std::memory_order_acquire) != 2) {}
         return cfgs[d];
     }
-    strata::core::Sm120Dev sd;
+    speedy::core::Sm120Dev sd;
     sd.ordinal = d;
     cudaDeviceProp p{};
     if (cudaGetDeviceProperties(&p, d) == cudaSuccess) {
@@ -210,7 +210,7 @@ inline const Sm120Cfg& sm120_cfg(int dev) noexcept {
     } else {
         (void)cudaGetLastError();
     }
-    const strata::core::Sm120Decision dec = strata::core::ink_sm120_decide(sd, sm120_cfg_detail::env_get);
+    const speedy::core::Sm120Decision dec = speedy::core::ink_sm120_decide(sd, sm120_cfg_detail::env_get);
     sm120_cfg_detail::fill(cfgs[d], dec);
     cfgs[d].ready = true;
     if (!dec.note.empty()) std::fprintf(stderr, "%s\n", dec.note.c_str());
@@ -228,7 +228,7 @@ inline bool ink_5090_draftpol_exact(int dev) noexcept {
     const Sm120Cfg& c = sm120_cfg(dev);
     if (c.exact) return true;
     static const int ex_env = [] {
-        const char* e = std::getenv("STRATA_INK_5090_DRAFTPOL_EXACT");
+        const char* e = std::getenv("SPEEDY_INK_5090_DRAFTPOL_EXACT");
         return (e && *e) ? (std::atoi(e) != 0 ? 1 : 0) : 0;
     }();
     return ex_env != 0;
@@ -241,16 +241,16 @@ inline bool ink_5090_draftpol_on(int dev) noexcept {
     const bool is_5090 = (c.row != nullptr && std::strcmp(c.row->id, "5090") == 0);
     if (!is_5090) {
         if (refused[d].exchange(1, std::memory_order_relaxed) == 0) {
-            const char* e = std::getenv("STRATA_INK_5090_DRAFTPOL");
+            const char* e = std::getenv("SPEEDY_INK_5090_DRAFTPOL");
             if (e && *e && std::atoi(e) != 0) {
-                std::fprintf(stderr, "[InkCUDA] STRATA_INK_5090_DRAFTPOL=%s refused cleanly on device %d (requires RTX 5090 sm_120 32 GB)\n", e, d);
+                std::fprintf(stderr, "[InkCUDA] SPEEDY_INK_5090_DRAFTPOL=%s refused cleanly on device %d (requires RTX 5090 sm_120 32 GB)\n", e, d);
             }
         }
         return false;
     }
     if (!c.fast || ink_5090_draftpol_exact(d)) return false;
     static const int sw = [] {
-        const char* e = std::getenv("STRATA_INK_5090_DRAFTPOL");
+        const char* e = std::getenv("SPEEDY_INK_5090_DRAFTPOL");
         if (!e || !*e) return -1;
         return (e[0] == '0' || e[0] == 'f' || e[0] == 'F') ? 0 : 1;
     }();
@@ -259,29 +259,29 @@ inline bool ink_5090_draftpol_on(int dev) noexcept {
 
 inline bool df2_5090_c1_mix_wanted(int dev, int max_slots) noexcept {
     if (!ink_5090_draftpol_on(dev) || max_slots > 1) return false;
-    if (std::getenv("STRATA_INK_DFLASH2_WQ") || std::getenv("STRATA_INK_DFLASH2_W4")) return false;
+    if (std::getenv("SPEEDY_INK_DFLASH2_WQ") || std::getenv("SPEEDY_INK_DFLASH2_W4")) return false;
     return true;
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------
-// 5090 hand-over API (strata::ink::rtx5090::*): thin wrappers, no environment reads.
+// 5090 hand-over API (speedy::ink::rtx5090::*): thin wrappers, no environment reads.
 // ------------------------------------------------------------------------------------------------------------------------------------------
 namespace rtx5090 {
 inline bool enabled() { return sm120_cfg_current().fast; }
 inline bool exact_mode_on() { return sm120_cfg_current().exact; }
 inline bool pf_attn_on() {
-    // STRATA_INK_CMP=1 on a compute capability 8.x card (upstream PR #7486: 8.0 only; widened here to 8.0 .. 8.9): the tensor-core prefill attention too
+    // SPEEDY_INK_CMP=1 on a compute capability 8.x card (upstream PR #7486: 8.0 only; widened here to 8.0 .. 8.9): the tensor-core prefill attention too
     static const int cmp = [] {
-        const char* e = std::getenv("STRATA_INK_CMP"); if (!e || e[0] != '1') return 0;
+        const char* e = std::getenv("SPEEDY_INK_CMP"); if (!e || e[0] != '1') return 0;
         int dev = 0, ma = 0, mi = 0; cudaGetDevice(&dev); cudaDeviceGetAttribute(&ma, cudaDevAttrComputeCapabilityMajor, dev); cudaDeviceGetAttribute(&mi, cudaDevAttrComputeCapabilityMinor, dev);
         return (ma == 8) ? 1 : 0; }();
     return sm120_cfg_current().pf_attn || cmp == 1;
 }
 // Fused FP16 tensor-core prefill attention (k_ink_flash_gqa_pf_sm120) on sm_80 .. sm_89, after upstream Strata PR #7356 (which turns it on
-// by default for cc >= 80). Here it is opt-in: STRATA_INK_FLASH_PF_SM80=1; unset or 0 = the shipped prefill attention. Never in exact mode.
+// by default for cc >= 80). Here it is opt-in: SPEEDY_INK_FLASH_PF_SM80=1; unset or 0 = the shipped prefill attention. Never in exact mode.
 // Not bit-equal to the old path (FP16 tile math, other summation order).
 inline bool pf_attn_sm80_wanted(int cc) {
-    static const bool on = [] { const char* e = std::getenv("STRATA_INK_FLASH_PF_SM80"); return e != nullptr && e[0] == '1'; }();
+    static const bool on = [] { const char* e = std::getenv("SPEEDY_INK_FLASH_PF_SM80"); return e != nullptr && e[0] == '1'; }();
     return on && cc >= 80 && cc < 90 && !exact_mode_on();
 }
 inline bool moe_opt_on() { return sm120_cfg_current().moe_opt; }
@@ -366,7 +366,7 @@ inline const InkRtx5060TiCfg& ink_rtx5060ti_cfg(int dev = 0) noexcept {
 
 /// The loader found that the card cannot hold COMPACT right now (free VRAM, a model with other expert formats). The rest of the small-card fast set (PACK, PREFILL, ...) was
 /// measured only together with COMPACT and is slower than the old path without it, so the whole device goes back to the old path: every flag off, exactly as with
-/// STRATA_INK_SM120=0. Called once, single-threaded, at the start of the model load, before any consumer of the flags runs.
+/// SPEEDY_INK_SM120=0. Called once, single-threaded, at the start of the model load, before any consumer of the flags runs.
 /// The slot count of the run that is being loaded (set by the backend before the model load; the loader's COMPACT check reads it). COMPACT leaves about 1 GiB free on a
 /// 16 GB card: that holds one slot (or the 16-64 slot host-KV mode) but not 2..15 slots (rows lane 11-26: --parallel 4 on a 5080 died with "not enough free GPU memory for the
 /// working buffers"; the engine must then take the old path instead).
@@ -399,4 +399,4 @@ inline int ink_5060ti_env_i32(const char* name, int def_val) noexcept {
     return std::atoi(e);
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

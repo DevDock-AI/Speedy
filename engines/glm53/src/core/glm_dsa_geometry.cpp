@@ -4,7 +4,7 @@
 // untouched, a glm-dsa GGUF is read here.  The glm-dsa reader is fail-closed where Maya's is lenient: every key the
 // forward depends on is required, and every value this engine cannot serve is refused with the key named, rather
 // than replaced by a Flash default (key_length_mla read as qk_nope, kpool 4, SwiGLU clamp 10 would each corrupt
-// GLM-5.3 silently).  Values verified against llama.cpp src/models/glm-dsa.cpp and docs/strata/plan/GLM-5.3-SPEC.md.
+// GLM-5.3 silently).  Values verified against llama.cpp src/models/glm-dsa.cpp and docs/speedy/plan/GLM-5.3-SPEC.md.
 //
 // Also here: the small pack-level hooks the Maya-owned loader calls (pack geometry before the split bounds, split
 // boundaries on full-indexer layers, the forward and prompt gates, the NextN lists, the dense split cost).

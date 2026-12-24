@@ -1,0 +1,8 @@
+// Switches of drafters and the output head (form: options.hpp)
+OPT(int, lookup_beside_block, "SPEEDY_FC_DFLASH_LOOKUP", 1, "drafts copied from earlier text also beside the block drafter; 0: only without one")
+OPT(int, sample_int4_head, "SPEEDY_FC_HEAD4R_SAMPLE", 1, "sampled tokens may come from the INT4 head's candidates; 0: always from the INT8 head")
+OPT(int, sample_int4_top_k, "SPEEDY_FC_HEAD4R_TOPK", 20, "biggest top_k for which they do")
+OPT(int, mtp_drafts, "SPEEDY_FC_MTP_K", 3, "drafts per step of the draft layer at most")
+OPT(int, block_rows_in_host_memory, "SPEEDY_FC_DFLASH_STORE", 1, "the block drafter's rows are also kept in host memory, so a conversation that comes back has them")
+OPT(int, int4_head_candidates, "SPEEDY_FC_HEAD4R", 16, "candidates of the INT4 output head that are computed again with the INT8 head; 0: without the INT4 head")
+OPT(int, lookup_drafts, "SPEEDY_FC_LOOKUP", 1, "drafts copied from earlier text")

@@ -32,8 +32,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import setup as S  # noqa: E402
-from strata_control import mac_fit as _fit  # noqa: E402
-from strata_control.mac_fit import (  # noqa: E402,F401  (re-exported: the tests and callers use these names here)
+from speedy_control import mac_fit as _fit  # noqa: E402
+from speedy_control.mac_fit import (  # noqa: E402,F401  (re-exported: the tests and callers use these names here)
     BIG_MAC_GB, CONTEXTS, GIB_GB, GPU_SHARE, MAC_ABOUT, MAC_MODELS, MIN_MACOS, OVERHEAD_GB, RECOMMENDED,
     RESIDENT_LEAVE_SHARE, STREAM_COPY_GAIN, STREAM_MEASURED, STREAM_MTP_FROM_GB, STREAM_SPEC, TESTED_CONTEXT,
     _sysctl, gpu_budget_gb, mac_info, mac_problems, macos_tuple, model_need_gb, model_note, recommend_context,
@@ -43,7 +43,7 @@ from strata_control.mac_fit import (  # noqa: E402,F401  (re-exported: the tests
 METAL_CPP_URL = "https://developer.apple.com/metal/cpp/files/metal-cpp_26.zip"
 METAL_CPP_SHA256 = "4df3c078b9aadcb516212e9cb03004cbc5ce9a3e9c068fa3144d021db585a3a4"
 BUILD_DIR = ROOT / "build-metal"
-EXE = BUILD_DIR / "strata"
+EXE = BUILD_DIR / "speedy"
 
 # the Unsloth files at setup.py's pinned revision: name -> (bytes, SHA-256), the Hub's LFS pointers (UD-Q4_K_XL's
 # are setup.py's UNSLOTH_SHARDS)
@@ -103,7 +103,7 @@ def tool(name: str) -> str:
     return str(p) if p.exists() else (shutil.which(name) or name)
 
 
-# one build folder per model shape (metal/CMakeLists.txt STRATA_SHAPE): build-metal is Flash-Next, as before
+# one build folder per model shape (metal/CMakeLists.txt SPEEDY_SHAPE): build-metal is Flash-Next, as before
 SHAPE_DIRS = {"flash_next": BUILD_DIR, "qwen4_35b": ROOT / "build-metal-qwen4"}
 
 
@@ -113,7 +113,7 @@ def engine_current(shape: str = "flash_next") -> bool:
         meta = json.loads((d / "BUILD.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return (d / "strata").exists() and meta.get("version") == S.source_version() and meta.get("source") == source_digest()
+    return (d / "speedy").exists() and meta.get("version") == S.source_version() and meta.get("source") == source_digest()
 
 
 def source_digest() -> str:
@@ -131,7 +131,7 @@ def source_digest() -> str:
 def build_engine(llama: Path, jobs: int | None = None, shape: str = "flash_next") -> Path:
     """The Metal engine from source: cmake + ninja (pip's), Apple's clang from the Command Line Tools."""
     build_dir = SHAPE_DIRS[shape]
-    exe = build_dir / "strata"
+    exe = build_dir / "speedy"
     if engine_current(shape):
         S.ok(f"Metal engine: {exe} (built for this source)")
         return exe
@@ -142,10 +142,10 @@ def build_engine(llama: Path, jobs: int | None = None, shape: str = "flash_next"
     log = build_dir / "build.log"
     env = dict(os.environ, PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", ""))
     cfg = [tool("cmake"), "-S", str(ROOT / "metal"), "-B", str(build_dir), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-           f"-DCMAKE_MAKE_PROGRAM={tool('ninja')}", f"-DMETAL_CPP_DIR={mcpp}", f"-DSTRATA_GGML_DIR={llama}"]
+           f"-DCMAKE_MAKE_PROGRAM={tool('ninja')}", f"-DMETAL_CPP_DIR={mcpp}", f"-DSPEEDY_GGML_DIR={llama}"]
     if shape != "flash_next":
-        cfg.append(f"-DSTRATA_SHAPE={shape}")
-    build = [tool("ninja"), "-C", str(build_dir), "strata"] + (["-j", str(jobs)] if jobs else [])
+        cfg.append(f"-DSPEEDY_SHAPE={shape}")
+    build = [tool("ninja"), "-C", str(build_dir), "speedy"] + (["-j", str(jobs)] if jobs else [])
     with open(log, "w", encoding="utf-8") as f:
         for cmd in (cfg, build):
             rc = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, env=env)
@@ -161,18 +161,18 @@ def build_engine(llama: Path, jobs: int | None = None, shape: str = "flash_next"
 
 # ------------------------------------------------------------------------------------------------ the config
 def engine_args(pack: Path, shards: list, rt: Path, ctx: int, stream: bool = False, ram_gb: float = 0.0) -> list[str]:
-    """The Metal defaults (strata_control/mac_fit.py), with this checkout's expert profile."""
+    """The Metal defaults (speedy_control/mac_fit.py), with this checkout's expert profile."""
     return _fit.engine_args(pack, shards, rt, ctx, stream, ram_gb, ROOT / "data" / "expert-profile.bin")
 
 
 # the image encoder's projector (setup.py's pinned revision): name -> (bytes, SHA-256)
 VISION_SHA256 = {"mmproj-Qwen3.8-Flash-Next-BF16.gguf":
                  (907543008, "b1a82259702816a5330d7bd7607cd9676b11780e79ff7348c21103ff3ce49bd0")}
-VISION_EXE = ROOT / "build-vision" / "bin" / "strata-vision"
+VISION_EXE = ROOT / "build-vision" / "bin" / "speedy-vision"
 
 
 def build_vision(llama: Path) -> Path:
-    """strata-vision (tools/vision: llama.cpp's mtmd at the pinned commit), with ggml's Metal backend: the encoder
+    """speedy-vision (tools/vision: llama.cpp's mtmd at the pinned commit), with ggml's Metal backend: the encoder
     runs on the GPU."""
     stamp = ROOT / "build-vision" / "BUILD.json"
     src = source_digest()
@@ -189,8 +189,8 @@ def build_vision(llama: Path) -> Path:
     with open(log, "w", encoding="utf-8") as f:
         for cmd in ([tool("cmake"), "-S", str(ROOT / "tools" / "vision"), "-B", str(ROOT / "build-vision"), "-G", "Ninja",
                      "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_MAKE_PROGRAM={tool('ninja')}", f"-DLLAMA_DIR={llama}",
-                     "-DSTRATA_VISION_CUDA=OFF", "-DSTRATA_VISION_METAL=ON", "-DSTRATA_PORTABLE=OFF"],
-                    [tool("ninja"), "-C", str(ROOT / "build-vision"), "strata-vision"]):
+                     "-DSPEEDY_VISION_CUDA=OFF", "-DSPEEDY_VISION_METAL=ON", "-DSPEEDY_PORTABLE=OFF"],
+                    [tool("ninja"), "-C", str(ROOT / "build-vision"), "speedy-vision"]):
             if subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, env=env) != 0:
                 S.fail(f"the image encoder did not build (see {log})")
     stamp.write_text(json.dumps({"source": src}), encoding="utf-8")
@@ -247,7 +247,7 @@ def experts_file(native: Path) -> None:
 
 def mac_config(exe: Path, args: list, pack: Path, model_name: str, tag: str, port: int) -> dict:
     return {"exe": str(exe), "args": args, "cwd": str(ROOT), "tokenizer": str(pack / "tokenizer"),
-            "model_name": model_name, "log": str(ROOT / f"strata-{tag.lower()}.log"), "lib_dirs": [], "port": port,
+            "model_name": model_name, "log": str(ROOT / f"speedy-{tag.lower()}.log"), "lib_dirs": [], "port": port,
             "backend": "metal"}
 
 
@@ -300,9 +300,9 @@ def repack_running(folder: Path) -> list[int]:
 
 
 def engine_pids(run=subprocess.run) -> list[int]:
-    """Pids of the running Metal engines (`strata`, the executable setup builds)."""
+    """Pids of the running Metal engines (`speedy`, the executable setup builds)."""
     try:
-        out = run(["pgrep", "-x", "strata"], capture_output=True, text=True, timeout=10).stdout
+        out = run(["pgrep", "-x", "speedy"], capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return []
     return [int(x) for x in out.split() if x.isdigit() and int(x) != os.getpid()]
@@ -321,7 +321,7 @@ def start(cfg_path: Path, port: int | None, open_browser: bool = True) -> int:
     cfg_path.touch()
     if "--mtp" in cfg["args"][:-1]:
         S.refresh_draft_vocab(Path(cfg["args"][cfg["args"].index("--mtp") + 1]), cfg.get("draft_vocab", "cjk"))
-    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config", str(cfg_path),
+    cmd = [sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "speedy", "--config", str(cfg_path),
            "--port", str(port or cfg.get("port", 8080))]
     if open_browser and cfg.get("open_browser") is not False:
         cmd.append("--open")
@@ -342,7 +342,7 @@ def qwen4_config(cfg_path: Path) -> bool:
         exe = json.loads(cfg_path.read_text(encoding="utf-8-sig")).get("exe", "")
     except (OSError, ValueError):
         return False
-    return bool(exe) and Path(exe) == SHAPE_DIRS["qwen4_35b"] / "strata"
+    return bool(exe) and Path(exe) == SHAPE_DIRS["qwen4_35b"] / "speedy"
 
 
 def update_qwen4(rebuild: bool = False) -> int:
@@ -448,7 +448,7 @@ def main(argv=None) -> int:
     ap.add_argument("--yes", action="store_true")
     ap.add_argument("--source", choices=S.SOURCES, default=None,
                     help="where model files come from: auto (huggingface), huggingface, modelscope; "
-                         "same as STRATA_SOURCE")
+                         "same as SPEEDY_SOURCE")
     ap.add_argument("--setup", action="store_true")
     ap.add_argument("--no-start", action="store_true")
     ap.add_argument("--check", action="store_true")
@@ -464,8 +464,8 @@ def main(argv=None) -> int:
     # source_hint() recommends it on every platform, and a Mac that dropped it failed the download
     # with the same unreachable host (#2363).
     if a.source:
-        os.environ["STRATA_SOURCE"] = a.source
-    S.say("Strata on a Mac (Apple Silicon, Metal)")
+        os.environ["SPEEDY_SOURCE"] = a.source
+    S.say("Speedy on a Mac (Apple Silicon, Metal)")
     if a.family == "qwen4" or a.model in QWEN4_MODELS:
         return main_qwen4(a)
     data, elsewhere = S.data_folder_for(a)
@@ -515,9 +515,9 @@ def main(argv=None) -> int:
     for n in model_note(model, info["ram_gb"]):
         S.warn(n)
     vision = a.vision or ("yes" if S.ask("Should the model also read images? (the image encoder, ~1 GB more)",
-                                          ["y", "n"], "y", a.yes) == "y" else "no")   # on by default (strata_control/vision_reader.py)
+                                          ["y", "n"], "y", a.yes) == "y" else "no")   # on by default (speedy_control/vision_reader.py)
     if vision == "cpu":
-        from strata_control import vision_reader as VR
+        from speedy_control import vision_reader as VR
         S.warn(VR.MAC_CPU_NOTE)
     vision_gpu = vision != "cpu"
     vision = "no" if vision == "no" else "yes"
@@ -539,7 +539,7 @@ def main(argv=None) -> int:
     S.pip_install(S.requirement_lines() if S.REQUIREMENTS.exists() else S.PY_PACKAGES, "numpy, jinja2, ...")
 
     # ---- 4. the engine
-    S.step(4, "the Strata engine (Metal)")
+    S.step(4, "the Speedy engine (Metal)")
     llama = S.get_llama_cpp()
     S.ok(f"llama.cpp {S.LLAMA_CPP_COMMIT[:7]} (ggml, gguf-py)")
     if a.build:
@@ -587,9 +587,9 @@ def main(argv=None) -> int:
         vexe = build_vision(llama)
 
     # ---- 6. the pack and the MTP draft layer
-    S.step(6, "preparing the model for Strata")
+    S.step(6, "preparing the model for Speedy")
     pack = S.find_in(roots, f"packs/{tag.lower()}") or data / "packs" / tag.lower()
-    env = dict(os.environ, STRATA_GGUF_PY=str(llama / "gguf-py"))
+    env = dict(os.environ, SPEEDY_GGUF_PY=str(llama / "gguf-py"))
     # The repack and the pack move 100+ GB through the disk and the pack's python holds up to 20 GB: no engine may run beside
     # them (an engine of 70-90 GB with a repack froze the 128 GB M5 Max twice).  A lock beside the GPU's file tells the engine
     # and start() to wait; a running engine stops setup here.
@@ -601,7 +601,7 @@ def main(argv=None) -> int:
     if work:
         running = engine_pids()
         if running:
-            S.fail(f"a Strata engine is running (pid {running[0]}): preparing a model beside it can freeze this Mac",
+            S.fail(f"a Speedy engine is running (pid {running[0]}): preparing a model beside it can freeze this Mac",
                    "stop the server (close its window), then run ./setup.sh --setup again")
         lock_dir.mkdir(parents=True, exist_ok=True)
         prep_lock.write_text(str(os.getpid()))
@@ -644,7 +644,7 @@ def main(argv=None) -> int:
         S.say("  The MTP draft layer (speculative decoding) comes from the original Qwen checkpoint: only its ~5 GB of")
         S.say("  MTP tensors are downloaded.")
         S.run([sys.executable, str(ROOT / "tools" / "mtp_fetch.py"), "fetch", "--out", str(mtp)],
-              env={**env, "STRATA_SOURCE": S.model_source()})
+              env={**env, "SPEEDY_SOURCE": S.model_source()})
         S.run([sys.executable, str(ROOT / "tools" / "mtp_pack.py"), "--src", str(mtp), "--experts", "q2_0",
                "--out", str(mtp / "mtp-q2_0.gguf")], env=env)
     if use_mtp:
@@ -656,7 +656,7 @@ def main(argv=None) -> int:
     S.step(7, "writing the start script")
     port = a.port or 8080
     cfg = mac_config(exe, engine_args(pack, shards, rt, ctx, stream, info["ram_gb"]), pack, f"{fam['name']}-{model.lower()}", tag, port)
-    cfg["env"] = {"STRATA_METAL_STREAM": "1" if stream else "0"}   # the engine follows setup's measured choice
+    cfg["env"] = {"SPEEDY_METAL_STREAM": "1" if stream else "0"}   # the engine follows setup's measured choice
     if vision == "yes":
         cfg["args"] += ["--vision"]
         cfg["vision"] = {"exe": str(vexe), "mmproj": str(mmproj), "model": str(files[0]), "gpu": vision_gpu,

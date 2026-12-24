@@ -1,16 +1,16 @@
-# cmake/maya_old_names.cmake - the build options are MAYA_X since v1.1.75; the older STRATA_X spelling still works
-# for a while: -DSTRATA_X=... (or a STRATA_X left in an existing build folder's cache) sets MAYA_X, with one
-# deprecation line.  MAYA_X wins when both are set.  The STRATA_X cache entry is dropped once read, so the note
+# cmake/maya_old_names.cmake - the build options are MAYA_X since v1.1.75; the older SPEEDY_X spelling still works
+# for a while: -DSPEEDY_X=... (or a SPEEDY_X left in an existing build folder's cache) sets MAYA_X, with one
+# deprecation line.  MAYA_X wins when both are set.  The SPEEDY_X cache entry is dropped once read, so the note
 # shows once.  Included first thing by CMakeLists.txt and tools/vision/CMakeLists.txt.
 get_cmake_property(_maya_cache CACHE_VARIABLES)
 set(_maya_moved "")
 foreach(_v IN LISTS _maya_cache)
-  # Speedy: the one-engine build's own STRATA_ variables (cmake/one_engine_part.cmake) are not old Maya names
-  if(_v MATCHES "^STRATA_(.+)$" AND NOT _v MATCHES "^STRATA_(ONE_PART|KEEP_SYMBOLS|OBJCOPY)$")
+  # Speedy: the one-engine build's own SPEEDY_ variables (cmake/one_engine_part.cmake) are not old Maya names
+  if(_v MATCHES "^SPEEDY_(.+)$" AND NOT _v MATCHES "^SPEEDY_(ONE_PART|KEEP_SYMBOLS|OBJCOPY)$")
     set(_n "MAYA_${CMAKE_MATCH_1}")
     if(DEFINED CACHE{${_n}})
       if(NOT "${${_v}}" STREQUAL "${${_n}}")
-        message(WARNING "${_v}=${${_v}} is ignored: ${_n}=${${_n}} is set (the old STRATA_ names count only alone)")
+        message(WARNING "${_v}=${${_v}} is ignored: ${_n}=${${_n}} is set (the old SPEEDY_ names count only alone)")
       endif()
     else()
       get_property(_t CACHE ${_v} PROPERTY TYPE)

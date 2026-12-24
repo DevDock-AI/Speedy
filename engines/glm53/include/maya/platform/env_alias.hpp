@@ -1,5 +1,5 @@
-// include/maya/platform/env_alias.hpp - Maya's settings are MAYA_X; the older STRATA_X still works as a fallback: every
-// STRATA_X in the environment that has no MAYA_X also sets MAYA_X (the name the code reads; MAYA_X wins when both are
+// include/maya/platform/env_alias.hpp - Maya's settings are MAYA_X; the older SPEEDY_X still works as a fallback: every
+// SPEEDY_X in the environment that has no MAYA_X also sets MAYA_X (the name the code reads; MAYA_X wins when both are
 // set) - so a setting works under either name.  Each program calls it first thing in main(); a header that includes this
 // one also runs it once at program start (the inline variable below), for the programs that never call it.
 #pragma once
@@ -32,7 +32,7 @@ inline void env_aliases() {
     for (char** e = env; *e != nullptr; ++e) {
         const char* s = *e;
         const char* eq = std::strchr(s, '=');
-        if (std::strncmp(s, "STRATA_", 7) != 0 || eq == nullptr || eq <= s + 7) continue;
+        if (std::strncmp(s, "SPEEDY_", 7) != 0 || eq == nullptr || eq <= s + 7) continue;
         const std::string key = "MAYA_" + std::string(s + 7, eq);
         if (std::getenv(key.c_str()) != nullptr) continue;   // (MAYA_X is set: it counts)
         add.emplace_back(key, std::string(eq + 1));

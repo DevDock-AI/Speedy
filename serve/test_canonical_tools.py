@@ -81,10 +81,10 @@ class Canonical(unittest.TestCase):
         self.assertNotEqual(outs[False, "a"], outs[False, "b"])
 
     def test_setting(self):
-        with unittest.mock.patch.dict(os.environ, {"STRATA_CANONICAL_TOOLS": ""}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_CANONICAL_TOOLS": ""}):
             self.assertFalse(canonical_tools_setting({}))
             self.assertTrue(canonical_tools_setting({"canonical_tools": True}))
-        with unittest.mock.patch.dict(os.environ, {"STRATA_CANONICAL_TOOLS": "1"}):
+        with unittest.mock.patch.dict(os.environ, {"SPEEDY_CANONICAL_TOOLS": "1"}):
             self.assertTrue(canonical_tools_setting({}))
             self.assertFalse(canonical_tools_setting({"canonical_tools": False}))   # the config wins
 

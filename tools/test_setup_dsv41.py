@@ -1,5 +1,5 @@
-"""Tests for DeepSeek-V4.1-Flash in setup.py (MULTI_FILE_FAMILIES: nine pinned shards, its own engine strata-dsv41, several cards) and
-for strata_control/dsv41_fit.py (where it fits, from the real numbers).  Mocked engine, downloads and processes - nothing is built,
+"""Tests for DeepSeek-V4.1-Flash in setup.py (MULTI_FILE_FAMILIES: nine pinned shards, its own engine speedy-dsv41, several cards) and
+for speedy_control/dsv41_fit.py (where it fits, from the real numbers).  Mocked engine, downloads and processes - nothing is built,
 fetched or started.
 
     python -m unittest tools.test_setup_dsv41
@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import setup  # noqa: E402
-from strata_control import dsv41_fit  # noqa: E402
+from speedy_control import dsv41_fit  # noqa: E402
 
 SHA = re.compile(r"/resolve/[0-9a-f]{40}/")
 REPO = "unsloth/DeepSeek-V4.1-Flash-1017-GGUF"
@@ -158,7 +158,7 @@ class Install(unittest.TestCase):
         self.calls = []
         self.github_up = True
         self.cfg = {}
-        self.exe = self.root / "engine" / ("strata-dsv41.exe" if setup.WIN else "strata-dsv41")
+        self.exe = self.root / "engine" / ("speedy-dsv41.exe" if setup.WIN else "speedy-dsv41")
         eng = self.root / "engine"
 
         def engine_step(a, gpu, hip, amd, cuda_tk, vision):
@@ -185,7 +185,7 @@ class Install(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        mock.patch.dict("os.environ", {"STRATA_DSV41_EXE": ""}).start()
+        mock.patch.dict("os.environ", {"SPEEDY_DSV41_EXE": ""}).start()
         self.addCleanup(mock.patch.stopall)
 
     def install(self, ram=251.0, cards=None, engine=True, **kw):
@@ -232,7 +232,7 @@ class Install(unittest.TestCase):
         self.assertIn("DeepSeek's engine is not available for this computer yet", out)
         self.assertIn("RTX 30, 40 and 50", out)
         self.assertNotIn("cmake", out)
-        self.assertNotIn("STRATA_DSV41_EXE", out)
+        self.assertNotIn("SPEEDY_DSV41_EXE", out)
         self.assertIn("Nothing has been downloaded", out)
         self.assertFalse([c for c in self.calls if c[0] == "get"])
 
@@ -302,8 +302,8 @@ class Install(unittest.TestCase):
 
 class Catalog(unittest.TestCase):
     def test_the_mcp_catalog_lists_the_size(self):
-        import strata_mcp as M
-        s = M.Strata(ROOT)
+        import speedy_mcp as M
+        s = M.Speedy(ROOT)
         fam = next(f for f in s.model_table({"ram_gb": 251.0, "gpus": [{**c, "usable": True} for c in FOUR], "engine_vendor": "amd"})
                    if f["family"] == "deepseek41")
         self.assertEqual([x["model"] for x in fam["sizes"]], ["IST-DAS-2.00bpw", "IST-DAS-2.25bpw", "IST-DAS-1.75bpw", "UD-Q8_K_XL"])
@@ -320,8 +320,8 @@ class Catalog(unittest.TestCase):
 
     def test_each_set_states_the_free_disk_it_needs_from_the_set_itself(self):
         """The app's DeepSeek card says "Needs about N GB of free disk space": N is the set's whole download plus the pack and room to work, per set."""
-        import strata_mcp as M
-        s = M.Strata(ROOT)
+        import speedy_mcp as M
+        s = M.Speedy(ROOT)
         table = s.model_table({"ram_gb": 251.0, "gpus": [{**c, "usable": True} for c in FOUR], "engine_vendor": "amd"})
         fam = next(f for f in table if f["family"] == "deepseek41")
         for size in fam["sizes"]:
@@ -335,8 +335,8 @@ class Catalog(unittest.TestCase):
                 self.assertTrue(all(x["disk_gb"] is None for x in f["sizes"]), f["family"])
 
     def test_the_install_plan(self):
-        import strata_mcp as M
-        s = M.Strata(ROOT)
+        import speedy_mcp as M
+        s = M.Speedy(ROOT)
         s.hardware = lambda fresh=False: {"ram_gb": 251.0, "gpus": [{**c, "usable": True} for c in FOUR], "engine_vendor": "amd",
                                           "cpu": {"avx2": True}}
         s.disk_free = lambda p: 2000.0
@@ -356,20 +356,20 @@ RTX5070 = {"index": 0, "name": "NVIDIA GeForce RTX 5070", "vram_gb": 12.0, "vend
 
 
 class NoNetwork(Install):
-    """GitHub cannot be reached (a connection that is never answered): one plain line at once, not minutes of retries; and the Strata engine is not used."""
+    """GitHub cannot be reached (a connection that is never answered): one plain line at once, not minutes of retries; and the Speedy engine is not used."""
 
     def test_unreachable_github_is_one_plain_line_before_anything_is_downloaded(self):
         self.github_up = False
         rc, out = self.install(engine=False)
         self.assertEqual(rc, 1, out)
-        self.assertIn("Strata can't reach GitHub to download the DeepSeek engine.", out)
+        self.assertIn("Speedy can't reach GitHub to download the DeepSeek engine.", out)
         self.assertIn("Check the internet connection and run the same command again.", out)
         self.assertFalse([c for c in self.calls if c[0] == "get"])
 
     def test_a_local_feed_needs_no_github(self):
         """A run on a local feed (a folder, a loopback address) downloads nothing from GitHub: a slow or down GitHub must not stop it."""
         self.github_up = False
-        with mock.patch.dict("os.environ", {"STRATA_UPDATE_FEED": str(self.root / "feed")}):
+        with mock.patch.dict("os.environ", {"SPEEDY_UPDATE_FEED": str(self.root / "feed")}):
             rc, out = self.install(engine=False)
         self.assertNotIn("can't reach GitHub", out)
 
@@ -378,13 +378,13 @@ class NoNetwork(Install):
         self.install(engine=False)                                    # (the first run only creates the folders)
         pk = self.root / "engine-dsv41"
         pk.mkdir(exist_ok=True)
-        (pk / "strata-dsv41-0.1.49-x.tar.gz").write_bytes(b"x")
-        with mock.patch.object(setup.dsv41_engine_module if hasattr(setup, "dsv41_engine_module") else __import__("strata_control.dsv41_engine", fromlist=["x"]),
+        (pk / "speedy-dsv41-0.1.49-x.tar.gz").write_bytes(b"x")
+        with mock.patch.object(setup.dsv41_engine_module if hasattr(setup, "dsv41_engine_module") else __import__("speedy_control.dsv41_engine", fromlist=["x"]),
                                "install_package", lambda *a, **k: None):
             rc, out = self.install(engine=False)
         self.assertNotIn("can't reach GitHub", out)
 
-    def test_the_strata_engine_is_not_part_of_a_deepseek_install(self):
+    def test_the_speedy_engine_is_not_part_of_a_deepseek_install(self):
         rc, out = self.install()
         self.assertEqual(rc, 0, out)
         self.assertFalse([c for c in self.calls if c[0] == "engine"])        # engine_step is not called any more
@@ -407,9 +407,9 @@ class GithubCheck(unittest.TestCase):
         for feed in ("C:/feeds/f", "/tmp/feed", "file:///tmp/feed", "http://127.0.0.1:8099/feed.json", "https://localhost/f"):
             self.assertTrue(setup.local_feed(feed), feed)
         for feed in (None, "", "https://github.com/DevDock-AI/Speedy/releases/latest/download/feed.json"):
-            with mock.patch.dict("os.environ", {"STRATA_UPDATE_FEED": ""}):
+            with mock.patch.dict("os.environ", {"SPEEDY_UPDATE_FEED": ""}):
                 self.assertFalse(setup.local_feed(feed), feed)
-        with mock.patch.dict("os.environ", {"STRATA_UPDATE_FEED": "/tmp/x"}):
+        with mock.patch.dict("os.environ", {"SPEEDY_UPDATE_FEED": "/tmp/x"}):
             self.assertTrue(setup.local_feed())                              # the environment names it when --feed does not
 
 
@@ -488,10 +488,10 @@ class EnginePackage(unittest.TestCase):
         self.assertEqual(setup.dsv41_engine_dir(Path("/d/engine")), Path("/d") / "engine-dsv41")
 
     def test_the_own_package_is_found_before_the_old_place(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.dict("os.environ", {"STRATA_DSV41_EXE": ""}):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict("os.environ", {"SPEEDY_DSV41_EXE": ""}):
             eng = Path(d) / "engine"
             eng.mkdir()
-            name = "strata-dsv41.exe" if setup.WIN else "strata-dsv41"
+            name = "speedy-dsv41.exe" if setup.WIN else "speedy-dsv41"
             self.assertIsNone(setup.dsv41_exe(eng))
             (eng / name).write_text("old")
             self.assertEqual(setup.dsv41_exe(eng), eng / name)                 # an all-in-one engine still works
@@ -719,6 +719,14 @@ class InstallOfficial(Install):
             rc, out = self.install_ista()
         self.assertEqual(rc, 1, out)
         self.assertIn("not enough free disk space", out)
+
+
+class DrafterChoice(unittest.TestCase):
+    def test_on_only_where_it_was_measured_faster(self):
+        ours, fits = [{"vram_gb": 9.8}, {"vram_gb": 19.7}], {"verdict": "fits"}
+        for want, args in (("on", (ours, fits)), ("on", ([{"vram_gb": 47.9}], fits)), ("auto", (ours, {"verdict": "tight"})), ("auto", ([{"vram_gb": 11.9}], fits)),
+                           ("auto", ([{"vram_gb": 96.0, "uma": True}], fits)), ("none", (ours, fits, True)), ("auto", (ours, fits, False, True))):
+            self.assertEqual(setup.dsv41_dspark(*args), want, args)
 
 
 class InstallSmallest(InstallOfficial):

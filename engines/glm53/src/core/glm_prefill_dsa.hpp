@@ -2,7 +2,7 @@
 // (src/core/glm_prefill.cu) calls it.  Internal header: include it with src/core on the include path.
 //
 // glm_prefill.cu owns the chunk (PrefillState: the rows x / x16 / mixer / R, the weight scratch, the cuBLAS handle,
-// the per-layer union `uni`) and hands this file what one glm-dsa layer needs in an Io.  Its hooks (STRATA-EDITS.txt):
+// the per-layer union `uni`) and hands this file what one glm-dsa layer needs in an Io.  Its hooks (SPEEDY-EDITS.txt):
 //   prefill_setup  glmpf::uncovered (the attention weights' coverage) and glmpf::built() (HIP: token by token);
 //   carve_dsa      glmpf::scratch_bytes: the per-layer union is sized for the tiled glm-dsa scratch, not T x max_ctx;
 //   chunk_bytes /  glmpf::keep_bytes: the selection kept from a full layer to the shared layers after it (T x 2048

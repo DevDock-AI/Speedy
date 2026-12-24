@@ -10,7 +10,7 @@
 
 #include <cuda_fp8.h>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 // ============================================================================
 // 1. Embedding Lookup + RMSNorm (Supports BF16, F32, Q8_ROW, S5_K/S6_K; bypasses norm on image rows!)
@@ -799,7 +799,7 @@ __global__ void __launch_bounds__(256) k_ink_moe_reduce8_sconv_batched(
     const int32_t* __restrict__ slot_ids, // [B]
     float* __restrict__ cur_io,           // [B, 2304]
     int B,
-    int m_inv = 0) {   // STRATA_INK_M_INVARIANT=1: the one-token step's rounding (ink_mlp_sconv_step)
+    int m_inv = 0) {   // SPEEDY_INK_M_INVARIANT=1: the one-token step's rounding (ink_mlp_sconv_step)
     const int b = blockIdx.y;
     const int c = blockIdx.x * 256 + threadIdx.x;
     if (b >= B || c >= kInkHidden) return;
@@ -1380,10 +1380,10 @@ __global__ void __launch_bounds__(256) k_ink_gemv_f32(
     }
 }
 
-// STRATA_INK_CMP: FP32 GEMV for small N (<= 256 rows): one CTA per row, 8 warps over K (x1.3..x2.4 on a CMP 170HX; other summation order, ~2e-7)
+// SPEEDY_INK_CMP: FP32 GEMV for small N (<= 256 rows): one CTA per row, 8 warps over K (x1.3..x2.4 on a CMP 170HX; other summation order, ~2e-7)
 template <int MAX_M>
 __global__ void __launch_bounds__(256) k_ink_gemv_f32_rowcta(const float* __restrict__ W, const float* __restrict__ X, float* __restrict__ Y, int M, int N, int K) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     INK_PDL_WAIT();
@@ -1517,7 +1517,7 @@ __global__ void __launch_bounds__(128) k_ink_gemv_multi_bf16(
 }
 
 
-// ---- STRATA_INK_CMP (sm_80): multi-projection bf16 GEMV on the tensor cores ----
+// ---- SPEEDY_INK_CMP (sm_80): multi-projection bf16 GEMV on the tensor cores ----
 // W bf16 exact in the mma fragments, X fp32 split into 2 bf16 terms in the kernel, fp32 accumulation: ~3e-6 relative error against the
 // FP32 GEMV (other summation order, not bit-exact), x1.6..x7 from 2 to 16 tokens on a CMP 170HX (FFMA 10 TFLOPS against mma 163 TFLOPS).
 __device__ __forceinline__ void ink_mma_bf16_16816(float (&c)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t b0, uint32_t b1) {
@@ -1533,7 +1533,7 @@ __device__ __forceinline__ void ink_split2_bf16x2(float a, float b, uint32_t& hi
 }
 template <int NTILE, int KW = 4, int UNR = 2, int KB = 32>   // KB: K values per block and row (32 -> 16 bytes per thread, 64 -> 32 bytes)
 __global__ void __launch_bounds__(32 * KW) k_ink_gemv_multi_bf16_tcx(InkMultiProj mp, const float* __restrict__ X, int M, int K) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     INK_PDL_WAIT();
@@ -1597,23 +1597,23 @@ __global__ void __launch_bounds__(32 * KW) k_ink_gemv_multi_bf16_tcx(InkMultiPro
 #endif
 }
 
-// sm_80 paths of STRATA_INK_CMP (tensor-core GEMV / screen / attention / small kernels): compute capability 8.0 .. 8.9 (upstream: 8.0 only)
+// sm_80 paths of SPEEDY_INK_CMP (tensor-core GEMV / screen / attention / small kernels): compute capability 8.0 .. 8.9 (upstream: 8.0 only)
 inline bool ink_cmp_tc_on(int cc) {   // widened from cc == 80 (PR #7486) to 8.0 .. 8.9
     const bool on = cc >= 80 && cc < 90 && ink_cmp_on();
     static bool said = false;
-    if (on && !said) { said = true; std::fprintf(stderr, "[ink] STRATA_INK_CMP tensor-core paths on (sm_%d)\n", cc); }
+    if (on && !said) { said = true; std::fprintf(stderr, "[ink] SPEEDY_INK_CMP tensor-core paths on (sm_%d)\n", cc); }
     return on;
 }
-// Part switches under STRATA_INK_CMP=1 (bisection of T12: plain decode emitted wrong tokens). Each defaults to on; "0" turns that part off:
-//   STRATA_INK_CMP_HEAD=0  the tensor-core pass 1 of the int8 head screen (runner) and the int8 DFlash 2 screen
-//   STRATA_INK_CMP_ATTN=0  the tensor-core decode / verify attention (tcattn)
-//   STRATA_INK_CMP_GEMV=0  the tensor-core BF16 projection GEMV for 2..16 rows
-//   STRATA_INK_CMP_GLUE=0  the register-resident res-mix / res-cat / controller / rel-table / F32 row-CTA kernels
+// Part switches under SPEEDY_INK_CMP=1 (bisection of T12: plain decode emitted wrong tokens). Each defaults to on; "0" turns that part off:
+//   SPEEDY_INK_CMP_HEAD=0  the tensor-core pass 1 of the int8 head screen (runner) and the int8 DFlash 2 screen
+//   SPEEDY_INK_CMP_ATTN=0  the tensor-core decode / verify attention (tcattn)
+//   SPEEDY_INK_CMP_GEMV=0  the tensor-core BF16 projection GEMV for 2..16 rows
+//   SPEEDY_INK_CMP_GLUE=0  the register-resident res-mix / res-cat / controller / rel-table / F32 row-CTA kernels
 inline bool ink_cmp_part_env(const char* name) { const char* e = std::getenv(name); return !(e && e[0] == '0'); }
-inline bool ink_cmp_head_on(int cc) { static const bool p = ink_cmp_part_env("STRATA_INK_CMP_HEAD"); return p && ink_cmp_tc_on(cc); }
-inline bool ink_cmp_attn_on(int cc) { static const bool p = ink_cmp_part_env("STRATA_INK_CMP_ATTN"); return p && ink_cmp_tc_on(cc); }
-inline bool ink_cmp_gemv_on(int cc) { static const bool p = ink_cmp_part_env("STRATA_INK_CMP_GEMV"); return p && ink_cmp_tc_on(cc); }
-inline bool ink_cmp_glue_on(int cc) { static const bool p = ink_cmp_part_env("STRATA_INK_CMP_GLUE"); return p && ink_cmp_tc_on(cc); }
+inline bool ink_cmp_head_on(int cc) { static const bool p = ink_cmp_part_env("SPEEDY_INK_CMP_HEAD"); return p && ink_cmp_tc_on(cc); }
+inline bool ink_cmp_attn_on(int cc) { static const bool p = ink_cmp_part_env("SPEEDY_INK_CMP_ATTN"); return p && ink_cmp_tc_on(cc); }
+inline bool ink_cmp_gemv_on(int cc) { static const bool p = ink_cmp_part_env("SPEEDY_INK_CMP_GEMV"); return p && ink_cmp_tc_on(cc); }
+inline bool ink_cmp_glue_on(int cc) { static const bool p = ink_cmp_part_env("SPEEDY_INK_CMP_GLUE"); return p && ink_cmp_tc_on(cc); }
 
 // GGUF Q8_0 dense matrices on the int8 tensor cores, one kernel for every batch size (decode 1..64 slots and prefill chunks).
 //
@@ -1755,7 +1755,7 @@ __global__ void __launch_bounds__(128) k_ink_gemv_multi_q8row_m1(
     if (lg == 0) Yp[lrow] = acc * sc;
 }
 
-// STRATA_INK_Q8X_ONCE: the m1 prologue's quantiser run once per x (one warp per 64-group, same formula) into a global
+// SPEEDY_INK_Q8X_ONCE: the m1 prologue's quantiser run once per x (one warp per 64-group, same formula) into a global
 // [K int8 | K/64 float] buffer; k_ink_gemv_multi_q8row_m1_px then runs m1's exact body on it (bit-identical to m1).
 __global__ void __launch_bounds__(128) k_ink_quant_x_m1(const float* __restrict__ X, int8_t* __restrict__ xq, float* __restrict__ xs, int K) {
     const int lane = threadIdx.x & 31;
@@ -2324,7 +2324,7 @@ __global__ void __launch_bounds__(256) k_ink_screen_pass1_multiM(
     }
 }
 
-// ---- STRATA_INK_CMP (sm_80): pass 1 of the int8 head screen on the tensor cores ----
+// ---- SPEEDY_INK_CMP (sm_80): pass 1 of the int8 head screen on the tensor cores ----
 // int8 -> fp16 exact (PRMT + magic number), h split once into 2 fp16 terms, mma f16 -> fp32; the max of the lower bounds is reduced in the warp
 // before the atomic (one per warp and token instead of one per row). x2.6 (M=1) .. x19 (M=8) on a CMP 170HX; dot_hat within ~1.6e-6 relative.
 __device__ __forceinline__ void ink_mma_f16_16816b(float (&c)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t b0, uint32_t b1) {
@@ -2340,7 +2340,7 @@ __device__ __forceinline__ uint32_t ink_i8x2_to_h2(uint32_t w, uint32_t sel) {
 
 // h fp32 [M][K] -> hs [2][M][K] fp16 (high term, low term), once per call
 __global__ void k_ink_split2_f16(const float* __restrict__ h, __half* __restrict__ hs, int n) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < n; i += gridDim.x * blockDim.x) {
@@ -2353,7 +2353,7 @@ template <int NTILE, int KW = 4>
 __global__ void __launch_bounds__(32 * KW) k_ink_screen_pass1_tc2(const int8_t* __restrict__ q8, const float* __restrict__ sc, const float* __restrict__ eps,
                                                                    const __half* __restrict__ hs, const float* __restrict__ h_norm, float* __restrict__ dot_hat,
                                                                    int* __restrict__ max_lb_bits, int M, int V) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31, g = lane >> 2, t = lane & 3;
@@ -2600,7 +2600,7 @@ __global__ void __launch_bounds__(256) k_ink_add(float* __restrict__ dst, const 
     if (i < n) dst[i] = a[i] + b[i];
 }
 
-// #6671 diagnostics (STRATA_INK_HASH=1): an order independent 64-bit hash of every FP32 bit of one row, so a verify window can be compared stage by
+// #6671 diagnostics (SPEEDY_INK_HASH=1): an order independent 64-bit hash of every FP32 bit of one row, so a verify window can be compared stage by
 // stage with the one-token steps.  Block per row, 256 threads.
 __global__ void __launch_bounds__(256) k_ink_dbg_hash_rows(const float* __restrict__ x, int D, unsigned long long* __restrict__ out, int slot, int nslots) {
     __shared__ unsigned long long sh[256];
@@ -2620,4 +2620,4 @@ __global__ void __launch_bounds__(256) k_ink_dbg_hash_rows(const float* __restri
     if (threadIdx.x == 0) out[(size_t)blockIdx.x * nslots + slot] = sh[0];
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

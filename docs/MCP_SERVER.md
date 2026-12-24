@@ -1,39 +1,39 @@
-# Strata's MCP server: let your AI assistant install and run Strata
+# Speedy's MCP server: let your AI assistant install and run Speedy
 
-This page is for people who use an AI assistant and want it to install, start, stop and check Strata. `tools/strata_mcp.py`
+This page is for people who use an AI assistant and want it to install, start, stop and check Speedy. `tools/speedy_mcp.py`
 is an [MCP](https://modelcontextprotocol.io) server for the assistant you already use (Claude Code, Claude Desktop,
 Cursor, VS Code, Codex ...). Add it once ([Quick start](#add-it)), then ask in plain words:
 
-- "Install Strata for this PC."
-- "Start Strata." / "Stop Strata."
-- "Is Strata running? How much VRAM does it use?"
-- "Which Strata model fits my PC?"
-- "Strata didn't start. What does the log say?"
-- "How fast is Strata on this PC?" (a short speed test)
-- "How do I connect Open WebUI / the OpenAI SDK / Claude Code to Strata?"
+- "Install Speedy for this PC."
+- "Start Speedy." / "Stop Speedy."
+- "Is Speedy running? How much VRAM does it use?"
+- "Which Speedy model fits my PC?"
+- "Speedy didn't start. What does the log say?"
+- "How fast is Speedy on this PC?" (a short speed test)
+- "How do I connect Open WebUI / the OpenAI SDK / Claude Code to Speedy?"
 
-The assistant calls the server's tools. The tools run Strata's own setup and start the model the way the start
+The assistant calls the server's tools. The tools run Speedy's own setup and start the model the way the start
 scripts do. It is one Python file that uses only the standard library, so it works before setup has created
 `.venv`. It needs Python 3.10 or newer, 64-bit on Windows.
 
 It is not the same thing as [Tools from MCP servers](DETAILS.md#tools-from-mcp-servers). That feature
-(`serve/mcp.py`) lets the *Strata model* call tools from your MCP servers in its chat page. This page is the other
-direction: *your assistant* manages Strata.
+(`serve/mcp.py`) lets the *Speedy model* call tools from your MCP servers in its chat page. This page is the other
+direction: *your assistant* manages Speedy.
 
 ## Add it
 
 This is an optional **source-checkout tool**. It is not required to install the released app or Terminal.
 For normal agent-assisted installation, use [AI_SETUP.md](AI_SETUP.md).
 
-You need a copy of Strata: the zip from GitHub, or `git clone https://github.com/Niko1221/Strata`. Below,
-`C:\Users\you\Strata` (Windows) and `/home/you/Strata` (Linux) stand for that folder. Use `python3` on Linux. On
+You need a copy of Speedy: the zip from GitHub, or `git clone https://github.com/Niko1221/Strata`. Below,
+`C:\Users\you\Speedy` (Windows) and `/home/you/Speedy` (Linux) stand for that folder. Use `python3` on Linux. On
 Windows, use `py` if `python` is not on your PATH.
 
 ### Claude Code
 
 ```bash
-claude mcp add strata -- python C:\Users\you\Strata\tools\strata_mcp.py         # Windows
-claude mcp add strata -- python3 /home/you/Strata/tools/strata_mcp.py           # Linux
+claude mcp add speedy -- python C:\Users\you\Speedy\tools\speedy_mcp.py         # Windows
+claude mcp add speedy -- python3 /home/you/Speedy/tools/speedy_mcp.py           # Linux
 ```
 
 Add `--scope user` to have it in every project. `/mcp` in Claude Code shows that it is connected.
@@ -45,15 +45,15 @@ Open Settings > Developer > Edit Config (`claude_desktop_config.json`) and add:
 ```json
 {
   "mcpServers": {
-    "strata": {
+    "speedy": {
       "command": "python",
-      "args": ["C:\\Users\\you\\Strata\\tools\\strata_mcp.py"]
+      "args": ["C:\\Users\\you\\Speedy\\tools\\speedy_mcp.py"]
     }
   }
 }
 ```
 
-On Linux, use `"command": "python3"` and `"args": ["/home/you/Strata/tools/strata_mcp.py"]`. Restart Claude
+On Linux, use `"command": "python3"` and `"args": ["/home/you/Speedy/tools/speedy_mcp.py"]`. Restart Claude
 Desktop after the change.
 
 ### Cursor
@@ -64,9 +64,9 @@ Claude Desktop's:
 ```json
 {
   "mcpServers": {
-    "strata": {
+    "speedy": {
       "command": "python",
-      "args": ["C:\\Users\\you\\Strata\\tools\\strata_mcp.py"]
+      "args": ["C:\\Users\\you\\Speedy\\tools\\speedy_mcp.py"]
     }
   }
 }
@@ -79,35 +79,35 @@ Use `.vscode/mcp.json` in a workspace, or run "MCP: Open User Configuration" fro
 ```json
 {
   "servers": {
-    "strata": {
+    "speedy": {
       "type": "stdio",
       "command": "python",
-      "args": ["C:\\Users\\you\\Strata\\tools\\strata_mcp.py"]
+      "args": ["C:\\Users\\you\\Speedy\\tools\\speedy_mcp.py"]
     }
   }
 }
 ```
 
-On Linux, use `"command": "python3"` and `"args": ["/home/you/Strata/tools/strata_mcp.py"]`.
+On Linux, use `"command": "python3"` and `"args": ["/home/you/Speedy/tools/speedy_mcp.py"]`.
 
 ### Codex CLI
 
 In `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.strata]
+[mcp_servers.speedy]
 command = "python"
-args = ['C:\Users\you\Strata\tools\strata_mcp.py']    # Linux: command = "python3", args = ["/home/you/Strata/tools/strata_mcp.py"]
+args = ['C:\Users\you\Speedy\tools\speedy_mcp.py']    # Linux: command = "python3", args = ["/home/you/Speedy/tools/speedy_mcp.py"]
 tool_timeout_sec = 180                                # strata_stop / strata_benchmark can take longer than 60 s
 ```
 
 ### Any other MCP client
 
-The command is `python <Strata folder>/tools/strata_mcp.py`. The transport is stdio. It speaks MCP revision
+The command is `python <Speedy folder>/tools/speedy_mcp.py`. The transport is stdio. It speaks MCP revision
 2025-06-18, and also 2025-03-26 and 2024-11-05.
 
-`--root <folder>` manages a Strata folder other than the one the file is in. For example:
-`python D:\tools\strata_mcp.py --root D:\Strata`.
+`--root <folder>` manages a Speedy folder other than the one the file is in. For example:
+`python D:\tools\speedy_mcp.py --root D:\Speedy`.
 
 ## The tools
 
@@ -142,16 +142,16 @@ It then runs the same steps `START-HERE.bat` / `setup.sh` run:
 
 1. It creates `.venv` with the Python it runs on, if `.venv` is missing.
 2. It runs `setup.py --yes --no-start --family ... --model ... --context ... --vision ...` as a background process.
-   The output goes to `.strata-mcp/setup.log` in the Strata folder.
+   The output goes to `.speedy-mcp/setup.log` in the Speedy folder.
 
 The tool returns at once. Call it again to see the step (1-7), the download percentage, or setup's error message.
 Everything setup has finished is skipped on the next run, and downloads resume. If the AI app closes, the install
 keeps running. The install is refused while a model this server started is running, because setup may replace the
 engine files that model uses.
 
-**Start.** `strata_start` runs the same command as the `run-<model>` script, `serve/server.py --engine strata
+**Start.** `strata_start` runs the same command as the `run-<model>` script, `serve/server.py --engine speedy
 --config strata-<model>.json --port N`, with the venv's Python, without `--open` (no browser) and without a console
-window. The server's output goes to `.strata-mcp/server.log`. The tool then polls `GET /health` until the model
+window. The server's output goes to `.speedy-mcp/server.log`. The tool then polls `GET /health` until the model
 answers. Loading takes 1-3 minutes. If the server ends while loading, the tool returns the end of its log. The model
 keeps running after the AI app closes, until `strata_stop`. If the AI app runs its tools inside a Windows job that
 does not allow processes to leave it, the model ends together with the app.
@@ -178,33 +178,33 @@ If a config of the folder sets an `api_key`, the tool sends that key with its ow
   unknown argument, a model or family setup does not offer, or a `gpus` value other than digits and commas is
   refused before anything runs. Commands are passed as argument lists; nothing goes through a shell.
 - **Paths.** The only path argument is `data_dir`. It must be one of:
-  - the current Strata data folder;
-  - a folder inside the Strata folder;
-  - a new absolute folder whose name starts with `Strata` (e.g. `D:\Strata-data`), whose parent exists, and which is
+  - the current Speedy data folder;
+  - a folder inside the Speedy folder;
+  - a new absolute folder whose name starts with `Speedy` (e.g. `D:\Strata-data`), whose parent exists, and which is
     not in a system folder.
 
-  `..`, relative paths and network (UNC) paths are refused. Logs are read only from `.strata-mcp/` and from the
-  engine log a config names, if that log is inside the Strata folder or the data folder.
+  `..`, relative paths and network (UNC) paths are refused. Logs are read only from `.speedy-mcp/` and from the
+  engine log a config names, if that log is inside the Speedy folder or the data folder.
 - **Only its own processes.** The server records the process id *and start time* of every process it starts, in
-  `.strata-mcp/*.json`. It only ends a process when both match, so a process id the OS has given to another program
-  is never touched. A Strata started some other way (its window, a run script, a service) is only asked over its
+  `.speedy-mcp/*.json`. It only ends a process when both match, so a process id the OS has given to another program
+  is never touched. A Speedy started some other way (its window, a run script, a service) is only asked over its
   API to unload the model. To end that server, close its window.
 - **Big downloads need a yes.** `strata_install` does nothing until it is called with `confirm: true`. The plan
   shows the download size and the free space first, and the install is refused if the disk is too small.
 - **Local only.** The server checks `127.0.0.1` and never changes the network settings: it does not install with
-  `--host 0.0.0.0` or an API key. To share Strata on your network, run setup yourself (see
+  `--host 0.0.0.0` or an API key. To share Speedy on your network, run setup yourself (see
   [Using it](DETAILS.md#using-it)). Experimental options are left off too: the speed projection, rope scaling past
   262K and `--build`. Run setup by hand for those.
 
 ## Troubleshooting
 
 - **The assistant does not see the tools.** Run the command by hand:
-  `python C:\Users\you\Strata\tools\strata_mcp.py`. It should print `[strata-mcp] ready (Strata folder ...)` to
-  stderr and wait for input (Ctrl+C ends it). If it reports `not a Strata folder`, the path is wrong or `--root` is
+  `python C:\Users\you\Speedy\tools\speedy_mcp.py`. It should print `[speedy-mcp] ready (Speedy folder ...)` to
+  stderr and wait for input (Ctrl+C ends it). If it reports `not a Speedy folder`, the path is wrong or `--root` is
   needed. Python older than 3.10 is refused.
 - **The install failed.** Ask the assistant for the setup log (`strata_logs` with `source: setup`), or open
-  `.strata-mcp/setup.log`. Setup's `[X]` line says what to fix. Then install again: every finished step is skipped.
+  `.speedy-mcp/setup.log`. Setup's `[X]` line says what to fix. Then install again: every finished step is skipped.
 - **The model does not start.** Get the server log with `strata_logs`, and the engine log with `source: engine`.
   [Troubleshooting](DETAILS.md#troubleshooting) has the usual causes.
-- **Tests.** `python -m unittest tools/test_strata_mcp.py` runs the tests with a fake setup and server. They do not
+- **Tests.** `python -m unittest tools/test_speedy_mcp.py` runs the tests with a fake setup and server. They do not
   download anything or use the GPU.

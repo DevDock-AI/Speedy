@@ -6,7 +6,7 @@ import threading
 import unittest
 from unittest import mock
 
-from strata_control import loopback
+from speedy_control import loopback
 
 
 class Hello(http.server.BaseHTTPRequestHandler):

@@ -1,4 +1,4 @@
-// metal/src/gpu/runtime.cpp - include/strata/gpu/runtime.hpp on Metal (metal-cpp).  Skeleton of MAC-PLAN Phase 1.
+// metal/src/gpu/runtime.cpp - include/speedy/gpu/runtime.hpp on Metal (metal-cpp).  Skeleton of MAC-PLAN Phase 1.
 //
 // Memory model (measured on the M5 Max, phaseA-tests/mac-design.md):
 //   - every allocation is one MTLBuffer, storageModeShared, hazard tracking untracked (the engine orders its own work
@@ -16,32 +16,32 @@
 #include <Foundation/Foundation.hpp>
 #include <Metal/Metal.hpp>
 
-#include "strata/gpu/metal.hpp"
-#include "strata/gpu/runtime.hpp"
+#include "speedy/gpu/metal.hpp"
+#include "speedy/gpu/runtime.hpp"
 
 #include <sys/sysctl.h>
 
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 #include <cstdlib>
 #endif
 #include <cstring>
 #include <iterator>
 #include <map>
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 #include <mutex>   // recursive_mutex
 #else
 #include <mutex>
 #endif
 #include <thread>
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 #include <algorithm>
 #endif
 #include <vector>
 
-namespace strata::gpu {
+namespace speedy::gpu {
 
 namespace {
 
@@ -76,7 +76,7 @@ struct Op {
 struct EventImpl {
     MTL::SharedEvent* ev = nullptr;   // the recording stream's timeline
     uint64_t value = 0;               // 0: never recorded (complete, as a fresh CUDA event)
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     void* token = nullptr;            // a mark on the context's queue (ds4_ctx_mark), released by the wait
 #endif
 };
@@ -131,14 +131,14 @@ Error fail(Error e) {
     return e;
 }
 
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 static std::vector<StreamImpl*> g_all_streams;   // every stream's queue holds pending copies until it is committed
 static std::mutex g_all_streams_mu;
 
 #endif
 StreamImpl* make_stream() {
     auto* s = new StreamImpl;
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     { std::lock_guard<std::mutex> lk(g_all_streams_mu); g_all_streams.push_back(s); }
 #endif
     s->q = rt().dev->newCommandQueue();
@@ -183,38 +183,38 @@ MTL::CommandBuffer* open_cb(StreamImpl* s) {
     }
     return s->cb;
 }
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 // StreamImpl's encoder/command-buffer state is touched from the loader, the prefetcher and the compute path.
 // Without this lock two encoders can be open on one command buffer at once, which Metal asserts on.
 static std::recursive_mutex g_stream_mu;   // encode_copy/flush nest
 
 #endif
 void end_encoder(StreamImpl* s) {
-#if defined(STRATA_DS4_RUNTIME)
-    if (s->enc) { if (std::getenv("STRATA_GPU_TRACE")) std::fprintf(stderr, "[gpu] close compute enc %p\n", (void*) s->enc);
+#if defined(SPEEDY_DS4_RUNTIME)
+    if (s->enc) { if (std::getenv("SPEEDY_GPU_TRACE")) std::fprintf(stderr, "[gpu] close compute enc %p\n", (void*) s->enc);
         s->enc->endEncoding(); s->enc = nullptr; }
 #else
     if (s->enc) { s->enc->endEncoding(); s->enc = nullptr; }
 #endif
 }
 MTL::ComputeCommandEncoder* encoder(StreamImpl* s) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
         std::lock_guard<std::recursive_mutex> lk(g_stream_mu);
     if (!s->enc) { s->enc = open_cb(s)->computeCommandEncoder();
-        if (std::getenv("STRATA_GPU_TRACE")) std::fprintf(stderr, "[gpu] open compute enc %p (cb %p)\n", (void*) s->enc, (void*) s->cb); }   // serial dispatch: each dispatch sees the last
+        if (std::getenv("SPEEDY_GPU_TRACE")) std::fprintf(stderr, "[gpu] open compute enc %p (cb %p)\n", (void*) s->enc, (void*) s->cb); }   // serial dispatch: each dispatch sees the last
 #else
     if (!s->enc) s->enc = open_cb(s)->computeCommandEncoder();   // serial dispatch: each dispatch sees the last
 #endif
     return s->enc;
 }
 void flush(StreamImpl* s) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     std::lock_guard<std::recursive_mutex> lk(g_stream_mu);
 #endif
     if (!s->cb) return;
     end_encoder(s);
-#if defined(STRATA_DS4_RUNTIME)
-    if (std::getenv("STRATA_GPU_TRACE")) std::fprintf(stderr, "[gpu] signal %llu on cb %p (enc %p)\n",
+#if defined(SPEEDY_DS4_RUNTIME)
+    if (std::getenv("SPEEDY_GPU_TRACE")) std::fprintf(stderr, "[gpu] signal %llu on cb %p (enc %p)\n",
                                  (unsigned long long) (s->submitted + 1), (void*) s->cb, (void*) s->enc);
 #endif
     s->cb->encodeSignalEvent(s->tl, ++s->submitted);
@@ -223,7 +223,7 @@ void flush(StreamImpl* s) {
     s->cb = nullptr;
     s->pending = 0;
 }
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 extern "C" void ds4_metal_flush();
 extern "C" bool ds4_ctx_copy(void* dst, const void* src, size_t n) __attribute__((weak_import));
 extern "C" bool ds4_ctx_fill(void* dst, int value, size_t n) __attribute__((weak_import));
@@ -243,8 +243,8 @@ Error wait_value(MTL::SharedEvent* ev, uint64_t v) {
 
 void check_purged(const Alloc* a, const char* what) {
     if (a && a->purged) {
-        std::fprintf(stderr, "strata metal runtime: a %s touches a device allocation of %.1f MB that was given back "
-                             "(STRATA_METAL_KEEP_HOST_WEIGHTS=1 keeps it)\n", what, a->bytes / 1e6);
+        std::fprintf(stderr, "speedy metal runtime: a %s touches a device allocation of %.1f MB that was given back "
+                             "(SPEEDY_METAL_KEEP_HOST_WEIGHTS=1 keeps it)\n", what, a->bytes / 1e6);
         void* fr[48];
         backtrace_symbols_fd(fr, backtrace(fr, 48), 2);   // which host code still reads it
         std::abort();
@@ -252,7 +252,7 @@ void check_purged(const Alloc* a, const char* what) {
 }
 
 Error encode_copy(StreamImpl* s, void* dst, const void* src, size_t n) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     std::lock_guard<std::recursive_mutex> lk(g_stream_mu);
 #endif
     size_t od = 0, os = 0;
@@ -263,8 +263,8 @@ Error encode_copy(StreamImpl* s, void* dst, const void* src, size_t n) {
     if (ad && as) {   // buffer to buffer: a blit, in stream order
         end_encoder(s);
         MTL::BlitCommandEncoder* b = open_cb(s)->blitCommandEncoder();
-#if defined(STRATA_DS4_RUNTIME)
-        if (std::getenv("STRATA_GPU_TRACE")) std::fprintf(stderr, "[gpu] blit copy %zu\n", n);
+#if defined(SPEEDY_DS4_RUNTIME)
+        if (std::getenv("SPEEDY_GPU_TRACE")) std::fprintf(stderr, "[gpu] blit copy %zu\n", n);
 #endif
         b->copyFromBuffer(as->buf, os, ad->buf, od, n);
         b->endEncoding();
@@ -282,7 +282,7 @@ Error encode_copy(StreamImpl* s, void* dst, const void* src, size_t n) {
 }
 
 Error encode_fill(StreamImpl* s, void* p, int value, size_t n) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     std::lock_guard<std::recursive_mutex> lk(g_stream_mu);
 #endif
     size_t off = 0;
@@ -298,7 +298,7 @@ Error encode_fill(StreamImpl* s, void* p, int value, size_t n) {
 }
 
 Error encode_dispatch(StreamImpl* s, const Op& o) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     std::lock_guard<std::recursive_mutex> lk(g_stream_mu);
 #endif
     MTL::ComputeCommandEncoder* e = encoder(s);
@@ -336,17 +336,17 @@ Error run_op(StreamImpl* s, const Op& o) {
     return kSuccess;
 }
 
-// STRATA_METAL_ALLOC_LOG=1: every allocation of 16 MB or more, with the running total (memory budgets on small Macs)
+// SPEEDY_METAL_ALLOC_LOG=1: every allocation of 16 MB or more, with the running total (memory budgets on small Macs)
 void alloc_log(const char* what, size_t n) {
-    static const bool on = std::getenv("STRATA_METAL_ALLOC_LOG") != nullptr;
+    static const bool on = std::getenv("SPEEDY_METAL_ALLOC_LOG") != nullptr;
     static std::atomic<uint64_t> tot{0};
     const uint64_t t = tot += n;
-    if (on && n >= (16u << 20)) std::fprintf(stderr, "strata metal runtime: %s %.1f MB (total %.2f GB)\n", what, n / 1e6, t / 1e9);
+    if (on && n >= (16u << 20)) std::fprintf(stderr, "speedy metal runtime: %s %.1f MB (total %.2f GB)\n", what, n / 1e6, t / 1e9);
 }
 
 Error new_alloc(void** p, size_t bytes, bool host) {
     Runtime& r = rt();
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     const size_t pg = 16384, want = bytes ? bytes : 1;
     const size_t n = std::getenv("DS4_NO_PAD") ? want : ((want + pg - 1) / pg) * pg;
 #else
@@ -373,7 +373,7 @@ Error free_alloc(void* p) {
     size_t off = 0;
     const Alloc* a = find(p, &off);
     if (!a || off != 0) return fail(kErrorInvalidValue);
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (std::getenv("DS4_TRACE_FREE")) std::fprintf(stderr, "gpu free %zu bytes (host=%d) at %p\n", a->bytes, (int) a->host, p);
 #endif
     device_synchronize();   // as cudaFree: the GPU is done with it
@@ -391,7 +391,7 @@ Error free_alloc(void* p) {
 }  // namespace
 
 // ---------------------------------------------------------------------------------------------------- runtime.hpp
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 void* buffer_for_cpu_impl(const void* cpu, size_t bytes, size_t* off) {
     Runtime& r = rt();
     std::lock_guard<std::mutex> lk(r.mu);
@@ -451,7 +451,7 @@ Error get_device(int* dev) { *dev = 0; return kSuccess; }
 Error set_device(int dev) { return dev == 0 ? kSuccess : fail(kErrorInvalidValue); }
 Error device_count(int* n) { *n = rt().dev ? 1 : 0; return kSuccess; }
 Error device_synchronize() {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     ds4_metal_flush();
 #endif
     Runtime& r = rt();
@@ -523,7 +523,7 @@ Error host_device_pointer_raw(void** dev, void* host) {
     *dev = (void*) (uintptr_t) (a->gpu + off);
     return kSuccess;
 }
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 // A synchronising call is a barrier for BOTH queues: the dispatches deferred in mtl_rt's command buffer have to run before
 // the host reads or overwrites what they touch (a window's last layers still pending while the next window's embedding rows
 // are copied over the buffer its embed reads, measured: window 2's residual stream was window 1's stale tail).
@@ -544,7 +544,7 @@ static void both_queues_barrier() {
 
 #endif
 Error memset_device(void* p, int value, size_t bytes) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     both_queues_barrier();
 #endif
     StreamImpl* s = S(nullptr);
@@ -554,7 +554,7 @@ Error memset_device(void* p, int value, size_t bytes) {
     return e;
 }
 Error memset_async(void* p, int value, size_t bytes, Stream st) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (!S(st)->rec && ctx_queue_ops() && bytes > 0) {
         size_t o1 = 0;
         if (find(p, &o1) && ds4_ctx_fill(p, value, bytes)) return kSuccess;
@@ -572,7 +572,7 @@ Error memset_async(void* p, int value, size_t bytes, Stream st) {
 }
 
 Error memcpy_sync(void* dst, const void* src, size_t bytes, CopyKind) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     both_queues_barrier();
 #endif
     StreamImpl* s = S(nullptr);
@@ -593,7 +593,7 @@ Error memcpy_peer_async(void* dst, int dst_dev, const void* src, int src_dev, si
     return memcpy_async(dst, src, bytes, kDeviceToDevice, st);
 }
 Error memcpy_async(void* dst, const void* src, size_t bytes, CopyKind, Stream st) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (!S(st)->rec && ctx_queue_ops() && bytes > 0) {
         size_t o1 = 0, o2 = 0;
         if (find(dst, &o1) && find(src, &o2) && ds4_ctx_copy(dst, src, bytes)) return kSuccess;
@@ -615,7 +615,7 @@ Error stream_destroy(Stream s) {
     if (!s) return kSuccess;
     flush(s);
     wait_value(s->tl, s->submitted);
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     { std::lock_guard<std::mutex> lk(g_all_streams_mu);
       g_all_streams.erase(std::remove(g_all_streams.begin(), g_all_streams.end(), s), g_all_streams.end()); }
 #endif
@@ -625,7 +625,7 @@ Error stream_destroy(Stream s) {
     return kSuccess;
 }
 Error stream_synchronize(Stream st) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     both_queues_barrier();
 #endif
     StreamImpl* s = S(st);
@@ -661,7 +661,7 @@ Error launch_host_func(Stream st, HostFn fn, void* arg) {
 Error event_create(Event* e, unsigned) { *e = new EventImpl; return kSuccess; }
 Error event_destroy(Event e) { delete e; return kSuccess; }
 Error event_record(Event e, Stream st) {
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
     if (ctx_queue_ops() && !S(st)->rec) {   // the work the event follows is in the context's command buffer: end it, wait later
         e->token = ds4_ctx_mark();
         e->ev = nullptr;
@@ -678,7 +678,7 @@ Error event_record(Event e, Stream st) {
     }
     return record_event(e, s);
 }
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 Error event_query(Event e) {
     if (e->token) return kNotReady;   // (a mark waits for its wait)
     return !e->ev || e->ev->signaledValue() >= e->value ? kSuccess : kNotReady;
@@ -778,7 +778,7 @@ Error dispatch(Stream st, MTL::ComputePipelineState* p, const void* args, size_t
                     if (kv.second == p) { name = kv.first; break; }
             }
             std::fprintf(stderr,
-                         "strata metal: the kernel %s can run at most %lu threads per threadgroup on this GPU (%s), but the "
+                         "speedy metal: the kernel %s can run at most %lu threads per threadgroup on this GPU (%s), but the "
                          "launch asks for %lu.\nMetal skips such a dispatch without any error, so every answer would be "
                          "wrong; stopping here instead.  Please report this (the GPU, macOS version and this line) at "
                          "https://github.com/Niko1221/Strata/issues .  (#2323)\n",
@@ -804,22 +804,22 @@ Error dispatch(Stream st, MTL::ComputePipelineState* p, const void* args, size_t
 Stats stats() { return rt().stats; }
 
 }  // namespace metal
-}  // namespace strata::gpu
+}  // namespace speedy::gpu
 
-#if defined(STRATA_DS4_RUNTIME)
+#if defined(SPEEDY_DS4_RUNTIME)
 extern "C" void* ds4_gpu_buffer_for_cpu(const void* cpu, size_t bytes, size_t* off) {
-    return strata::gpu::buffer_for_cpu_impl(cpu, bytes, off);
+    return speedy::gpu::buffer_for_cpu_impl(cpu, bytes, off);
 }
 
-// The residency set every strata::gpu stream queue carries: the Context's queue (mtl_rt) needs it too, because kernels
+// The residency set every speedy::gpu stream queue carries: the Context's queue (mtl_rt) needs it too, because kernels
 // dereference raw gpuAddresses (weights, ring buffers, job arrays) that no setBuffer names, and memory that is not resident
 // reads as zeros.
-extern "C" void* ds4_gpu_residency_set() { return (void*) strata::gpu::residency_set_impl(); }
+extern "C" void* ds4_gpu_residency_set() { return (void*) speedy::gpu::residency_set_impl(); }
 
 // bytes from `cpu` to the end of the allocation that holds it (0: not an allocation)
 extern "C" size_t ds4_gpu_alloc_remaining(const void* cpu) {
     size_t off = 0;
-    void* b = strata::gpu::buffer_for_cpu_impl(cpu, 1, &off);
+    void* b = speedy::gpu::buffer_for_cpu_impl(cpu, 1, &off);
     if (!b) return 0;
     return ((MTL::Buffer*) b)->length() - off;
 }

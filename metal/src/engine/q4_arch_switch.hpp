@@ -1,18 +1,18 @@
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// include/strata/core/q4_arch_switch.hpp - unified Phase 1 switch contract (AGENT-RULES-GPU.md §§1-2).
+// include/speedy/core/q4_arch_switch.hpp - unified Phase 1 switch contract (AGENT-RULES-GPU.md §§1-2).
 //
 // Contract:
-//   - Unset environment (STRATA_Q4_ARCH unset/0 and individual switches unset) preserves 0.2.29 default behavior byte-for-byte.
+//   - Unset environment (SPEEDY_Q4_ARCH unset/0 and individual switches unset) preserves 0.2.29 default behavior byte-for-byte.
 //   - If an individual env var is explicitly set in the environment, honor it directly.
-//   - Otherwise, activate exact optimizations when STRATA_Q4_ARCH=1, and activate lossy fast-mode optimizations
-//     only when STRATA_Q4_ARCH=1 and neither STRATA_Q4_ARCH_EXACT=1 nor STRATA_EXACT=1 is set.
+//   - Otherwise, activate exact optimizations when SPEEDY_Q4_ARCH=1, and activate lossy fast-mode optimizations
+//     only when SPEEDY_Q4_ARCH=1 and neither SPEEDY_Q4_ARCH_EXACT=1 nor SPEEDY_EXACT=1 is set.
 #pragma once
 
 #include <cstdlib>
 
-namespace strata::core {
+namespace speedy::core {
 
 inline bool q4_arch_env_on(const char* name) {
     const char* v = std::getenv(name);
@@ -24,24 +24,24 @@ inline bool q4_arch_env_set(const char* name) {
     return v != nullptr && v[0] != '\0';
 }
 
-/// Master switch: STRATA_Q4_ARCH=1 (off when unset or "0").
+/// Master switch: SPEEDY_Q4_ARCH=1 (off when unset or "0").
 inline bool q4_arch_enabled() {
-    return q4_arch_env_on("STRATA_Q4_ARCH");
+    return q4_arch_env_on("SPEEDY_Q4_ARCH");
 }
 
-/// Exact-mode guard: STRATA_Q4_ARCH_EXACT=1 or STRATA_EXACT=1 disables lossy fast-mode paths.
+/// Exact-mode guard: SPEEDY_Q4_ARCH_EXACT=1 or SPEEDY_EXACT=1 disables lossy fast-mode paths.
 inline bool q4_arch_exact() {
-    return q4_arch_env_on("STRATA_Q4_ARCH_EXACT") || q4_arch_env_on("STRATA_EXACT");
+    return q4_arch_env_on("SPEEDY_Q4_ARCH_EXACT") || q4_arch_env_on("SPEEDY_EXACT");
 }
 
-/// Fast (lossy) mode: STRATA_Q4_ARCH=1 and not exact mode.
+/// Fast (lossy) mode: SPEEDY_Q4_ARCH=1 and not exact mode.
 inline bool q4_arch_fast() {
     return q4_arch_enabled() && !q4_arch_exact();
 }
 
 /// Boolean switch with 0.2.29 default `default_off` (normally false):
 /// - If `env_name` is explicitly set, honor it (`!= "0"`).
-/// - Otherwise, if `lossy` is false, activate when `STRATA_Q4_ARCH=1`; if `lossy` is true, activate when `STRATA_Q4_ARCH=1` and not exact.
+/// - Otherwise, if `lossy` is false, activate when `SPEEDY_Q4_ARCH=1`; if `lossy` is true, activate when `SPEEDY_Q4_ARCH=1` and not exact.
 inline bool q4_arch_flag(const char* env_name, bool lossy = false, bool default_off = false) {
     if (env_name != nullptr) {
         if (const char* v = std::getenv(env_name); v != nullptr && v[0] != '\0') {
@@ -64,4 +64,4 @@ inline int q4_arch_int(const char* env_name, int default_val, int arch_val, bool
     return (lossy ? q4_arch_fast() : q4_arch_enabled()) ? arch_val : default_val;
 }
 
-}  // namespace strata::core
+}  // namespace speedy::core

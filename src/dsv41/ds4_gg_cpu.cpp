@@ -1,6 +1,6 @@
-// Strata. The CPU lane of the DeepSeek-V4.1 engine path for ggml's block types (IQ2_XXS .. Q4_K, the experts of a requantized model):
+// Speedy. The CPU lane of the DeepSeek-V4.1 engine path for ggml's block types (IQ2_XXS .. Q4_K, the experts of a requantized model):
 // ggml-cpu's own row dots (type traits: vec_dot over the Q8_K / Q8_0 activation of vec_dot_type), one row at a time.  Maya's lane for
-// these types (native_expert split-base rows) is not in Strata's tree; this one is plain and complete, not tuned.
+// these types (native_expert split-base rows) is not in Speedy's tree; this one is plain and complete, not tuned.
 #include "ds4_gguf_cpu.hpp"
 
 #include <cmath>
@@ -9,12 +9,12 @@
 #include <cstring>
 #include <string>
 
-#if defined(STRATA_DSV41_TQ_CPU)
+#if defined(SPEEDY_DSV41_TQ_CPU)
 #include "ggml-cpu.h"
 #include "ggml.h"
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/iq_avx2.hpp"
-#include "strata/kernels/cpu/iq_avx512.hpp"
+#include "speedy/kernels/cpu/expert_layout.hpp"
+#include "speedy/kernels/cpu/iq_avx2.hpp"
+#include "speedy/kernels/cpu/iq_avx512.hpp"
 
 #include <mutex>
 #include <vector>
@@ -24,7 +24,7 @@
 #include <cpuid.h>
 #endif
 
-namespace strata::ds4::gguf {
+namespace speedy::ds4::gguf {
 namespace {
 void init_once() {
     static std::once_flag f;
@@ -84,7 +84,7 @@ void gg_cpu_quant(int act, const float* x, int k, void* dst) {
     t->from_float_ref(x, dst, k);
 }
 
-// Strata's AVX2 multi-token rows for the i-quants (iq256x_rows: each 32-value chunk decoded once, every token applies it).  They
+// Speedy's AVX2 multi-token rows for the i-quants (iq256x_rows: each 32-value chunk decoded once, every token applies it).  They
 // are ggml-cpu's vec_dot bit for bit (the integer sums are ggml's and the float additions come in ggml's order: ds4_gg_bench --exact,
 // and own_ok() below checks it once per type on this CPU against the ggml-cpu build in use), so taking them or not never changes an
 // answer, at any number of tokens - the choice is speed only.  Measured on the rows alone: no faster than ggml's dot at one token
@@ -135,8 +135,8 @@ static bool own_ok(int type, int impl) {
                 p1[(size_t) t] = o1[(size_t) t].data();
                 for (int r = 0; r < rows; ++r) tc->vec_dot(n, &o0[(size_t) t][(size_t) r], 0, w.data() + (size_t) r * rb, 0, ap[(size_t) t], 0, 1);
             }
-            if (impl == 1) strata::kernels::cpu::iq512x_rows(type, w.data(), rb, n, ap.data(), nt, p1.data(), 0, rows);
-            else strata::kernels::cpu::iq256x_rows(type, w.data(), rb, n, ap.data(), nt, p1.data(), 0, rows);
+            if (impl == 1) speedy::kernels::cpu::iq512x_rows(type, w.data(), rb, n, ap.data(), nt, p1.data(), 0, rows);
+            else speedy::kernels::cpu::iq256x_rows(type, w.data(), rb, n, ap.data(), nt, p1.data(), 0, rows);
             for (int t = 0; t < nt; ++t)
                 if (std::memcmp(o0[(size_t) t].data(), o1[(size_t) t].data(), rows * sizeof(float)) != 0) {
                     if (dbg() || std::getenv("DS4_GG_VERBOSE")) std::fprintf(stderr, "ds4: CPU lane type %d: AVX2 rows differ from ggml-cpu's dot at %d tokens, not used\n", type, nt);
@@ -182,9 +182,9 @@ static int g_iq512 = -1;
 static bool want_512(int type, int nt) {
     if (g_iq512 < 0) {
         const char* v = std::getenv("DS4_GG_IQ512");
-        g_iq512 = !strata::kernels::cpu::cpu_avx512_ok() ? 0 : v == nullptr ? 2 : std::atoi(v) != 0 ? 1 : 0;
+        g_iq512 = !speedy::kernels::cpu::cpu_avx512_ok() ? 0 : v == nullptr ? 2 : std::atoi(v) != 0 ? 1 : 0;
     }
-    if (g_iq512 == 0 || !strata::kernels::cpu::iq512x_supported(type)) return false;
+    if (g_iq512 == 0 || !speedy::kernels::cpu::iq512x_supported(type)) return false;
     if (g_iq512 == 1) return true;
     // by CPU (measured, ds4_gg_bench --expert; the rows are bit-identical to ggml's dot everywhere):
     //  Zen 5 (AMD family 0x1A, Strix Halo, 16 threads, GB/s of weights ggml -> AVX-512 rows): one token IQ2_XXS 35 -> 44, IQ2_XS 37 -> 48,
@@ -209,7 +209,7 @@ static int use_iq256(int type, int nt) {
     }
     if (g_iq256 == 0) return 0;
     if (want_512(type, nt) && own_ok(type, 1)) return 2;
-    if (!strata::kernels::cpu::iq256x_supported(type)) return 0;
+    if (!speedy::kernels::cpu::iq256x_supported(type)) return 0;
     if (g_iq256 == 2 && nt < min_tokens(type)) return 0;
     return own_ok(type, 0) ? 1 : 0;
 }
@@ -218,11 +218,11 @@ static void dots(int type, const uint8_t* w, size_t rb, int n, const void* const
     if (nt > 0) {
         const int impl = use_iq256(type, nt);
         if (impl == 2) {
-            strata::kernels::cpu::iq512x_rows(type, w, rb, n, act, nt, out, r0, r1);
+            speedy::kernels::cpu::iq512x_rows(type, w, rb, n, act, nt, out, r0, r1);
             return;
         }
         if (impl == 1) {
-            strata::kernels::cpu::iq256x_rows(type, w, rb, n, act, nt, out, r0, r1);
+            speedy::kernels::cpu::iq256x_rows(type, w, rb, n, act, nt, out, r0, r1);
             return;
         }
     }
@@ -280,17 +280,17 @@ bool gg_row_to_bf16(int type, const uint8_t* row, int k, uint16_t* out) {
     }
     return true;
 }
-}  // namespace strata::ds4::gguf
+}  // namespace speedy::ds4::gguf
 #else
-namespace strata::ds4::gguf {
+namespace speedy::ds4::gguf {
 bool gg_cpu_type(int) { return false; }
 bool gg_cpu_fmt(int, int, int, int, IqCpu&, std::string& err) {
-    err = "this build has no ggml-cpu lane (STRATA_NATIVE_EXPERTS=OFF)";
+    err = "this build has no ggml-cpu lane (SPEEDY_NATIVE_EXPERTS=OFF)";
     return false;
 }
 void gg_cpu_quant(int, const float*, int, void*) {}
 void gg_cpu_gate_up(const IqCpu&, const uint8_t*, const uint8_t*, const void* const*, int, float* const*, int, int, float) {}
 void gg_cpu_down(const IqCpu&, const uint8_t*, const void* const*, int, float* const*, int, int) {}
 bool gg_row_to_bf16(int, const uint8_t*, int, uint16_t*) { return false; }
-}  // namespace strata::ds4::gguf
+}  // namespace speedy::ds4::gguf
 #endif

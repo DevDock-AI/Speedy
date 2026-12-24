@@ -17,8 +17,8 @@
 // and a negative control: a deliberately perturbed score array MUST fail the bound check.
 //
 // Usage: qsa_select_wmma_parity [nq=48] [max_blocks=620] (exit 0 = all cases pass)
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_select.hpp"
+#include "speedy/kernels/qsa.hpp"
+#include "speedy/kernels/qsa_select.hpp"
 
 #include <cuda_runtime.h>
 
@@ -32,7 +32,7 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = speedy::kernels;
 
 namespace {
 

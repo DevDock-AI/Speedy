@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Numbers are only comparable with the same pack, preset, context and power limit. A/B on one machine
-        (e.g. Speedy vs `STRATA_UPSTREAM_DEFAULTS=1`, or two commits) is the most useful; docs/BENCHMARKS.md shows the method.
+        (e.g. Speedy vs `SPEEDY_UPSTREAM_DEFAULTS=1`, or two commits) is the most useful; docs/BENCHMARKS.md shows the method.
   - type: textarea
     id: hardware
     attributes:
@@ -18,7 +18,7 @@ body:
     id: config
     attributes:
       label: Version and configuration
-      description: Speedy commit(s), model pack, preset or command line, STRATA_* variables, context size.
+      description: Speedy commit(s), model pack, preset or command line, SPEEDY_* variables, context size.
     validations:
       required: true
   - type: textarea

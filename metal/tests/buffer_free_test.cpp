@@ -26,7 +26,7 @@ static double footprint_gb() {
 }
 
 int main() {
-    setenv("STRATA_METAL_KEEPALIVE_MS", "0", 0);   // its command buffer holds just-freed buffers until it completes
+    setenv("SPEEDY_METAL_KEEPALIVE_MS", "0", 0);   // its command buffer holds just-freed buffers until it completes
     mtl::Context cx;
     const int lib = cx.compile({"mm_bench.metal"}, "#define NO_GGML_COMMON 1\n");
     mtl::Pipeline p = cx.pipeline(lib, "coop_layout_16_64_32");

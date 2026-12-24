@@ -3,7 +3,7 @@
  *
  * `POST /api/chat/upload?sessionId=&name=` takes the bytes in any of three forms: multipart/form-data (one or more files), a JSON body
  * { name, dataUrl } (a pasted or read picture), or the raw bytes with the file's type. A picture is kept as an upload the next message
- * can name (imageIds) and is shown again by its id; any other file is saved inside the chat's folder under .strata/attachments and named
+ * can name (imageIds) and is shown again by its id; any other file is saved inside the chat's folder under .speedy/attachments and named
  * in the next message (@path), so the assistant reads it. Nothing is ever written outside those two places.
  */
 

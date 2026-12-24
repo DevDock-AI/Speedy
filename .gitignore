@@ -31,15 +31,16 @@ td.log
 /third_party/llama.cpp
 /models/
 /packs/
+/hw-check/
 /mtp/
 /run-*.bat
 /run-*.sh
 /strata-*.json
-/strata-*.log
-/build-strata.bat
-/build-strata-cuda12.bat
+/speedy-*.log
+/build-speedy.bat
+/build-speedy-cuda12.bat
 /build-cuda12/
-/.strata-mcp/
+/.speedy-mcp/
 
 # image encoder (setup.py --vision): build output and the generated build script
 build-vision*/
@@ -80,13 +81,13 @@ node_modules/
 /apps/desktop/src-tauri/target/
 /apps/desktop/src-tauri/resources/node/*
 !/apps/desktop/src-tauri/resources/node/.gitignore
-# the Control component (bundled CPython + wheels + strata_control) is built by apps/desktop/scripts/stage-control.py
+# the Control component (bundled CPython + wheels + speedy_control) is built by apps/desktop/scripts/stage-control.py
 /apps/desktop/src-tauri/resources/control/*
 !/apps/desktop/src-tauri/resources/control/.gitignore
 # the pruned DeepSeek Harness (MIT) is built by apps/desktop/scripts/stage-harness.mjs
 /apps/desktop/src-tauri/resources/harness/*
 !/apps/desktop/src-tauri/resources/harness/.gitignore
-# screenshots and checkpoints from the Mac rebuild live outside git (StrataSplit\evidence-archive)
+# screenshots and checkpoints from the Mac rebuild live outside git (SpeedySplit\evidence-archive)
 /apps/host/docs/evidence/
 /apps/host/docs/checkpoints/
 

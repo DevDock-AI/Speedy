@@ -1,13 +1,13 @@
-// engine/src/inkling2/cuda/ink_cmp_ctrl.cuh - opt-in sm_80 controller down-projection kernels (STRATA_INK_CMP)
+// engine/src/inkling2/cuda/ink_cmp_ctrl.cuh - opt-in sm_80 controller down-projection kernels (SPEEDY_INK_CMP)
 //
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// STRATA_INK_CMP: controller "down" projections for small M: RB rank rows per CTA (instead of 1), the inputs loaded once per iteration and
+// SPEEDY_INK_CMP: controller "down" projections for small M: RB rank rows per CTA (instead of 1), the inputs loaded once per iteration and
 // reused for the RB rows; the same fmaf chain per thread and the same reduction tree as block_sum -> bit-identical results.
 #pragma once
 #include <cstdlib>
-namespace strata { namespace ink { namespace cmpctrl {
+namespace speedy { namespace ink { namespace cmpctrl {
 // sum of 8 warp partials in the exact order of block_sum (warp_sum xor 16..1 over [v0..v7, 0...])
 __device__ __forceinline__ float sum8_tree(const float* v) {
     const float a0 = v[0] + v[4], a1 = v[1] + v[5], a2 = v[2] + v[6], a3 = v[3] + v[7];
@@ -16,7 +16,7 @@ __device__ __forceinline__ float sum8_tree(const float* v) {
 template <int MAX_M, int RB>
 __global__ void __launch_bounds__(256) k_ctrl_down_rb(const float* __restrict__ cat3, const float* __restrict__ wd0, const float* __restrict__ wd1,
                                                       const float* __restrict__ wd2, float* __restrict__ gate3, int M, int D2) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (STRATA_INK_CMP): never launched below sm_80
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 800)   // sm_80 kernel (SPEEDY_INK_CMP): never launched below sm_80
     __trap();
 #else
     const int r0 = blockIdx.x * RB, c = blockIdx.y, tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;

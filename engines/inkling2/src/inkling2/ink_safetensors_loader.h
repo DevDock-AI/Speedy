@@ -17,11 +17,11 @@
 
 #include "../image/vae/safetensors_lite.hpp"
 #include "ink_json.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/core/ink_dspark_layout.hpp"
-#include "strata/core/ink_names.hpp"
-#include "strata/core/ink_widen.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
+#include "speedy/core/ink_dspark_layout.hpp"
+#include "speedy/core/ink_names.hpp"
+#include "speedy/core/ink_widen.hpp"
+#include "speedy/quant/sk_codecs.hpp"
 
 namespace ink2 {
 
@@ -78,13 +78,13 @@ inline bool st_is_vision_tensor(const std::string& name) {
 
 struct SafetensorsShard {
     std::string path;
-    strata::image::StFile st;
+    speedy::image::StFile st;
 };
 
 struct SafetensorsAdapter {
     std::string base_dir;
     std::vector<SafetensorsShard> shards;
-    std::unordered_map<std::string, std::pair<size_t, const strata::image::StTensor*>> by_name;
+    std::unordered_map<std::string, std::pair<size_t, const speedy::image::StTensor*>> by_name;
 
     bool has_mtp = false;
     SafetensorsShard mtp_shard;
@@ -93,10 +93,10 @@ struct SafetensorsAdapter {
         bool is_nvfp4 = true;
         // Shard index + StTensor for w13_weight, w13_weight_scale, w2_weight, w2_weight_scale
         size_t s_w13 = 0, s_s13 = 0, s_w2 = 0, s_s2 = 0;
-        const strata::image::StTensor* t_w13 = nullptr;
-        const strata::image::StTensor* t_s13 = nullptr;
-        const strata::image::StTensor* t_w2 = nullptr;
-        const strata::image::StTensor* t_s2 = nullptr;
+        const speedy::image::StTensor* t_w13 = nullptr;
+        const speedy::image::StTensor* t_s13 = nullptr;
+        const speedy::image::StTensor* t_w2 = nullptr;
+        const speedy::image::StTensor* t_s2 = nullptr;
         std::vector<float> a13, a2;  // [n_experts]
         float d13 = 1.0f, d2 = 1.0f;
         size_t w13_bytes_per_e = 0, s13_bytes_per_e = 0;
@@ -105,13 +105,13 @@ struct SafetensorsAdapter {
         uint32_t body_bytes = 0;
     };
     std::vector<LayerExpertMeta> layers;
-    std::vector<strata::artifact::StrataExpertEntry> expert_dir;
+    std::vector<speedy::artifact::SpeedyExpertEntry> expert_dir;
 
     struct Sec1Item {
         std::string name;
         bool is_mtp = false;
         size_t shard_idx = 0;
-        const strata::image::StTensor* tensor = nullptr;
+        const speedy::image::StTensor* tensor = nullptr;
         uint64_t off = 0;
         uint64_t bytes = 0;     // bytes in the file
         int widen_fmt = 0;      // 102 / 103: a 16-bit drafter vector stored as F32 in the section (twice the bytes)
@@ -140,7 +140,7 @@ struct SafetensorsAdapter {
         return false;
     }
 
-    const std::pair<size_t, const strata::image::StTensor*>* find_tensor(const std::string& name) const {
+    const std::pair<size_t, const speedy::image::StTensor*>* find_tensor(const std::string& name) const {
         auto it = by_name.find(name);
         return it == by_name.end() ? nullptr : &it->second;
     }
@@ -347,7 +347,7 @@ struct SafetensorsAdapter {
         by_name.clear();
         for (size_t i = 0; i < shard_paths.size(); ++i) {
             shards[i].path = shard_paths[i];
-            std::string e = strata::image::st_read_header(shard_paths[i], shards[i].st);
+            std::string e = speedy::image::st_read_header(shard_paths[i], shards[i].st);
             if (!e.empty()) {
                 err = "safetensors header: " + e;
                 return false;
@@ -366,7 +366,7 @@ struct SafetensorsAdapter {
         has_mtp = false;
         if (!mtp_path.empty() && mtp_path.size() >= 12 && mtp_path.substr(mtp_path.size() - 12) == ".safetensors") {
             mtp_shard.path = mtp_path;
-            std::string e = strata::image::st_read_header(mtp_path, mtp_shard.st);
+            std::string e = speedy::image::st_read_header(mtp_path, mtp_shard.st);
             if (!e.empty()) {
                 err = "mtp.safetensors header: " + e;
                 return false;
@@ -410,11 +410,11 @@ struct SafetensorsAdapter {
                 if (wfmt < 0) continue;
                 uint64_t off = align64(sec1_total_bytes);
                 uint64_t sz  = st_t.end - st_t.begin;
-                const bool widen = strata::core::ink_dspark_wants_f32(name, st_t.shape.size(), wfmt);
+                const bool widen = speedy::core::ink_dspark_wants_f32(name, st_t.shape.size(), wfmt);
                 const uint64_t dst_bytes = widen ? sz * 2 : sz;
                 TInfoT ti;
                 // Backends ask for "dspark.<name>" (#6762): put the prefix on a plain mtp.safetensors name.
-                ti.name = strata::core::ink_dspark_name(name);
+                ti.name = speedy::core::ink_dspark_name(name);
                 ti.fmt = widen ? 101 : wfmt;
                 ti.shape = st_t.shape;
                 ti.off = off;
@@ -426,10 +426,10 @@ struct SafetensorsAdapter {
             m.dspark.present = !m.dspark_tensors.empty();
             // a drafter in a layout the runners do not read never stops the model: drop it, drafting is off for this start
             std::set<std::string> plain_names;
-            for (const auto& kv : m.dspark_tensors) plain_names.insert(strata::core::ink_dspark_plain(kv.first));
+            for (const auto& kv : m.dspark_tensors) plain_names.insert(speedy::core::ink_dspark_plain(kv.first));
             std::string why;
-            if (m.dspark.present && !strata::core::ink_dspark_layout_check(plain_names, &why)) {
-                std::fprintf(stderr, "%s\n", strata::core::ink_dspark_layout_message(mtp_shard.path, why).c_str());
+            if (m.dspark.present && !speedy::core::ink_dspark_layout_check(plain_names, &why)) {
+                std::fprintf(stderr, "%s\n", speedy::core::ink_dspark_layout_message(mtp_shard.path, why).c_str());
                 m.dspark_tensors.clear();
                 m.dspark.present = false;
                 has_mtp = false;
@@ -494,10 +494,10 @@ struct SafetensorsAdapter {
             }
 
             const uint8_t code = lm.is_nvfp4
-                ? static_cast<uint8_t>(strata::quant::sk::SkCode::SF4)
-                : static_cast<uint8_t>(strata::quant::sk::SkCode::MX8);
+                ? static_cast<uint8_t>(speedy::quant::sk::SkCode::SF4)
+                : static_cast<uint8_t>(speedy::quant::sk::SkCode::MX8);
             for (int e = 0; e < n_exp; ++e) {
-                strata::artifact::StrataExpertEntry ent{};
+                speedy::artifact::SpeedyExpertEntry ent{};
                 ent.expert_id   = static_cast<uint16_t>(e);
                 ent.gu_code_id  = code;
                 ent.dn_code_id  = code;
@@ -539,7 +539,7 @@ struct SafetensorsAdapter {
             if (item.widen_fmt != 0) {
                 std::vector<uint8_t> narrow(static_cast<size_t>(item.bytes));
                 if (!detail::read_slice_from_file(sh.path, sh.st.data_start + item.tensor->begin, narrow.data(), narrow.size(), err)) return false;
-                strata::core::ink_widen16_to_f32(narrow.data(), item.widen_fmt, narrow.size() / 2, out.data() + item.off);
+                speedy::core::ink_widen16_to_f32(narrow.data(), item.widen_fmt, narrow.size() / 2, out.data() + item.off);
                 continue;
             }
             if (!detail::read_slice_from_file(sh.path, sh.st.data_start + item.tensor->begin,

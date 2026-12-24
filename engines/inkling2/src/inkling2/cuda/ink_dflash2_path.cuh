@@ -1,4 +1,4 @@
-// engine/src/inkling2/cuda/ink_dflash2_path.cuh - where the opt-in DFlash 2 drafter's weights are (STRATA_INK_DRAFTER=dflash2); no CUDA here
+// engine/src/inkling2/cuda/ink_dflash2_path.cuh - where the opt-in DFlash 2 drafter's weights are (SPEEDY_INK_DRAFTER=dflash2); no CUDA here
 //
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
@@ -9,16 +9,16 @@
 #include <cstdlib>
 #include <string>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 inline std::string& df2_model_path() {
     static std::string p;
     return p;
 }
 
-// The drafter when STRATA_INK_DRAFTER is not set: DFlash 2, the only drafter of Inkling 2 Mini (owner decision 2026-11-26), for every slot count. Without its sidecar file
-// (dflash2.safetensors beside the model, or STRATA_INK_DFLASH2) the run has no drafter, and the engine says so; it does not fall back to DSpark. The DSpark code is
-// dormant: only STRATA_INK_DRAFTER=dspark selects it (measurements, and a model file that carries it).
+// The drafter when SPEEDY_INK_DRAFTER is not set: DFlash 2, the only drafter of Inkling 2 Mini (owner decision 2026-11-26), for every slot count. Without its sidecar file
+// (dflash2.safetensors beside the model, or SPEEDY_INK_DFLASH2) the run has no drafter, and the engine says so; it does not fall back to DSpark. The DSpark code is
+// dormant: only SPEEDY_INK_DRAFTER=dspark selects it (measurements, and a model file that carries it).
 inline constexpr bool kDflash2Default = true;
 
 // The number of parallel slots the engine was started with (set by the backend before anything loads).
@@ -28,7 +28,7 @@ inline int& df2_parallel() {
 }
 
 inline std::string df2_drafter_env() {
-    const char* e = std::getenv("STRATA_INK_DRAFTER");
+    const char* e = std::getenv("SPEEDY_INK_DRAFTER");
     std::string s = e ? e : "";
     for (auto& ch : s) ch = (char)std::tolower((unsigned char)ch);
     return s;
@@ -42,18 +42,18 @@ inline bool& df2_f32_path() {
     return b;
 }
 
-// STRATA_INK_DRAFTER=dspark: the dormant DSpark drafter is asked for by name
+// SPEEDY_INK_DRAFTER=dspark: the dormant DSpark drafter is asked for by name
 inline bool df2_dspark_selected() { return df2_drafter_env() == "dspark"; }
 
-// The residency-first rule (strata/core/ink_draft_rule.hpp): set once by the backend before anything loads when DFlash 2 as the DEFAULT drafter would move the model from full residency to a
-// hybrid load (or cut the expert tier noticeably). It never applies when the drafter was asked for by name (STRATA_INK_DRAFTER=dflash2, `--draft on`, STRATA_INK_DFLASH2_FORCE=1).
+// The residency-first rule (speedy/core/ink_draft_rule.hpp): set once by the backend before anything loads when DFlash 2 as the DEFAULT drafter would move the model from full residency to a
+// hybrid load (or cut the expert tier noticeably). It never applies when the drafter was asked for by name (SPEEDY_INK_DRAFTER=dflash2, `--draft on`, SPEEDY_INK_DFLASH2_FORCE=1).
 inline bool& df2_residency_veto() {
     static bool v = false;
     return v;
 }
 
 inline bool df2_forced_by_env() {
-    const char* e = std::getenv("STRATA_INK_DFLASH2_FORCE");
+    const char* e = std::getenv("SPEEDY_INK_DFLASH2_FORCE");
     return e && e[0] == '1';
 }
 
@@ -121,13 +121,13 @@ inline Df2Variant df2_variant(bool small_vram) {
     // The format of the block weights when the file is the original BF16 checkpoint: BF16 on cards of 24 GB and more (the fastest at 4 and 8 slots in fast mode, measured), the mix
     // (Q8 attention, SF4 feed-forward: the same bits as the pre-quantized sidecar) below 24 GB, where it is what fits and keeps acceptance.
     if (small_vram) { v.attn = 1; v.ffn = 3; } else { v.attn = v.ffn = 0; }
-    if (const char* e = std::getenv("STRATA_INK_DFLASH2_W4")) v.attn = v.ffn = (std::string(e) == "1") ? 2 : 1;
-    if (const char* e = std::getenv("STRATA_INK_DFLASH2_WQ")) df2_parse_variant(std::string(e), v);
+    if (const char* e = std::getenv("SPEEDY_INK_DFLASH2_W4")) v.attn = v.ffn = (std::string(e) == "1") ? 2 : 1;
+    if (const char* e = std::getenv("SPEEDY_INK_DFLASH2_WQ")) df2_parse_variant(std::string(e), v);
     // a pre-quantized sidecar decides its own format
     // (on a card of 24 GiB and more whose row is bf16 the file's format is not taken: the loader expands the sidecar to bf16, which is faster at 16 and more slots)
     const std::string fv = df2_file_variant(df2_resolve_path(df2_model_path()));
     // (a card below sm_80 takes the file's format as before: there is no BF16 form there to expand to)
-    if (!fv.empty() && (small_vram || df2_f32_path() || std::getenv("STRATA_INK_DFLASH2_WQ"))) df2_parse_variant(fv, v);
+    if (!fv.empty() && (small_vram || df2_f32_path() || std::getenv("SPEEDY_INK_DFLASH2_WQ"))) df2_parse_variant(fv, v);
     // NV-OLDER: no BF16 block weights on a card below sm_80 (the BF16 GEMM of kind 0 is not there): Q8 instead; the other kinds are dp4a GEMVs and run everywhere
     if (df2_f32_path() && v.attn == 0) v.attn = 1;
     if (df2_f32_path() && v.ffn == 0) v.ffn = 1;
@@ -148,10 +148,10 @@ inline size_t df2_total_mib(Df2Variant v, int slots) {
     return (size_t)((df2_f32_path() ? 224.0 : 112.0) + df2_big_mib(v) + 42.0 * (double)(slots < 8 ? slots : 8) + 120.0);
 }
 
-// STRATA_INK_DFLASH2 (a file, or a folder holding model.safetensors / dflash2.safetensors), else a sidecar in the model's folder. "" = none found.
+// SPEEDY_INK_DFLASH2 (a file, or a folder holding model.safetensors / dflash2.safetensors), else a sidecar in the model's folder. "" = none found.
 inline std::string df2_resolve_path(const std::string& model_path) {
     auto exists = [](const std::string& p) { FILE* f = std::fopen(p.c_str(), "rb"); if (f) { std::fclose(f); return true; } return false; };
-    if (const char* e = std::getenv("STRATA_INK_DFLASH2")) {
+    if (const char* e = std::getenv("SPEEDY_INK_DFLASH2")) {
         std::string s(e);
         if (exists(s)) return s;
         if (exists(s + "/model.safetensors")) return s + "/model.safetensors";
@@ -171,4 +171,4 @@ inline std::string df2_resolve_path(const std::string& model_path) {
 // The DSpark weights are not loaded into the card when DFlash 2 will be the drafter and its file is there (saves ~330 MiB on the 16 GB card).
 inline bool df2_replaces_dspark(const std::string& model_path) { return df2_requested() && !df2_resolve_path(model_path).empty(); }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

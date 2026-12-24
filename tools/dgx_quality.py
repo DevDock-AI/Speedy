@@ -38,7 +38,7 @@ def run(cfg, port, tag):
     c["port"] = port
     c["log"] = f"/tmp/quality-{tag}.log"
     cpath.write_text(json.dumps(c, indent=1))
-    proc = subprocess.Popen([sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "strata", "--config",
+    proc = subprocess.Popen([sys.executable, str(ROOT / "serve" / "server.py"), "--engine", "speedy", "--config",
                              str(cpath), "--port", str(port)], cwd=str(ROOT),
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

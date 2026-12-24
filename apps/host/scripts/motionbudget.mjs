@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Strata motion budget.
+ * Speedy motion budget.
  *
  *   node scripts/motionbudget.mjs
  *
@@ -21,7 +21,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 
-const BASE = process.env.STRATA_URL ?? 'http://localhost:5199';
+const BASE = process.env.SPEEDY_URL ?? 'http://localhost:5199';
 const BUDGET = 1.2;
 
 const executablePath = [

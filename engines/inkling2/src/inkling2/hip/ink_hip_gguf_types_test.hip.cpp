@@ -1,7 +1,7 @@
 // engine/src/inkling2/hip/ink_hip_gguf_types_test.hip.cpp - parity test of the HIP GGUF expert decode (hip_gguf_decode_8_f16 and the fdot2 linear kernel
 // k_gguf_linear_fdot2 that all HIP GGUF_RAW paths share) against two independent CPU readings of the formats:
-//   (1) a reference written from the GGUF block specs, with the codebooks of strata-quant-common.h (host tables, not the device copies),
-//   (2) strata::quant::dequant_row (the engine's CPU path).
+//   (1) a reference written from the GGUF block specs, with the codebooks of speedy-quant-common.h (host tables, not the device copies),
+//   (2) speedy::quant::dequant_row (the engine's CPU path).
 // Types: the six GSQ-RCO types (IQ2_XXS 16, IQ2_XS 17, IQ2_S 22, IQ3_S 21, IQ1_S 19, Q2_0 42) plus controls (IQ3_XXS 18, IQ4_NL 20, IQ4_XS 23, Q4_0 2, Q8_0 8,
 // Q2_K 10, Q3_K 11, Q4_K 12, Q5_K 13, Q6_K 14; the controls against dequant_row only).
 // Decode test: every 8-value group of every row, device fp16 against the reference (tolerance: one fp16 rounding step).
@@ -13,8 +13,8 @@
 //
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
 #define GGML_COMMON_IMPL_CPP
-#include "strata/quant/strata-quant-common.h"
-#include "strata/quant/dequant.hpp"
+#include "speedy/quant/speedy-quant-common.h"
+#include "speedy/quant/dequant.hpp"
 
 #include "ink_hip_codecs.hip.h"
 
@@ -29,7 +29,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::inkling2::hip;
+using namespace speedy::inkling2::hip;
 
 #define TCK(x) do { hipError_t e_ = (x); if (e_ != hipSuccess) { std::fprintf(stderr, "HIP error %s at %s:%d\n", hipGetErrorString(e_), __FILE__, __LINE__); std::exit(2); } } while (0)
 
@@ -190,7 +190,7 @@ static int run_type(int t, const Tabs& T, std::mt19937& rng) {
     std::vector<float> ycpu((size_t)N * K);
     bool cpu_ok = true;
     for (int r = 0; r < N; ++r)
-        if (!strata::quant::dequant_row((strata::quant::Type)t, &w[(size_t)r * rb], &ycpu[(size_t)r * K], K)) cpu_ok = false;
+        if (!speedy::quant::dequant_row((speedy::quant::Type)t, &w[(size_t)r * rb], &ycpu[(size_t)r * K], K)) cpu_ok = false;
     if (has_spec(t)) {
         yspec.resize((size_t)N * K);
         for (int r = 0; r < N; ++r) ref_row(t, &w[(size_t)r * rb], K, T, &yspec[(size_t)r * K]);
@@ -220,7 +220,7 @@ static int run_type(int t, const Tabs& T, std::mt19937& rng) {
             if (std::fabs(g - refs) > tols) ++bad_spec;
         }
     }
-    std::printf("  type %2d %-7s decode K=%4d: %d values, vs strata::quant %ld off (worst %.2f of tolerance)%s", t, tname(t), K, N * K, bad_cpu, worst_cpu, cpu_ok ? "" : " [dequant_row refused]");
+    std::printf("  type %2d %-7s decode K=%4d: %d values, vs speedy::quant %ld off (worst %.2f of tolerance)%s", t, tname(t), K, N * K, bad_cpu, worst_cpu, cpu_ok ? "" : " [dequant_row refused]");
     if (has_spec(t)) std::printf(", vs block spec %ld off (worst %.2f)", bad_spec, worst_spec);
     const bool dec_ok = cpu_ok && bad_cpu == 0 && bad_spec == 0;
     std::printf(" %s\n", dec_ok ? "ok" : "FAIL");

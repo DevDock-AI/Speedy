@@ -1,6 +1,6 @@
 // engine/src/inkling2/cuda/ink_attn_shared.cuh - split-K verify attention that reads every cached K/V cell ONCE for a group of verify rows.
 //
-// Opt-in (STRATA_INK_VERIFY_SHARED_KV=1|2|4|6|8 = rows per CTA, 1 = 4), default off.  The old k_ink_flash_gqa_splitk launches one CTA per (kv head, split, ROW), so a
+// Opt-in (SPEEDY_INK_VERIFY_SHARED_KV=1|2|4|6|8 = rows per CTA, 1 = 4), default off.  The old k_ink_flash_gqa_splitk launches one CTA per (kv head, split, ROW), so a
 // verify step of M rows streams the whole global KV M times.  This kernel launches one CTA per (kv head, split, group of RG rows): each K/V cell is loaded once and
 // used by all RG rows of the group (M = 12 -> 2..3 CTAs read it instead of 12).
 //
@@ -22,7 +22,7 @@
 #include <cstring>
 #include <vector>
 
-namespace strata::ink {
+namespace speedy::ink {
 
 template <int RG>
 __global__ void __launch_bounds__(128) k_ink_flash_gqa_splitk_shared(
@@ -193,10 +193,10 @@ __global__ void __launch_bounds__(128) k_ink_flash_gqa_splitk_shared(
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 // Switch, dispatch and start-up self check.
 //
-// STRATA_INK_VERIFY_SHARED_KV   unset / 0 = off (default; the old kernel runs, nothing else changes)
+// SPEEDY_INK_VERIFY_SHARED_KV   unset / 0 = off (default; the old kernel runs, nothing else changes)
 //                               1         = on for the global visits whose K/V has a host tail (host_cap > 0): there every verify row re-reads the tail over PCIe
 //                               all       = on for every global visit (A/B only: with the whole K/V in VRAM the old kernel is as fast or faster)
-// STRATA_INK_VERIFY_SHARED_ROWS rows per CTA, 1 / 2 / 4 / 6 / 8 (default 8): a step of M rows reads each cell ceil(M / rows) times instead of M times
+// SPEEDY_INK_VERIFY_SHARED_ROWS rows per CTA, 1 / 2 / 4 / 6 / 8 (default 8): a step of M rows reads each cell ceil(M / rows) times instead of M times
 //
 // On first use (the runner's init calls ink_verify_shared_cfg()) the kernel is checked against the old one on synthetic data; a single differing bit switches the
 // feature off again with a message, so "on" can never mean "different answers" on a compiler / card where the two would not round the same way.
@@ -282,18 +282,18 @@ struct InkSharedCfg {
 inline const InkSharedCfg& ink_verify_shared_cfg() {
     static const InkSharedCfg cfg = [] {
         InkSharedCfg c;
-        const char* e = std::getenv("STRATA_INK_VERIFY_SHARED_KV");
+        const char* e = std::getenv("SPEEDY_INK_VERIFY_SHARED_KV");
         if (!e || !e[0] || e[0] == '0') return c;
         c.all = (e[0] == 'a' || e[0] == 'A');
         int rg = 8;
-        if (const char* r = std::getenv("STRATA_INK_VERIFY_SHARED_ROWS")) rg = std::atoi(r);
+        if (const char* r = std::getenv("SPEEDY_INK_VERIFY_SHARED_ROWS")) rg = std::atoi(r);
         if (!(rg == 1 || rg == 2 || rg == 4 || rg == 6 || rg == 8)) rg = 8;
         if (!ink_shared_selfcheck(rg)) {
-            std::fprintf(stderr, "[InkCUDA] STRATA_INK_VERIFY_SHARED_KV: the one-read verify kernel does not reproduce the old kernel's bits on this build / card: left OFF\n");
+            std::fprintf(stderr, "[InkCUDA] SPEEDY_INK_VERIFY_SHARED_KV: the one-read verify kernel does not reproduce the old kernel's bits on this build / card: left OFF\n");
             return c;
         }
         c.rg = rg;
-        std::fprintf(stderr, "[InkCUDA] STRATA_INK_VERIFY_SHARED_KV: verify steps read each KV cell once per group of %d rows (%s); bit-identical to the old kernel (start-up check passed)\n",
+        std::fprintf(stderr, "[InkCUDA] SPEEDY_INK_VERIFY_SHARED_KV: verify steps read each KV cell once per group of %d rows (%s); bit-identical to the old kernel (start-up check passed)\n",
                      rg, c.all ? "every global visit" : "global visits with a host tail");
         return c;
     }();
@@ -332,4 +332,4 @@ inline bool ink_launch_splitk_shared(
     return ink_launch_splitk_shared_raw(st, c.rg, q, rel_table, sinks, kv, slot0, q_pos, tree_k, tree_v, tree_anc, part_m, part_l, part_o, M, n_splits);
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

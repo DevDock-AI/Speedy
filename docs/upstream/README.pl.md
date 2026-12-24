@@ -2,8 +2,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../apps/host/public/brand/strata-lockup-dark.svg">
-    <img src="../../apps/host/public/brand/strata-lockup-light.svg" alt="Strata" width="340">
+    <source media="(prefers-color-scheme: dark)" srcset="../../apps/host/public/brand/speedy-lockup-dark.svg">
+    <img src="../../apps/host/public/brand/speedy-lockup-light.svg" alt="Speedy" width="340">
   </picture>
 </p>
 
@@ -69,10 +69,10 @@ Działa na kartach NVIDIA RTX serii 30, 40 i 50 (Windows i Linux), AMD Radeon AI
 (Windows). Instalacja pobiera pliki i silnik DeepSeek, a potem uruchamia model.
 
 ```sh
-strata launch --family deepseek41 --model ist-das-2.00bpw --plan
+speedy launch --family deepseek41 --model ist-das-2.00bpw --plan
 ```
 
-Zmierzone na zestawie 2.00 bpw w Strata 0.2.5 (Strix Halo: 0.2.7). „Wyjście” to szybkość odpowiedzi, „prompt” — jak szybko Strata czyta twój tekst.
+Zmierzone na zestawie 2.00 bpw w Strata 0.2.5 (Strix Halo: 0.2.7). „Wyjście” to szybkość odpowiedzi, „prompt” — jak szybko Speedy czyta twój tekst.
 
 | Sprzęt | Wyjście | Prompt |
 | --- | ---: | ---: |
@@ -92,7 +92,7 @@ Nie wiesz, co się zmieści? [Wybierz model do swojego komputera](../../docs/MOD
 
 ## Instalacja
 
-<a id="option-a-the-strata-app"></a>
+<a id="option-a-the-speedy-app"></a>
 
 ### Aplikacja na komputer
 
@@ -104,7 +104,7 @@ uruchomieniu aplikacja pobiera silnik dla twojej karty graficznej. [Pomoc z inst
 <sub>Pliki: `Strata-0.2.7-windows-x64-setup.exe` · `Strata-0.2.7-linux-x86_64.AppImage` · `Strata-0.2.7-macos-arm64.dmg`</sub>
 
 <p align="center">
-  <img src="../../docs/media/app-chat.png" width="900" alt="Aplikacja Strata na komputer: czat i podgląd kodu na żywo obok siebie">
+  <img src="../../docs/media/app-chat.png" width="900" alt="Aplikacja Speedy na komputer: czat i podgląd kodu na żywo obok siebie">
   <br><sub>Czat, pliki i podgląd na żywo w jednym oknie.</sub>
 </p>
 
@@ -112,7 +112,7 @@ uruchomieniu aplikacja pobiera silnik dla twojej karty graficznej. [Pomoc z inst
 
 ### Aplikacja Terminal
 
-Wolisz terminal? Zainstaluj Stratę, a potem uruchom **`strata launch`**.
+Wolisz terminal? Zainstaluj Stratę, a potem uruchom **`speedy launch`**.
 
 <details open>
 <summary><b>Polecenia instalacji</b></summary>
@@ -132,7 +132,7 @@ irm https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | ie
 W Windows otwórz potem nowe okno terminala. Następnie:
 
 ```sh
-strata launch
+speedy launch
 ```
 
 Postępuj zgodnie z podpowiedziami, aby pobrać i uruchomić model. [Przewodnik po Terminalu](../../docs/TERMINAL_LAUNCH.md).
@@ -167,7 +167,7 @@ Postępuj zgodnie z podpowiedziami, aby pobrać i uruchomić model. [Przewodnik 
 
 **Claude Code · Codex CLI · OpenCode · oh-my-pi · pi.dev · Hermes Agent · OpenClaw** i inne — przez API zgodne z OpenAI i Anthropic.
 
-Uruchom **`strata connect`**, aby zobaczyć instrukcję konfiguracji dla swojego narzędzia. [Przewodnik po połączeniach](../../docs/TERMINAL_LAUNCH.md#connect-your-apps-strata-connect).
+Uruchom **`speedy connect`**, aby zobaczyć instrukcję konfiguracji dla swojego narzędzia. [Przewodnik po połączeniach](../../docs/TERMINAL_LAUNCH.md#connect-your-apps-speedy-connect).
 
 <a id="guides"></a>
 <a id="how-fast-is-it"></a>

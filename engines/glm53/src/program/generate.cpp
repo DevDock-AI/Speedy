@@ -1,4 +1,4 @@
-// src/program/generate.cpp - P2.S6: `strata generate`.
+// src/program/generate.cpp - P2.S6: `speedy generate`.
 //
 // THE DRIVER, and the first program in this project that answers a question.  Everything below it is a
 // component; this is the thing that composes them into a token:
@@ -6,7 +6,7 @@
 //     embed_row(token)  ->  48 captured layer graphs (the CPU expert pool behind the doorbell)  ->
 //     lm_head(R)        ->  sample        ->  embed_row(next)  ->  ...
 //
-// WHAT IT IS NOT.  There is no tokenizer here.  `pack/full/tokenizer/` and `tools/strata_tokenizer.py` exist,
+// WHAT IT IS NOT.  There is no tokenizer here.  `pack/full/tokenizer/` and `tools/speedy_tokenizer.py` exist,
 // and a C++ BPE is Phase 1's deliverable rather than this program's, so the prompt arrives as IDS via
 // `--tokens`.  That is not a placeholder: it is exactly what Gate C1 needs, because C1 compares logits against
 // llama.cpp on the SAME ids, and a tokenizer on only one side of that comparison is a second variable.
@@ -1111,7 +1111,7 @@ static int glm_pack_generate(const Options& o) {
 #endif
     maya::core::Glm5Model model;
     std::string err;
-    // the prompt chunk, set in the config's args like Strata's: --prefill auto | N (a chunk of N tokens) | 0
+    // the prompt chunk, set in the config's args like Speedy's: --prefill auto | N (a chunk of N tokens) | 0
     // (the engine reads it as MAYA_GLM_PREFILL; without either, auto)
     if (!o.prefill_arg.empty()) set_env("MAYA_GLM_PREFILL", o.prefill_arg.c_str());
     // the DFlash2 drafter (--dflash, else MAYA_GLM_DFLASH): loaded with the model, on the device of its head
@@ -1119,7 +1119,7 @@ static int glm_pack_generate(const Options& o) {
     // --spec-follow / --spec-follow-save (else MAYA_GLM_SPEC_FOLLOW / _SAVE): read below, once the vocabulary is known
     if (!o.spec_follow.empty()) set_env("MAYA_GLM_SPEC_FOLLOW", o.spec_follow.c_str());
     if (!o.spec_follow_save.empty()) set_env("MAYA_GLM_SPEC_FOLLOW_SAVE", o.spec_follow_save.c_str());
-    // the expert profile (Strata's profile.bin: setup passes data/expert-profile-glm.bin) and the routing trace
+    // the expert profile (Speedy's profile.bin: setup passes data/expert-profile-glm.bin) and the routing trace
     // (--dump-routing: tools/make_profile.py's input), before the load reads the one and the first prompt the other
     if (!o.expert_profile.empty()) model.set_expert_profile(o.expert_profile);
     if (!o.dump_routing.empty() && !maya::core::Glm5Model::set_routing_dump(o.dump_routing, err)) {
@@ -1144,7 +1144,7 @@ static int glm_pack_generate(const Options& o) {
     // the driver samples on the device (sample_token), so the fast path never downloads the logits
     model.set_host_logits(false);
     if (model.fast()) {
-        // INFO facts for the server's Monitor tab (strata app): the expert tiers this engine runs with
+        // INFO facts for the server's Monitor tab (speedy app): the expert tiers this engine runs with
         const auto st = model.fast_stats();
         // (+ the CPU lane setup's calibration reads: its threads and its PCIe share, as the engine started, and the most
         // threads a request's cpu_threads gets - its pool's size)
@@ -4706,11 +4706,11 @@ static int glm_pack_generate(const Options& o) {
 
 }  // namespace
 
-// Speedy: STRATA_ENTRY (engines/one) compiles this program as the glm53 part of the one-engine `strata`, under the
-// entry name strata_entry_glm53; every other build keeps `main`.
-#if defined(STRATA_ENTRY)
-extern "C" int STRATA_ENTRY(int argc, char** argv);
-extern "C" int STRATA_ENTRY(int argc, char** argv) {
+// Speedy: SPEEDY_ENTRY (engines/one) compiles this program as the glm53 part of the one-engine `speedy`, under the
+// entry name speedy_entry_glm53; every other build keeps `main`.
+#if defined(SPEEDY_ENTRY)
+extern "C" int SPEEDY_ENTRY(int argc, char** argv);
+extern "C" int SPEEDY_ENTRY(int argc, char** argv) {
 #else
 int main(int argc, char** argv) {
 #endif

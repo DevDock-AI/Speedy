@@ -5,14 +5,14 @@
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
 // STRICTLY OFF BY DEFAULT (AGENT-RULES-GPU.md):
-//   Activated ONLY when STRATA_INK_ELASTIC_1M=1 (checked once per GPU device). It is not part of the RTX 50 fast mode.
+//   Activated ONLY when SPEEDY_INK_ELASTIC_1M=1 (checked once per GPU device). It is not part of the RTX 50 fast mode.
 //   When OFF, the existing baseline path in ink_runner.cuh / ink_cuda_backend.cu executes 100% untouched.
 //
 // Architecture (for Inkling-2-Mini's 8 Global Visits: visits 5, 11, 17, 23, 29, 35, 41, 47):
 //   - Tier 0 (GDDR7 VRAM):       Hot prefix [0 .. dev_cap) + all 40 SWA-1024 rings (fixed <= 240 MiB).
 //   - Tier 1 (Mapped Host RAM):  Warm window [dev_cap .. ssd_base), grown elastically one visit at a time
 //                                strictly within safe host RAM budget (respecting /proc/meminfo, cgroup v1/v2,
-//                                and STRATA_INK_RAM_CAP_MB so OS never swaps or OOMs!).
+//                                and SPEEDY_INK_RAM_CAP_MB so OS never swaps or OOMs!).
 //   - Tier 2 (NVMe SSD Backing): Cold tail [ssd_base .. max_ctx) up to 1,048,576 (1M) tokens!
 //                                Stored in 16 KiB-aligned 2048-token pages (exact multiple of 64 KiB for all 4 KV formats:
 //                                FP16=8 MiB, FP8/K8V8=4.125 MiB, K8V4=3.125 MiB per visit per 2048-token page!).
@@ -23,7 +23,7 @@
 
 #include "ink_attn.cuh"
 #include "ink_cuda.cuh"
-#include "strata/platform/cgroup_mem.hpp"
+#include "speedy/platform/cgroup_mem.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -56,7 +56,7 @@
 #include <unistd.h>
 #endif
 
-namespace strata::ink {
+namespace speedy::ink {
 
 // ============================================================================
 // 1. Per-Device Opt-In Switch & Deterministic RAM-Tier Budget Helpers
@@ -72,15 +72,15 @@ inline bool ink_elastic_1m_enabled(int dev = 0) noexcept {
     const int d = (dev >= 0 && dev < 16) ? dev : 0;
     int v = cache[d].load(std::memory_order_acquire);
     if (v != 0) return v > 0;
-    // Its own switch, separate from the sm_120 fast mode (long context is a separate lane): off unless STRATA_INK_ELASTIC_1M=1.
-    const bool on = ink_elastic_env_on("STRATA_INK_ELASTIC_1M");
+    // Its own switch, separate from the sm_120 fast mode (long context is a separate lane): off unless SPEEDY_INK_ELASTIC_1M=1.
+    const bool on = ink_elastic_env_on("SPEEDY_INK_ELASTIC_1M");
     cache[d].store(on ? 1 : -1, std::memory_order_release);
     return on;
 }
 
-/// Explicit host RAM ceiling in bytes from STRATA_INK_RAM_CAP_MB (0 = unset).
+/// Explicit host RAM ceiling in bytes from SPEEDY_INK_RAM_CAP_MB (0 = unset).
 inline uint64_t ink_elastic_ram_cap_bytes() noexcept {
-    const char* e = std::getenv("STRATA_INK_RAM_CAP_MB");
+    const char* e = std::getenv("SPEEDY_INK_RAM_CAP_MB");
     if (!e || !*e) return 0ull;
     const long long mb = std::atoll(e);
     return (mb > 0) ? (static_cast<uint64_t>(mb) << 20) : 0ull;
@@ -120,13 +120,13 @@ inline InkProcMemStats ink_query_proc_mem_stats() noexcept {
     return s;
 }
 
-/// Available host RAM tightened by cgroup v1/v2 limits AND STRATA_INK_RAM_CAP_MB (minus current process RSS).
+/// Available host RAM tightened by cgroup v1/v2 limits AND SPEEDY_INK_RAM_CAP_MB (minus current process RSS).
 inline uint64_t ink_elastic_avail_ram_bytes(uint64_t raw_avail, int dev = 0) noexcept {
     if (!ink_elastic_1m_enabled(dev) && ink_elastic_ram_cap_bytes() == 0ull) return raw_avail;
     uint64_t avail = raw_avail;
 #if defined(__linux__)
-    const auto cg = strata::platform::cgroup_mem::probe_cgroup_room(0);
-    if (cg.limited && cg.available_bytes != strata::platform::cgroup_mem::kUnlimited) {
+    const auto cg = speedy::platform::cgroup_mem::probe_cgroup_room(0);
+    if (cg.limited && cg.available_bytes != speedy::platform::cgroup_mem::kUnlimited) {
         avail = (avail == 0) ? cg.available_bytes : std::min(avail, cg.available_bytes);
     }
 #endif
@@ -140,7 +140,7 @@ inline uint64_t ink_elastic_avail_ram_bytes(uint64_t raw_avail, int dev = 0) noe
     return avail;
 }
 
-/// Safe host expert RAM budget across 16 GB / 32 GB / 64 GB RAM tiers when STRATA_INK_ELASTIC_1M=1.
+/// Safe host expert RAM budget across 16 GB / 32 GB / 64 GB RAM tiers when SPEEDY_INK_ELASTIC_1M=1.
 /// On 16 GB RAM (cap <= ~16 GiB), caps host experts cleanly so total process RSS stays strictly < 13.5 GiB
 /// while automatically activating InkColdStore 16 KiB O_DIRECT NVMe streaming for the coldest 1-pass tail!
 inline size_t ink_elastic_expert_ram_cap(double ram_experts_gb, bool ssd_experts, uint64_t raw_avail, int dev = 0) noexcept {
@@ -171,12 +171,12 @@ inline bool ink_elastic_allow_host_tier_dup(uint64_t raw_avail, size_t host_used
     return avail > (uint64_t)(host_used + vram_dup_bytes) + (16ull << 30);
 }
 
-/// Smart auto-KV precision selection when STRATA_INK_ELASTIC_1M=1 and user left --kv auto.
+/// Smart auto-KV precision selection when SPEEDY_INK_ELASTIC_1M=1 and user left --kv auto.
 /// Preserves FP16 for <= 64K when plenty of RAM exists; auto-selects FP8_E4M3 (or K8V4 if requested) for > 64K / 1M!
 inline InkKvDtype ink_elastic_select_kv_dtype(InkKvDtype cur_dt, bool kv_dtype_auto, int max_ctx, int max_slots,
                                               uint64_t raw_avail, int dev = 0) noexcept {
     if (!ink_elastic_1m_enabled(dev) || !kv_dtype_auto) return cur_dt;
-    if (ink_elastic_env_on("STRATA_INK_KV_K8V4")) return InkKvDtype::K8V4;
+    if (ink_elastic_env_on("SPEEDY_INK_KV_K8V4")) return InkKvDtype::K8V4;
     if (max_slots >= 16) return InkKvDtype::FP8;
     const uint64_t avail = ink_elastic_avail_ram_bytes(raw_avail, dev);
     if (max_ctx > 65536) return InkKvDtype::FP8;  // 128K..1M: FP8_E4M3 cuts 1M KV 32 GiB -> 16.5 GiB with zero NIAH loss!
@@ -567,7 +567,7 @@ struct InkElasticKvSsd {
         return (size_t)kInkKVDim * 2u + (size_t)(2 * kInkKVHeads * 4);
     }
 
-    /// Plan 3-tier global KV capacities at runner init (when STRATA_INK_ELASTIC_1M=1).
+    /// Plan 3-tier global KV capacities at runner init (when SPEEDY_INK_ELASTIC_1M=1).
     /// NEVER clamps max_ctx down below requested ctx (up to 1M+) and NEVER pins 16-32 GiB upfront!
     void plan(int gpu_id, int slots, int req_max_ctx, InkKvDtype dt,
               int vram_fit_ctx, int kv_offload_mode, uint64_t raw_avail_ram,
@@ -593,14 +593,14 @@ struct InkElasticKvSsd {
             dev_cap = std::min(cap_hot, std::max(0, fit_al));
         }
 
-        // Compute safe Tier-1 Mapped Host RAM ceiling respecting /proc/meminfo, cgroup v1/v2, and STRATA_INK_RAM_CAP_MB!
+        // Compute safe Tier-1 Mapped Host RAM ceiling respecting /proc/meminfo, cgroup v1/v2, and SPEEDY_INK_RAM_CAP_MB!
         const uint64_t avail = ink_elastic_avail_ram_bytes(raw_avail_ram, gpu_id);
         const size_t per_pos_all8 = (size_t)kNumGlobalVisits * max_slots * kv_bytes_per_pos(kv_dtype);
         uint64_t kv_ram_budget = 0;
-        if (const char* kv_mb_env = std::getenv("STRATA_INK_KV_RAM_MB"); kv_mb_env && *kv_mb_env) {
+        if (const char* kv_mb_env = std::getenv("SPEEDY_INK_KV_RAM_MB"); kv_mb_env && *kv_mb_env) {
             const long long mb = std::atoll(kv_mb_env);
             kv_ram_budget = (mb > 0) ? (static_cast<uint64_t>(mb) << 20) : 0ull;
-        } else if (ink_elastic_env_on("STRATA_INK_KV_SSD_FORCE")) {
+        } else if (ink_elastic_env_on("SPEEDY_INK_KV_SSD_FORCE")) {
             kv_ram_budget = (size_t)4 * kPageTokens * per_pos_all8;  // 8K tokens in RAM, rest on NVMe SSD!
         } else {
             // Leave generous OS + CUDA driver + staging headroom (>= 3.5 GiB on 16GB tier, >= 6 GiB on 32/64GB tier)
@@ -804,16 +804,16 @@ struct InkElasticKvSsd {
         INK_CK(cudaSetDevice(primary_gpu));
 
         std::string dir;
-        if (const char* e = std::getenv("STRATA_INK_KV_SSD_DIR"); e && *e) {
+        if (const char* e = std::getenv("SPEEDY_INK_KV_SSD_DIR"); e && *e) {
             dir = e;
         } else {
 #ifdef _WIN32
             const char* tmp = std::getenv("TEMP");
-            dir = std::string(tmp ? tmp : ".") + "\\strata_kv_ssd";
+            dir = std::string(tmp ? tmp : ".") + "\\speedy_kv_ssd";
 #else
             struct stat st_w{};
             if (::stat("/workspace", &st_w) == 0 && S_ISDIR(st_w.st_mode)) dir = "/workspace/kv_ssd";
-            else dir = "/tmp/strata_kv_ssd-" + std::to_string((unsigned long long)::getuid());   // one directory per user, not a shared name
+            else dir = "/tmp/speedy_kv_ssd-" + std::to_string((unsigned long long)::getuid());   // one directory per user, not a shared name
 #endif
         }
 #ifdef _WIN32
@@ -836,7 +836,7 @@ struct InkElasticKvSsd {
             struct stat sd{};
             if (::lstat(dir.c_str(), &sd) != 0 || !S_ISDIR(sd.st_mode) || sd.st_uid != ::geteuid() || (sd.st_mode & 077) != 0) {
                 std::fprintf(stderr, "[InkElasticKV] Tier-2 SSD directory %s is not a private directory of this user (owner/mode/link check failed); Tier-2 off. "
-                                     "Set STRATA_INK_KV_SSD_DIR to a directory you own.\n", dir.c_str());
+                                     "Set SPEEDY_INK_KV_SSD_DIR to a directory you own.\n", dir.c_str());
                 return false;
             }
             // room for the file (it is sparse, but a full disk must not be found out in the middle of an answer)
@@ -1113,8 +1113,8 @@ struct InkElasticKvSsd {
     /// silently wrong attention. Stop the engine with a clear message instead (same exit path as a fatal GPU error).
     [[noreturn]] void ssd_io_fatal(const char* what, int gv, int page) const {
         char msg[256];
-        std::snprintf(msg, sizeof(msg), "strata-inkling elastic KV: Tier-2 SSD %s failed (visit %d, page %d, file %s)", what, gv, page, ssd_path.c_str());
-        strata::core::exit_device_error(msg, std::strerror(errno));
+        std::snprintf(msg, sizeof(msg), "speedy-inkling elastic KV: Tier-2 SSD %s failed (visit %d, page %d, file %s)", what, gv, page, ssd_path.c_str());
+        speedy::core::exit_device_error(msg, std::strerror(errno));
     }
 
     void flush_write_buf(int gv, cudaStream_t st) {
@@ -1519,4 +1519,4 @@ struct InkElasticKvSsd {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

@@ -7,9 +7,9 @@
 //   - is_trunk_tensor (the filter native_dense / tp use) keeps exactly blk.0..39 and drops every blk.40 tensor
 //   - the pack (index.txt rows, native_experts.txt, the expert profile) holds 40 layers
 //   usage: qwen4_trunk_test SHARD1 PACK_DIR PROFILE      (exit 77 = skipped: a file is absent)
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/core/family_layout.hpp"
-#include "strata/core/geometry.hpp"
+#include "speedy/artifact/gguf_reader.hpp"
+#include "speedy/core/family_layout.hpp"
+#include "speedy/core/geometry.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -26,13 +26,13 @@ static void check(bool ok, const std::string& what) {
 static long layer_of(const std::string& n) { return n.rfind("blk.", 0) == 0 ? std::strtol(n.c_str() + 4, nullptr, 10) : -1; }
 
 int main(int argc, char** argv) {
-    using strata::core::is_trunk_tensor;
+    using speedy::core::is_trunk_tensor;
     // the filter itself
     check(is_trunk_tensor("blk.39.attn_k.weight", 40) && !is_trunk_tensor("blk.40.attn_k.weight", 40) &&
               !is_trunk_tensor("blk.40.nextn.eh_proj.weight", 40) && is_trunk_tensor("token_embd.weight", 40) &&
               is_trunk_tensor("per_layer_token_embd.weight", 40) && is_trunk_tensor("blk.x", 40) && is_trunk_tensor("blk.", 40),
           "is_trunk_tensor: blk.<l> with l < n_trunk, non-layer names always");
-    check(is_trunk_tensor("blk.47.attn_k.weight") == (strata::core::kCompiledGeometry.n_layers > 47),
+    check(is_trunk_tensor("blk.47.attn_k.weight") == (speedy::core::kCompiledGeometry.n_layers > 47),
           "is_trunk_tensor defaults to the compiled shape's layers");
     if (argc < 4) { std::printf("skip: usage qwen4_trunk_test SHARD1 PACK_DIR PROFILE\n"); return failures ? 1 : 77; }
     const std::string shard = argv[1], pack = argv[2], prof = argv[3];
@@ -40,19 +40,19 @@ int main(int argc, char** argv) {
         std::printf("skip: a real file is absent\n");
         return failures ? 1 : 77;
     }
-    strata::GgufFile f(shard);
-    strata::core::ModelGeometry g;
+    speedy::GgufFile f(shard);
+    speedy::core::ModelGeometry g;
     int64_t top_k = 0;
     std::string err;
-    check(strata::core::geometry_from_gguf(f, g, top_k, err), "geometry_from_gguf reads the file " + err);
+    check(speedy::core::geometry_from_gguf(f, g, top_k, err), "geometry_from_gguf reads the file " + err);
     check(g.n_layers == 40 && g.n_mtp_layers == 1, "geometry_from_gguf: 40 trunk layers + 1 MTP (got " +
                                                      std::to_string(g.n_layers) + " + " + std::to_string(g.n_mtp_layers) + ")");
-    strata::core::ModelGeometry g2;
-    const std::string rg = strata::read_geometry(f, g2);
+    speedy::core::ModelGeometry g2;
+    const std::string rg = speedy::read_geometry(f, g2);
     check(rg.empty() && g2.n_layers == 40, "read_geometry: 40 trunk layers (" + rg + ", got " + std::to_string(g2.n_layers) + ")");
-    check(g.n_layers == strata::core::kQwen4_35BGeometry.n_layers, "the compiled 35B shape has the same 40");
+    check(g.n_layers == speedy::core::kQwen4_35BGeometry.n_layers, "the compiled 35B shape has the same 40");
     check(top_k == 8 && g.n_expert_used == 8, "top-k 8 from the metadata (got " + std::to_string(top_k) + ")");
-    check(strata::core::verify_shape_ok(g, top_k) == (strata::core::kCompiledGeometry.n_expert_used == 8),
+    check(speedy::core::verify_shape_ok(g, top_k) == (speedy::core::kCompiledGeometry.n_expert_used == 8),
           "the verify window's shape check accepts the file's top-k in the 35B build (Qq7: 'geometry differs')");
     // the tensor directory: blk.0..40 exist; the filter keeps 0..39 only
     std::set<long> all, kept;

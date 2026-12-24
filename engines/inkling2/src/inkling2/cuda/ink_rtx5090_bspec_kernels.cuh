@@ -8,7 +8,7 @@
 #include "ink_kernels.cuh"
 #include "ink_rtx5090_cfg.cuh"
 
-namespace strata::ink::rtx5090 {
+namespace speedy::ink::rtx5090 {
 
 constexpr int kBspecMaxSlots = 64;
 constexpr int kBspecMaxK     = 4;
@@ -486,4 +486,4 @@ __global__ void __launch_bounds__(256) k_ink_screen_eval_q8row(
     }
 }
 
-}  // namespace strata::ink::rtx5090
+}  // namespace speedy::ink::rtx5090

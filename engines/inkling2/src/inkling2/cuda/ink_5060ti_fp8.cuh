@@ -4,7 +4,7 @@
 // MIT License
 // Copyright (c) 2026 Niko1221 and the Strata contributors
 //
-// STRICTLY OFF BY DEFAULT (activated ONLY when STRATA_INK_RTX5060TI=1 && !STRATA_INK_RTX5060TI_EXACT=1 on sm_120).
+// STRICTLY OFF BY DEFAULT (activated ONLY when SPEEDY_INK_RTX5060TI=1 && !SPEEDY_INK_RTX5060TI_EXACT=1 on sm_120).
 // Stores quantized FP8_E4M3 attention & controller weights IN-PLACE inside InkCudaModel::d_trunk (0 MiB duplicate
 // weight pool -> saves ~53 MiB vs Q8_ROW on 16 GB cards!) and loads cublasLt dynamically via dlopen/dlsym (zero
 // CMakeLists.txt changes).
@@ -32,7 +32,7 @@
 #include "ink_moe_cuda.cuh"
 #include "ink_rtx5060ti_opt.cuh"
 
-namespace strata::ink::opt5060 {
+namespace speedy::ink::opt5060 {
 
 // ============================================================================
 // 1. Hardware Conversion & MMA Intrinsics (sm_89 / sm_120)
@@ -2437,4 +2437,4 @@ struct Ink5060TiFp8Engine {
     }
 };
 
-}  // namespace strata::ink::opt5060
+}  // namespace speedy::ink::opt5060

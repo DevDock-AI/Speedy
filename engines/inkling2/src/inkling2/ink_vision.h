@@ -1,4 +1,4 @@
-// engine/src/inkling2/ink_vision.h - Lossless Inkling-2-Mini-Vision.strata (23L ViT, patch=20, 2x2 merge, axial 2D RoPE, LayerScale)
+// engine/src/inkling2/ink_vision.h - Lossless Inkling-2-Mini-Vision.speedy (23L ViT, patch=20, 2x2 merge, axial 2D RoPE, LayerScale)
 // MIT License - Copyright (c) 2026 Strata contributors
 #pragma once
 
@@ -15,7 +15,7 @@
 #include "ink_batch.h"
 #include "ink_json.h"
 #include "ink_safetensors_loader.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "speedy/artifact/speedy_reader.hpp"
 
 #ifdef INKLING_DEFINE_STBI
 #define STB_IMAGE_IMPLEMENTATION
@@ -97,7 +97,7 @@ inline std::string pct_decode(const std::string& s) {
     return o;
 }
 
-// Probe Inkling-2-Mini-Vision.strata OR HF safetensors (model.visual.*) without loading weights into RAM/VRAM
+// Probe Inkling-2-Mini-Vision.speedy OR HF safetensors (model.visual.*) without loading weights into RAM/VRAM
 inline bool vision_probe(const std::string& path, VisionShardInfo& vi, std::string& err) {
     vi = VisionShardInfo{};
     {
@@ -169,8 +169,8 @@ inline bool vision_probe(const std::string& path, VisionShardInfo& vi, std::stri
                 } catch (...) {}
             }
             for (const auto& sp : shards) {
-                strata::image::StFile st;
-                std::string se = strata::image::st_read_header(sp, st);
+                speedy::image::StFile st;
+                std::string se = speedy::image::st_read_header(sp, st);
                 if (!se.empty()) {
                     err = "safetensors vision header: " + se;
                     return false;
@@ -207,7 +207,7 @@ inline bool vision_probe(const std::string& path, VisionShardInfo& vi, std::stri
         }
     }
 
-    strata::artifact::StrataFileReader rd;
+    speedy::artifact::SpeedyFileReader rd;
     if (!rd.open(path, err)) return false;
     // header profile VisionShard, or a manifest that says arch = inkling2_vision (the 16 KiB-aligned shard)
     if (!rd.is_vision_shard()) {
@@ -454,7 +454,7 @@ public:
             loaded = true;
             return true;
         }
-        strata::artifact::StrataFileReader rd;
+        speedy::artifact::SpeedyFileReader rd;
         if (!rd.open(path, err)) return false;
         std::vector<uint8_t> s1;
         if (!rd.read_section(1, s1, err)) return false;

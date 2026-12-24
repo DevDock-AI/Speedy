@@ -1,7 +1,8 @@
-"""JSON response formats at the HTTP boundary: prompt once, validate before delivery.
+"""JSON response formats at the HTTP boundary: the schema in the prompt, the answer checked before delivery.
 
-The native engine has no grammar decoder. Failed generations are errors, never
-silently retried or returned as successful structured output.
+An engine with grammars (serve/json_grammar.py) writes the answer under the schema's grammar. An answer that still fails
+the check (a rule no grammar holds, a reply cut off by max_tokens, an engine without grammars) is asked for once more
+(checked_once_more); then it is an error, never returned as successful structured output.
 
 `jsonschema` is optional (no new hard dependency of the server): json_object needs only the standard library, and
 json_schema is checked against its schema when the package is installed - without it, only that the answer is one
@@ -12,7 +13,12 @@ import threading
 
 
 class StructuredOutputError(RuntimeError):
-    pass
+    """`kind`: what failed, without a word of the answer (for the log): "incomplete", "invalid JSON" or "schema"."""
+    kind = "schema"
+
+    def __init__(self, message, kind="schema"):
+        super().__init__(message)
+        self.kind = kind
 
 
 class _ObjectOnly:
@@ -85,7 +91,7 @@ def jsonschema_modules():
                 _jsonschema = (validators, SchemaError, Registry, NoSuchResource)
             except ImportError:
                 _jsonschema = False
-                print('[strata] response_format json_schema: the Python package jsonschema is not installed, so '
+                print('[speedy] response_format json_schema: the Python package jsonschema is not installed, so '
                       'answers are only checked to be one JSON object (python -m pip install "jsonschema>=4.23,<5")',
                       flush=True)
         return _jsonschema or None
@@ -118,6 +124,13 @@ def _only_objects(node, root, refs=()):
             return True
     branches = node.get("allOf")
     return isinstance(branches, list) and any(_only_objects(b, root, refs) for b in branches)
+
+
+def schema_of(response_format):
+    """The JSON schema a prepared response_format asks for, or None (text)."""
+    kind = (response_format or {}).get("type")
+    return {"type": "object"} if kind == "json_object" else \
+        response_format["json_schema"]["schema"] if kind == "json_schema" else None
 
 
 def prepare_format(response_format, messages, with_tools=False):
@@ -247,7 +260,8 @@ def validated_json(text, validator, finish):
         raise ValueError(f"invalid JSON constant: {value}")
 
     if finish != "stop":
-        raise StructuredOutputError(f"structured output was incomplete (finish_reason={finish}); increase the output budget")
+        raise StructuredOutputError(f"structured output was incomplete (finish_reason={finish}); increase the output budget",
+                                    "incomplete")
     try:
         value = json.loads(extract_json(text), object_pairs_hook=pairs, parse_constant=constant)
         canonical = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
@@ -258,11 +272,11 @@ def validated_json(text, validator, finish):
                 value = json.loads(repair_latex_escapes(extract_json(text)), object_pairs_hook=pairs,
                                    parse_constant=constant)
                 canonical = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-                print("[strata] structured output: repaired backslashes that were not valid JSON escapes", flush=True)
+                print("[speedy] structured output: repaired backslashes that were not valid JSON escapes", flush=True)
             except (ValueError, TypeError):
                 value = None
         if value is None:
-            raise StructuredOutputError(f"model did not return valid JSON: {exc}") from exc
+            raise StructuredOutputError(f"model did not return valid JSON: {exc}", "invalid JSON") from exc
     try:
         error = next(validator.iter_errors(value), None)
     except Exception as exc:
@@ -271,3 +285,44 @@ def validated_json(text, validator, finish):
         path = "/" + "/".join(str(part) for part in error.absolute_path)
         raise StructuredOutputError(f"model output failed the JSON Schema at {path}: {error.message}")
     return canonical
+
+
+def fix_request(messages, text, error):
+    """The conversation that asks for the answer again, with what was wrong."""
+    return [*messages, {"role": "assistant", "content": text},
+            {"role": "user", "content": f"That answer was not accepted: {error}\nWrite the whole JSON object again, with this "
+                                        "corrected and everything else as it was."}]
+
+
+def checked_once_more(items, validator, again):
+    """Service.run's items with the answer's text held until it passes the check.  A failed answer is asked for once more:
+    `again(error, text)` gives the second run's items, or None (the client left, no room).  The thinking goes out as it is
+    written (the first run's only); the caller still checks the text that comes out."""
+    for second in (False, True):
+        held, done, called = [], None, False
+        try:
+            for kind, x in items:
+                if kind == "done":
+                    done = x
+                elif kind == "event" and x.kind == "content":
+                    held.append((kind, x))
+                elif not second or kind != "event":
+                    called = called or (kind == "event" and x.kind not in ("reasoning",))
+                    yield kind, x
+        finally:
+            items.close()
+        if done is None or second or called or done["finish"] not in ("stop", "length"):
+            break
+        text = "".join(x.text or "" for _, x in held)
+        try:
+            validated_json(text, validator, done["finish"])
+            break
+        except StructuredOutputError as error:
+            more = again(error, text)
+            if more is None:
+                break
+            print(f"[speedy] structured output failed ({error.kind}): asking once more", flush=True)
+            items = more
+    yield from held
+    if done is not None:
+        yield "done", done

@@ -1,4 +1,4 @@
-"""#7060: the engine's READY deadline (config "engine_ready_s", STRATA_ENGINE_READY_S, default 900 s) counts from the last sign of
+"""#7060: the engine's READY deadline (config "engine_ready_s", SPEEDY_ENGINE_READY_S, default 900 s) counts from the last sign of
 life, not from the start: a model read from a slow disk that keeps writing to its log (or keeps reading files) is not ended after 15
 minutes; an engine that goes quiet still is.  The override keeps its meaning, 0 waits for ever.
 
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import serve.server as server  # noqa: E402
-from serve.server import ReadyDeadline, StrataEngine, apply_ready_timeout  # noqa: E402
+from serve.server import ReadyDeadline, SpeedyEngine, apply_ready_timeout  # noqa: E402
 
 
 class Clock:
@@ -115,7 +115,7 @@ class LiveStart(unittest.TestCase):
     def start(self, busy, window, never=False):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        script = Path(d.name) / "fake_strata.py"
+        script = Path(d.name) / "fake_speedy.py"
         script.write_text(FAKE, encoding="utf-8")
         log = str(Path(d.name) / "engine.log")
         real = server.subprocess.Popen
@@ -129,7 +129,7 @@ class LiveStart(unittest.TestCase):
                 mock.patch.object(server, "READY_POLL_S", 0.2), mock.patch.object(server, "narrate_start", lambda *a, **k: None), \
                 mock.patch.object(server, "end_leftover_engines", lambda *a, **k: None):
             try:
-                eng = StrataEngine("strata", extra, log=log)
+                eng = SpeedyEngine("speedy", extra, log=log)
             except RuntimeError as e:
                 return None, str(e), procs
             self.addCleanup(eng.close)

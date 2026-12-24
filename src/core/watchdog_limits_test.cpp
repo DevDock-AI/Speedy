@@ -1,5 +1,5 @@
 // src/core/watchdog_limits_test.cpp - the serve watchdog's limits parse (#6861: negative "elapsed" seconds from atoi of an out-of-range value).
-#include "strata/core/watchdog_limits.hpp"
+#include "speedy/core/watchdog_limits.hpp"
 
 #include <cstdio>
 
@@ -7,7 +7,7 @@ static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 
 int main() {
-    using strata::core::watchdog_seconds;
+    using speedy::core::watchdog_seconds;
     bool bad = true;
     CHECK(watchdog_seconds(nullptr, 60, &bad) == 60 && !bad);
     CHECK(watchdog_seconds("", 60, &bad) == 60 && !bad);

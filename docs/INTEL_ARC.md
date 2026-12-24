@@ -1,6 +1,6 @@
 # Intel Arc on Linux
 
-Strata runs on Intel Arc cards on Linux through its own engine ported to SYCL (Intel oneAPI). This page is for people with
+Speedy runs on Intel Arc cards on Linux through its own engine ported to SYCL (Intel oneAPI). This page is for people with
 an Arc A-series (Alchemist) or B-series (Battlemage) card. It covers the released Terminal route, what you need, how to
 build the engine from source, and which cards were tested. The port's workflow and measurements are in [INTEL.md](INTEL.md).
 
@@ -13,19 +13,19 @@ driver); results from other cards are community reports. The Mac and Windows bui
 Install the [Terminal](INSTALL.md#the-terminal), then:
 
 ```sh
-strata update --check     # shows the Intel engine package the feed would install
-strata doctor --live      # checks the driver, the render group and the card
-strata launch --plan      # shows what would happen, changes nothing
-strata launch
+speedy update --check     # shows the Intel engine package the feed would install
+speedy doctor --live      # checks the driver, the render group and the card
+speedy launch --plan      # shows what would happen, changes nothing
+speedy launch
 ```
 
-On Linux, `strata update` (Terminal) and Settings > Update (app) download the Intel engine package `linux-x86_64-sycl` for a PC
+On Linux, `speedy update` (Terminal) and Settings > Update (app) download the Intel engine package `linux-x86_64-sycl` for a PC
 whose graphics card is made by Intel. One package serves Alchemist and Battlemage: the GPU code is compiled from SPIR-V at the
 first start, because the A-series cards have no FP64 units. The package carries oneAPI's runtime libraries. The Level Zero
 loader and the compute runtime stay the PC's own (see [What you need](#what-you-need)), and your user must be in the `render`
-group (`strata doctor` says so). It was tested on an Arc A750 only. The package is built by `packaging/build_sycl_linux.sh`.
+group (`speedy doctor` says so). It was tested on an Arc A750 only. The package is built by `packaging/build_sycl_linux.sh`.
 
-**Model preparation is separate.** `strata launch` reuses compatible prepared local files, but it does not run the Intel
+**Model preparation is separate.** `speedy launch` reuses compatible prepared local files, but it does not run the Intel
 source or container setup for you. When a model needs preparation, follow the [source workflow](INTEL.md#setup). Installing the
 engine package alone does not prove the selected model is ready; check a loaded server with a real request.
 
@@ -39,29 +39,29 @@ engine package. Otherwise [build the image yourself](DOCKER.md#build-it-yourself
   Level Zero. On Ubuntu: `intel-opencl-icd libze1 libze-intel-gpu1`, or follow Intel's
   [client GPU guide](https://dgpu-docs.intel.com/driver/client/overview.html).
 - For a source build without Docker: **Intel oneAPI** with the DPC++ compiler (`icpx`, 2025.3 or newer) and **oneMKL**
-  (about 5 GB), `cmake` 3.24+, `ninja`, `git`, Python 3. The build fetches ggml unless you point `STRATA_GGML_DIR` at a
+  (about 5 GB), `cmake` 3.24+, `ninja`, `git`, Python 3. The build fetches ggml unless you point `SPEEDY_GGML_DIR` at a
   llama.cpp checkout.
 - For `./setup.sh --backend sycl`: **Docker** and the GPU driver, nothing else from the list above. `sycl/setup_intel.py`
-  builds and runs the engine in the `strata-sycl-dev` image from `sycl/tools/Dockerfile`, which starts from a community
-  llama.cpp SYCL image (`ghcr.io/snailium/...`), not an Intel or Strata image. On Ubuntu:
+  builds and runs the engine in the `speedy-sycl-dev` image from `sycl/tools/Dockerfile`, which starts from a community
+  llama.cpp SYCL image (`ghcr.io/snailium/...`), not an Intel or Speedy image. On Ubuntu:
   `sudo apt install docker.io git`, then `sudo usermod -aG docker,render $USER` and log in again.
 - VRAM: the port keeps the experts on the card (`--stream-experts`). A 32 GB card holds the Coder IQ1_M or IQ2_XS. Smaller
   cards mirror part of the experts in RAM and are slower.
-  Under the wrapper's `STRATA_VERIFY_NO_HOST=1` there is no SSD expert tier on `xe`: every expert must
-  be in VRAM or in the pinned RAM mirror (`STRATA_MIRROR_MIB`), and the engine refuses to start when
+  Under the wrapper's `SPEEDY_VERIFY_NO_HOST=1` there is no SSD expert tier on `xe`: every expert must
+  be in VRAM or in the pinned RAM mirror (`SPEEDY_MIRROR_MIB`), and the engine refuses to start when
   the two do not cover the model. Size the RAM accordingly, or lower `--max-context`.
 
 ## Build with Docker (what `setup --backend sycl` uses)
 
-About 10 minutes the first time. From the checkout, called `Strata` here:
+About 10 minutes the first time. From the checkout, called `Speedy` here:
 
 ```sh
-cd Strata
-docker build --pull -t strata-sycl-dev sycl/tools     # once: about 6 minutes, a 13 GB image
+cd Speedy
+docker build --pull -t speedy-sycl-dev sycl/tools     # once: about 6 minutes, a 13 GB image
 H=$(basename "$PWD")
 # Arc B-series: bmg-g31 (Pro B70), bmg-g21 (B580, B570, Pro B60). Arc A-series (Alchemist): leave out AOT (JIT) and use build-sycl
 docker run --rm -u $(id -u):$(id -g) -v "$PWD/..:/work" -e AOT=bmg-g31 -e REPO=/work/$H \
-    -e BUILD_DIR=/work/$H/build-sycl-aot strata-sycl-dev "cd /work/$H && bash sycl/tools/build.sh strata"
+    -e BUILD_DIR=/work/$H/build-sycl-aot speedy-sycl-dev "cd /work/$H && bash sycl/tools/build.sh speedy"
 ```
 
 `--pull` matters: [INTEL.md](INTEL.md#how-to-build-it) says why. Then run `./setup.sh --backend sycl`. Do not run
@@ -86,19 +86,19 @@ Build the engine through the top-level CMake option or by configuring the `sycl/
 
 ```sh
 source /opt/intel/oneapi/setvars.sh
-cmake -S . -B build-sycl -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx -DSTRATA_ENABLE_SYCL=ON
+cmake -S . -B build-sycl -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx -DSPEEDY_ENABLE_SYCL=ON
 #   or: cmake -S sycl -B build-sycl -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx
-cmake --build build-sycl --target strata
+cmake --build build-sycl --target speedy
 ```
 
 | Option | Effect |
 | --- | --- |
-| `-DSTRATA_SYCL_AOT=bmg-g31` | Compile ahead of time for Arc Pro B70. Needs `ocloc` (Intel's `intel-ocloc` package). Without it the first start JIT-compiles every kernel (about 47 s). |
-| `-DSTRATA_SYCL_AOT=bmg-g21` | The same for B580, B570 and Pro B60 |
-| `-DSTRATA_SYCL_PARITY=OFF` | Skip the kernel tests (on by default). Run them with `ctest --test-dir build-sycl` on the card. |
+| `-DSPEEDY_SYCL_AOT=bmg-g31` | Compile ahead of time for Arc Pro B70. Needs `ocloc` (Intel's `intel-ocloc` package). Without it the first start JIT-compiles every kernel (about 47 s). |
+| `-DSPEEDY_SYCL_AOT=bmg-g21` | The same for B580, B570 and Pro B60 |
+| `-DSPEEDY_SYCL_PARITY=OFF` | Skip the kernel tests (on by default). Run them with `ctest --test-dir build-sycl` on the card. |
 
-`setup_intel.py` looks for `build-sycl-aot/strata` or `build-sycl/strata` in the checkout. With the top-level option the
-engine is at `build-sycl/sycl/strata`, so use `-S sycl` or set `STRATA_SYCL_BIN`.
+`setup_intel.py` looks for `build-sycl-aot/speedy` or `build-sycl/speedy` in the checkout. With the top-level option the
+engine is at `build-sycl/sycl/speedy`, so use `-S sycl` or set `SPEEDY_SYCL_BIN`.
 
 ## Setup and running
 
@@ -116,24 +116,24 @@ Things that matter on an Arc (details in [INTEL.md](INTEL.md)):
 - **Do not ask for more VRAM than the card has.** On the `xe` driver an allocation past VRAM can push buffers into RAM until
   the machine runs out of memory and stalls. Leave about 1.5 GB free.
 - `SYCL_CACHE_PERSISTENT=0`: the persistent JIT cache crashed on Xe2 during the first compile.
-- Two cards: `ONEAPI_DEVICE_SELECTOR=level_zero:*` (the image pins `level_zero:0`; `strata-sycl.sh` passes the variable
+- Two cards: `ONEAPI_DEVICE_SELECTOR=level_zero:*` (the image pins `level_zero:0`; `speedy-sycl.sh` passes the variable
   through) and `--layer-split`.
 - `--layer-split auto` on two equal cards takes the split that leaves the fullest card the most VRAM to spare, within 0.2% of
-  the best predicted time (`STRATA_SPLIT_HEADROOM_TOL`). `STRATA_SPLIT_HEADROOM=0` turns that off. A full card under `xe` moves
+  the best predicted time (`SPEEDY_SPLIT_HEADROOM_TOL`). `SPEEDY_SPLIT_HEADROOM=0` turns that off. A full card under `xe` moves
   buffers to system memory instead of failing. The startup line names both splits when the choice moves.
 - **Arc Pro B60:** PCI id `8086:e211` (`lspci -nn`), `sycl-ls` prints `Intel(R) Arc(TM) Pro B60 Graphics 20.1.0`, so
-  `-DSTRATA_SYCL_AOT=bmg-g21` is the right target. `setup_intel.py` knows both B60 ids, `e211` and `e221`. On a `--layer-split`
+  `-DSPEEDY_SYCL_AOT=bmg-g21` is the right target. `setup_intel.py` knows both B60 ids, `e211` and `e221`. On a `--layer-split`
   the startup line "N experts are neither in VRAM nor mirrored" counts the other card's layers; read the following
-  `100% of the experts resident` lines. Set `STRATA_MIRROR_MIB=0` there, or the pinned mirror is allocated and not used.
+  `100% of the experts resident` lines. Set `SPEEDY_MIRROR_MIB=0` there, or the pinned mirror is allocated and not used.
 - **`setvars.sh` and `set -u`:** `source /opt/intel/oneapi/setvars.sh` in a shell with `set -u` stops at
   `OCL_ICD_FILENAMES: unbound variable` (oneAPI 2026.1.1). Source it before `set -u`.
-- **Without Docker:** `sycl/serve/strata-sycl.sh` needs Docker. Natively, `source setvars.sh`, export `SYCL_CACHE_PERSISTENT=0`,
-  `ZES_ENABLE_SYSMAN=1` and `STRATA_VERIFY_DEVICE_PLAN=1`, then run `build-sycl-aot/strata` or `sycl/serve/server_intel.py`
+- **Without Docker:** `sycl/serve/speedy-sycl.sh` needs Docker. Natively, `source setvars.sh`, export `SYCL_CACHE_PERSISTENT=0`,
+  `ZES_ENABLE_SYSMAN=1` and `SPEEDY_VERIFY_DEVICE_PLAN=1`, then run `build-sycl-aot/speedy` or `sycl/serve/server_intel.py`
   with an `exe` that does this. A normal user is not in the `render` group on Ubuntu, and then `sycl-ls` shows only the CPU.
-- `STRATA_VERIFY_NO_HOST=1` (set by `strata-sycl.sh` unless the config's `"env"` says otherwise) is needed on `xe` cards when part
+- `SPEEDY_VERIFY_NO_HOST=1` (set by `speedy-sycl.sh` unless the config's `"env"` says otherwise) is needed on `xe` cards when part
   of the experts is not in VRAM, and is left off on the `i915` A-series ([INTEL.md](INTEL.md)). The config's `"env"` block and
-  any `STRATA_*`, `ONEAPI_*`, `UR_*`, `IGC_*`, `SYCL_*` or `ZES_*` variable of the server's environment reach the engine
-  through `strata-sycl.sh`.
+  any `SPEEDY_*`, `ONEAPI_*`, `UR_*`, `IGC_*`, `SYCL_*` or `ZES_*` variable of the server's environment reach the engine
+  through `speedy-sycl.sh`.
 
 ## Tested cards
 
@@ -172,7 +172,7 @@ stderr. Results from real cards are what move more cards from tested to validate
 ## History / older measurements
 
 The first port (0.1.39) compiled with 0 errors on Ubuntu 24.04 (WSL2) with oneAPI DPC++ 2026.1.1 and oneMKL 2026.1: the
-`strata` engine plus 157 targets, as SPIR-V (JIT). Kernel parity tests on a CPU (`ONEAPI_DEVICE_SELECTOR=opencl:cpu`, Ryzen 5
+`speedy` engine plus 157 targets, as SPIR-V (JIT). Kernel parity tests on a CPU (`ONEAPI_DEVICE_SELECTOR=opencl:cpu`, Ryzen 5
 7600) passed 14 of 25, the same set as the 0.1.38 port; the failures were tight float tolerances, missing model fixtures and two
 CPU timeouts. That was a compile-and-compute check, not a test of an Arc. The CUDA engine's greedy output stayed byte-identical.
 

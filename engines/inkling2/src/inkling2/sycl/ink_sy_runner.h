@@ -1004,7 +1004,7 @@ struct InkSyRunner {
                     k_moe_reduce8_sg16_q(Q(), b_moe_yp, b_moe_raw, M, ex_g0, b_topk_idx);
                 }
 
-                // 4. Synchronize GPU 1 partial sum & reduce on GPU 0 (L0 device-event barrier when P2P + STRATA_INK_INTELARC=1!)
+                // 4. Synchronize GPU 1 partial sum & reduce on GPU 0 (L0 device-event barrier when P2P + SPEEDY_INK_INTELARC=1!)
                 if (mod->ep2_p2p && acfg.active && acfg.use_l0_ep2_barrier) {
                     Q().ext_oneapi_submit_barrier({ev_g1});
                 } else {

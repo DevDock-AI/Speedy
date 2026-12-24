@@ -4,13 +4,13 @@
 //     - Explicitly protects Goodfire channel d_2027 (+32.4 RMS) + top-15 outlier channels in lossless BF16
 //       with FP32 per-row outer scales while packing smooth channels into 4-bit E2M1 SF4 (~355 MiB vs 1.37 GiB BF16).
 //     - Transcodes MX8 Coda experts (8.21 MiB -> 4.27 MiB) into uniform CODE_SF4 at load (FAST mode only).
-//     - Strictly opt-in under STRATA_INK_STRIXHALO=1 (FAST mode only; ZERO effect when OFF or EXACT).
+//     - Strictly opt-in under SPEEDY_INK_STRIXHALO=1 (FAST mode only; ZERO effect when OFF or EXACT).
 // MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
 #pragma once
 
 #include "ink_hip_strixhalo_decode.hip.h"
 
-namespace strata::inkling2::hip {
+namespace speedy::inkling2::hip {
 
 // =================================================================================================
 // Part 1: SF4 (E2M1) + FP8_E4M3 Encoding & Top-16 Outlier-Split Trunk + Uniform SF4 Coda Experts
@@ -61,19 +61,19 @@ __device__ __forceinline__ uint8_t f32_to_e4m3_pos(float x) {
 }
 
 struct Sf4Outlier16Matrix {
-    strata::hip_uma::GpuBuffer d_p;          // [N, K/2] uint8 packed SF4 nibbles
-    strata::hip_uma::GpuBuffer d_s;          // [N, K/16] uint8 E4M3 per-16 scales
-    strata::hip_uma::GpuBuffer d_row_outer;  // [N] float per-row outer scale (0 FP16 underflow!)
-    strata::hip_uma::GpuBuffer d_out16;      // [N, 16] half_t exact FP16 outlier column weights
+    speedy::hip_uma::GpuBuffer d_p;          // [N, K/2] uint8 packed SF4 nibbles
+    speedy::hip_uma::GpuBuffer d_s;          // [N, K/16] uint8 E4M3 per-16 scales
+    speedy::hip_uma::GpuBuffer d_row_outer;  // [N] float per-row outer scale (0 FP16 underflow!)
+    speedy::hip_uma::GpuBuffer d_out16;      // [N, 16] half_t exact FP16 outlier column weights
     int N = 0;
     int K = 0;
     bool ready = false;
 
     void release() noexcept {
-        strata::hip_uma::free_gpu_buffer(d_p);
-        strata::hip_uma::free_gpu_buffer(d_s);
-        strata::hip_uma::free_gpu_buffer(d_row_outer);
-        strata::hip_uma::free_gpu_buffer(d_out16);
+        speedy::hip_uma::free_gpu_buffer(d_p);
+        speedy::hip_uma::free_gpu_buffer(d_s);
+        speedy::hip_uma::free_gpu_buffer(d_row_outer);
+        speedy::hip_uma::free_gpu_buffer(d_out16);
         N = K = 0;
         ready = false;
     }
@@ -578,36 +578,36 @@ struct StrixHaloState {
     std::vector<Q8TrunkMatrix> q8_wo;
     std::vector<Sf4Outlier16Matrix> sf4_qkvrg;
     std::vector<Sf4Outlier16Matrix> sf4_wo;
-    std::vector<strata::hip_uma::GpuBuffer> sf4_coda_exps;  // transcoded L20..23 MX8 -> uniform CODE_SF4
-    std::vector<strata::hip_uma::GpuBuffer> rel_proj_f16;   // [n_phys] transposed [max_rel, 16] FP16
+    std::vector<speedy::hip_uma::GpuBuffer> sf4_coda_exps;  // transcoded L20..23 MX8 -> uniform CODE_SF4
+    std::vector<speedy::hip_uma::GpuBuffer> rel_proj_f16;   // [n_phys] transposed [max_rel, 16] FP16
     std::vector<PldSlotHistory> pld;
     std::vector<float> slot_ewma_acc;                       // per-slot EWMA accepted tokens for #681 adaptive M
 
     // Wave 8 SF4+Outlier16 dense trunk device buffers
-    strata::hip_uma::GpuBuffer d_qkv_cols16;    // [16] int32 (slot 0 = Goodfire d_2027!)
-    strata::hip_uma::GpuBuffer d_wo_cols16;     // [16] int32
-    strata::hip_uma::GpuBuffer d_sf4_x_f16;     // [3 * 16 * max(D, q_dim)] half_t
-    strata::hip_uma::GpuBuffer d_sf4_x_o16;     // [3 * 16 * 16] float
+    speedy::hip_uma::GpuBuffer d_qkv_cols16;    // [16] int32 (slot 0 = Goodfire d_2027!)
+    speedy::hip_uma::GpuBuffer d_wo_cols16;     // [16] int32
+    speedy::hip_uma::GpuBuffer d_sf4_x_f16;     // [3 * 16 * max(D, q_dim)] half_t
+    speedy::hip_uma::GpuBuffer d_sf4_x_o16;     // [3 * 16 * 16] float
     bool sf4_trunk_ready = false;
 
     // WS3A IU4 WMMA prefill scratch (grown on demand only when pf_iu4 is active)
     int iu4_scratch_B = 0;
-    strata::hip_uma::GpuBuffer d_iu4_x_q4;
-    strata::hip_uma::GpuBuffer d_iu4_x_d16;
-    strata::hip_uma::GpuBuffer d_iu4_a_q4;
-    strata::hip_uma::GpuBuffer d_iu4_a_d16;
-    strata::hip_uma::GpuBuffer d_loop_act_scales;
+    speedy::hip_uma::GpuBuffer d_iu4_x_q4;
+    speedy::hip_uma::GpuBuffer d_iu4_x_d16;
+    speedy::hip_uma::GpuBuffer d_iu4_a_q4;
+    speedy::hip_uma::GpuBuffer d_iu4_a_d16;
+    speedy::hip_uma::GpuBuffer d_loop_act_scales;
 
     // WS4+WS5 Tree-16 / Pass-0 Prune / 1-Graph Commit / Stochastic Verify device buffers
-    strata::hip_uma::GpuBuffer d_orig_node_map;
-    strata::hip_uma::GpuBuffer d_draft_q;
-    strata::hip_uma::GpuBuffer d_cum_prior;
-    strata::hip_uma::GpuBuffer d_step_params;
-    strata::hip_uma::GpuBuffer d_win_path;
-    strata::hip_uma::GpuBuffer d_q8_xq;
-    strata::hip_uma::GpuBuffer d_q8_xd;
-    strata::hip_uma::GpuBuffer d_bspec_rec_ptrs;
-    strata::hip_uma::GpuBuffer d_active_eids;
+    speedy::hip_uma::GpuBuffer d_orig_node_map;
+    speedy::hip_uma::GpuBuffer d_draft_q;
+    speedy::hip_uma::GpuBuffer d_cum_prior;
+    speedy::hip_uma::GpuBuffer d_step_params;
+    speedy::hip_uma::GpuBuffer d_win_path;
+    speedy::hip_uma::GpuBuffer d_q8_xq;
+    speedy::hip_uma::GpuBuffer d_q8_xd;
+    speedy::hip_uma::GpuBuffer d_bspec_rec_ptrs;
+    speedy::hip_uma::GpuBuffer d_active_eids;
 
     // WS8 C64 batched spec adaptive acceptance governor
     float c64_ema_emit = 1.6f;
@@ -670,8 +670,8 @@ struct StrixHaloState {
         for (auto& q : q8_wo) q.release();
         for (auto& s : sf4_qkvrg) s.release();
         for (auto& s : sf4_wo) s.release();
-        for (auto& b : sf4_coda_exps) strata::hip_uma::free_gpu_buffer(b);
-        for (auto& b : rel_proj_f16) strata::hip_uma::free_gpu_buffer(b);
+        for (auto& b : sf4_coda_exps) speedy::hip_uma::free_gpu_buffer(b);
+        for (auto& b : rel_proj_f16) speedy::hip_uma::free_gpu_buffer(b);
         q8_qkvrg.clear();
         q8_wo.clear();
         sf4_qkvrg.clear();
@@ -680,25 +680,25 @@ struct StrixHaloState {
         rel_proj_f16.clear();
         pld.clear();
         slot_ewma_acc.clear();
-        strata::hip_uma::free_gpu_buffer(d_qkv_cols16);
-        strata::hip_uma::free_gpu_buffer(d_wo_cols16);
-        strata::hip_uma::free_gpu_buffer(d_sf4_x_f16);
-        strata::hip_uma::free_gpu_buffer(d_sf4_x_o16);
+        speedy::hip_uma::free_gpu_buffer(d_qkv_cols16);
+        speedy::hip_uma::free_gpu_buffer(d_wo_cols16);
+        speedy::hip_uma::free_gpu_buffer(d_sf4_x_f16);
+        speedy::hip_uma::free_gpu_buffer(d_sf4_x_o16);
         sf4_trunk_ready = false;
-        strata::hip_uma::free_gpu_buffer(d_iu4_x_q4);
-        strata::hip_uma::free_gpu_buffer(d_iu4_x_d16);
-        strata::hip_uma::free_gpu_buffer(d_iu4_a_q4);
-        strata::hip_uma::free_gpu_buffer(d_iu4_a_d16);
-        strata::hip_uma::free_gpu_buffer(d_loop_act_scales);
-        strata::hip_uma::free_gpu_buffer(d_orig_node_map);
-        strata::hip_uma::free_gpu_buffer(d_draft_q);
-        strata::hip_uma::free_gpu_buffer(d_cum_prior);
-        strata::hip_uma::free_gpu_buffer(d_step_params);
-        strata::hip_uma::free_gpu_buffer(d_win_path);
-        strata::hip_uma::free_gpu_buffer(d_q8_xq);
-        strata::hip_uma::free_gpu_buffer(d_q8_xd);
-        strata::hip_uma::free_gpu_buffer(d_bspec_rec_ptrs);
-        strata::hip_uma::free_gpu_buffer(d_active_eids);
+        speedy::hip_uma::free_gpu_buffer(d_iu4_x_q4);
+        speedy::hip_uma::free_gpu_buffer(d_iu4_x_d16);
+        speedy::hip_uma::free_gpu_buffer(d_iu4_a_q4);
+        speedy::hip_uma::free_gpu_buffer(d_iu4_a_d16);
+        speedy::hip_uma::free_gpu_buffer(d_loop_act_scales);
+        speedy::hip_uma::free_gpu_buffer(d_orig_node_map);
+        speedy::hip_uma::free_gpu_buffer(d_draft_q);
+        speedy::hip_uma::free_gpu_buffer(d_cum_prior);
+        speedy::hip_uma::free_gpu_buffer(d_step_params);
+        speedy::hip_uma::free_gpu_buffer(d_win_path);
+        speedy::hip_uma::free_gpu_buffer(d_q8_xq);
+        speedy::hip_uma::free_gpu_buffer(d_q8_xd);
+        speedy::hip_uma::free_gpu_buffer(d_bspec_rec_ptrs);
+        speedy::hip_uma::free_gpu_buffer(d_active_eids);
         iu4_scratch_B = 0;
         c64_ema_emit = 1.6f;
         c64_cool = 0;
@@ -707,4 +707,4 @@ struct StrixHaloState {
     ~StrixHaloState() { release(); }
 };
 
-}  // namespace strata::inkling2::hip
+}  // namespace speedy::inkling2::hip

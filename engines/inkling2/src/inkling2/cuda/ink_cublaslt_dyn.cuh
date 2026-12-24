@@ -19,7 +19,7 @@
 #include <dlfcn.h>
 #endif
 
-namespace strata::ink {
+namespace speedy::ink {
 
 inline void* ink_cublaslt_symbol(const char* name) {
 #if defined(CUDART_VERSION) && (CUDART_VERSION >= 13000)
@@ -55,4 +55,4 @@ inline void* ink_cublaslt_symbol(const char* name) {
 #endif
 }
 
-}  // namespace strata::ink
+}  // namespace speedy::ink

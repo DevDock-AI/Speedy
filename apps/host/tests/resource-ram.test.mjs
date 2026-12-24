@@ -46,22 +46,22 @@ test('neither profile reserves less VRAM than the engine\'s safe floor (the driv
 
 test('"leave 20% for my work" also asks the engine to leave 20% of the RAM free at its start, and full performance takes that out again', () => {
   const work = resourceSettings(config, pc64, 'work', iq3s);
-  assert.equal(work.env.STRATA_RESIDENT_HEADROOM_GIB, '13', '20% of 63 GB, rounded up');
+  assert.equal(work.env.SPEEDY_RESIDENT_HEADROOM_GIB, '13', '20% of 63 GB, rounded up');
   assert.equal(work.ui_resource_baseline.ramHeadroom, true);
   const back = resourceSettings({ ...config, args: work.args, env: work.env, ui_resource_profile: 'work', ui_resource_baseline: work.ui_resource_baseline }, pc64, 'performance', iq3s);
-  assert.equal(back.env.STRATA_RESIDENT_HEADROOM_GIB, undefined);
-  const own = resourceSettings({ ...config, env: { STRATA_RESIDENT_HEADROOM_GIB: '6' } }, pc64, 'work', iq3s);
+  assert.equal(back.env.SPEEDY_RESIDENT_HEADROOM_GIB, undefined);
+  const own = resourceSettings({ ...config, env: { SPEEDY_RESIDENT_HEADROOM_GIB: '6' } }, pc64, 'work', iq3s);
   assert.equal(own.env, undefined, 'a value the user set is not overwritten');
   assert.equal(resourceSettings(config, { ...pc64, ram_gb: 128 }, 'work', iq3s).env, undefined, 'no budget, no headroom setting');
 });
 
 test('a start that died gets ONE safer second try: pin less when the locked memory ran out, else a RAM budget with the rest on the SSD', () => {
-  const pinned = saferStart(config, pc64, iq3s, 'server_exited: mapped staging allocation failed [pinned-memory-exhausted] start again with STRATA_ARENA_PIN_GIB=26 (pin less)');
-  assert.equal(pinned.config.env.STRATA_ARENA_PIN_GIB, '26');
+  const pinned = saferStart(config, pc64, iq3s, 'server_exited: mapped staging allocation failed [pinned-memory-exhausted] start again with SPEEDY_ARENA_PIN_GIB=26 (pin less)');
+  assert.equal(pinned.config.env.SPEEDY_ARENA_PIN_GIB, '26');
   assert.match(pinned.words, /would not lock as much memory/);
   assert.equal(flag(saferStart(pinned.config, pc64, iq3s, 'server_exited: mapped staging allocation failed [pinned-memory-exhausted]').config.args, '--resident-budget-gib'), String(Math.floor(63 * .5) - 4), 'already pinned less: the next safer setting is the RAM budget');
   const noHint = saferStart(config, pc64, iq3s, 'mapped staging allocation failed');
-  assert.equal(noHint.config.env.STRATA_ARENA_PIN_GIB, String(Math.floor(63 / 2) - 8));
+  assert.equal(noHint.config.env.SPEEDY_ARENA_PIN_GIB, String(Math.floor(63 / 2) - 8));
   const low = saferStart(config, pc64, iq3s, 'server_exited: memory guard: 1.9 GiB free');
   assert.equal(flag(low.config.args, '--resident-budget-gib'), String(Math.floor(63 * .5) - 4));
   assert.match(low.words, /low-memory mode/);
@@ -78,7 +78,7 @@ test('a start that died gets ONE safer second try: pin less when the locked memo
 test('an engine that stopped because the GPU expert cache got no room is started again with less VRAM kept free, then a shorter context (#3192)', () => {
   const tenGb = { cpu: { cores: 16 }, ram_gb: 64, gpus: [{ index: 0, name: 'NVIDIA GeForce RTX 3080', vram_gb: 10 }] };
   const cfg = { gpu: 0, args: ['--native', 'x.gguf', '--max-context', '131072', '--vision', '--vram-reserve-mib', '2048'] };
-  const log = "server_exited (exit code 1): strata generate: no VRAM is left for the expert cache: it needs at least 288 slots (639 MiB), about 727 MiB more than this card has free. To make room: a smaller --max-context (the session, mostly its KV cache, takes 1931 MiB at 131072 tokens), --kv q4_0 | strata serve: verify: needs the profile-filled VRAM expert tier";
+  const log = "server_exited (exit code 1): speedy generate: no VRAM is left for the expert cache: it needs at least 288 slots (639 MiB), about 727 MiB more than this card has free. To make room: a smaller --max-context (the session, mostly its KV cache, takes 1931 MiB at 131072 tokens), --kv q4_0 | speedy serve: verify: needs the profile-filled VRAM expert tier";
   const safer = saferStart(cfg, tenGb, iq3s, log);
   assert.equal(flag(safer.config.args, '--vram-reserve-mib'), '1065', '2048 - (727 + 256 margin)');
   assert.equal(flag(safer.config.args, '--max-context'), '131072', 'the reserve alone was enough: the context stays');
@@ -87,7 +87,7 @@ test('an engine that stopped because the GPU expert cache got no room is started
   assert.equal(flag(tight.config.args, '--vram-reserve-mib'), '1024', 'never below 1024 MiB (#2065)');
   assert.ok(Number(flag(tight.config.args, '--max-context')) < 131072, 'the rest comes from the context');
   assert.equal(saferStart({ ...cfg, args: ['--max-context', '16384', '--vram-reserve-mib', '1024'] }, tenGb, iq3s, log), null, 'nothing left to give');
-  assert.equal(flag(saferStart(cfg, tenGb, undefined, 'server_exited: strata serve: verify: needs the profile-filled VRAM expert tier').config.args, '--vram-reserve-mib'), '1092', 'without the numbers: a fixed step, no model size needed');
+  assert.equal(flag(saferStart(cfg, tenGb, undefined, 'server_exited: speedy serve: verify: needs the profile-filled VRAM expert tier').config.args, '--vram-reserve-mib'), '1092', 'without the numbers: a fixed step, no model size needed');
   assert.equal(cfg.args[cfg.args.indexOf('--vram-reserve-mib') + 1], '2048', 'the input config is not changed');
 });
 

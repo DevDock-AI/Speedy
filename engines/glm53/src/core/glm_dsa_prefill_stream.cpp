@@ -2,7 +2,7 @@
 // (the next parts' early prestage, the NUMA-bound landing ring, the node-split host share).  The design and the env
 // knobs are in glm_dsa_prefill_stream.hpp; the pure schedule in glm_dsa_prefill_stream_plan.cpp; one node's share
 // arithmetic in glm_dsa_prefill_share.cpp.  Maya-owned glm_prefill.cu calls in through one-line hooks
-// (STRATA-EDITS.txt, B9.9).
+// (SPEEDY-EDITS.txt, B9.9).
 #include "maya/core/glm_env.hpp"
 #include "glm_dsa_prefill_stream.hpp"
 

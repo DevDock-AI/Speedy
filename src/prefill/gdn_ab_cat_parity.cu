@@ -1,4 +1,4 @@
-// src/prefill/gdn_ab_cat_parity.cu - STRATA_GDN_AB_CAT (prefill.cpp gdn_ab_proj): the GDN alpha and beta projections
+// src/prefill/gdn_ab_cat_parity.cu - SPEEDY_GDN_AB_CAT (prefill.cpp gdn_ab_proj): the GDN alpha and beta projections
 // as one BF16 GEMM over the stacked weight [alpha; beta] (N = 2 HV) against the two GEMMs (N = HV each) writing the two
 // halves of the same [T][2 HV] rows, over the Qwen4 / Flash-Next shapes and a sweep of chunk sizes T, with and
 // without the second (lo) pass that adds into Y (GPU, synthetic, no model).
@@ -6,8 +6,8 @@
 //     build/gdn_ab_cat_parity [--tol R] [--bench]   (ctest: --tol 1e-5)
 // Exit 0: every output bitwise equal, or (with --tol R) within relative error R of the two-call result.  A bitwise
 // failure is information, not a bug: the BLAS may choose another algorithm for N = 2 HV; then the A/B needs greedy and
-// KLD checks before STRATA_GDN_AB_CAT=1 can be used.
-#include "strata/prefill/gemm.hpp"
+// KLD checks before SPEEDY_GDN_AB_CAT=1 can be used.
+#include "speedy/prefill/gemm.hpp"
 
 #include <cuda_runtime.h>
 
@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
     }
     cudaStream_t st = nullptr;
     if (!ok(cudaStreamCreate(&st), "stream")) return 1;
-    strata::prefill::Gemm gemm;
+    speedy::prefill::Gemm gemm;
     std::string err;
     if (!gemm.init(st, 0, err)) { std::printf("FAIL: %s\n", err.c_str()); return 1; }
     const Shape shapes[] = {{"qwen4-35b", 32, 2048}, {"flash-next", 48, 2560}};
@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
                 if (lo) gemm.bf16(Xlo, Wa, Ya, T, HV, K, N2, 1.0f);
                 gemm.bf16(X, Wb, Ya + HV, T, HV, K, N2, 0.0f);
                 if (lo) gemm.bf16(Xlo, Wb, Ya + HV, T, HV, K, N2, 1.0f);
-                // the one call (gdn_ab_proj under STRATA_GDN_AB_CAT=1)
+                // the one call (gdn_ab_proj under SPEEDY_GDN_AB_CAT=1)
                 gemm.bf16(X, W, Yb, T, N2, K, N2, 0.0f);
                 if (lo) gemm.bf16(Xlo, W, Yb, T, N2, K, N2, 1.0f);
                 std::vector<float> a((size_t) T * N2), b((size_t) T * N2);

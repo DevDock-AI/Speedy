@@ -1,12 +1,12 @@
 #!/bin/bash
-# packaging/build_vision_mac.sh - the picture reader for the Mac engine package: strata-vision for macOS arm64, with ggml's Metal
+# packaging/build_vision_mac.sh - the picture reader for the Mac engine package: speedy-vision for macOS arm64, with ggml's Metal
 # backend built in (`--gpu` reads pictures on the Mac's GPU, without it on the CPU). One program for both: Apple Silicon always has
 # the Metal framework, the Metal engine needs it too. It is built against the llama.cpp commit the engine is pinned to.
 #
 #   packaging/build_vision_mac.sh --llama <llama.cpp checkout at the pin> --out <folder> [--build <build folder>] [--jobs N]
 #
-# <folder>/strata-vision is the program; copy it beside `strata` in the engine package's --src before packaging/package_engine.py
-# (`strata-vision` is one of the files it takes) and sign it with the rest (packaging/mac/sign-and-notarize.sh signs every Mach-O).
+# <folder>/speedy-vision is the program; copy it beside `speedy` in the engine package's --src before packaging/package_engine.py
+# (`speedy-vision` is one of the files it takes) and sign it with the rest (packaging/mac/sign-and-notarize.sh signs every Mach-O).
 # Needs cmake and ninja on PATH and the Command Line Tools. The build is portable (no -march: it runs on an M1 as on an M5).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -25,14 +25,14 @@ done
 build="${build:-$out/build-vision}"
 mkdir -p "$out"
 cmake -S "$here/../tools/vision" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_DIR="$llama" \
-  -DSTRATA_PORTABLE=ON -DSTRATA_VISION_METAL=ON -DSTRATA_VISION_CUDA=OFF
-ninja -C "$build" ${jobs:+-j "$jobs"} strata-vision
-cp "$build/bin/strata-vision" "$out/strata-vision"
-echo "built: $out/strata-vision"
+  -DSPEEDY_PORTABLE=ON -DSPEEDY_VISION_METAL=ON -DSPEEDY_VISION_CUDA=OFF
+ninja -C "$build" ${jobs:+-j "$jobs"} speedy-vision
+cp "$build/bin/speedy-vision" "$out/speedy-vision"
+echo "built: $out/speedy-vision"
 # what it links: only Apple's own libraries (binary_deps.py in the package step checks the same)
-otool -L "$out/strata-vision" | tail -n +2 | awk '{print "  " $1}'
-if otool -L "$out/strata-vision" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/)' ; then
+otool -L "$out/speedy-vision" | tail -n +2 | awk '{print "  " $1}'
+if otool -L "$out/speedy-vision" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/)' ; then
   echo "refusing: the reader links a library that is not part of macOS" >&2
   exit 1
 fi
-"$out/strata-vision" --version
+"$out/speedy-vision" --version

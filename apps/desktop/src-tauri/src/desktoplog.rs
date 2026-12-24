@@ -1,19 +1,19 @@
 //! The desktop shell's own logs (Linux): what the host and the window process printed, a crash log when the window dies, and
 //! `--save-logs`, which collects everything a person can send us without the window (the window is what may be crashing).
 //!
-//! Files, in `<data>/logs` (`$XDG_DATA_HOME/strata/logs`, usually `~/.local/share/strata/logs`; the newest ten of each kind are kept):
+//! Files, in `<data>/logs` (`$XDG_DATA_HOME/speedy/logs`, usually `~/.local/share/speedy/logs`; the newest ten of each kind are kept):
 //!   desktop-<UTC time>.log         one per start: the shell's lines, and every line the host (`[host]`) and the window (`[window]`) printed
 //!   desktop-crash-<UTC time>.log   written when the window process dies without being closed: what happened in plain words, the system,
 //!                                  the graphics session, the last lines of the window and of the host, and a backtrace when the system keeps one
 //!
-//! `strata-desktop --save-logs` puts the newest crash log, the tails of the newest shell logs and the engine server logs into one text file
+//! `speedy-desktop --save-logs` puts the newest crash log, the tails of the newest shell logs and the engine server logs into one text file
 //! in the Downloads folder. The same pieces go into Settings > Engine > Diagnostics > Save logs (the host reads this folder).
 //!
 //! Windows and macOS (one process owns the host and the window) use the same folder and file names for what happens while the app starts:
 //! `init_startup` opens the run log first thing in `main`, before anything that can fail, and installs a panic hook; a start that fails
 //! (the host does not come up, the window cannot be made, any panic) ends in `startup_failed`: the reason goes into the run log and a
 //! `desktop-crash-` file, and the person sees a plain message box instead of a process that vanished with no trace. On Windows the folder
-//! is `%LOCALAPPDATA%\Strata\logs`, next to the components folder.
+//! is `%LOCALAPPDATA%\Speedy\logs`, next to the components folder.
 
 // Linux uses the shell log, the crash log and --save-logs; Windows and macOS use the start-up half. Each side leaves the other unused.
 #![allow(dead_code)]
@@ -28,15 +28,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const KEEP: usize = 10;
 const RING_LINES: usize = 300;
 
-/// `<data>/` : where Strata keeps its engine, runtime and logs on this system.
+/// `<data>/` : where Speedy keeps its engine, runtime and logs on this system.
 pub fn data_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("STRATA_DESKTOP_DATA_DIR") {
+    if let Some(dir) = std::env::var_os("SPEEDY_DESKTOP_DATA_DIR") {
         return PathBuf::from(dir);
     }
     platform_data_dir()
 }
 
-/// Windows: `%LOCALAPPDATA%\Strata`, the folder the host and Control already use for the components and the install.
+/// Windows: `%LOCALAPPDATA%\Speedy`, the folder the host and Control already use for the components and the install.
 #[cfg(windows)]
 fn platform_data_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
@@ -44,10 +44,10 @@ fn platform_data_dir() -> PathBuf {
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("AppData").join("Local")))
         .unwrap_or_else(std::env::temp_dir)
-        .join("Strata")
+        .join("Speedy")
 }
 
-/// Linux and macOS: `$XDG_DATA_HOME/strata`, usually `~/.local/share/strata`.
+/// Linux and macOS: `$XDG_DATA_HOME/speedy`, usually `~/.local/share/speedy`.
 #[cfg(not(windows))]
 fn platform_data_dir() -> PathBuf {
     let base = std::env::var_os("XDG_DATA_HOME")
@@ -55,7 +55,7 @@ fn platform_data_dir() -> PathBuf {
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
         .unwrap_or_else(std::env::temp_dir);
-    base.join("strata")
+    base.join("speedy")
 }
 
 pub fn logs_dir() -> PathBuf {
@@ -128,7 +128,7 @@ impl Log {
         let path = dir.join(format!("desktop-{}.log", stamp(SystemTime::now())));
         let file = std::fs::OpenOptions::new().create(true).append(true).open(&path).ok();
         let log = Log { file: Arc::new(Mutex::new(file)), path: Some(path) };
-        log.line("shell", &format!("Strata desktop {} starting (pid {})", env!("CARGO_PKG_VERSION"), std::process::id()));
+        log.line("shell", &format!("Speedy desktop {} starting (pid {})", env!("CARGO_PKG_VERSION"), std::process::id()));
         log
     }
     pub fn line(&self, who: &str, text: &str) {
@@ -143,7 +143,7 @@ impl Log {
 
 /// Print what the shell says (terminal and log).
 pub fn say(log: &Log, text: &str) {
-    eprintln!("[strata] {text}");
+    eprintln!("[speedy] {text}");
     log.line("shell", text);
 }
 
@@ -242,11 +242,11 @@ fn system_backtrace(pid: u32) -> Option<String> {
 #[allow(clippy::too_many_arguments)]
 pub fn crash_report(what: &str, pid: u32, window_tail: &[String], host_tail: &[String], backtrace: Option<&str>, app_version: &str, log_path: Option<&Path>) -> String {
     let mut t = String::new();
-    t.push_str("Strata app window crash\n=======================\n\n");
+    t.push_str("Speedy app window crash\n=======================\n\n");
     t.push_str(&format!("When:     {} UTC\n", stamp(SystemTime::now())));
     t.push_str(&format!("What:     the app window process (pid {pid}) stopped without being closed: {what}\n"));
-    t.push_str("Effect:   Strata kept running and opened in the web browser instead (browser mode); nothing was lost.\n");
-    t.push_str(&format!("App:      Strata desktop {app_version}\n"));
+    t.push_str("Effect:   Speedy kept running and opened in the web browser instead (browser mode); nothing was lost.\n");
+    t.push_str(&format!("App:      Speedy desktop {app_version}\n"));
     t.push_str(&format!("System:   {} / {}\n", os_pretty_name(), first_line("/proc/version").unwrap_or_default()));
     if let Some(v) = first_line("/proc/driver/nvidia/version") {
         t.push_str(&format!("NVIDIA:   {v}\n"));
@@ -310,9 +310,9 @@ fn tail_lines(path: &Path, n: usize) -> String {
 /// `--save-logs`: one text file with what we need to look at a crash. Returns its path.
 pub fn save_logs(out_dir: &Path) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(out_dir)?;
-    let path = out_dir.join(format!("strata-logs-{}.txt", stamp(SystemTime::now())));
+    let path = out_dir.join(format!("speedy-logs-{}.txt", stamp(SystemTime::now())));
     let mut t = String::new();
-    t.push_str(&format!("Strata desktop logs {} UTC\nApp {}\nSystem: {} / {}\n", stamp(SystemTime::now()), env!("CARGO_PKG_VERSION"), os_pretty_name(), first_line("/proc/version").unwrap_or_default()));
+    t.push_str(&format!("Speedy desktop logs {} UTC\nApp {}\nSystem: {} / {}\n", stamp(SystemTime::now()), env!("CARGO_PKG_VERSION"), os_pretty_name(), first_line("/proc/version").unwrap_or_default()));
     if let Some(v) = first_line("/proc/driver/nvidia/version") {
         t.push_str(&format!("NVIDIA: {v}\n"));
     }
@@ -361,9 +361,9 @@ pub fn run_log() -> Option<Log> {
 }
 
 /// Open the run log and install the panic hook. Call it first in `main`: nothing that can fail runs before it. `dialog` is false for
-/// the self-test (no person to read a message box); `STRATA_NO_DIALOG` does the same for scripted runs.
+/// the self-test (no person to read a message box); `SPEEDY_NO_DIALOG` does the same for scripted runs.
 pub fn init_startup(dialog: bool) {
-    let dialog = dialog && std::env::var_os("STRATA_NO_DIALOG").is_none();
+    let dialog = dialog && std::env::var_os("SPEEDY_NO_DIALOG").is_none();
     let log = Log::open();
     log.line("shell", &system_line());
     if RUN.set(Run { log, dialog }).is_ok() {
@@ -409,25 +409,25 @@ fn system_version() -> String {
 pub fn plain_reason(detail: &str) -> String {
     let lower = detail.to_ascii_lowercase();
     if lower.contains("webview2") || lower.contains("webview") {
-        "Strata shows its window with Microsoft's WebView2 component, and it could not be started. \
+        "Speedy shows its window with Microsoft's WebView2 component, and it could not be started. \
          Update or repair \"Microsoft Edge WebView2 Runtime\" (Settings > Apps > Installed apps), or install it from \
-         https://go.microsoft.com/fwlink/p/?LinkId=2124703, then start Strata again."
+         https://go.microsoft.com/fwlink/p/?LinkId=2124703, then start Speedy again."
             .into()
     } else if lower.contains("app host") || lower.contains("node runtime") || lower.contains("could not start the app host") {
-        "Strata's background program did not start. Security software may have blocked a file in the Strata folder. \
-         Allow the Strata folder in it (or reinstall Strata) and start Strata again."
+        "Speedy's background program did not start. Security software may have blocked a file in the Speedy folder. \
+         Allow the Speedy folder in it (or reinstall Speedy) and start Speedy again."
             .into()
     } else {
-        "Strata stopped while it was starting. Starting it again may work; if it does not, please send us the log file named below.".into()
+        "Speedy stopped while it was starting. Starting it again may work; if it does not, please send us the log file named below.".into()
     }
 }
 
 /// The text of the crash file for a failed start, as text (so it can be tested without a failure).
 pub fn startup_report(detail: &str, app_version: &str, log_path: Option<&Path>) -> String {
     let mut t = String::new();
-    t.push_str("Strata app start failure\n========================\n\n");
+    t.push_str("Speedy app start failure\n========================\n\n");
     t.push_str(&format!("When:     {} UTC\n", stamp(SystemTime::now())));
-    t.push_str(&format!("App:      Strata desktop {app_version}\n"));
+    t.push_str(&format!("App:      Speedy desktop {app_version}\n"));
     t.push_str(&format!("{}\n", system_line()));
     t.push_str(&format!("What:     {detail}\n"));
     t.push_str(&format!("Meaning:  {}\n", plain_reason(detail)));
@@ -458,7 +458,7 @@ fn show_error(text: &str) {
     const MB_SETFOREGROUND: u32 = 0x1_0000;
     const MB_TOPMOST: u32 = 0x4_0000;
     let wide = |s: &str| std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
-    let (text, caption) = (wide(text), wide("Strata"));
+    let (text, caption) = (wide(text), wide("Speedy"));
     unsafe {
         MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
     }
@@ -466,13 +466,13 @@ fn show_error(text: &str) {
 
 #[cfg(not(windows))]
 fn show_error(text: &str) {
-    eprintln!("[strata] {text}");
+    eprintln!("[speedy] {text}");
 }
 
 /// Record a failed start (run log and crash file) and tell the person. Runs inside the panic hook as well, so it cannot panic.
 fn report_failure(detail: &str) {
     let Some(run) = RUN.get() else {
-        eprintln!("[strata] {detail}");
+        eprintln!("[speedy] {detail}");
         return;
     };
     run.log.line("shell", &format!("START FAILED: {detail}"));
@@ -484,7 +484,7 @@ fn report_failure(detail: &str) {
     if run.dialog && !REPORTED.swap(true, Ordering::SeqCst) {
         let short: String = detail.chars().take(400).collect();
         let place = saved.or_else(|| run.log.path.clone()).map(|p| p.display().to_string()).unwrap_or_else(|| dir.display().to_string());
-        show_error(&format!("Strata could not start.\n\n{}\n\nWhat happened: {short}\n\nA log was saved here, please send it to us:\n{place}", plain_reason(detail)));
+        show_error(&format!("Speedy could not start.\n\n{}\n\nWhat happened: {short}\n\nA log was saved here, please send it to us:\n{place}", plain_reason(detail)));
     }
 }
 
@@ -551,9 +551,9 @@ mod tests {
 
     #[test]
     fn logs_are_pruned_and_saved_into_one_file() {
-        let dir = std::env::temp_dir().join(format!("strata-desktoplog-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("speedy-desktoplog-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::env::set_var("STRATA_DESKTOP_DATA_DIR", &dir);
+        std::env::set_var("SPEEDY_DESKTOP_DATA_DIR", &dir);
         let logs = logs_dir();
         std::fs::create_dir_all(&logs).unwrap();
         for i in 0..14 {
@@ -570,16 +570,16 @@ mod tests {
         let saved = save_logs(&dir.join("out")).unwrap();
         let text = std::fs::read_to_string(saved).unwrap();
         assert!(text.contains("crash 13") && text.contains("run 13") && text.contains("engine line"));
-        std::env::remove_var("STRATA_DESKTOP_DATA_DIR");
+        std::env::remove_var("SPEEDY_DESKTOP_DATA_DIR");
         let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
     fn a_failed_start_is_explained_in_plain_words_and_written_to_a_crash_file() {
         let webview = plain_reason("Failed to setup app: error encountered during setup hook: WebView2 error: 0x8007139F");
         assert!(webview.contains("WebView2") && webview.contains("go.microsoft.com"));
-        assert!(plain_reason("the Strata App Host did not become healthy at http://127.0.0.1:47831/api/health").contains("background program"));
+        assert!(plain_reason("the Speedy App Host did not become healthy at http://127.0.0.1:47831/api/health").contains("background program"));
         assert!(plain_reason("something else").contains("log file"));
-        let dir = std::env::temp_dir().join(format!("strata-startlog-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("speedy-startlog-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = write_startup_failure(&dir, "the app stopped unexpectedly: boom (at main.rs:1, thread main)", Some(Path::new("/x/desktop-1.log"))).unwrap();
         assert!(path.file_name().unwrap().to_string_lossy().starts_with("desktop-crash-"));
@@ -592,9 +592,9 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn on_windows_the_logs_sit_in_the_local_app_data_strata_folder() {
+    fn on_windows_the_logs_sit_in_the_local_app_data_speedy_folder() {
         let dir = platform_data_dir();
-        assert!(dir.ends_with("Strata"), "{}", dir.display());
+        assert!(dir.ends_with("Speedy"), "{}", dir.display());
         assert!(system_version().split('.').count() == 3, "{}", system_version());
     }
 }

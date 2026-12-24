@@ -1,4 +1,4 @@
-"""Minimal chat client for the local Strata/Speedy server (stdlib only). The key is read from the file, never printed."""
+"""Minimal chat client for the local Speedy/Speedy server (stdlib only). The key is read from the file, never printed."""
 import json, os, time, urllib.request
 BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8080/v1")
 KEYF = os.environ.get("KEY_FILE", os.path.expanduser("~/.config/speedy/api_key"))

@@ -1,12 +1,12 @@
 // engine/src/inkling2/ink_host_avx2.h - Runtime-dispatched AVX2+FMA host dot kernels for InkHybridEngine
 // Compiled in a separate TU (ink_host_avx2.cpp) with -mavx2 -mfma -mf16c (/arch:AVX2) and ONLY called
-// after strata::quant::caps().avx2 is verified at runtime (fixes #6618 SIGILL on non-AVX2 CPUs).
+// after speedy::quant::caps().avx2 is verified at runtime (fixes #6618 SIGILL on non-AVX2 CPUs).
 // MIT License - Copyright (c) 2026 Strata contributors
 #pragma once
 
 #include <cstdint>
 
-namespace strata::ink::host_avx2 {
+namespace speedy::ink::host_avx2 {
 
 // Returns true if this binary includes the AVX2+FMA host TU AND the running CPU supports AVX2+FMA+F16C.
 bool available() noexcept;
@@ -36,4 +36,4 @@ bool dot_sk_row_multi(const uint8_t* row, int fmt, int sb_bytes, int n_sb, const
 // row 2r+1 (activation blocks 0..17 again); out0[t], out1[t] receive the two sums.
 bool dot_sk_pair_multi(const uint8_t* row, int fmt, int sb_bytes, const uint8_t* const* xq, int T, float* out0, float* out1) noexcept;
 
-}  // namespace strata::ink::host_avx2
+}  // namespace speedy::ink::host_avx2

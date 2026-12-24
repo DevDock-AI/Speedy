@@ -1,5 +1,60 @@
 # Changelog
 
+## Unreleased
+
+**Faster**
+- **Qwen4-35B-A3B on a new engine core, for RTX 30, 40 and 50 cards (Linux):** about 300 tok/s instead of 227 on 40 replayed coding-agent
+  requests (UD-Q4_K_XL, RTX 3080 20 GB + 10 GB). On rented cards, one coding chat: 694 tok/s on one RTX 5090
+  (466 with the earlier engine), 340 on one RTX 4090 (231), 455 on two RTX PRO 4000 Blackwell (291). Prose on the RTX 4090 was 8% slower (172, not 188).
+  Setup tests it on your PC against the earlier engine (about 3 minutes) and
+  keeps the earlier one where the new core does not start, answers wrong or is slower. One card under 24 GB keeps the earlier engine without a test (it was faster there on agent chats). RTX 20 cards cannot run it and keep the earlier engine. An installed Qwen4 stays as it is:
+  `./setup.sh --core new` adds the new core, `--core old` goes back. ([Two engines](docs/QWEN4.md#two-engines))
+  - Four chats at once of up to 256K tokens each, on two cards: `./setup.sh --family qwen4 --chats 4`.
+  - Up to 32 short chats at once (`--batch 32`): 16 coding chats wrote 1,804 tok/s together on one RTX 5090 (one run, 8K tokens a chat).
+  - One card too small for all experts: `./setup.sh --fast-4bit` is faster (275 instead of 166 tok/s on one RTX 3080 20 GB) and less exact on
+    long texts.
+- **Qwen3.8-Flash-Next UD-Q4_K_XL on the new core too (Linux, two cards of 20 GB and 10 GB or more, about 96 GB of RAM):** 21.9% faster than 0.7.4 on
+  average (RTX 3080 20 GB + 10 GB). Setup tests it against the earlier engine on your PC and keeps the better one; `--core old` goes back.
+  Other sizes and card setups stay on the earlier engine ([docs/UNSLOTH_Q4.md](docs/UNSLOTH_Q4.md#the-new-engine-core-linux-two-cards)).
+- **DeepSeek-V4.1-Flash writes 20-28% faster behind prompts of 2K to 58K tokens** (about 35 tok/s, RTX 3080 20 GB + 10 GB), about 5% in short
+  chats (23-26 tok/s right after the start, then 29-33): the experts in graphics memory now follow the answer. The price is a slightly higher loss (0.003 on 20 test texts, 0.008 on three others); `DS4_TIER=0` turns it off
+  ([docs/DEEPSEEK41.md](docs/DEEPSEEK41.md)).
+
+**Changed**
+- **Everything is called Speedy now:** programs, settings and folders no longer carry the earlier project name (only the config files keep their names). Nothing
+  to do for you: old commands, settings and configs keep working, and your settings folders move to the new name by themselves at the next start.
+
+**Fixed**
+- Setup no longer counts an old display card (GTX 10 or older) beside a usable one: it picked the wrong program, or none.
+- Mistral, Muse and GLM setup say when the NVIDIA driver is too old (580 is needed) before anything is downloaded.
+- Setup sees the RAM limit of a container.
+
+**New**
+- **The packaged Terminal installs Qwen4 and Mistral 5 Nano too** (`strata install -- --family qwen4`), into your own folder.
+- **Muse Glimmer 1.5 30B (experimental, Linux, two cards):** pictures, tool calls, answers as JSON under a schema.
+  `./setup.sh --family muse` sets it up ([docs/MUSE.md](docs/MUSE.md)); the download is about 18 GB.
+  - RTX 3080 20 GB + 10 GB, INT4 weights with their drafter, coding-agent turns with longer edits: one chat about 250 tok/s, four chats
+    689 together, eight chats 946 together. Mixed texts: 185 / 521 / 811.
+  - One chat of up to 1M tokens (`strata-muse-1m.json`, 20 GB + 10 GB or more): 187 tok/s, 228 behind 100K tokens, 110 behind 985K (one reply).
+  - Up to eight chats of 200K tokens each, or up to 32 short ones: 32 coding chats wrote 1,410 tok/s together on two rented RTX PRO 4000
+    Blackwell (one run, 16K tokens a chat). When they need more room than the cards have, the youngest reply waits; nothing is cut.
+  - Our coding tests: 54 of 54 tasks solved.
+  - The drafter can offer several ways on at once (idea from Sneo, MIT). It changes the speed, not the text.
+  - Linux only in this release. Needs two cards. Not tested: GeForce RTX 40 and 50 cards; they have no direct card-to-card access, and
+    without it Muse was about half as fast on the two RTX PRO 4000 (156 instead of 295 tok/s for code).
+- **Mistral 5 Nano (experimental, Linux):** a 95B model that always thinks, calls tools and reads pictures. `./setup.sh --family mistral5`
+  sets it up ([docs/MISTRAL5.md](docs/MISTRAL5.md)); the download is about 60 GB. The model has its own licence, which setup asks you
+  to accept.
+  - Two cards (second one 7.5 GB or more) and enough RAM take a new fast engine: on RTX 3080 20 GB + 10 GB it writes about 213 tok/s after
+    a 106K-token prompt, which it reads at about 3,970 tok/s. It keeps up to 45 GB in RAM.
+  - Everything else takes upstream Strata's engine (MIT): 4K-token prompt, 67 tok/s on the 20 GB card alone, 39 on the 10 GB card alone.
+  - One request at a time by default. Several seats (`--batch N`) finish no more work, and each chat writes about a third as fast.
+  - On two rented RTX PRO 4000 Blackwell (24 GB each) the fast engine wrote code at 341 tok/s (one run).
+  - Linux only in this release. Not tested: RTX 40 cards, and RTX 50 cards without direct card-to-card access (GeForce).
+
+**Fixed (all models)**
+- A reply's thinking that a client sends back is recognised again, so long chats are read again far less often.
+
 ## Speedy 0.7.4: updates that really update, and faster Qwen4
 
 **Fixed**

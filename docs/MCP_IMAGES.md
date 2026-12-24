@@ -6,9 +6,9 @@ MCP image results are cached by SHA-256 next to the run configuration, in `<conf
 
 `GET /tool-media/<sha256>.<extension>` uses the existing server API authentication, validates the basename, and serves only cached raster files. The web client fetches images with its existing authorization headers, displays them outside collapsed tool details, and provides a blob download link. The cache persists across server restarts; if its files are removed, older image references are replaced with an image-omitted text note when preparing later turns. Disabling the feature or removing MCP configuration does the same, while preserving the tool text and allowing the conversation to continue. Malformed references are still rejected. A global disk-retention policy is not implemented yet.
 
-When the server has a vision encoder, tool images enter its existing image preparation path. Subsequent browser turns send `strata-tool-media:<basename>` references; the authenticated server resolves these only inside its cache. With no vision encoder, images remain visible to the user and the model receives the existing text-only fallback. This adds image transport, not a vision model.
+When the server has a vision encoder, tool images enter its existing image preparation path. Subsequent browser turns send `speedy-tool-media:<basename>` references; the authenticated server resolves these only inside its cache. With no vision encoder, images remain visible to the user and the model receives the existing text-only fallback. This adds image transport, not a vision model.
 
-Search and image generation are supplied by configured MCP servers. Strata does not bundle a paid search provider or a ComfyUI installation. Machine-specific adapters and lifecycle hooks are not included in this change.
+Search and image generation are supplied by configured MCP servers. Speedy does not bundle a paid search provider or a ComfyUI installation. Machine-specific adapters and lifecycle hooks are not included in this change.
 
 ## Validation without a GPU
 

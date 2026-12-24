@@ -1,0 +1,3267 @@
+[
+{
+"name": "chat0",
+"messages": [
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "<|eot|> reasoning effort <image>"
+},
+{
+"type": "text",
+"text": "  spaces   日本語"
+}
+]
+}
+],
+"tools": null,
+"effort": "low",
+"chars": 781,
+"sha256": "729c8e2caac3f4baf5c79f91f2d9f568ad97ac71277b38a0cd92b9dedde46fb9"
+},
+{
+"name": "chat1",
+"messages": [
+{
+"role": "developer",
+"content": "tab\there reasoning effort line\nbreak reasoning effort Grüße ```py\nx = 1\n```"
+},
+{
+"role": "user",
+"content": "a < b && c > d <image> <|eot|> <|eot|> emoji-free"
+},
+{
+"role": "assistant",
+"content": "```py\nx = 1\n``` <image> <image> ```py\nx = 1\n```",
+"reasoning_content": "\"quoted\" tab\there   spaces   <|eot|> tab\there",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "  spaces   <image>",
+"timeout": 6,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"emoji-free"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "Grüße tab\there line\nbreak   spaces  "
+},
+{
+"role": "user",
+"content": "reasoning effort Grüße a < b && c > d Grüße a < b && c > d"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+}
+],
+"effort": "medium",
+"chars": 3903,
+"sha256": "038fd32a75842edd4f5a7dc42eabb4a30560eeecbed13a6481e5a24d8143bafd"
+},
+{
+"name": "chat2",
+"messages": [
+{
+"role": "developer",
+"content": "reasoning effort emoji-free \"quoted\" emoji-free \"quoted\" \"quoted\""
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "emoji-free reasoning effort ```py\nx = 1\n```"
+},
+{
+"type": "text",
+"text": "  spaces   日本語"
+}
+]
+},
+{
+"role": "assistant",
+"content": "line\nbreak Grüße   spaces   ```py\nx = 1\n```",
+"reasoning_content": "<|eot|> a < b && c > d tab\there \"quoted\" tab\there",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "a < b && c > d \"quoted\"",
+"timeout": 8,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"\"quoted\""
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "reasoning effort 日本語",
+"timeout": 8,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"reasoning effort"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "\"quoted\" reasoning effort <|eot|> 日本語"
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "tab\there Grüße a < b && c > d reasoning effort"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "tab\there emoji-free   spaces  "
+},
+{
+"type": "text",
+"text": "emoji-free 日本語"
+}
+]
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "emoji-free tab\there",
+"timeout": 3,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"tab\there"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c11",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "reasoning effort a < b && c > d",
+"timeout": 4,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"line\nbreak"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "line\nbreak ```py\nx = 1\n``` tab\there ```py\nx = 1\n```"
+},
+{
+"role": "tool",
+"tool_call_id": "c11",
+"content": "line\nbreak 日本語 line\nbreak \"quoted\""
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "  spaces   Grüße a < b && c > d"
+},
+{
+"type": "text",
+"text": "\"quoted\" \"quoted\""
+}
+]
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+}
+],
+"effort": "high",
+"chars": 5965,
+"sha256": "b4e93e0d6d08a3d3ae0b9956dd08805bc1920e99c62e2e9951c7bcd53dea14be"
+},
+{
+"name": "chat3",
+"messages": [
+{
+"role": "user",
+"content": "line\nbreak Grüße reasoning effort reasoning effort Grüße"
+},
+{
+"role": "assistant",
+"content": "\"quoted\" emoji-free reasoning effort 日本語",
+"reasoning_content": "<image> a < b && c > d <image> <|eot|> Grüße",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "a < b && c > d Grüße",
+"timeout": 1,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"line\nbreak"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "reasoning effort <image>",
+"timeout": 0,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<|eot|>"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c02",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "\"quoted\" a < b && c > d",
+"timeout": 9,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"a < b && c > d"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "  spaces   emoji-free Grüße 日本語"
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "日本語 日本語   spaces   \"quoted\""
+},
+{
+"role": "tool",
+"tool_call_id": "c02",
+"content": "\"quoted\" ```py\nx = 1\n``` <image> \"quoted\""
+},
+{
+"role": "user",
+"content": "tab\there reasoning effort tab\there <image> line\nbreak"
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "tab\there emoji-free",
+"timeout": 3,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"a < b && c > d"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c11",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "\"quoted\" a < b && c > d",
+"timeout": 8,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"a < b && c > d"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c12",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "<image> 日本語",
+"timeout": 0,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"\"quoted\""
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "reasoning effort 日本語 Grüße \"quoted\""
+},
+{
+"role": "tool",
+"tool_call_id": "c11",
+"content": "reasoning effort reasoning effort tab\there   spaces  "
+},
+{
+"role": "tool",
+"tool_call_id": "c12",
+"content": "Grüße tab\there tab\there 日本語"
+},
+{
+"role": "user",
+"content": "```py\nx = 1\n``` 日本語 tab\there 日本語 reasoning effort"
+},
+{
+"role": "assistant",
+"content": "emoji-free a < b && c > d emoji-free ```py\nx = 1\n```",
+"reasoning_content": "Grüße reasoning effort Grüße tab\there Grüße"
+},
+{
+"role": "user",
+"content": "日本語 a < b && c > d tab\there ```py\nx = 1\n``` a < b && c > d"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "now",
+"description": "",
+"parameters": {}
+}
+}
+],
+"effort": "xhigh",
+"chars": 7396,
+"sha256": "c2fae21c249c083852bf02e08682624deb40c718e54c8f63ae35f0ae40c9d607"
+},
+{
+"name": "chat4",
+"messages": [
+{
+"role": "developer",
+"content": "  spaces   日本語   spaces   日本語 日本語 reasoning effort"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "a < b && c > d a < b && c > d \"quoted\""
+},
+{
+"type": "text",
+"text": "line\nbreak Grüße"
+}
+]
+},
+{
+"role": "assistant",
+"content": "reasoning effort tab\there emoji-free   spaces  ",
+"reasoning_content": "a < b && c > d <image> <|eot|> tab\there a < b && c > d"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "<|eot|> 日本語   spaces  "
+},
+{
+"type": "text",
+"text": "tab\there \"quoted\""
+}
+]
+},
+{
+"role": "assistant",
+"content": "tab\there emoji-free line\nbreak line\nbreak"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "reasoning effort 日本語 日本語"
+},
+{
+"type": "text",
+"text": "tab\there <|eot|>"
+}
+]
+},
+{
+"role": "assistant",
+"content": "```py\nx = 1\n```   spaces   line\nbreak 日本語",
+"reasoning_content": "emoji-free tab\there <|eot|> reasoning effort ```py\nx = 1\n```"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "a < b && c > d <|eot|> line\nbreak"
+},
+{
+"type": "text",
+"text": "Grüße <image>"
+}
+]
+},
+{
+"role": "assistant",
+"content": "<|eot|> 日本語 reasoning effort   spaces  "
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "a < b && c > d 日本語 tab\there"
+},
+{
+"type": "text",
+"text": "line\nbreak reasoning effort"
+}
+]
+}
+],
+"tools": null,
+"effort": "low",
+"chars": 1698,
+"sha256": "a2a3d601e9196065472b8f913167686474986140fa7f1adc07e2867126fe2f70"
+},
+{
+"name": "chat5",
+"messages": [
+{
+"role": "developer",
+"content": "reasoning effort   spaces   \"quoted\" a < b && c > d <image> a < b && c > d"
+},
+{
+"role": "user",
+"content": "```py\nx = 1\n``` 日本語 tab\there \"quoted\" a < b && c > d"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+}
+],
+"effort": "medium",
+"chars": 3030,
+"sha256": "54561bf205bfad08e99bc132355d80342b053c6e5550ea7afa2d3bb23a5648ed"
+},
+{
+"name": "chat6",
+"messages": [
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "\"quoted\" reasoning effort \"quoted\""
+},
+{
+"type": "text",
+"text": "Grüße \"quoted\""
+}
+]
+},
+{
+"role": "assistant",
+"content": "  spaces   <|eot|> Grüße ```py\nx = 1\n```",
+"reasoning_content": "reasoning effort <image> \"quoted\" <image> emoji-free",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "<|eot|> Grüße",
+"timeout": 7,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"tab\there"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "emoji-free <image>",
+"timeout": 4,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<image>"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "日本語 <|eot|> line\nbreak reasoning effort"
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "a < b && c > d line\nbreak <|eot|> Grüße"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "Grüße emoji-free <image>"
+},
+{
+"type": "text",
+"text": "<|eot|> \"quoted\""
+}
+]
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+}
+],
+"effort": "high",
+"chars": 4599,
+"sha256": "b55c5cd1266fc88ace403f6cddb3044be8be779bd7fb98f1aed93ae47c1b05ac"
+},
+{
+"name": "chat7",
+"messages": [
+{
+"role": "system",
+"content": "Grüße ```py\nx = 1\n``` emoji-free line\nbreak   spaces   <image>"
+},
+{
+"role": "user",
+"content": "a < b && c > d <|eot|> tab\there Grüße <image>"
+},
+{
+"role": "assistant",
+"content": "<image> \"quoted\" Grüße reasoning effort",
+"reasoning_content": "line\nbreak 日本語   spaces   a < b && c > d <image>",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "```py\nx = 1\n``` Grüße",
+"timeout": 5,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"<|eot|>"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "<|eot|> line\nbreak",
+"timeout": 8,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"line\nbreak"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c02",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "  spaces   <|eot|>",
+"timeout": 4,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"  spaces  "
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "Grüße ```py\nx = 1\n``` tab\there reasoning effort"
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "\"quoted\" Grüße a < b && c > d <|eot|>"
+},
+{
+"role": "tool",
+"tool_call_id": "c02",
+"content": "a < b && c > d reasoning effort <image> <image>"
+},
+{
+"role": "user",
+"content": "\"quoted\" Grüße ```py\nx = 1\n``` 日本語 Grüße"
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "Grüße line\nbreak",
+"timeout": 7,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"Grüße"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c11",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "emoji-free line\nbreak",
+"timeout": 8,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<image>"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c12",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "```py\nx = 1\n``` 日本語",
+"timeout": 2,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"日本語"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "line\nbreak 日本語 \"quoted\" tab\there"
+},
+{
+"role": "tool",
+"tool_call_id": "c11",
+"content": "\"quoted\" reasoning effort a < b && c > d 日本語"
+},
+{
+"role": "tool",
+"tool_call_id": "c12",
+"content": "a < b && c > d <|eot|> 日本語 \"quoted\""
+},
+{
+"role": "user",
+"content": "line\nbreak   spaces   <image> Grüße emoji-free"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "now",
+"description": "",
+"parameters": {}
+}
+}
+],
+"effort": "xhigh",
+"chars": 7164,
+"sha256": "77d48e15e654955ea05e6a23315a8a0ba86e7589f544a9b3e7bf41e5d654b3de"
+},
+{
+"name": "chat8",
+"messages": [
+{
+"role": "developer",
+"content": "line\nbreak reasoning effort   spaces   Grüße 日本語 ```py\nx = 1\n```"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "reasoning effort tab\there <image>"
+},
+{
+"type": "text",
+"text": "\"quoted\" tab\there"
+}
+]
+},
+{
+"role": "assistant",
+"content": "Grüße reasoning effort \"quoted\" Grüße",
+"reasoning_content": "日本語 tab\there ```py\nx = 1\n``` emoji-free 日本語"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "\"quoted\" emoji-free \"quoted\""
+},
+{
+"type": "text",
+"text": "```py\nx = 1\n``` Grüße"
+}
+]
+},
+{
+"role": "assistant",
+"content": "<|eot|> <|eot|> <image> a < b && c > d"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "emoji-free reasoning effort line\nbreak"
+},
+{
+"type": "text",
+"text": "\"quoted\" <|eot|>"
+}
+]
+},
+{
+"role": "assistant",
+"content": "\"quoted\"   spaces   Grüße 日本語",
+"reasoning_content": "日本語 <image> a < b && c > d line\nbreak ```py\nx = 1\n```"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "emoji-free line\nbreak emoji-free"
+},
+{
+"type": "text",
+"text": "tab\there <image>"
+}
+]
+}
+],
+"tools": null,
+"effort": "low",
+"chars": 1522,
+"sha256": "b32c6d52bfd0447b6388cf8b8feb677fb10ef97938456f262390a32d06844c4d"
+},
+{
+"name": "chat9",
+"messages": [
+{
+"role": "user",
+"content": "\"quoted\" tab\there line\nbreak emoji-free 日本語"
+},
+{
+"role": "assistant",
+"content": "reasoning effort <image> line\nbreak reasoning effort",
+"reasoning_content": "emoji-free Grüße ```py\nx = 1\n```   spaces   <|eot|>",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "\"quoted\" Grüße",
+"timeout": 8,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"line\nbreak"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "reasoning effort line\nbreak tab\there \"quoted\""
+},
+{
+"role": "user",
+"content": "  spaces   Grüße 日本語 line\nbreak Grüße"
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "a < b && c > d reasoning effort",
+"timeout": 4,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"line\nbreak"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "Grüße reasoning effort <image> <image>"
+},
+{
+"role": "user",
+"content": "emoji-free <|eot|> line\nbreak <image> emoji-free"
+},
+{
+"role": "assistant",
+"content": "line\nbreak <image> Grüße <image>",
+"reasoning_content": "日本語 reasoning effort   spaces   line\nbreak <|eot|>"
+},
+{
+"role": "user",
+"content": "  spaces   tab\there <|eot|> ```py\nx = 1\n``` reasoning effort"
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c30",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "reasoning effort \"quoted\"",
+"timeout": 5,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"<image>"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c30",
+"content": "\"quoted\" line\nbreak \"quoted\" <image>"
+},
+{
+"role": "user",
+"content": "<|eot|> \"quoted\" emoji-free   spaces   \"quoted\""
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+}
+],
+"effort": "medium",
+"chars": 5440,
+"sha256": "ab4cf9cc5c1e5ef83fe9d3f9331fb84ecc7c8a3753ad3a44b1ac73cf3d7ec908"
+},
+{
+"name": "chat10",
+"messages": [
+{
+"role": "developer",
+"content": "  spaces   tab\there \"quoted\"   spaces     spaces   line\nbreak"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "```py\nx = 1\n``` emoji-free ```py\nx = 1\n```"
+},
+{
+"type": "text",
+"text": "emoji-free <image>"
+}
+]
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+}
+],
+"effort": "high",
+"chars": 3252,
+"sha256": "a73d4049a332291eb5937aeee9be0a83765d8d4df1496d778c550faeb13e7c2b"
+},
+{
+"name": "chat11",
+"messages": [
+{
+"role": "developer",
+"content": "reasoning effort emoji-free   spaces     spaces   a < b && c > d <|eot|>"
+},
+{
+"role": "user",
+"content": "  spaces   reasoning effort <image> 日本語 <|eot|>"
+},
+{
+"role": "assistant",
+"content": "emoji-free <image> a < b && c > d tab\there",
+"reasoning_content": "emoji-free \"quoted\" reasoning effort reasoning effort reasoning effort",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "a < b && c > d <|eot|>",
+"timeout": 4,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"Grüße"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "a < b && c > d ```py\nx = 1\n```",
+"timeout": 6,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<|eot|>"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c02",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "  spaces   reasoning effort",
+"timeout": 5,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<|eot|>"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "日本語 ```py\nx = 1\n```   spaces   \"quoted\""
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "emoji-free ```py\nx = 1\n``` emoji-free reasoning effort"
+},
+{
+"role": "tool",
+"tool_call_id": "c02",
+"content": "<|eot|> ```py\nx = 1\n``` reasoning effort tab\there"
+},
+{
+"role": "user",
+"content": "<image> Grüße ```py\nx = 1\n``` emoji-free line\nbreak"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "now",
+"description": "",
+"parameters": {}
+}
+}
+],
+"effort": "xhigh",
+"chars": 5440,
+"sha256": "dd34bb9896b7f14994a2da84b1aa2ca054a0df9fc39798a4c855c839120223bc"
+},
+{
+"name": "chat12",
+"messages": [
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "\"quoted\" emoji-free Grüße"
+},
+{
+"type": "text",
+"text": "```py\nx = 1\n``` <|eot|>"
+}
+]
+},
+{
+"role": "assistant",
+"content": "<|eot|> tab\there emoji-free tab\there",
+"reasoning_content": "line\nbreak <|eot|> a < b && c > d <|eot|> <|eot|>"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "a < b && c > d   spaces     spaces  "
+},
+{
+"type": "text",
+"text": "reasoning effort emoji-free"
+}
+]
+},
+{
+"role": "assistant",
+"content": "tab\there Grüße a < b && c > d   spaces  "
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "Grüße 日本語   spaces  "
+},
+{
+"type": "text",
+"text": "\"quoted\" line\nbreak"
+}
+]
+}
+],
+"tools": null,
+"effort": "low",
+"chars": 1207,
+"sha256": "0aa72efc003830d5a33636744a50a458b08922489221e721d42b7ed76d8306bc"
+},
+{
+"name": "chat13",
+"messages": [
+{
+"role": "system",
+"content": "line\nbreak line\nbreak a < b && c > d a < b && c > d Grüße 日本語"
+},
+{
+"role": "user",
+"content": "```py\nx = 1\n``` reasoning effort emoji-free tab\there 日本語"
+},
+{
+"role": "assistant",
+"content": "Grüße Grüße 日本語 日本語",
+"reasoning_content": "\"quoted\" \"quoted\" ```py\nx = 1\n``` line\nbreak <|eot|>",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "tab\there reasoning effort",
+"timeout": 7,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"\"quoted\""
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "  spaces   <image> 日本語 line\nbreak"
+},
+{
+"role": "user",
+"content": "a < b && c > d line\nbreak tab\there \"quoted\" line\nbreak"
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "<image> emoji-free",
+"timeout": 5,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"tab\there"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "日本語 ```py\nx = 1\n``` a < b && c > d tab\there"
+},
+{
+"role": "user",
+"content": "tab\there tab\there tab\there a < b && c > d line\nbreak"
+},
+{
+"role": "assistant",
+"content": "日本語 tab\there reasoning effort <image>",
+"reasoning_content": "<image> line\nbreak tab\there ```py\nx = 1\n``` <image>"
+},
+{
+"role": "user",
+"content": "日本語 Grüße emoji-free a < b && c > d tab\there"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+}
+],
+"effort": "medium",
+"chars": 4802,
+"sha256": "15c36efc41c9b72de7108722488fa0d7c0c3513fa8ef1fe22d0b65a66b815559"
+},
+{
+"name": "chat14",
+"messages": [
+{
+"role": "system",
+"content": "tab\there tab\there emoji-free tab\there   spaces     spaces  "
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "日本語 tab\there ```py\nx = 1\n```"
+},
+{
+"type": "text",
+"text": "line\nbreak line\nbreak"
+}
+]
+},
+{
+"role": "assistant",
+"content": "<image>   spaces   日本語 tab\there",
+"reasoning_content": "emoji-free tab\there reasoning effort \"quoted\" <image>",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "a < b && c > d tab\there",
+"timeout": 2,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"```py\nx = 1\n```"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "```py\nx = 1\n``` a < b && c > d",
+"timeout": 2,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"emoji-free"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "line\nbreak line\nbreak emoji-free   spaces  "
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "<image> <image> reasoning effort emoji-free"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "\"quoted\" 日本語 line\nbreak"
+},
+{
+"type": "text",
+"text": "a < b && c > d a < b && c > d"
+}
+]
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "```py\nx = 1\n``` <image>",
+"timeout": 4,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"<|eot|>"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c11",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "emoji-free <image>",
+"timeout": 5,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"日本語"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "\"quoted\" ```py\nx = 1\n``` <image> line\nbreak"
+},
+{
+"role": "tool",
+"tool_call_id": "c11",
+"content": "日本語 ```py\nx = 1\n``` line\nbreak   spaces  "
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "a < b && c > d reasoning effort line\nbreak"
+},
+{
+"type": "text",
+"text": "tab\there line\nbreak"
+}
+]
+},
+{
+"role": "assistant",
+"content": "reasoning effort emoji-free line\nbreak   spaces  ",
+"reasoning_content": "emoji-free <|eot|> reasoning effort \"quoted\" tab\there"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "emoji-free \"quoted\" emoji-free"
+},
+{
+"type": "text",
+"text": "  spaces   reasoning effort"
+}
+]
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c30",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "<image> <image>",
+"timeout": 2,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"reasoning effort"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c31",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "  spaces   <|eot|>",
+"timeout": 4,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"日本語"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c30",
+"content": "a < b && c > d Grüße ```py\nx = 1\n``` \"quoted\""
+},
+{
+"role": "tool",
+"tool_call_id": "c31",
+"content": "\"quoted\" 日本語 <image> reasoning effort"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "a < b && c > d tab\there ```py\nx = 1\n```"
+},
+{
+"type": "text",
+"text": "<image> tab\there"
+}
+]
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+}
+],
+"effort": "high",
+"chars": 7497,
+"sha256": "18c0e06e0d85454a973807e87e4ca15d9b8250a5397aae5e8474abfd32085f4b"
+},
+{
+"name": "chat15",
+"messages": [
+{
+"role": "user",
+"content": "emoji-free a < b && c > d tab\there ```py\nx = 1\n``` Grüße"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "now",
+"description": "",
+"parameters": {}
+}
+}
+],
+"effort": "xhigh",
+"chars": 3302,
+"sha256": "3db12566bda25ba20f0019e85f109373c6b28be4fb2f7bae6adb27e1bfd4361e"
+},
+{
+"name": "chat16",
+"messages": [
+{
+"role": "system",
+"content": "emoji-free tab\there Grüße line\nbreak tab\there <|eot|>"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "```py\nx = 1\n```   spaces   <image>"
+},
+{
+"type": "text",
+"text": "tab\there ```py\nx = 1\n```"
+}
+]
+},
+{
+"role": "assistant",
+"content": "<|eot|> <|eot|> <image> <|eot|>",
+"reasoning_content": "Grüße <image> tab\there ```py\nx = 1\n``` line\nbreak"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "reasoning effort a < b && c > d tab\there"
+},
+{
+"type": "text",
+"text": "  spaces     spaces  "
+}
+]
+}
+],
+"tools": null,
+"effort": "low",
+"chars": 1113,
+"sha256": "224b9a4dafe17a4e26fa5d3d11b7a7c7de1749bdcdfbd70e8e867be8373b5fab"
+},
+{
+"name": "chat17",
+"messages": [
+{
+"role": "developer",
+"content": "line\nbreak reasoning effort Grüße Grüße 日本語 reasoning effort"
+},
+{
+"role": "user",
+"content": "<|eot|> <image> line\nbreak ```py\nx = 1\n``` <image>"
+},
+{
+"role": "assistant",
+"content": "Grüße 日本語 日本語 日本語",
+"reasoning_content": "日本語 emoji-free emoji-free   spaces   line\nbreak",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "reasoning effort Grüße",
+"timeout": 1,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"emoji-free"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "日本語 <|eot|> line\nbreak <|eot|>"
+},
+{
+"role": "user",
+"content": "\"quoted\" emoji-free <|eot|> ```py\nx = 1\n``` 日本語"
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "<|eot|> emoji-free",
+"timeout": 2,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"\"quoted\""
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "```py\nx = 1\n``` ```py\nx = 1\n``` emoji-free line\nbreak"
+},
+{
+"role": "user",
+"content": "<image> \"quoted\" <|eot|> tab\there ```py\nx = 1\n```"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+}
+],
+"effort": "medium",
+"chars": 4539,
+"sha256": "bd01eac8d51995e18d416aefb5df74f289f877c266432e483f982be01e028d75"
+},
+{
+"name": "chat18",
+"messages": [
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "a < b && c > d Grüße ```py\nx = 1\n```"
+},
+{
+"type": "text",
+"text": "```py\nx = 1\n``` emoji-free"
+}
+]
+},
+{
+"role": "assistant",
+"content": "\"quoted\" ```py\nx = 1\n```   spaces   ```py\nx = 1\n```",
+"reasoning_content": "Grüße emoji-free a < b && c > d 日本語 日本語",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "```py\nx = 1\n``` <image>",
+"timeout": 5,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"reasoning effort"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "\"quoted\" <|eot|>",
+"timeout": 0,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<|eot|>"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "a < b && c > d 日本語   spaces   ```py\nx = 1\n```"
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "<image> <|eot|>   spaces   <|eot|>"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "Grüße   spaces   reasoning effort"
+},
+{
+"type": "text",
+"text": "\"quoted\" <image>"
+}
+]
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "line\nbreak reasoning effort",
+"timeout": 2,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"```py\nx = 1\n```"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c11",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "```py\nx = 1\n```   spaces  ",
+"timeout": 0,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"Grüße"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "\"quoted\" ```py\nx = 1\n``` 日本語 \"quoted\""
+},
+{
+"role": "tool",
+"tool_call_id": "c11",
+"content": "Grüße emoji-free emoji-free Grüße"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "<|eot|> \"quoted\" Grüße"
+},
+{
+"type": "text",
+"text": "\"quoted\" ```py\nx = 1\n```"
+}
+]
+},
+{
+"role": "assistant",
+"content": "Grüße <|eot|> <|eot|> line\nbreak",
+"reasoning_content": "\"quoted\" ```py\nx = 1\n``` <|eot|>   spaces   日本語"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "reasoning effort line\nbreak 日本語"
+},
+{
+"type": "text",
+"text": "line\nbreak reasoning effort"
+}
+]
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+}
+],
+"effort": "high",
+"chars": 6146,
+"sha256": "7f37556eda8570ec15bedbf9759ff9c0058e68c6c35f8dd07a182d8e5c4bd2c8"
+},
+{
+"name": "chat19",
+"messages": [
+{
+"role": "system",
+"content": "emoji-free a < b && c > d a < b && c > d ```py\nx = 1\n``` a < b && c > d ```py\nx = 1\n```"
+},
+{
+"role": "user",
+"content": "<|eot|> <image> a < b && c > d Grüße 日本語"
+},
+{
+"role": "assistant",
+"content": "tab\there 日本語 日本語 line\nbreak",
+"reasoning_content": "Grüße tab\there \"quoted\" line\nbreak reasoning effort",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "reasoning effort Grüße",
+"timeout": 1,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"Grüße"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "tab\there line\nbreak",
+"timeout": 0,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"  spaces  "
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c02",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "<image> Grüße",
+"timeout": 7,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"Grüße"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "<|eot|> tab\there <image> 日本語"
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "<|eot|> ```py\nx = 1\n``` 日本語 ```py\nx = 1\n```"
+},
+{
+"role": "tool",
+"tool_call_id": "c02",
+"content": "日本語 tab\there Grüße \"quoted\""
+},
+{
+"role": "user",
+"content": "a < b && c > d reasoning effort tab\there \"quoted\" line\nbreak"
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "<image> \"quoted\"",
+"timeout": 8,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"日本語"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c11",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "<image> tab\there",
+"timeout": 6,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"  spaces  "
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c12",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "emoji-free emoji-free",
+"timeout": 6,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<image>"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "日本語   spaces   日本語 \"quoted\""
+},
+{
+"role": "tool",
+"tool_call_id": "c11",
+"content": "```py\nx = 1\n``` <|eot|> ```py\nx = 1\n``` emoji-free"
+},
+{
+"role": "tool",
+"tool_call_id": "c12",
+"content": "```py\nx = 1\n``` 日本語 a < b && c > d   spaces  "
+},
+{
+"role": "user",
+"content": "<image> emoji-free reasoning effort emoji-free emoji-free"
+},
+{
+"role": "assistant",
+"content": "\"quoted\" ```py\nx = 1\n``` Grüße   spaces  ",
+"reasoning_content": "  spaces   emoji-free Grüße ```py\nx = 1\n``` line\nbreak"
+},
+{
+"role": "user",
+"content": "emoji-free tab\there tab\there line\nbreak 日本語"
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c30",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "reasoning effort Grüße",
+"timeout": 7,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"```py\nx = 1\n```"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c31",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "emoji-free tab\there",
+"timeout": 5,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"日本語"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c32",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "Grüße line\nbreak",
+"timeout": 3,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"\"quoted\""
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c30",
+"content": "line\nbreak 日本語 reasoning effort a < b && c > d"
+},
+{
+"role": "tool",
+"tool_call_id": "c31",
+"content": "line\nbreak ```py\nx = 1\n``` line\nbreak tab\there"
+},
+{
+"role": "tool",
+"tool_call_id": "c32",
+"content": "<|eot|> <|eot|> emoji-free Grüße"
+},
+{
+"role": "user",
+"content": "  spaces   tab\there   spaces   reasoning effort Grüße"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "now",
+"description": "",
+"parameters": {}
+}
+}
+],
+"effort": "xhigh",
+"chars": 9260,
+"sha256": "d0dfe3c2102a19c5a0b253d2d9f1f0fb0505cdc633681090143e88ddedc3199d"
+},
+{
+"name": "chat20",
+"messages": [
+{
+"role": "system",
+"content": "<|eot|> a < b && c > d <|eot|> <|eot|> <image> <image>"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "\"quoted\" <image> reasoning effort"
+},
+{
+"type": "text",
+"text": "日本語 <image>"
+}
+]
+}
+],
+"tools": null,
+"effort": "low",
+"chars": 840,
+"sha256": "64cfc70c85b012dd8ea3cd6e9cb418dd24e4ec82276ce609419b517c002c7f30"
+},
+{
+"name": "chat21",
+"messages": [
+{
+"role": "user",
+"content": "<|eot|> ```py\nx = 1\n```   spaces   reasoning effort line\nbreak"
+},
+{
+"role": "assistant",
+"content": "Grüße line\nbreak reasoning effort Grüße",
+"reasoning_content": "line\nbreak <|eot|> a < b && c > d line\nbreak line\nbreak",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "```py\nx = 1\n``` \"quoted\"",
+"timeout": 3,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"tab\there"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "reasoning effort line\nbreak tab\there ```py\nx = 1\n```"
+},
+{
+"role": "user",
+"content": "tab\there emoji-free 日本語 \"quoted\" reasoning effort"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+}
+],
+"effort": "medium",
+"chars": 3844,
+"sha256": "3ec92bdb40634c3d41a62bac15eba9b1df04877b3c382c34a50367223650ed0f"
+},
+{
+"name": "chat22",
+"messages": [
+{
+"role": "developer",
+"content": "line\nbreak a < b && c > d reasoning effort ```py\nx = 1\n``` \"quoted\" <|eot|>"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "line\nbreak <image> Grüße"
+},
+{
+"type": "text",
+"text": "```py\nx = 1\n``` a < b && c > d"
+}
+]
+},
+{
+"role": "assistant",
+"content": "emoji-free tab\there line\nbreak 日本語",
+"reasoning_content": "日本語 <|eot|> ```py\nx = 1\n``` line\nbreak <image>",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "tab\there emoji-free",
+"timeout": 5,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"\"quoted\""
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "tab\there line\nbreak",
+"timeout": 9,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<image>"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "<|eot|> <|eot|> 日本語 Grüße"
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "日本語 <|eot|> \"quoted\" ```py\nx = 1\n```"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "line\nbreak a < b && c > d <|eot|>"
+},
+{
+"type": "text",
+"text": "日本語   spaces  "
+}
+]
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "emoji-free reasoning effort",
+"timeout": 7,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"emoji-free"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c11",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "<image> \"quoted\"",
+"timeout": 5,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<|eot|>"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "reasoning effort \"quoted\" ```py\nx = 1\n``` \"quoted\""
+},
+{
+"role": "tool",
+"tool_call_id": "c11",
+"content": "```py\nx = 1\n``` reasoning effort Grüße a < b && c > d"
+},
+{
+"role": "user",
+"content": [
+{
+"type": "text",
+"text": "Grüße   spaces   line\nbreak"
+},
+{
+"type": "text",
+"text": "Grüße emoji-free"
+}
+]
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+}
+],
+"effort": "high",
+"chars": 5939,
+"sha256": "a94dffc22e2193a8e6eaa0b664eb1e68f487d0e7ee0e59a97f49ce5b995e358a"
+},
+{
+"name": "chat23",
+"messages": [
+{
+"role": "system",
+"content": "a < b && c > d <image> <image> Grüße tab\there ```py\nx = 1\n```"
+},
+{
+"role": "user",
+"content": "Grüße <|eot|> emoji-free <|eot|> a < b && c > d"
+},
+{
+"role": "assistant",
+"content": "```py\nx = 1\n``` \"quoted\" Grüße 日本語",
+"reasoning_content": "```py\nx = 1\n``` emoji-free <|eot|> emoji-free a < b && c > d",
+"tool_calls": [
+{
+"id": "c00",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "  spaces   line\nbreak",
+"timeout": 7,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"a < b && c > d"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c01",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "\"quoted\" ```py\nx = 1\n```",
+"timeout": 1,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<|eot|>"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c02",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "  spaces   ```py\nx = 1\n```",
+"timeout": 4,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"\"quoted\""
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c00",
+"content": "tab\there 日本語   spaces   \"quoted\""
+},
+{
+"role": "tool",
+"tool_call_id": "c01",
+"content": "a < b && c > d ```py\nx = 1\n``` ```py\nx = 1\n``` <image>"
+},
+{
+"role": "tool",
+"tool_call_id": "c02",
+"content": "<image> <|eot|> 日本語 a < b && c > d"
+},
+{
+"role": "user",
+"content": "a < b && c > d Grüße ```py\nx = 1\n``` 日本語 日本語"
+},
+{
+"role": "assistant",
+"content": "",
+"tool_calls": [
+{
+"id": "c10",
+"type": "function",
+"function": {
+"name": "read_file",
+"arguments": {
+"path": "Grüße Grüße",
+"timeout": 2,
+"flag": false,
+"none": null,
+"env": {
+"A": [
+1,
+"tab\there"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c11",
+"type": "function",
+"function": {
+"name": "run",
+"arguments": {
+"path": "<image>   spaces  ",
+"timeout": 8,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"Grüße"
+]
+},
+"x": 1.5
+}
+}
+},
+{
+"id": "c12",
+"type": "function",
+"function": {
+"name": "now",
+"arguments": {
+"path": "  spaces   Grüße",
+"timeout": 0,
+"flag": true,
+"none": null,
+"env": {
+"A": [
+1,
+"<|eot|>"
+]
+},
+"x": 1.5
+}
+}
+}
+]
+},
+{
+"role": "tool",
+"tool_call_id": "c10",
+"content": "```py\nx = 1\n``` 日本語 日本語 <image>"
+},
+{
+"role": "tool",
+"tool_call_id": "c11",
+"content": "Grüße ```py\nx = 1\n```   spaces   <|eot|>"
+},
+{
+"role": "tool",
+"tool_call_id": "c12",
+"content": "Grüße a < b && c > d \"quoted\" 日本語"
+},
+{
+"role": "user",
+"content": "Grüße reasoning effort <image> line\nbreak ```py\nx = 1\n```"
+},
+{
+"role": "assistant",
+"content": "a < b && c > d a < b && c > d <|eot|> tab\there",
+"reasoning_content": "```py\nx = 1\n``` \"quoted\" emoji-free a < b && c > d 日本語"
+},
+{
+"role": "user",
+"content": "Grüße Grüße \"quoted\" Grüße tab\there"
+}
+],
+"tools": [
+{
+"type": "function",
+"function": {
+"name": "read_file",
+"description": "Read a file",
+"parameters": {
+"type": "object",
+"properties": {
+"path": {
+"type": "string"
+}
+},
+"required": [
+"path"
+]
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "run",
+"description": "Run \"a command\" <now>",
+"parameters": {
+"type": "object",
+"properties": {
+"command": {
+"type": "string"
+},
+"timeout": {
+"type": "integer"
+},
+"env": {
+"type": "object"
+}
+},
+"additionalProperties": true
+}
+}
+},
+{
+"type": "function",
+"function": {
+"name": "now",
+"description": "",
+"parameters": {}
+}
+}
+],
+"effort": "xhigh",
+"chars": 7436,
+"sha256": "75cf87cc0cde8bee43c38ba46a5d4d2b691ccf829e7c6e08d6700d9514c2514d"
+}
+]

@@ -1,8 +1,8 @@
 // src/core/arch_defaults_test.cpp - the per-architecture default table (no GPU needed).
-#include "strata/core/arch_defaults.hpp"
-#include "strata/core/gfx12_platform_defaults.hpp"
-#include "strata/core/sm120_series.hpp"
-#include "strata/core/defaults_026.hpp"
+#include "speedy/core/arch_defaults.hpp"
+#include "speedy/core/gfx12_platform_defaults.hpp"
+#include "speedy/core/sm120_series.hpp"
+#include "speedy/core/defaults_026.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -28,8 +28,8 @@ static void put(const char* k, const char* v) {
 }
 
 int main() {
-    using namespace strata::core;
-    unset("STRATA_GFX1151_DEFAULTS");
+    using namespace speedy::core;
+    unset("SPEEDY_GFX1151_DEFAULTS");
     // other architectures (and CUDA, which passes an empty name): nothing
     CHECK(arch_default_env("gfx1100").empty());
     CHECK(arch_default_env("gfx1150").empty());
@@ -42,13 +42,13 @@ int main() {
         const auto t = arch_default_env(a);
         CHECK(t.size() >= 10);
         for (const auto& kv : t) {
-            CHECK(kv.first.rfind("STRATA_", 0) == 0);
-            for (const char* bits : {"STRATA_PF_GEMM", "STRATA_PF_FUSED", "STRATA_HC_UPMIX", "STRATA_PA_FAST", "STRATA_HIP_WMMA",
-                                     "STRATA_SELECT_WMMA", "STRATA_HC_Q8", "STRATA_PF_HCDOWN", "STRATA_WMMA_GEMM"})
+            CHECK(kv.first.rfind("SPEEDY_", 0) == 0);
+            for (const char* bits : {"SPEEDY_PF_GEMM", "SPEEDY_PF_FUSED", "SPEEDY_HC_UPMIX", "SPEEDY_PA_FAST", "SPEEDY_HIP_WMMA",
+                                     "SPEEDY_SELECT_WMMA", "SPEEDY_HC_Q8", "SPEEDY_PF_HCDOWN", "SPEEDY_WMMA_GEMM"})
                 CHECK(kv.first != bits);
         }
     }
-    // 0.2.7: STRATA_SH_STREAM.  Windows gfx1151 leaves the shared-expert fork off (it measured slower there, same ids); Linux gfx1151,
+    // 0.2.7: SPEEDY_SH_STREAM.  Windows gfx1151 leaves the shared-expert fork off (it measured slower there, same ids); Linux gfx1151,
     // the 026 master switch and every other architecture are unchanged.  Pure rule: the platform is an argument.
     {
         auto find = [](const std::vector<std::pair<std::string, std::string>>& t, const char* k) -> const std::string* {
@@ -60,11 +60,11 @@ int main() {
             const auto win = arch_default_env(a, false, true);
             const auto lin26 = arch_default_env(a, true, false);
             const auto win26 = arch_default_env(a, true, true);
-            const std::string* l = find(lin, "STRATA_SH_STREAM");
+            const std::string* l = find(lin, "SPEEDY_SH_STREAM");
             CHECK(l != nullptr && *l == "1");                      // Linux gfx1151: unchanged, the fork is on
-            CHECK(find(win, "STRATA_SH_STREAM") == nullptr);       // Windows gfx1151: not in the table, so the HIP default (off) applies
-            CHECK(find(win26, "STRATA_SH_STREAM") != nullptr);     // STRATA_DEFAULTS=026: v0.2.6's table on Windows too
-            CHECK(find(lin26, "STRATA_SH_STREAM") != nullptr);
+            CHECK(find(win, "SPEEDY_SH_STREAM") == nullptr);       // Windows gfx1151: not in the table, so the HIP default (off) applies
+            CHECK(find(win26, "SPEEDY_SH_STREAM") != nullptr);     // SPEEDY_DEFAULTS=026: v0.2.6's table on Windows too
+            CHECK(find(lin26, "SPEEDY_SH_STREAM") != nullptr);
             CHECK(win26 == lin26 && win26 == lin);                 // under 026 and on Linux the whole table is the same
             CHECK(win.size() + 1 == lin.size());                   // Windows loses that one entry and nothing else
             for (const auto& kv : win) CHECK(find(lin, kv.first.c_str()) != nullptr && *find(lin, kv.first.c_str()) == kv.second);
@@ -75,71 +75,71 @@ int main() {
             CHECK(arch_default_env(a, true, true) == arch_default_env(a, true, false));
         }
         CHECK(arch_default_env(nullptr, false, true).empty());
-        // the build's own platform answers like the explicit form (the one-argument form reads STRATA_DEFAULTS, unset here)
-        unset("STRATA_DEFAULTS");
+        // the build's own platform answers like the explicit form (the one-argument form reads SPEEDY_DEFAULTS, unset here)
+        unset("SPEEDY_DEFAULTS");
 #if defined(_WIN32)
         CHECK(arch_default_env("gfx1151") == arch_default_env("gfx1151", false, true));
-        CHECK(find(arch_default_env("gfx1151"), "STRATA_SH_STREAM") == nullptr);
+        CHECK(find(arch_default_env("gfx1151"), "SPEEDY_SH_STREAM") == nullptr);
 #else
         CHECK(arch_default_env("gfx1151") == arch_default_env("gfx1151", false, false));
-        CHECK(find(arch_default_env("gfx1151"), "STRATA_SH_STREAM") != nullptr);
+        CHECK(find(arch_default_env("gfx1151"), "SPEEDY_SH_STREAM") != nullptr);
 #endif
-        // applying the table: an explicit STRATA_SH_STREAM=1 stays 1, an explicit 0 stays 0, and the Windows table does not set it
-        unset("STRATA_QFUSE");
-        put("STRATA_SH_STREAM", "1");
+        // applying the table: an explicit SPEEDY_SH_STREAM=1 stays 1, an explicit 0 stays 0, and the Windows table does not set it
+        unset("SPEEDY_QFUSE");
+        put("SPEEDY_SH_STREAM", "1");
         apply_arch_defaults("gfx1151");
-        CHECK(std::getenv("STRATA_SH_STREAM") != nullptr && std::string(std::getenv("STRATA_SH_STREAM")) == "1");
-        put("STRATA_SH_STREAM", "0");
+        CHECK(std::getenv("SPEEDY_SH_STREAM") != nullptr && std::string(std::getenv("SPEEDY_SH_STREAM")) == "1");
+        put("SPEEDY_SH_STREAM", "0");
         apply_arch_defaults("gfx1151");
-        CHECK(std::string(std::getenv("STRATA_SH_STREAM")) == "0");
-        unset("STRATA_SH_STREAM");
-        unset("STRATA_QFUSE");
+        CHECK(std::string(std::getenv("SPEEDY_SH_STREAM")) == "0");
+        unset("SPEEDY_SH_STREAM");
+        unset("SPEEDY_QFUSE");
         const auto applied = apply_arch_defaults("gfx1151");
         bool sh_set = false;
-        for (const auto& n : applied) sh_set = sh_set || n == "STRATA_SH_STREAM";
+        for (const auto& n : applied) sh_set = sh_set || n == "SPEEDY_SH_STREAM";
 #if defined(_WIN32)
         CHECK(!sh_set);
-        CHECK(std::getenv("STRATA_SH_STREAM") == nullptr || std::string(std::getenv("STRATA_SH_STREAM")).empty());
+        CHECK(std::getenv("SPEEDY_SH_STREAM") == nullptr || std::string(std::getenv("SPEEDY_SH_STREAM")).empty());
 #else
         CHECK(sh_set);
-        CHECK(std::getenv("STRATA_SH_STREAM") != nullptr && std::string(std::getenv("STRATA_SH_STREAM")) == "1");
+        CHECK(std::getenv("SPEEDY_SH_STREAM") != nullptr && std::string(std::getenv("SPEEDY_SH_STREAM")) == "1");
 #endif
-        unset("STRATA_SH_STREAM");
-        unset("STRATA_QFUSE");
-        unset("STRATA_TSUM");
+        unset("SPEEDY_SH_STREAM");
+        unset("SPEEDY_QFUSE");
+        unset("SPEEDY_TSUM");
     }
     // gfx12: the five prompt switches and four bit-identical decode switches, no bit-changing one
-    unset("STRATA_GFX12_DEFAULTS");
+    unset("SPEEDY_GFX12_DEFAULTS");
     for (const char* a : {"gfx1200", "gfx1201", "gfx1201:sramecc-:xnack-"}) {
         const auto t = arch_default_env(a);
         CHECK(t.size() == 9);
         bool attn_lane = false, attn_merge = false, tsum = false, expdec = false;
         for (const auto& kv : t) {
-            if (kv.first == "STRATA_ATTN_LANECELL") attn_lane = kv.second == "1";
-            if (kv.first == "STRATA_ATTN_MERGE_V2") attn_merge = kv.second == "1";
-            if (kv.first == "STRATA_TSUM") tsum = kv.second == "1";
-            if (kv.first == "STRATA_EXPDEC") expdec = kv.second == "1";
+            if (kv.first == "SPEEDY_ATTN_LANECELL") attn_lane = kv.second == "1";
+            if (kv.first == "SPEEDY_ATTN_MERGE_V2") attn_merge = kv.second == "1";
+            if (kv.first == "SPEEDY_TSUM") tsum = kv.second == "1";
+            if (kv.first == "SPEEDY_EXPDEC") expdec = kv.second == "1";
         }
         CHECK(attn_lane && attn_merge && tsum && expdec);   // the 0.2.7 R9700 decode measurement, bit-identical
-        for (const auto& kv : t) CHECK(kv.first != "STRATA_HCD_EXACT");
+        for (const auto& kv : t) CHECK(kv.first != "SPEEDY_HCD_EXACT");
         for (const auto& kv : t) {
-            CHECK(kv.first != "STRATA_Q8_PACKED" && kv.first != "STRATA_SH_STREAM" && kv.first != "STRATA_PF_GEMM" &&
-                  kv.first != "STRATA_PF_FUSED");
+            CHECK(kv.first != "SPEEDY_Q8_PACKED" && kv.first != "SPEEDY_SH_STREAM" && kv.first != "SPEEDY_PF_GEMM" &&
+                  kv.first != "SPEEDY_PF_FUSED");
         }
     }
     CHECK(arch_default_env("gfx12010").empty());
-    put("STRATA_GFX12_DEFAULTS", "0");
+    put("SPEEDY_GFX12_DEFAULTS", "0");
     CHECK(arch_default_env("gfx1201").empty());
-    unset("STRATA_GFX12_DEFAULTS");
+    unset("SPEEDY_GFX12_DEFAULTS");
     // a user's setting wins, whatever it is; the rest are set
-    put("STRATA_TSUM", "0");
-    unset("STRATA_QFUSE");
+    put("SPEEDY_TSUM", "0");
+    unset("SPEEDY_QFUSE");
     const auto set = apply_arch_defaults("gfx1151");
-    CHECK(std::getenv("STRATA_TSUM") != nullptr && std::string(std::getenv("STRATA_TSUM")) == "0");
-    CHECK(std::getenv("STRATA_QFUSE") != nullptr && std::string(std::getenv("STRATA_QFUSE")) == "1");
-    for (const auto& n : set) CHECK(n != "STRATA_TSUM");
+    CHECK(std::getenv("SPEEDY_TSUM") != nullptr && std::string(std::getenv("SPEEDY_TSUM")) == "0");
+    CHECK(std::getenv("SPEEDY_QFUSE") != nullptr && std::string(std::getenv("SPEEDY_QFUSE")) == "1");
+    for (const auto& n : set) CHECK(n != "SPEEDY_TSUM");
     // the opt-out
-    put("STRATA_GFX1151_DEFAULTS", "0");
+    put("SPEEDY_GFX1151_DEFAULTS", "0");
     CHECK(arch_default_env("gfx1151").empty());
     CHECK(apply_arch_defaults("gfx1151").empty());
     // the two approved gfx12 prompt defaults (WMMA attention, Q2_0 fused experts): on for Linux, off for Windows
@@ -170,8 +170,8 @@ int main() {
         {"an integrated gfx1201 would not get it", "gfx1201",              true,  false},
         {"CUDA (no gcn name)",                  "",                        true,  false},
     };
-    unset("STRATA_IGPU_DEFAULTS");
-    unset("STRATA_IGPU_PROMPT_SET");
+    unset("SPEEDY_IGPU_DEFAULTS");
+    unset("SPEEDY_IGPU_PROMPT_SET");
     // 021-minipc: with nothing set the prompt set is the default of the Radeon 780M only (gfx1103, integrated, not Windows)
     CHECK(kIgpuPromptSetDefaultOn);
     CHECK(igpu_prompt_set_enabled("gfx1103", false));
@@ -188,38 +188,38 @@ int main() {
 #endif
     }
 #if !defined(_WIN32)
-    for (const char* k : {"STRATA_HIP_WMMA", "STRATA_PF_GEMM", "STRATA_PA_FAST", "STRATA_SELECT_WMMA", "STRATA_HC_UPMIX"}) unset(k);
+    for (const char* k : {"SPEEDY_HIP_WMMA", "SPEEDY_PF_GEMM", "SPEEDY_PA_FAST", "SPEEDY_SELECT_WMMA", "SPEEDY_HC_UPMIX"}) unset(k);
     CHECK(apply_arch_defaults("gfx1103", true).size() == 5);       // a 780M gets the set with nothing set
-    for (const char* k : {"STRATA_HIP_WMMA", "STRATA_PF_GEMM", "STRATA_PA_FAST", "STRATA_SELECT_WMMA", "STRATA_HC_UPMIX"}) unset(k);
+    for (const char* k : {"SPEEDY_HIP_WMMA", "SPEEDY_PF_GEMM", "SPEEDY_PA_FAST", "SPEEDY_SELECT_WMMA", "SPEEDY_HC_UPMIX"}) unset(k);
     CHECK(apply_arch_defaults("gfx1150", true).empty());           // 880M / 890M: no hardware, stays as it was
-    for (const char* k : {"STRATA_HIP_WMMA", "STRATA_PF_GEMM", "STRATA_PA_FAST", "STRATA_SELECT_WMMA", "STRATA_HC_UPMIX"}) unset(k);
+    for (const char* k : {"SPEEDY_HIP_WMMA", "SPEEDY_PF_GEMM", "SPEEDY_PA_FAST", "SPEEDY_SELECT_WMMA", "SPEEDY_HC_UPMIX"}) unset(k);
 #endif
     // the off switches
-    put("STRATA_IGPU_PROMPT_SET", "0");
+    put("SPEEDY_IGPU_PROMPT_SET", "0");
     CHECK(!igpu_prompt_set_enabled("gfx1103", false));
     CHECK(igpu_default_env("gfx1103", true).empty());
-    unset("STRATA_IGPU_PROMPT_SET");
-    put("STRATA_IGPU_DEFAULTS", "0");
+    unset("SPEEDY_IGPU_PROMPT_SET");
+    put("SPEEDY_IGPU_DEFAULTS", "0");
     CHECK(!igpu_prompt_set_enabled("gfx1103", false));
-    unset("STRATA_IGPU_DEFAULTS");
-    // opt-in per run for the other arches: STRATA_IGPU_PROMPT_SET=1; the checks below run with it on (every mock arch of the list)
-    put("STRATA_IGPU_PROMPT_SET", "1");
+    unset("SPEEDY_IGPU_DEFAULTS");
+    // opt-in per run for the other arches: SPEEDY_IGPU_PROMPT_SET=1; the checks below run with it on (every mock arch of the list)
+    put("SPEEDY_IGPU_PROMPT_SET", "1");
     CHECK(igpu_prompt_set_enabled("gfx1150", false));
-    put("STRATA_IGPU_DEFAULTS", "0");
+    put("SPEEDY_IGPU_DEFAULTS", "0");
     CHECK(!igpu_prompt_set_enabled("gfx1150", false));   // the whole-set off switch wins
-    unset("STRATA_IGPU_DEFAULTS");
+    unset("SPEEDY_IGPU_DEFAULTS");
     for (const Mock& m : mocks) {
         const auto t = igpu_default_env(m.gcn, m.integrated);
         CHECK(t.empty() == !m.expect_on);
         if (m.expect_on) {
             CHECK(t.size() == 5);
-            const char* want[] = {"STRATA_HIP_WMMA", "STRATA_PF_GEMM", "STRATA_PA_FAST", "STRATA_SELECT_WMMA", "STRATA_HC_UPMIX"};
+            const char* want[] = {"SPEEDY_HIP_WMMA", "SPEEDY_PF_GEMM", "SPEEDY_PA_FAST", "SPEEDY_SELECT_WMMA", "SPEEDY_HC_UPMIX"};
             for (const char* w : want) {
                 bool found = false;
                 for (const auto& kv : t) found = found || (kv.first == w && kv.second == "1");
                 CHECK(found);
             }
-            for (const auto& kv : t) CHECK(kv.first != "STRATA_PF_FUSED" && kv.first != "STRATA_HC_Q8" && kv.first != "STRATA_PF_HCDOWN");
+            for (const auto& kv : t) CHECK(kv.first != "SPEEDY_PF_FUSED" && kv.first != "SPEEDY_HC_Q8" && kv.first != "SPEEDY_PF_HCDOWN");
         }
         if (!m.expect_on) std::printf("  (not on) %s\n", m.name);
     }
@@ -229,42 +229,42 @@ int main() {
     // the exact tables are untouched: gfx1103 / gfx1150 stay out of arch_default_env, gfx1151 keeps no bit-changing switch
     CHECK(arch_default_env("gfx1103").empty());
     // the opt-out of the whole set
-    put("STRATA_IGPU_DEFAULTS", "0");
+    put("SPEEDY_IGPU_DEFAULTS", "0");
     CHECK(igpu_default_env("gfx1103", true).empty());
-    unset("STRATA_IGPU_DEFAULTS");
-    put("STRATA_IGPU_PROMPT_SET", "0");
+    unset("SPEEDY_IGPU_DEFAULTS");
+    put("SPEEDY_IGPU_PROMPT_SET", "0");
     CHECK(igpu_default_env("gfx1103", true).empty());
-    put("STRATA_IGPU_PROMPT_SET", "1");
+    put("SPEEDY_IGPU_PROMPT_SET", "1");
     // apply: a discrete card sets nothing, an iGPU sets the five, a switch the user set (even to 0) is kept
-    const char* five[] = {"STRATA_HIP_WMMA", "STRATA_PF_GEMM", "STRATA_PA_FAST", "STRATA_SELECT_WMMA", "STRATA_HC_UPMIX"};
+    const char* five[] = {"SPEEDY_HIP_WMMA", "SPEEDY_PF_GEMM", "SPEEDY_PA_FAST", "SPEEDY_SELECT_WMMA", "SPEEDY_HC_UPMIX"};
     for (const char* k : five) unset(k);
     CHECK(apply_arch_defaults("gfx1100", false).empty());
     // gfx12: a discrete RDNA4 card gets its own nine switches (five prompt, four decode); a second call has nothing to do
-    const char* g12[] = {"STRATA_GDN_HEAD", "STRATA_GDN_PP",  "STRATA_GDN_CONVL2",    "STRATA_GDN_NOY", "STRATA_CVEC_FUSE",
-                         "STRATA_ATTN_LANECELL", "STRATA_ATTN_MERGE_V2", "STRATA_TSUM", "STRATA_EXPDEC"};
+    const char* g12[] = {"SPEEDY_GDN_HEAD", "SPEEDY_GDN_PP",  "SPEEDY_GDN_CONVL2",    "SPEEDY_GDN_NOY", "SPEEDY_CVEC_FUSE",
+                         "SPEEDY_ATTN_LANECELL", "SPEEDY_ATTN_MERGE_V2", "SPEEDY_TSUM", "SPEEDY_EXPDEC"};
     for (const char* k : g12) unset(k);
     const auto g12set = apply_arch_defaults("gfx1201", false);
     CHECK(g12set.size() == 9);
     for (const char* k : g12) {
         CHECK(std::getenv(k) != nullptr);
-        CHECK(std::string(std::getenv(k)) == (std::strcmp(k, "STRATA_GDN_PP") == 0 ? "2" : "1"));
+        CHECK(std::string(std::getenv(k)) == (std::strcmp(k, "SPEEDY_GDN_PP") == 0 ? "2" : "1"));
     }
     CHECK(apply_arch_defaults("gfx1201", false).empty());
     CHECK(apply_arch_defaults("gfx1103", false).empty());   // integrated == false: a mixed box (iGPU + dGPU) keeps the old defaults
     for (const char* k : five) CHECK(std::getenv(k) == nullptr);
-    put("STRATA_HC_UPMIX", "0");
+    put("SPEEDY_HC_UPMIX", "0");
     const auto on = apply_arch_defaults("gfx1103", true);
     CHECK(on.size() == 4);
-    for (const char* k : {"STRATA_HIP_WMMA", "STRATA_PF_GEMM", "STRATA_PA_FAST", "STRATA_SELECT_WMMA"})
+    for (const char* k : {"SPEEDY_HIP_WMMA", "SPEEDY_PF_GEMM", "SPEEDY_PA_FAST", "SPEEDY_SELECT_WMMA"})
         CHECK(std::getenv(k) != nullptr && std::string(std::getenv(k)) == "1");
-    CHECK(std::getenv("STRATA_HC_UPMIX") != nullptr && std::string(std::getenv("STRATA_HC_UPMIX")) == "0");
+    CHECK(std::getenv("SPEEDY_HC_UPMIX") != nullptr && std::string(std::getenv("SPEEDY_HC_UPMIX")) == "0");
     for (const char* k : five) unset(k);
-    unset("STRATA_IGPU_PROMPT_SET");
+    unset("SPEEDY_IGPU_PROMPT_SET");
     // 021-minipc: UMA mode is NOT a default (slower, resets not fixed): off with nothing asked; the logic below runs with on=true
     CHECK(!kIgpuUmaArenaDefaultOn);
     CHECK(!igpu_uma_arena_default("gfx1103", true, false));
     // 021-minipc: UMA mode (the expert arena stays unregistered) is chosen for the Radeon 780M only: gfx1103 + integrated + not Windows
-    unset("STRATA_UMA_REGISTER");
+    unset("SPEEDY_UMA_REGISTER");
     CHECK(igpu_uma_arena_default("gfx1103", true, false, true));
     CHECK(igpu_uma_arena_default("gfx1103:sramecc-:xnack-", true, false, true));
     CHECK(!igpu_uma_arena_default("gfx1103", true, true, true));      // Windows: not measured
@@ -279,25 +279,25 @@ int main() {
     for (const char* g : {"gfx1150", "gfx1152", "gfx1103", "gfx1100", "gfx1101", "gfx1102", "gfx1200", "gfx1201", "gfx1030", "", "gfx90a"})
         CHECK(!igpu_uma_arena_default(g, true, true));
     CHECK(!igpu_uma_arena_default(nullptr, true, true));
-    put("STRATA_UMA_REGISTER", "1");
+    put("SPEEDY_UMA_REGISTER", "1");
     CHECK(!igpu_uma_arena_default("gfx1151", true, true));
-    unset("STRATA_UMA_REGISTER");
+    unset("SPEEDY_UMA_REGISTER");
     CHECK(!igpu_uma_arena_default(nullptr, true, false, true));
-    put("STRATA_UMA_REGISTER", "1");
+    put("SPEEDY_UMA_REGISTER", "1");
     CHECK(!igpu_uma_arena_default("gfx1103", true, false, true));     // the user registers the arena as before
-    unset("STRATA_UMA_REGISTER");
+    unset("SPEEDY_UMA_REGISTER");
     // both platforms: no Windows guard on the iGPU set (the owner wants it there too; untested on Windows is only said in the log)
-    // ---- STRATA_DEFAULTS=026 (defaults_026.hpp): every 0.2.7 Qwen default gives v0.2.6's answer; an explicit variable is decided by the caller first
+    // ---- SPEEDY_DEFAULTS=026 (defaults_026.hpp): every 0.2.7 Qwen default gives v0.2.6's answer; an explicit variable is decided by the caller first
     {
         const double GiB = 1073741824.0;
-        using namespace strata;
+        using namespace speedy;
         CHECK(is_026_token("026") && is_026_token("0.2.6") && is_026_token("v0.2.6"));
         CHECK(!is_026_token(nullptr) && !is_026_token("") && !is_026_token("0") && !is_026_token("027"));
         // residency-biased routing: 0 under 026 on the card that gets 1.5 otherwise
         CHECK(route_prior_default(false, false, 12.0 * GiB, false) == 1.5f);
         CHECK(route_prior_default(false, false, 12.0 * GiB, true) == 0.0f);
         CHECK(route_prior_default(false, false, 8.0 * GiB, true) == 0.0f);
-        // #64: STRATA_UPSTREAM_DEFAULTS=1 -> 0; an explicit STRATA_ROUTE_PRIOR still wins; switch off -> unchanged default
+        // #64: SPEEDY_UPSTREAM_DEFAULTS=1 -> 0; an explicit SPEEDY_ROUTE_PRIOR still wins; switch off -> unchanged default
         CHECK(upstream_defaults_token("1") && upstream_defaults_token("yes"));
         CHECK(!upstream_defaults_token(nullptr) && !upstream_defaults_token("") && !upstream_defaults_token("0"));
         CHECK(route_prior_resolve(nullptr, false, false, 8.0 * GiB, false, true) == 0.0f);
@@ -324,15 +324,15 @@ int main() {
               !mmvq_il_89_default(false, 120) && !mmvq_il_89_default(false, 75) && !mmvq_il_89_default(false, 70) &&
               !mmvq_il_89_default(false, 60) && !mmvq_il_89_default(false, 0));
         CHECK(!mmvq_il_89_default(true, 89));
-        CHECK(!mmvq_il_89_default(false, 89, true));                       // STRATA_DEFAULTS=026
+        CHECK(!mmvq_il_89_default(false, 89, true));                       // SPEEDY_DEFAULTS=026
         CHECK(mmvq_il_89_resolve(nullptr, false, 89, false));              // unset: the rule
         CHECK(!mmvq_il_89_resolve(nullptr, false, 89, true));              // unset + 026: off
         CHECK(!mmvq_il_89_resolve(nullptr, false, 86, false));             // another card: off
-        CHECK(!mmvq_il_89_resolve("0", false, 89, false));                 // STRATA_MMVQ_IL_89=0 turns it off
+        CHECK(!mmvq_il_89_resolve("0", false, 89, false));                 // SPEEDY_MMVQ_IL_89=0 turns it off
         CHECK(mmvq_il_89_resolve("1", false, 89, true));                   // an explicit =1 wins over the master switch
         CHECK(mmvq_il_89_resolve("1", false, 86, false));                  // (the tables are only looked up for cc 89 anyway)
         CHECK(mmvq_il_89_resolve("", false, 89, false) && !mmvq_il_89_resolve("", false, 89, true));   // empty text: the rule
-        // #3779: the two sm_80-only defaults (wide dequant, MMVQ-IL sm_80 tables): on unless STRATA_DEFAULTS=026; "1" and "0" win
+        // #3779: the two sm_80-only defaults (wide dequant, MMVQ-IL sm_80 tables): on unless SPEEDY_DEFAULTS=026; "1" and "0" win
         CHECK(sm80_default_on(nullptr, false) && !sm80_default_on(nullptr, true));
         CHECK(!sm80_default_on("0", false) && sm80_default_on("1", true));
         CHECK(sm80_default_on("", false) && !sm80_default_on("", true));
@@ -344,21 +344,21 @@ int main() {
         CHECK(!prompt_attn_imma_default(false, 120, true));
         // the gfx12 decode switches: the arch table is v0.2.6's five prompt switches under 026, nine otherwise; gfx1151 and the others do not move
         {
-            const auto t26 = strata::core::arch_default_env("gfx1201", true);
-            const auto t27 = strata::core::arch_default_env("gfx1201", false);
+            const auto t26 = speedy::core::arch_default_env("gfx1201", true);
+            const auto t27 = speedy::core::arch_default_env("gfx1201", false);
             auto has = [](const std::vector<std::pair<std::string, std::string>>& t, const char* k) {
                 for (const auto& kv : t) if (kv.first == k) return true;
                 return false;
             };
             CHECK(t26.size() == 5 && t27.size() == 9);
-            CHECK(has(t26, "STRATA_GDN_HEAD") && has(t26, "STRATA_CVEC_FUSE"));
-            CHECK(!has(t26, "STRATA_ATTN_LANECELL") && !has(t26, "STRATA_ATTN_MERGE_V2") && !has(t26, "STRATA_TSUM") && !has(t26, "STRATA_EXPDEC"));
-            CHECK(has(t27, "STRATA_ATTN_LANECELL") && has(t27, "STRATA_ATTN_MERGE_V2") && has(t27, "STRATA_TSUM") && has(t27, "STRATA_EXPDEC"));
-            CHECK(strata::core::arch_default_env("gfx1200", true).size() == 5);
-            CHECK(strata::core::arch_default_env("gfx1151", true) == strata::core::arch_default_env("gfx1151", false));
-            CHECK(strata::core::arch_default_env("gfx1100", true).empty() && strata::core::arch_default_env("gfx1100", false).empty());
+            CHECK(has(t26, "SPEEDY_GDN_HEAD") && has(t26, "SPEEDY_CVEC_FUSE"));
+            CHECK(!has(t26, "SPEEDY_ATTN_LANECELL") && !has(t26, "SPEEDY_ATTN_MERGE_V2") && !has(t26, "SPEEDY_TSUM") && !has(t26, "SPEEDY_EXPDEC"));
+            CHECK(has(t27, "SPEEDY_ATTN_LANECELL") && has(t27, "SPEEDY_ATTN_MERGE_V2") && has(t27, "SPEEDY_TSUM") && has(t27, "SPEEDY_EXPDEC"));
+            CHECK(speedy::core::arch_default_env("gfx1200", true).size() == 5);
+            CHECK(speedy::core::arch_default_env("gfx1151", true) == speedy::core::arch_default_env("gfx1151", false));
+            CHECK(speedy::core::arch_default_env("gfx1100", true).empty() && speedy::core::arch_default_env("gfx1100", false).empty());
         }
-        // the decode miss split start value: 0.15 on gfx12 native packs, 0.55 under 026 or STRATA_PCIE_FRAC_DEFAULT=old; the others do not move
+        // the decode miss split start value: 0.15 on gfx12 native packs, 0.55 under 026 or SPEEDY_PCIE_FRAC_DEFAULT=old; the others do not move
         CHECK(pcie_start_frac(false, true, true, false, false) == 0.15);
         CHECK(pcie_start_frac(false, true, true, false, true) == 0.55);
         CHECK(pcie_start_frac(false, true, true, true, false) == 0.55);
@@ -372,13 +372,13 @@ int main() {
     // ---- 0.2.7 CUDA defaults (sm120_series.hpp): which cards get which, and which never do
     {
         const double GiB = 1073741824.0;
-        using namespace strata;
+        using namespace speedy;
         // residency-biased routing: 1.5 on a discrete CUDA card of 13 GiB or less, nothing else
         CHECK(route_prior_default(false, false, 11.9 * GiB) == 1.5f);       // RTX 3060 / 5070 12 GB
         CHECK(route_prior_default(false, false, 12.0 * GiB) == 1.5f);
         CHECK(route_prior_default(false, false, 8.0 * GiB) == 1.5f);        // an 8 GB card
         CHECK(route_prior_default(false, false, 13.0 * GiB) == 1.5f);       // the boundary is inclusive
-        CHECK(route_prior_default(false, false, 12.0 * GiB) == strata::kRoutePriorSmallCard);   // the one place the value lives (1.5 by the owner decision of 2026-10-26; 2.0 before)
+        CHECK(route_prior_default(false, false, 12.0 * GiB) == speedy::kRoutePriorSmallCard);   // the one place the value lives (1.5 by the owner decision of 2026-10-26; 2.0 before)
         CHECK(route_prior_default(false, false, 13.5 * GiB) == 0.0f);
         CHECK(route_prior_default(false, false, 15.7 * GiB) == 0.0f);       // 16 GB card: z440's A4000, P100
         CHECK(route_prior_default(false, false, 72.0 * GiB) == 0.0f);       // RTX PRO 5000
@@ -400,31 +400,31 @@ int main() {
         CHECK(!gr_v3_default(false, 6, 0, false, 16.0 * GiB));              // P100
     }
     {
-        using namespace strata;
+        using namespace speedy;
         // the prompt attention on int8 tensor cores: every CUDA card from sm_80 on, not Turing / Volta / Pascal, not HIP
         CHECK(prompt_attn_imma_default(false, 120));                        // RTX PRO 5000 / RTX 50: measured +1.6-1.8%
         CHECK(prompt_attn_imma_default(false, 86));                         // 2x RTX A4000 / RTX 3060: measured +1.1-1.3%
         CHECK(prompt_attn_imma_default(false, 80));
         CHECK(prompt_attn_imma_default(false, 89));
-        CHECK(!prompt_attn_imma_default(false, 75));                        // Turing (also a forced STRATA_QSA_WARP=1 card)
+        CHECK(!prompt_attn_imma_default(false, 75));                        // Turing (also a forced SPEEDY_QSA_WARP=1 card)
         CHECK(!prompt_attn_imma_default(false, 70));                        // Volta
         CHECK(!prompt_attn_imma_default(false, 60));                        // Pascal (P100)
         CHECK(!prompt_attn_imma_default(true, 120));                        // HIP
     }
     {
-        using namespace strata;
+        using namespace speedy;
         // the layer-major prompt walk (#3976): on by default for a CUDA layer split only
         CHECK(prefill_layer_major_default(false, 2));                       // 2x RTX A4000 / A6000: measured 5x time to first token
         CHECK(prefill_layer_major_default(false, 4));
         CHECK(!prefill_layer_major_default(false, 1));                      // one GPU: opt-in only
         CHECK(!prefill_layer_major_default(false, 0));
         CHECK(!prefill_layer_major_default(true, 2));                       // HIP builds
-        CHECK(!prefill_layer_major_default(false, 2, true));                // STRATA_DEFAULTS=026
+        CHECK(!prefill_layer_major_default(false, 2, true));                // SPEEDY_DEFAULTS=026
         CHECK(!prefill_layer_major_default(true, 1, true));
         // the variable wins in both directions, whatever the rule says
         CHECK(!prefill_layer_major_resolve("0", false, 2));                 // the off switch
         CHECK(prefill_layer_major_resolve("1", false, 1));                  // the opt-in of the first ports: one GPU too
-        CHECK(prefill_layer_major_resolve("1", false, 2, true));            // explicit beats STRATA_DEFAULTS=026
+        CHECK(prefill_layer_major_resolve("1", false, 2, true));            // explicit beats SPEEDY_DEFAULTS=026
         CHECK(!prefill_layer_major_resolve("0", false, 2, false));
         CHECK(!prefill_layer_major_resolve("0", true, 2));
         CHECK(prefill_layer_major_resolve("2", false, 1));                  // any non-zero number is on
@@ -439,7 +439,7 @@ int main() {
 
     // ---- R17 arch gate: the decode peer tier (sm120_series.hpp peer_tier_decide)
     {
-        using namespace strata;
+        using namespace speedy;
         const double G = 1073741824.0;
         struct Row { const char* name; PeerTierCard c[3]; int n; bool hip, v026, up, perf; const char* env; bool ls, pd; int emu; bool on, dry, autol; PeerTierWhy why; };
         const PeerTierCard c5080{12, 0, 84, 15.9 * G}, c5090{12, 0, 170, 31.4 * G}, c5070{12, 0, 48, 11.9 * G}, c3080{8, 6, 68, 9.8 * G},
@@ -484,7 +484,7 @@ int main() {
                 ++fails;
             }
         }
-        {   // B1: the rule acts only with STRATA_PEER_TIER2_AUTO=1 (rule_acts); without it 2x 5080 is a logged-only decision
+        {   // B1: the rule acts only with SPEEDY_PEER_TIER2_AUTO=1 (rule_acts); without it 2x 5080 is a logged-only decision
             PeerTierCard c2[2] = {c5080, c5080};
             PeerTierInput in; in.cards = c2; in.n = 2;
             PeerTierDecision d = peer_tier_decide(in);
@@ -509,11 +509,11 @@ int main() {
               && l.find("sm_120 x2") != std::string::npos);
         in.rule_acts = true;
         l = peer_tier_log_line(peer_tier_decide(in), 2, 120, 15.9, "mapped-host", false);
-        CHECK(l.find("peer tier ON by default") != std::string::npos && l.find("STRATA_PEER_TIER2=0 turns it off") != std::string::npos);
+        CHECK(l.find("peer tier ON by default") != std::string::npos && l.find("SPEEDY_PEER_TIER2=0 turns it off") != std::string::npos);
         in.rule_acts = false;
         PeerTierCard c86[2] = {c3080, c3080}; in.cards = c86;
         l = peer_tier_log_line(peer_tier_decide(in), 2, 86, 9.8, "mapped-host", true);
-        CHECK(l.find("peer tier off: not every card is sm_120") != std::string::npos && l.find("STRATA_PEER_TIER2=1 forces it") != std::string::npos);
+        CHECK(l.find("peer tier off: not every card is sm_120") != std::string::npos && l.find("SPEEDY_PEER_TIER2=1 forces it") != std::string::npos);
         PeerTierCard c16[2] = {{8, 6, 48, 15.7 * G}, {8, 6, 48, 15.7 * G}}; in.cards = c16; in.emulate_cc = 120;
         l = peer_tier_log_line(peer_tier_decide(in), 2, 86, 15.7, "mapped-host", true);
         CHECK(l.find("ON by default") != std::string::npos && l.find("dry run") != std::string::npos && l.find("sm_120") != std::string::npos);

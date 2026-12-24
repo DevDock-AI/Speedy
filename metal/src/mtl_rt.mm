@@ -52,8 +52,8 @@ struct Context::Impl {
     // keepalive_ms.  A residency set alone (requestResidency) did not hold the allocations, nor did a keep-alive that names no buffer
     // (#6078's own trials).  The cost: the allocations stay wired during that window, as during work; so it ends keepalive_win_s
     // after the last command buffer, and it pauses while macOS reports memory pressure (kern.memorystatus_vm_pressure_level above
-    // normal), so wired memory is given back when the Mac needs it.  STRATA_METAL_KEEPALIVE_MS (default 250, 0 = off) and
-    // STRATA_METAL_KEEPALIVE_WINDOW_S (default 120) set it.
+    // normal), so wired memory is given back when the Mac needs it.  SPEEDY_METAL_KEEPALIVE_MS (default 250, 0 = off) and
+    // SPEEDY_METAL_KEEPALIVE_WINDOW_S (default 120) set it.
     std::atomic<double> last_commit{0.0};
     std::atomic<bool> ka_stop{false};
     std::thread ka;
@@ -101,16 +101,16 @@ struct Context::Impl {
         return sysctlbyname("kern.memorystatus_vm_pressure_level", &lvl, &len, nullptr, 0) == 0 && lvl > 1;
     }
     void start_keepalive() {
-        const char* e = std::getenv("STRATA_METAL_KEEPALIVE_MS");
+        const char* e = std::getenv("SPEEDY_METAL_KEEPALIVE_MS");
         const double ms = e && *e ? std::atof(e) : 250.0;
         if (!(ms > 0)) return;
-        const char* w = std::getenv("STRATA_METAL_KEEPALIVE_WINDOW_S");
+        const char* w = std::getenv("SPEEDY_METAL_KEEPALIVE_WINDOW_S");
         const double win = w && *w ? std::atof(w) : 120.0;
         if (!(win > 0)) return;
         NSError* err = nil;
-        id<MTLLibrary> l = [dev newLibraryWithSource:@"kernel void strata_keepalive(device uint* b [[buffer(0)]]) { b[0] += 1u; }"
+        id<MTLLibrary> l = [dev newLibraryWithSource:@"kernel void speedy_keepalive(device uint* b [[buffer(0)]]) { b[0] += 1u; }"
                                              options:nil error:&err];
-        id<MTLFunction> f = l ? [l newFunctionWithName:@"strata_keepalive"] : nil;
+        id<MTLFunction> f = l ? [l newFunctionWithName:@"speedy_keepalive"] : nil;
         id<MTLComputePipelineState> p = f ? [dev newComputePipelineStateWithFunction:f error:&err] : nil;
         id<MTLBuffer> one = [dev newBufferWithLength:256 options:MTLResourceStorageModeShared];
         if (p == nil || one == nil) {
@@ -142,9 +142,9 @@ struct Context::Impl {
             }
         });
         std::fprintf(stderr, "mtl: GPU keep-alive every %.0f ms for %.0f s after the last command buffer (#6078; "
-                     "STRATA_METAL_KEEPALIVE_MS=0 turns it off)\n", ms, win);
+                     "SPEEDY_METAL_KEEPALIVE_MS=0 turns it off)\n", ms, win);
     }
-    MTLSharedEventListener* ev_listener = nil;   // for STRATA_METAL_SEG_WAIT=event (created on first use)
+    MTLSharedEventListener* ev_listener = nil;   // for SPEEDY_METAL_SEG_WAIT=event (created on first use)
 };
 
 static inline id<MTLBuffer> B(const Buffer& b) { return (__bridge id<MTLBuffer>)b.handle; }
@@ -174,8 +174,8 @@ Context::Context() : impl_(new Impl) {
     impl_->touch();
     impl_->start_keepalive();
     // env, then <exe dir>/metal/ (a component package), then the compiled-in source-tree path
-    ggml_common_path = strata_metal::resource2("STRATA_GGML_COMMON", "strata-quant-common.h", "ggml-common.h", STRATA_GGML_COMMON_DEFAULT);
-    kernel_dir = strata_metal::resource("STRATA_METAL_KERNELS", "kernels", STRATA_METAL_KERNELS_DEFAULT);
+    ggml_common_path = speedy_metal::resource2("SPEEDY_GGML_COMMON", "speedy-quant-common.h", "ggml-common.h", SPEEDY_GGML_COMMON_DEFAULT);
+    kernel_dir = speedy_metal::resource("SPEEDY_METAL_KERNELS", "kernels", SPEEDY_METAL_KERNELS_DEFAULT);
 }
 
 // ~Context is defined after the GPU filler, which it has to stop first (see set_seg_fill).
@@ -267,11 +267,11 @@ uint64_t Context::max_buffer_length() const { return [impl_->dev maxBufferLength
 
 // See mtl_rt.h: the switches a deterministic engine must not inherit.
 const char* deterministic_env_violation() {
-    if (const char* m = std::getenv("STRATA_METAL_MATH"))
-        if (std::string(m) == "fast") return "STRATA_METAL_MATH=fast";
-    if (std::getenv("STRATA_METAL_F16")) return "STRATA_METAL_F16";
-    if (std::getenv("STRATA_METAL_SKIP")) return "STRATA_METAL_SKIP";
-    if (std::getenv("STRATA_METAL_GEMV_NR")) return "STRATA_METAL_GEMV_NR";
+    if (const char* m = std::getenv("SPEEDY_METAL_MATH"))
+        if (std::string(m) == "fast") return "SPEEDY_METAL_MATH=fast";
+    if (std::getenv("SPEEDY_METAL_F16")) return "SPEEDY_METAL_F16";
+    if (std::getenv("SPEEDY_METAL_SKIP")) return "SPEEDY_METAL_SKIP";
+    if (std::getenv("SPEEDY_METAL_GEMV_NR")) return "SPEEDY_METAL_GEMV_NR";
     return nullptr;
 }
 
@@ -308,12 +308,12 @@ int Context::compile_try(const std::vector<std::string>& files, const std::strin
         std::string p = (f.size() && f[0] == '/') ? f : kernel_dir + "/" + f;
         src += "#line 1 \"" + f + "\"\n" + read_file(p) + "\n";
     }
-    if (const char* e = std::getenv("STRATA_METAL_EMULATE_PRE26"); e && std::atoi(e) != 0 && src.find("MetalPerformancePrimitives/") != std::string::npos) {
+    if (const char* e = std::getenv("SPEEDY_METAL_EMULATE_PRE26"); e && std::atoi(e) != 0 && src.find("MetalPerformancePrimitives/") != std::string::npos) {
         // test hook: a Mac below macOS 26 has no MetalPerformancePrimitives header; a library that includes it does not build there (test_mac_pre26_metal_env)
-        if (why) *why = "emulated macOS below 26: <MetalPerformancePrimitives/MetalPerformancePrimitives.h> is not available (STRATA_METAL_EMULATE_PRE26)";
+        if (why) *why = "emulated macOS below 26: <MetalPerformancePrimitives/MetalPerformancePrimitives.h> is not available (SPEEDY_METAL_EMULATE_PRE26)";
         return -1;
     }
-    if (const char* dump = std::getenv("STRATA_METAL_MSL_DUMP")) {   // research: the full text of every library, as the compiler gets it
+    if (const char* dump = std::getenv("SPEEDY_METAL_MSL_DUMP")) {   // research: the full text of every library, as the compiler gets it
         static int ndump = 0;
         char name[32];
         std::snprintf(name, sizeof name, "/%03d.msl", ndump++);
@@ -332,7 +332,7 @@ int Context::compile_try(const std::vector<std::string>& files, const std::strin
     // Safe math by default: no reassociation, so every token of a window is bitwise what a one-token call gives
     // (the kernels write their contractions as explicit fma).
     fast_math = false;
-    if (const char* m = std::getenv("STRATA_METAL_MATH")) fast_math = std::string(m) == "fast";
+    if (const char* m = std::getenv("SPEEDY_METAL_MATH")) fast_math = std::string(m) == "fast";
     if (safe_math_locked_) {
         // Re-checked at every compile, not only at lock(): a caller that locks safe math must never get a fast-math
         // library, and the switch is an error rather than a downgrade.
@@ -398,7 +398,7 @@ Pipeline Context::pipeline(int lib, const std::string& fn, const Constants& c) {
     Pipeline p;
     p.handle = (__bridge_retained void*)ps;
     p.max_threads = (int)ps.maxTotalThreadsPerThreadgroup;
-    if (const char* cap = std::getenv("STRATA_METAL_MAX_THREADS_CAP")) {   // test hook, see require_fit
+    if (const char* cap = std::getenv("SPEEDY_METAL_MAX_THREADS_CAP")) {   // test hook, see require_fit
         const int lim = std::atoi(cap);
         if (lim > 0 && lim < p.max_threads) p.max_threads = lim;
     }
@@ -418,7 +418,7 @@ Pipeline Context::pipeline(int lib, const std::string& fn, const Constants& c) {
 void require_fit(const Pipeline& p, uint32_t threads, const char* where) {
     if (threads == 0 || (int64_t)threads <= (int64_t)p.max_threads) return;
     std::fprintf(stderr,
-                 "strata metal: the kernel %s can run at most %d threads per threadgroup on this GPU (%s), but the %s asks "
+                 "speedy metal: the kernel %s can run at most %d threads per threadgroup on this GPU (%s), but the %s asks "
                  "for %u.\nMetal skips such a dispatch without any error, so every answer would be wrong; stopping here "
                  "instead.  Please report this (the GPU, macOS version and this line) at "
                  "https://github.com/Niko1221/Strata/issues .  (#2323)\n",
@@ -450,7 +450,7 @@ Buffer Context::alloc(size_t bytes) {
 
 Buffer Context::wrap(void* p, size_t bytes, size_t max_span) {
     const size_t pg = 16384, maxlen = [impl_->dev maxBufferLength] / pg * pg;
-    if (bytes <= maxlen || std::getenv("STRATA_METAL_WRAP_SPLIT") && std::string(std::getenv("STRATA_METAL_WRAP_SPLIT")) == "0")
+    if (bytes <= maxlen || std::getenv("SPEEDY_METAL_WRAP_SPLIT") && std::string(std::getenv("SPEEDY_METAL_WRAP_SPLIT")) == "0")
         return wrap(p, bytes);
     const size_t span = (max_span + pg - 1) / pg * pg;
     if (span >= maxlen / 2) {
@@ -615,7 +615,7 @@ static void encode_flat(id<MTLComputeCommandEncoder> enc, const FlatDispatch& d,
 
 double Context::run_graph_flat(const FlatDispatch* ds, size_t count) {
     if (!ds || count == 0) return 0.0;
-    static const bool spin = !(std::getenv("STRATA_METAL_SPIN") && std::string(std::getenv("STRATA_METAL_SPIN")) == "0");
+    static const bool spin = !(std::getenv("SPEEDY_METAL_SPIN") && std::string(std::getenv("SPEEDY_METAL_SPIN")) == "0");
     impl_->commit_residency_if_dirty();
     @autoreleasepool {
         id<MTLCommandBuffer> cb = [impl_->q commandBufferWithUnretainedReferences];
@@ -645,8 +645,8 @@ double Context::run_graph_flat(const FlatDispatch* ds, size_t count) {
 double Context::run_graph(const std::vector<Dispatch>& ds, size_t count) {
     seg_tm_.n_dis_plain += ds.size();
     // The wait spins on the buffer's status for up to 20 ms before it blocks: waitUntilCompleted's thread wake costs ~0.5 ms
-    // a window (M5 Max, Q2_0 decode: +5% tok/s, same tokens).  STRATA_METAL_SPIN=0: the blocking wait.
-    static const bool spin = !(std::getenv("STRATA_METAL_SPIN") && std::string(std::getenv("STRATA_METAL_SPIN")) == "0");
+    // a window (M5 Max, Q2_0 decode: +5% tok/s, same tokens).  SPEEDY_METAL_SPIN=0: the blocking wait.
+    static const bool spin = !(std::getenv("SPEEDY_METAL_SPIN") && std::string(std::getenv("SPEEDY_METAL_SPIN")) == "0");
     impl_->commit_residency_if_dirty();
     @autoreleasepool {
         id<MTLCommandBuffer> cb = [impl_->q commandBufferWithUnretainedReferences];
@@ -706,19 +706,19 @@ double Context::wait_async(void* token) {
 namespace {
 // HOW THE HOST WAITS FOR A CUT.  `spin` is the default and the event path is opt-in.  Neither can alter a value: the
 // choice only decides when this thread notices a signal the GPU has already sent.
-//   STRATA_METAL_SEG_WAIT=event   short spin, then block on the shared event
-//   STRATA_METAL_SEG_SPIN_US=N    the spin budget before blocking (default 50)
-// Note STRATA_METAL_SPIN belongs to `run_graph` and does not affect `run_graph_seg`.
+//   SPEEDY_METAL_SEG_WAIT=event   short spin, then block on the shared event
+//   SPEEDY_METAL_SEG_SPIN_US=N    the spin budget before blocking (default 50)
+// Note SPEEDY_METAL_SPIN belongs to `run_graph` and does not affect `run_graph_seg`.
 bool seg_wait_event() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_METAL_SEG_WAIT");
+        const char* e = std::getenv("SPEEDY_METAL_SEG_WAIT");
         return e != nullptr && std::string(e) == "event";
     }();
     return on;
 }
 double spin_budget_s() {
     static const double b = [] {
-        const char* e = std::getenv("STRATA_METAL_SEG_SPIN_US");
+        const char* e = std::getenv("SPEEDY_METAL_SEG_SPIN_US");
         const double us = e != nullptr ? std::atof(e) : 50.0;
         return (us > 0 ? us : 0.0) * 1e-6;
     }();
@@ -784,7 +784,7 @@ kernel void seg_fill(device atomic_uint* sink [[buffer(0)]], constant uint& n [[
 std::string Context::set_seg_fill(int mode) {
     // The environment wins over the caller, so it can be switched without a rebuild: `off` disables it
     // outright; `cut` / `always` pick the mode, while the caller still decides WHEN it is armed.
-    if (const char* e = std::getenv("STRATA_METAL_SEG_FILL")) {
+    if (const char* e = std::getenv("SPEEDY_METAL_SEG_FILL")) {
         std::string m(e);
         for (char& c : m) c = (char) std::tolower((unsigned char) c);
         // an unrecognised value is an error, not "leave it on": `OFF` or `false` silently keeping the filler on
@@ -792,7 +792,7 @@ std::string Context::set_seg_fill(int mode) {
         if (m == "off" || m == "0" || m == "false" || m == "no" || m == "none") mode = 0;
         else if (m == "cut" || m == "1") mode = mode == 0 ? 0 : 1;
         else if (m == "always" || m == "2") mode = mode == 0 ? 0 : 2;
-        else return "STRATA_METAL_SEG_FILL=" + std::string(e) + " is not off|cut|always";
+        else return "SPEEDY_METAL_SEG_FILL=" + std::string(e) + " is not off|cut|always";
     }
     if (mode < 0 || mode > 2) mode = 0;
     if (mode != 0 && fill_ == nullptr) {
@@ -800,11 +800,11 @@ std::string Context::set_seg_fill(int mode) {
         // Bounded: a filler buffer cannot be interrupted once submitted, so its length is the bound on how long it
         // can sit in front of real work, and on how long a disarm or ~Context waits.  Hence the range check below:
         // a negative value would wrap into billions of steps.
-        if (const char* it = std::getenv("STRATA_METAL_SEG_FILL_ITERS")) {
+        if (const char* it = std::getenv("SPEEDY_METAL_SEG_FILL_ITERS")) {
             const long v = std::atol(it);
             if (v < 1 || v > 100000) {
                 delete f;
-                return "STRATA_METAL_SEG_FILL_ITERS=" + std::string(it) + " is outside 1..100000";
+                return "SPEEDY_METAL_SEG_FILL_ITERS=" + std::string(it) + " is outside 1..100000";
             }
             f->iters = (uint32_t) v;
         }

@@ -1,5 +1,5 @@
 """Which drafter a model uses (MTP, DFlash2 or none): the suggestion table, the Terminal flag, the engine arguments, the download and the
-fallback words. strata_control/drafting.py is the one place; the Terminal and the app read it."""
+fallback words. speedy_control/drafting.py is the one place; the Terminal and the app read it."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import derive_config
-from strata_control import acquisition, drafting, drafting_fetch
+from speedy_cli.launch import settings as S
+from speedy_cli.launch.runner import derive_config
+from speedy_control import acquisition, drafting, drafting_fetch
 from tests.terminal.launch_support import run_cli
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -207,17 +207,17 @@ class WhatTheEngineSaid(unittest.TestCase):
     ARGS = ["--mtp", "/m", "--draft", "dflash2", "--draft-model", "/p"]
 
     def test_no_room_in_graphics_memory(self):
-        log = ("strata generate: --draft dflash2: could not allocate the drafter's buffers. DFlash2 needs about 1.2 GiB of VRAM (the pack 0.76 GiB, "
+        log = ("speedy generate: --draft dflash2: could not allocate the drafter's buffers. DFlash2 needs about 1.2 GiB of VRAM (the pack 0.76 GiB, "
                "its buffers and K/V ring 0.25 GiB, a draft head 0.2 GiB); start with --vram-reserve-mib 1900 to keep it. The MTP drafts instead.\n")
         info = drafting.engine_info(self.ARGS, log)
         self.assertEqual(info, {"drafting": "mtp", "drafting_note": "Drafting: MTP (DFlash2 didn't fit)"})
 
     def test_a_mode_this_build_does_not_run(self):
-        log = "strata generate: --draft dflash2 is off: it is for one card and the CLI run (not --serve, --batch or a layer split) in this build; the MTP drafts instead\n"
+        log = "speedy generate: --draft dflash2 is off: it is for one card and the CLI run (not --serve, --batch or a layer split) in this build; the MTP drafts instead\n"
         self.assertEqual(drafting.engine_info(self.ARGS, log)["drafting_note"], "Drafting: MTP (DFlash2 isn't available in this mode)")
 
     def test_it_ran(self):
-        log = "strata generate: DFlash2 drafter on (/p, graphs captured in 3 ms), the MTP layer stays as the fallback\n"
+        log = "speedy generate: DFlash2 drafter on (/p, graphs captured in 3 ms), the MTP layer stays as the fallback\n"
         self.assertEqual(drafting.engine_info(self.ARGS, log), {"drafting": "dflash2", "drafting_note": ""})
         self.assertEqual(drafting.fallback_note(log), "")
 
@@ -327,7 +327,7 @@ class FetchAndPack(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def fetch(self, **kw):
-        with mock.patch.dict("os.environ", {"STRATA_UPDATE_ALLOW_HTTP": "1"}):
+        with mock.patch.dict("os.environ", {"SPEEDY_UPDATE_ALLOW_HTTP": "1"}):
             return drafting_fetch.ensure(self.data, progress=lambda *a: self.steps.append(a), base_url=self.base, files=self.files, **kw)
 
     def test_the_pinned_files_are_the_repositorys_own(self):
@@ -359,7 +359,7 @@ class FetchAndPack(unittest.TestCase):
 
     def test_a_file_that_does_not_match_its_hash_is_deleted_and_the_words_are_plain(self):
         bad = tuple((n, size, "0" * 64) for n, size, _h in self.files)
-        with mock.patch.dict("os.environ", {"STRATA_UPDATE_ALLOW_HTTP": "1"}):
+        with mock.patch.dict("os.environ", {"SPEEDY_UPDATE_ALLOW_HTTP": "1"}):
             with self.assertRaises(drafting_fetch.DraftingError) as ctx:
                 drafting_fetch.ensure(self.data, base_url=self.base, files=bad)
         self.assertIn("did not pass the safety check", str(ctx.exception))
@@ -403,7 +403,7 @@ class FetchAndPack(unittest.TestCase):
 
 
 class TheAppAsksControl(unittest.TestCase):
-    """The app calls `strata drafting plan|fetch --config <run config> --mode <choice>` before a load; Control decides, the app never reads the table."""
+    """The app calls `speedy drafting plan|fetch --config <run config> --mode <choice>` before a load; Control decides, the app never reads the table."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -454,11 +454,11 @@ class TheAppAsksControl(unittest.TestCase):
 
 
 class TheDownloadPlanListsIt(unittest.TestCase):
-    """`strata launch --plan --drafting dflash2` adds the drafter to the download when it would be used."""
+    """`speedy launch --plan --drafting dflash2` adds the drafter to the download when it would be used."""
 
     def test_the_plan_line_and_the_part(self):
         from tests.terminal.launch_support import HW_12, Home, catalog
-        from strata_cli.launch.runner import Runner
+        from speedy_cli.launch.runner import Runner
         with Home() as home:
             runner = Runner(S.LaunchSettings(family="qwen", model="Q2_0", context=32768, vision="off", drafting="dflash2"), catalog=catalog(HW_12))
             line = runner.drafting_plan_line()

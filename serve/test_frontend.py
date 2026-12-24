@@ -7,6 +7,27 @@ from serve.frontend import ChatTemplate, anthropic_to_messages, openai_to_messag
 from serve.server import ByteTokenizer, MockEngine, Service
 
 
+class MarksAsBefore(unittest.TestCase):
+    """The search for quoted control tokens looks only where one can begin: the same text as replacing each of them in turn."""
+    def test_random_texts(self):
+        import random
+        from serve import frontend as f
+        rnd = random.Random(7)
+        tags = f.literal_tags(["<|a|>", "<|a|><|b|>", "<|b|>", "<|start|>", "[INST]", "\uff5cend\uff5c", "<|", "x"] + [f"<|reserved_{i}|>" for i in range(300)])
+        bits = list(tags) + ["<", "|", ">", "<|a", "|>", "a", " ", "</", "th", "ink>", "\u65e5", "\n", "[", "INST]"]
+        for _ in range(3000):
+            text = "".join(rnd.choice(bits) for _ in range(rnd.randrange(12)))
+            want = text
+            for tag, mark in tags.items():
+                want = want.replace(tag, mark)
+            self.assertEqual(f._mark(text, tags), want)
+            self.assertEqual(f._has_tag([{"x": text}], tags), want != text)
+            back, spans = f.unmark_think_literals(want + "\U000F0E0B", tags)
+            self.assertEqual(back, text + "\U000F0E0B")
+            self.assertTrue(all(back[a:b] in tags for a, b in spans))
+            self.assertEqual(len(spans), sum(c in set(tags.values()) for c in want))
+
+
 class EmptyAssistantHistory(unittest.TestCase):
     def setUp(self):
         self.template = ChatTemplate(Path(__file__).with_name("chat_template.jinja"))
@@ -190,7 +211,7 @@ class EmptyTurnsSwitch(unittest.TestCase):
                 {"role": "user", "content": "b"}]
         clean = template.render([msgs[0], msgs[2]])
         self.assertEqual(template.render(msgs), clean)
-        with mock.patch.dict(os.environ, {"STRATA_KEEP_EMPTY_TURNS": "1"}):
+        with mock.patch.dict(os.environ, {"SPEEDY_KEEP_EMPTY_TURNS": "1"}):
             self.assertNotEqual(template.render(msgs), clean)
 
 
@@ -210,7 +231,7 @@ class QuotedToolCallCloser(unittest.TestCase):
     def setUp(self):
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-        import strata_tokenizer as ST
+        import speedy_tokenizer as ST
         b2u = ST.bytes_to_unicode()
         self.tool_tags = ["</tool_call>", "<tool_call>", "<tool_response>", "</tool_response>"]
         self.tok = ST.Tokenizer([b2u[b] for b in range(256)] + self.tool_tags + ["<|im_end|>"], [],

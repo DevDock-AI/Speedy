@@ -8,12 +8,12 @@
 #include <cstdint>
 #include <vector>
 
-namespace strata::gpu {
+namespace speedy::gpu {
 struct StreamImpl;
 using Stream = StreamImpl*;
-}   // namespace strata::gpu
+}   // namespace speedy::gpu
 
-namespace strata::dsv41::metal_host {
+namespace speedy::dsv41::metal_host {
 
 // ds4_kernels.cu:1894 finish_kernel<false> - the engine's Finish, as ds4_kernels.cuh declares it
 struct FinishIn {
@@ -108,4 +108,4 @@ bool swiglu(const float* g, const float* u, int n, float lim, float* h);
 bool topk(const float* vals, long long stride, int T, const void* rows, const int* cand, int cand_stride, int blk, int* out, int out_stride);
 bool unpack_sel(const void* ckv, const int* sel, int sel_stride, int gen, long long p0, int t0, int R, int kcap, const int* nsel, int cap, void* out, int T, int nsel_count, size_t row_bytes);
 
-}  // namespace strata::dsv41::metal_host
+}  // namespace speedy::dsv41::metal_host
