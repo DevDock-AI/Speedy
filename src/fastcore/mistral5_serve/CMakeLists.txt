@@ -18,7 +18,7 @@ get_filename_component(_fc ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
 set(_m5 ${_fc}/mistral5)
 file(GLOB _grammar CONFIGURE_DEPENDS ${_fc}/grammar/*.cpp)
 # no fast math for the engine (its CMakeLists.txt says why)
-add_executable(speedy-mistral5-fast main.cpp engine_api.cpp ../unit/cards.cpp ${_fc}/gpu_lock.cpp vision.cu ${_m5}/engine.cu ${_m5}/exchange_comm.cpp ${_m5}/load_gguf.cpp
+add_executable(speedy-mistral5-fast main.cpp engine_api.cpp ../unit/cards.cpp ${_fc}/pc_probe.cpp ${_fc}/gpu_lock.cpp vision.cu ${_m5}/engine.cu ${_m5}/exchange_comm.cpp ${_m5}/load_gguf.cpp
   ${_fc}/safetensors.cpp ${_fc}/os_linux.cpp ${_fc}/os_windows.cpp ${_grammar})
 set_source_files_properties(${_m5}/engine.cu PROPERTIES COMPILE_OPTIONS "-lineinfo")
 target_compile_definitions(speedy-mistral5-fast PRIVATE M5_NG=2)

@@ -47,6 +47,75 @@ HTTPServer(("127.0.0.1", port), H).serve_forever()
 '''
 
 
+def rows():
+    """Every PC of the comparison between the program's rule and the one here: 1 to 4 cards, RAM, systems, bits."""
+    sizes = (6, 7.3, 7.4, 8, 9.5, 9.7, 11.6, 12, 13.9, 14, 15.6, 16, 19.4, 19.6, 20, 23.6, 24, 31.5, 47.5, 95)
+    sets = [[], *([a] for a in sizes), *([a, b] for a in sizes for b in sizes), *([a, a, b] for a in sizes for b in sizes), *([a, b, 8] for a in sizes for b in sizes),
+            *([a, a, b, b] for a in sizes for b in sizes)]
+    for s in sets:
+        for caps in ((8.6,), (8.9, 8.6), (7.5,), (8.6, 7.5), (0.0,), (12.0,)):
+            yield [(v, caps[i % len(caps)]) for i, v in enumerate(s)]
+
+
+@unittest.skipUnless(os.environ.get("SPEEDY_PLANS_TEST"), "SPEEDY_PLANS_TEST: the folder of fastcore_plans_test")
+class TheProgramsRule(unittest.TestCase):
+    """The rule in the program (setup_rule.h) and the numbers here give the same picks."""
+    def answers(self, exe, pcs):
+        text = "\n".join(json.dumps(p) for p in pcs) + "\n"
+        r = subprocess.run([str(Path(os.environ["SPEEDY_PLANS_TEST"]) / exe), "--answers"], input=text, capture_output=True, text=True)
+        return [json.loads(x)["setup"] for x in r.stdout.splitlines()]
+
+    @staticmethod
+    def pc(cards, system, ram, **wishes):
+        return {"system": system, "cards": [{"total": v * 2 ** 30, "generation": c} for v, c in cards], "ram": {"total": ram * 2 ** 30}, "wishes": wishes}
+
+    def test_qwen4(self):
+        E._PROGRAM = None
+        asked = [(c, s, r, b) for c in rows() for s, rams in (("linux", (0.0, 15.4, 21.0, 25.5, 31.0, 62.6, 125.0)), ("windows", (62.6,)), ("darwin", (62.6,))) for r in rams for b in (4, 6)]
+        got = self.answers("fastcore_plans_test", [self.pc(c, s, r, bits=b) for c, s, r, b in asked])
+        self.assertEqual(len(got), len(asked))
+        for (c, s, r, b), a in zip(asked, got):
+            pick, plan = E.pick_engine("qwen4", "Q4_K_XL", c, s, r, b), E.new_core_plan(c, b)
+            want = (*pick, E.can_run("qwen4", "Q4_K_XL", s, c, r, b), E.likely_slower(c, b), *(plan or ([], 0, "", 0.0, False)))
+            self.assertEqual((a["engine"], a["why"], a["cannot"], a["slower_alone"], a["cards"], a["context"], ",".join(f"{x:.2f}" for x in a["split"]), a["measured"]), want[:7] + want[8:], (c, s, r, b))
+            self.assertAlmostEqual(a["in_ram"], want[7], delta=1)      # bytes (Python adds floats more exactly)
+        print(f"{len(asked)} PCs, the same picks", file=sys.stderr)
+
+    def test_qwen38(self):
+        E._PROGRAM = None
+        asked = [(q, n, c, s, r) for c in rows() for q in ("UD-Q4_K_XL", "UD-Q5_K_XL") for n in (0, 131072, 229376, 262144) for s in ("linux", "windows") for r in (0.0, 62.6, 88.0, 125.0)]
+        got = self.answers("fastcore_plans_qwen38_test", [self.pc(c, s, r, quant=q, **({"max-context": n} if n else {})) for q, n, c, s, r in asked])
+        self.assertEqual(len(got), len(asked))
+        for (q, n, c, s, r), a in zip(asked, got):
+            self.assertEqual(a["cannot"], E.flash_next_no(q, n, c, s, r), (q, n, c, s, r))
+        print(f"{len(asked)} PCs, the same answers", file=sys.stderr)
+
+
+class AskingTheProgram(unittest.TestCase):
+    def tearDown(self):
+        E.use_program("/nonexistent")
+
+    def program(self, d, plan: str, answer: str):
+        p = Path(d) / "speedy"
+        p.write_text(f"#!/bin/sh\nif [ \"$1\" = --engines ]; then echo 'parts: fastcore'; echo '{plan}'; exit 0; fi\necho '{answer}'\n")
+        p.chmod(0o755)
+        return p
+
+    @unittest.skipIf(os.name == "nt", "a shell script")
+    def test_new_old_and_broken(self):
+        setup_says = {"engine": "new", "why": "says the program", "cannot": "", "cards": [1, 0], "context": 4096, "split": [0.625, 0.375], "in_ram": 1.0, "measured": False, "slower_alone": True}
+        with tempfile.TemporaryDirectory() as d:
+            self.assertTrue(E.use_program(self.program(d, "plan: qwen4 qwen38", json.dumps({"setup": setup_says}))))
+            self.assertEqual(E.new_core_plan(BOTH), E.Plan([1, 0], 4096, "0.62,0.38", 1.0, False))
+            self.assertEqual(E.pick_engine("qwen4", "Q4_K_XL", BOTH), E.Pick("new", "says the program"))
+            self.assertTrue(E.likely_slower(BOTH))
+            self.assertFalse(E.use_program(self.program(d, "", "{}")))                      # an older program: today's rule
+            self.assertEqual(E.new_core_plan(BOTH).context, 1048576)
+            self.assertTrue(E.use_program(self.program(d, "plan: qwen4 qwen38", "nonsense")))
+            self.assertEqual(E.new_core_plan(BOTH).context, 1048576)
+        self.assertFalse(E.use_program("/nonexistent"))
+
+
 class Table(unittest.TestCase):
     def test_every_row(self):
         for model, quant, cards, system, ram, want in (

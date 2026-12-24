@@ -2,9 +2,15 @@
 earlier releases ("old") where it cannot. The limits here are the program's own (file format, video memory, RAM, number of cards), not a list of
 PCs somebody measured: setup then starts the new core on the person's PC, asks it a few questions and compares its speed (tools/core_check.py).
 setup_qwen4.py, setup.py --check and the tests use this one place; `./setup.sh --core new|old` overrides it, and an update never changes a config
-that is already installed."""
+that is already installed.
+
+The program has this rule itself (src/fastcore/include/speedy/fastcore/setup_rule.h) and answers `speedy --plan --json`: after use_program() it is
+asked. The numbers below are for a PC without the program yet, which is every first install, or with an older one; tests hold the two together."""
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 from typing import NamedTuple
 
 CORES = ("auto", "new", "old")
@@ -37,6 +43,40 @@ class Plan(NamedTuple):
     split: str                             # --split: shares of the experts, "" = the program's own
     in_ram: float                          # bytes of experts that find no room on the cards (estimate)
     measured: bool                         # two cards of 20 + 10 GB or more on which the presets hold as they are
+
+
+_PROGRAM = None                            # (program, environment) that answers --plan --json
+_ANSWERS: dict = {}
+
+
+def use_program(engine, libs: list = ()) -> bool:
+    """From now on ask this `speedy` instead of the numbers here, if it knows --plan."""
+    global _PROGRAM
+    env = dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join([*libs, os.environ.get("LD_LIBRARY_PATH", "")]).strip(os.pathsep))
+    _PROGRAM = None
+    _ANSWERS.clear()
+    try:
+        r = subprocess.run([str(engine), "--engines"], capture_output=True, text=True, timeout=120, env=env)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if r.returncode == 0 and any(x.startswith("plan:") and "qwen4" in x.split() for x in r.stdout.splitlines()):
+        _PROGRAM = (str(engine), env)
+    return _PROGRAM is not None
+
+
+def _ask(family: str, cards: list, system: str, ram: float, **wishes) -> dict | None:
+    """The program's "setup" answer for a PC, None without a program that answers."""
+    if _PROGRAM is None:
+        return None
+    pc = {"system": system, "cards": [{"total": v * 2 ** 30, "generation": c or 0} for v, c in cards], "ram": {"total": ram * 2 ** 30}, "wishes": wishes}
+    line = json.dumps(pc)
+    if (family, line) not in _ANSWERS:
+        try:
+            r = subprocess.run([_PROGRAM[0], "--plan", "--json", "--family", family, "--pc", "-"], input=line + "\n", capture_output=True, text=True, timeout=60, env=_PROGRAM[1])
+            _ANSWERS[family, line] = json.loads(r.stdout.splitlines()[0])["setup"]
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError, KeyError, TypeError):
+            _ANSWERS[family, line] = None
+    return _ANSWERS[family, line]
 
 
 def _free(gib: float) -> float:
@@ -75,6 +115,9 @@ def _fits(vram: list, context: int) -> bool:
 
 def new_core_plan(cards: list, bits: int = 6) -> Plan | None:
     """The cards, the context and the split for the new core on [(VRAM in GiB, compute capability)]; None: no card can run it."""
+    a = _ask("qwen4", cards, "linux", 0.0, bits=bits)
+    if a is not None:
+        return Plan(a["cards"], a["context"], ",".join(f"{s:.2f}" for s in a["split"]), a["in_ram"], a["measured"]) if a["cards"] else None
     order = sorted((i for i, (v, c) in enumerate(cards) if v >= MIN_CARD_GIB and (not c or c >= NEW_CORE_CC)), key=lambda i: -cards[i][0])[:MAX_CARDS]
     if not order:
         return None
@@ -103,6 +146,9 @@ def can_run(model: str, quant: str, system: str = "linux", cards: list | None = 
         return "the new core is for Linux only in this release"
     if cards is None:
         return ""
+    a = _ask("qwen4", cards, system, ram, bits=bits)
+    if a is not None:
+        return a["cannot"]
     if not cards:
         return "the new core needs an NVIDIA card"
     if all(c and c < NEW_CORE_CC for _, c in cards):
@@ -126,6 +172,9 @@ def pick_engine(model: str, quant: str, cards: list, system: str = "linux", ram:
     no = can_run(model, quant, system, cards, ram, bits)
     if no:
         return Pick("old", no)
+    a = _ask("qwen4", cards, system, ram, bits=bits)
+    if a is not None:
+        return Pick(a["engine"], a["why"])
     if bits == 6 and likely_slower(cards):       # without the test on the PC: its short requests say the opposite on a 20 GB card
         return Pick("old", SLOW_ALONE)
     plan = new_core_plan(cards, bits)
@@ -141,6 +190,9 @@ FLASH_NEXT_RAM = 88                        # GiB: 48 GB of experts beside the ca
 def flash_next_no(size: str, context: int, cards: list, system: str, ram: float) -> str:
     """Why the new core is not offered for this Qwen3.8-Flash-Next install, "" when it is: Unsloth's UD-Q4_K_XL on Linux with two cards of at
     least the measured sizes. `cards` as in pick_engine; `context` 0: none asked for."""
+    a = _ask("qwen38", cards, system, ram, quant=size, **({"max-context": context} if context else {}))
+    if a is not None:
+        return a["cannot"]
     if size != "UD-Q4_K_XL":
         return "the new core reads Unsloth's UD-Q4_K_XL of this model only"
     if system != "linux":
@@ -159,6 +211,9 @@ def flash_next_no(size: str, context: int, cards: list, system: str, ram: float)
 
 def likely_slower(cards: list, bits: int = 6) -> bool:
     """One card that leaves so many experts in RAM that the new core lost where it was measured: the engine of the earlier releases stays the choice."""
+    a = _ask("qwen4", cards, "linux", 0.0, bits=bits)
+    if a is not None:
+        return a["slower_alone"]
     plan = new_core_plan(cards, bits)
     return plan is not None and len(plan.cards) == 1 and plan.in_ram > SLOW_IN_RAM
 

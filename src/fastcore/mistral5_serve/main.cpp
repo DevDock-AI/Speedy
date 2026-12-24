@@ -7,7 +7,7 @@
 #define FC_MODEL Qwen4_35B                     // (sizes the shared loop asks for and this model does not use)
 #define FC_PICTURES "mistral5_serve/pictures.hpp"
 #include "other_engine_line.h"
-#include "mistral5/pair_plan.h"
+#include "plan_answer.hpp"
 #define FC_INFO " model=mistral5 shortest_first=1"
 #include "../serve_loop_tmp.cpp"
 
@@ -66,6 +66,7 @@ std::vector<std::string> words(const std::string& s) {
 
 int SPEEDY_ENTRY(int argc, char** argv) {
     fc_os::process_begin();
+    if (plan_line::asked(argc, argv)) return plan_line::answer(argc, argv, m5pair::answer);
 #ifndef _WIN32
     g_real_out = ::dup(1);
 #endif

@@ -8296,6 +8296,7 @@ def add_new_core(a, cfg_path: Path, cards: list, ram: float, model: Path, drafte
           or (cfg.get("parallel") or 1) > 1 or cfg.get("replicas") or cfg.get(user_args.USER_KEY)):
         why = "the options given are for it"
     else:
+        engine_pick.use_program(cfg["exe"], cfg.get("lib_dirs") or [])
         why = engine_pick.flash_next_no("UD-Q4_K_XL", a.context or 0, [(float(g["vram_gb"]), int(g["arch"]) / 10) for g in cards], system, ram)
         if not why and not Q.knows_new_core(Path(cfg["exe"]), cfg.get("lib_dirs") or []):
             why = "this engine has no new core (the ready-made one of the release has it, one compiled here has not)"

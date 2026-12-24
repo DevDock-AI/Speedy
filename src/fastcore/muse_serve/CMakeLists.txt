@@ -17,7 +17,7 @@ file(GLOB _grammar CONFIGURE_DEPENDS ${_fc}/grammar/*.cpp)
 # no fast math: a row's numbers must not depend on how a kernel was compiled into another one
 add_library(muse_core OBJECT ${_muse}/engine.cu ${_muse}/vision.cu ${_muse}/load.cpp ${_fc}/safetensors.cpp ${_fc}/os_linux.cpp ${_fc}/os_windows.cpp)
 set_source_files_properties(${_muse}/engine.cu PROPERTIES COMPILE_OPTIONS "-lineinfo")
-add_executable(speedy-muse main.cpp engine_api.cpp ../unit/cards.cpp ${_fc}/gpu_lock.cpp ${_grammar})
+add_executable(speedy-muse main.cpp engine_api.cpp ../unit/cards.cpp ${_fc}/pc_probe.cpp ${_fc}/gpu_lock.cpp ${_grammar})
 add_executable(speedy-muse-check ${_muse}/muse_check.cpp)
 set(_checks speedy-muse-check)
 set(_vision_check ${_fc}/../../tests/fastcore/muse_vision_check.cpp)

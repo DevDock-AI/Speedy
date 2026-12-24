@@ -6,6 +6,7 @@
 #include "../serve_loop_tmp.cpp"
 
 #include "../muse/engine.h"
+#include "plan_answer.hpp"
 #include "setup.h"
 
 #ifndef SPEEDY_ENTRY
@@ -16,6 +17,7 @@ extern "C" int SPEEDY_ENTRY(int argc, char** argv);
 
 int SPEEDY_ENTRY(int argc, char** argv) {
     fc_os::process_begin();
+    if (plan_line::asked(argc, argv)) return plan_line::answer(argc, argv, muse::answer);
     StartLine s;
     s.ctx = 200000, s.seats = g_muse.seats;
     bool serve = false;

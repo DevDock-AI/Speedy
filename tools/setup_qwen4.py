@@ -1637,6 +1637,8 @@ def main(argv=None) -> int:
     say(f"  engine: {'the new core' if pick.engine == 'new' else 'the one of the earlier releases'} - {pick.why}")
     if pick.engine == "new":
         seen = card_caps(cards)
+        if not dry:
+            engine_pick.use_program(engine, cfg.get("lib_dirs", []))      # (the program is here now: its own plan)
         plan = engine_pick.new_core_plan(seen, bits) or engine_pick.Plan(list(range(min(2, len(cards)))), 131072, "", 0.0, False)
         slow = engine_pick.likely_slower(seen, bits)
         if not dry and not knows_new_core(engine, cfg.get("lib_dirs", [])):
