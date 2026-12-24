@@ -20,13 +20,17 @@
 namespace fc_vmm {
 
 
+// CU_DEVICE_ATTRIBUTE_HOST_NUMA_VIRTUAL_MEMORY_MANAGEMENT_SUPPORTED by its number: cuda.h of CUDA 12.8 has no name for it.
+// A driver that does not know it returns an error, and the answer stays 0
+constexpr CUdevice_attribute kHostNumaVmm = (CUdevice_attribute)141;
+
 // ... and host-located VMM chunks (the resident expert chunks move to host memory through them: CardCore::vram_move)
 inline bool supported_host(int dev) {
     CUdevice cd;
     int a = 0, b = 0;
     if (cuDeviceGet(&cd, dev) != CUDA_SUCCESS) return false;
     cuDeviceGetAttribute(&a, CU_DEVICE_ATTRIBUTE_VIRTUAL_MEMORY_MANAGEMENT_SUPPORTED, cd);
-    cuDeviceGetAttribute(&b, CU_DEVICE_ATTRIBUTE_HOST_NUMA_VIRTUAL_MEMORY_MANAGEMENT_SUPPORTED, cd);
+    cuDeviceGetAttribute(&b, kHostNumaVmm, cd);
     return a && b;
 }
 

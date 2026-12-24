@@ -12,7 +12,7 @@ bool vmm_host_ok(int dev) {
     int a = 0, b = 0;
     if (cuDeviceGet(&cd, dev) != CUDA_SUCCESS) return false;
     cuDeviceGetAttribute(&a, CU_DEVICE_ATTRIBUTE_VIRTUAL_MEMORY_MANAGEMENT_SUPPORTED, cd);
-    cuDeviceGetAttribute(&b, CU_DEVICE_ATTRIBUTE_HOST_NUMA_VIRTUAL_MEMORY_MANAGEMENT_SUPPORTED, cd);
+    cuDeviceGetAttribute(&b, (CUdevice_attribute)141, cd);  // (host-located VMM, fc_vmm::kHostNumaVmm: CUDA 12.8 has no name for it)
     return a && b;
 }
 }  // namespace
