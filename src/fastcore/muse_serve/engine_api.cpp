@@ -16,10 +16,10 @@
 #include "../muse/layout.h"
 #include "../muse/tree.h"
 #include "../muse/vision.h"
+#include "../unit/unit.hpp"
 #include "setup.h"
 #include "speedy/fastcore/draft_counts.hpp"
 #include "speedy/fastcore/host_mem.h"
-#include "speedy/fastcore/session_tmp.h"
 
 MuseSetup g_muse;
 
@@ -224,7 +224,7 @@ bool muse_vision(const uint8_t* rgb, int w, int h, std::vector<uint16_t>& rows, 
     return true;
 } catch (const std::exception& x) { err = x.what(); return false; }
 
-extern "C" {
+namespace unit {                               // the names of session_tmp.h; ../unit/calls.hpp gives them to the server
 void* fc_create(const char* model, const char* devices, int max_t, const char*) try {
     auto c = std::make_unique<Core>();
     Config g;
@@ -268,19 +268,11 @@ void* fc_create(const char* model, const char* devices, int max_t, const char*) 
     std::fprintf(stderr, "[fastcore] the Muse engine does not start: %s\n", x.what());
     return nullptr;
 }
-void fc_log_drain() { std::fflush(stderr); }
 int fc_max_context(void* e) { return C(e)->set.chat; }
 int fc_vocab(void*) { return VOCAB; }
 int fc_num_slots(void* e) { return (int) C(e)->r.size(); }
 long long fc_pool_tokens(void* e) { return (long long) C(e)->e->pool_pages() * PAGE; }
 void fc_set_keep(void* e, int keep) { C(e)->keep = keep != 0; }
-void fc_set_prio(void*, int, int) {}
-void fc_set_concurrent(void*, int) {}
-void fc_set_lookahead(void*, int) {}
-void fc_lookup_corpus(void*, const int*, int) {}
-void fc_expert_cache_stats(void*, long long* o) { std::fill(o, o + 11, 0ll); }
-void fc_drafter_steps(void*, long long* o) { std::fill(o, o + 4, 0ll); }
-int fc_prefill_piped(void*, int) { return 0; }
 
 int fc_start_begin(void* e, const int* ids, int n, int, unsigned long long, int hint, const void* img, int img_rows, const int*, int) {
     return guarded(e, -1, -2, [&] { return C(e)->start(ids, n, hint, (const uint16_t*) img, img_rows); });
@@ -322,14 +314,11 @@ unsigned* fc_mask_buffer(void* e, int k) { return R(e, k)->mask.data(); }
 int* fc_spec_io(void* e, int k) { return R(e, k)->io; }
 void fc_constrain(void* e, int k, int on) { if (Reply* q = R(e, k)) q->con = on != 0; }
 int fc_cut_after(void* e, int k, int tok) { if (Reply* q = R(e, k)) q->cut = tok; return 1; }
-void fc_logits_capture(void*, int, int) {}     // (every step's are at hand)
 int fc_logits_read(void* e, int k, int row, float* out) { return guarded(e, -1, 0, [&] { return C(e)->e->logits(k, row, out) ? VOCAB : 0; }); }
 
 int fc_archive_more(void* e, long long budget) { return guarded(e, -1, 1, [&] { return (int) C(e)->s->archive(budget); }); }
 void fc_mem_guard(void* e) { if (fc_hostmem::available() < (4ull << 30) && C(e)->s->shrink()) std::fprintf(stderr, "[fastcore] host memory is short: a waiting chat left it\n"), fc_os::heap_trim(); }
 void fc_persist(void* e) { guarded(e, -1, 0, [&] { return C(e)->s->persist(); }); }      // (the server calls it when nothing runs)
-int fc_chats_on_disk_only(void*) { return 0; }
-int fc_disk_flush(void*, double) { return 1; }
 int fc_session_save(void* e, const char* path, long long* bytes, char* why, int n) {
     std::string w = "the engine cannot go on";
     const int k = guarded(e, -1, -1, [&] { return C(e)->s->save_to(path, *bytes, w); });
@@ -341,4 +330,14 @@ int fc_session_restore(void* e, const char* path, long long* bytes, char* why, i
     return say(why, n, w), k;
 }
 void fc_vram_hold(void* e, long long, long long* o) { o[0] = std::min(C(e)->e->free_bytes(0), C(e)->e->free_bytes(1)), o[1] = o[2] = 0; }
-}
+}  // namespace unit
+constexpr speedy::fastcore::Unit kUnit{
+    .create = unit::fc_create, .max_context = unit::fc_max_context, .vocab = unit::fc_vocab, .num_slots = unit::fc_num_slots, .pool_tokens = unit::fc_pool_tokens,
+    .start_begin = unit::fc_start_begin, .prefill_pos = unit::fc_prefill_pos, .prefill_more_slot = unit::fc_prefill_more_slot, .start_finish_slot = unit::fc_start_finish_slot,
+    .slot_fault = unit::fc_slot_fault, .set_sampling = unit::fc_set_sampling, .spec_step = unit::fc_spec_step, .step_batch = unit::fc_step_batch, .resume = unit::fc_resume,
+    .release = unit::fc_release, .mask_buffer = unit::fc_mask_buffer, .spec_io = unit::fc_spec_io, .constrain = unit::fc_constrain, .cut_after = unit::fc_cut_after,
+    .set_rules = unit::fc_set_rules, .set_limit = unit::fc_set_limit, .set_keep = unit::fc_set_keep, .archive_more = unit::fc_archive_more, .mem_guard = unit::fc_mem_guard,
+    .persist = unit::fc_persist, .session_save = unit::fc_session_save, .session_restore = unit::fc_session_restore, .vram_hold = unit::fc_vram_hold, .logits_read = unit::fc_logits_read,
+    .draft_stats = unit::fc_draft_stats, .draft_counts = unit::fc_draft_counts
+};
+#include "../unit/calls.hpp"

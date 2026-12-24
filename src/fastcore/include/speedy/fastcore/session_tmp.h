@@ -3,6 +3,7 @@
 // The names are plain C so that a tool can look them up at run time.
 #pragma once
 #ifdef __cplusplus
+namespace speedy::fastcore { struct DraftCounts; }
 extern "C" {
 #endif
 
@@ -112,6 +113,13 @@ int fc_logits_read(void* e, int slot, int row, float* out);
 int fc_logits_batched(void* e, int slot);
 int fc_logits_top(void* e, int slot, int row, int* ids, float* vals, double* lse);
 
+// ---- faults and counts
+int fc_slot_fault(void* e, int slot, char* buf, int n);        // 1: the slot's reply cannot go on, buf says why; the others go on
+void fc_log_drain();                                           // writes the log lines that wait
+void fc_lookup_corpus(void* e, const int* ids, int n);         // the tokens of a reply that has ended: later drafts may copy from them
+void fc_expert_cache_stats(void* e, long long* out);           // [11]
+void fc_drafter_steps(void* e, long long* out);                // [4]
 #ifdef __cplusplus
+void fc_draft_counts(void* e, int slot, speedy::fastcore::DraftCounts* out);
 }
 #endif

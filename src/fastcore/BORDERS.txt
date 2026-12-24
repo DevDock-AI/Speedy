@@ -18,6 +18,8 @@ session   session_tmp.cpp (the calls the server makes) with its parts, included 
           session_engine (the struct), session_jobs, session_pool, session_archive, session_pressure, session_disk, session_prompt_workers,
           session_pipeline, session_load, session_start, session_prompt, session_step, session_batch, session_release, session_masks,
           session_files, session_exchange_timing (.hpp each)
+unit/     what every engine unit shares (Mistral, Muse and new ones): unit.hpp, the table of the functions the server calls with a default for each that
+          a unit may lack, and calls.hpp, which makes them from it.  The Qwen core has them all under their own names (session_tmp.cpp)
 to leave  session_tmp.* + serve_loop_tmp.cpp (only until our own conversation code drives CardCore, M3)
 
 The folder builds alone (tools/ci/engine_border.py keeps it so).  Taken along when it was cut out, not split between the owners above:

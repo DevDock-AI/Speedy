@@ -62,6 +62,7 @@
 #include "speedy/fastcore/gpu_guard.h"
 #include "speedy/fastcore/host_pressure.h"
 #include "speedy/fastcore/gpu_diag.h"
+#include "speedy/fastcore/session_tmp.h"      // (their declarations: one that differs from what the server calls does not compile)
 
 using namespace speedy::fastcore;
 

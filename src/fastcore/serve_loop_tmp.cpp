@@ -28,15 +28,6 @@
 #include "speedy/fastcore/shape.hpp"
 #include "speedy/fastcore/sampler.hpp"
 
-extern "C" {   // exported by the engine, not in its header
-void fc_log_drain();
-int fc_slot_fault(void* e, int slot, char* buf, int n);
-void fc_lookup_corpus(void* e, const int* ids, int n);
-void fc_expert_cache_stats(void* e, long long* out);
-void fc_drafter_steps(void* e, long long* out);
-void fc_draft_counts(void* e, int slot, speedy::fastcore::DraftCounts* out);
-}
-
 using speedy::fastcore::Request;
 using Clock = std::chrono::steady_clock;
 static double ms_since(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
