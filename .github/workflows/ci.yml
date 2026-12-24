@@ -184,9 +184,9 @@ jobs:
           { nm -g --defined-only "$obj" | awk '{print $NF}'
             printf '%s\n' _start _init _fini __bss_start _edata _end __data_start data_start _IO_stdin_used __dso_handle \
               __libc_csu_init __libc_csu_fini __TMC_END__ __GNU_EH_FRAME_HDR \
-              __cpu_model __cpu_features2; } | sort -u > /tmp/allowed.txt
+              __cpu_model __cpu_features2 __pthread_atfork; } | sort -u > /tmp/allowed.txt
           nm -g --defined-only build-one/speedy | awk '{print $NF}' | sort -u > /tmp/globals.txt
-          for e in speedy_entry_flash_next speedy_entry_qwen4_35b speedy_entry_inkling speedy_entry_dsv41 speedy_entry_glm53 speedy_entry_mistral5; do
+          for e in speedy_entry_flash_next speedy_entry_qwen4_35b speedy_entry_inkling speedy_entry_dsv41 speedy_entry_glm53 speedy_entry_mistral5 speedy_entry_mistral5_fast speedy_entry_muse speedy_entry_fastcore speedy_entry_fastcore_flash_next; do
             grep -qx "$e" /tmp/globals.txt || { echo "missing entry $e"; exit 1; }; echo "$e" >> /tmp/allowed.txt
           done
           extra=$(comm -23 /tmp/globals.txt <(sort -u /tmp/allowed.txt) | grep -v '@' | grep -vE '^__(start|stop)_speedy_' || true)
