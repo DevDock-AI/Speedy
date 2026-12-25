@@ -1384,6 +1384,7 @@ def new_core_config(context: str, plan: engine_pick.Plan, used: list, models_dir
     base["env"]["SPEEDY_FC_EXPERT_BITS"] = str(bits)
     if engine_pick.open_share(plan, bits):
         base["env"]["SPEEDY_FC_EC_OPEN"] = engine_pick.open_share(plan, bits)
+    base["env"].update(engine_pick.draft_rule(plan, bits))
     cfg = fill_preset(in_home(base), ROOT, models_dir, home() / "logs", [u for u, _ in used], vision, engine)
     cfg["env"]["CUDA_VISIBLE_DEVICES"] = ",".join(u for u, _ in used)   # (fill_preset counts cards by --layer-split, which this engine has not)
     if len(used) == 2 and (four or tokens == 1048576):

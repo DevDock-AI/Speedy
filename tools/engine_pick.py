@@ -27,6 +27,7 @@ CARD_TAKEN = 0.02 * 2 ** 30, 350e6         # what is not free on an empty card: 
 FEW_IN_RAM = 4e9                           # up to this many bytes of experts in RAM cost little speed
 LEAST_RAM = 15.0                           # GiB, a 16 GB PC: experts that find no room in RAM either stay in a file on the SSD (tried with cards of 8 to 20 GB)
 OPEN_SHARE = "0.75"                        # one card without room for all experts: this part of its room follows the chat (20 GB: 186 against 142 tokens/s)
+SMALL_CARD_IN_RAM = 15e9                  # bytes of experts in RAM with 6 bits: 18.0e9 on a 16 GB card, 13.8e9 on a 20 GB one
 # One card alone: bits per expert weight that fit its size, and whether tests on such a card have allowed them as the default. Up to the size in
 # GiB; a "20 GB" card has 19.6 to 20. No row is allowed yet, so expert_bits() says 6 everywhere.
 BITS_BY_SIZE = ((9, 4, False), (13, 4, False), (17, 4, False), (21, 4, False), (float("inf"), 6, True))
@@ -206,6 +207,14 @@ def flash_next_no(size: str, context: int, cards: list, system: str, ram: float)
 def open_share(plan: Plan, bits: int = 6) -> str:
     """SPEEDY_FC_EC_OPEN for this plan, "" to leave it out. The program takes no more RAM for it than it has to spare."""
     return OPEN_SHARE if bits == 6 and len(plan.cards) == 1 and plan.in_ram > FEW_IN_RAM else ""
+
+
+def draft_rule(plan: Plan, bits: int = 6) -> dict:
+    """On one card under 20 GB every drafted token brings experts from RAM: the draft head's own confidence decides between 1 and 3 drafts instead of
+    always 2 (16 GB: 122 against 116 tokens/s, 12 GB: 81 against 75, 8 GB: 50 against 46). From 20 GB on the block drafter writes; it has its own rule."""
+    if bits != 6 or len(plan.cards) != 1 or plan.in_ram < SMALL_CARD_IN_RAM:
+        return {}
+    return {"SPEEDY_FC_MTP_CONF": "1", "SPEEDY_FC_MTP_CONF_KMIN": "1", "SPEEDY_FC_MTP_CONF_KMAX": "3", "SPEEDY_FC_MTP_TAU": "0.6"}
 
 
 def expert_bits(cards: list, asked: int | None = None, table: tuple = BITS_BY_SIZE) -> int:

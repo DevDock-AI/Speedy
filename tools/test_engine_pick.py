@@ -168,6 +168,10 @@ class Table(unittest.TestCase):
             self.assertEqual((E.pick_engine("qwen4", "Q4_K_XL", cards, "linux", 62.6).engine, bool(E.open_share(plan)), bool(E.fast_4bit_hint(cards))), ("new", small, small), v)
             self.assertEqual(E.open_share(plan, 4), "")
         self.assertEqual(E.open_share(E.new_core_plan(BOTH)), "")
+        for gib, on in ((8, True), (12, True), (16, True), (20, False), (24, False), (32, False)):
+            one = E.new_core_plan([(gib, 86)])
+            self.assertEqual((bool(E.draft_rule(one)), E.draft_rule(one, 4)), (on, {}), gib)
+        self.assertEqual(E.draft_rule(E.new_core_plan(BOTH)), {})
         self.assertEqual(E.fast_4bit_hint(BOTH), "")
 
     def test_expert_bits(self):
