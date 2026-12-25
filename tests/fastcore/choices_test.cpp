@@ -297,11 +297,15 @@ void margin_table() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    small_windows() = false;  // the tables are Linux's on every system
     cards_table();
     mode_table();
     memory_table();
     exchange_table();
     margin_table();
+    out("# Windows, which keeps more of a small card free\n");
+    small_windows() = true;
+    cards_table();
     if (argc < 2) return fputs(text.c_str(), stdout) < 0;
     const bool record = argc > 2 && !strcmp(argv[2], "--record");
     std::ofstream rec;
