@@ -9,6 +9,7 @@
 // 5. The noise of the sampler (M7a).
 // 6. The split K/V cache: every position has one place on one card, places grow with the position, the cards fill evenly and card 1 never holds more than another.
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -49,7 +50,7 @@ static void __trap() {}
 static float __shfl_xor_sync(unsigned, float v, int) { return v; }
 static int __shfl_xor_sync(unsigned, int v, int) { return v; }
 static unsigned __ballot_sync(unsigned, bool b) { return b; }
-static int __popc(unsigned v) { return __builtin_popcount(v); }
+static int __popc(unsigned v) { return std::popcount(v); }
 static unsigned __byte_perm(unsigned a, unsigned, unsigned) { return a; }
 static __half __float2half_rn(float) { return {}; }
 static unsigned atomicAdd(unsigned*, unsigned) { return 0; }
@@ -63,6 +64,12 @@ enum { I8 = 0, F8 = 1, F4 = 2, BF = 3 };                 // as in kernels.cuh
 enum { E_RAW = 0, E_CONV = 1, E_ACT = 2 };
 enum { IN_RAW = 0, IN_RMS = 1, IN_LN = 2, IN_HEAD = 3 };
 constexpr int RS = 3088, SSS = 128, ISS = 16;
+#ifdef _MSC_VER   // no GNU asm: the card's instructions, never run here, become nothing
+static int gnu_asm;
+#define asm gnu_asm          // "asm volatile(...);" becomes "gnu_asm ;", "asm(...);" becomes ";"
+#define gnu_asm(...)
+#define volatile(...)
+#endif
 #include "kernels/format.cuh"
 #include "kernels/step_jobs.cuh"
 #include "kernels/step_gemv.cuh"

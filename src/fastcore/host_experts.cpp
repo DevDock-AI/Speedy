@@ -108,12 +108,13 @@ int claim(std::atomic<uint64_t>& h, uint32_t job) {
         if (h.compare_exchange_weak(v, v + 1, std::memory_order_acq_rel, std::memory_order_acquire)) return (int)(v & 0xffff);
     return -1;
 }
+size_t six_group_bytes(int width) { return Six(width).bytes; }   // a name of its own: MSVC takes no lambda in a constinit table
 // the two flags the card shares: what was written before one is set is there for whoever has seen it
 unsigned read_flag(unsigned& f) { return std::atomic_ref<unsigned>(f).load(std::memory_order_acquire); }
 void set_flag(unsigned& f, unsigned v) { std::atomic_ref<unsigned>(f).store(v, std::memory_order_release); }
 }  // namespace
 
-constinit const Form kForm6Reference = {"6 bits, plain code", [](int width) { return Six(width).bytes; }, plain_rows_in, six_gate_up, plain_activations, six_down};
+constinit const Form kForm6Reference = {"6 bits, plain code", six_group_bytes, plain_rows_in, six_gate_up, plain_activations, six_down};
 const Form* form_for(int weight_format) { return weight_format != 4 ? nullptr : has_avx2() ? &kForm6Avx2 : &kForm6Reference; }
 
 Pool::Pool(const Form& form, int width, HostExchange* exchange, int workers, Source source)
