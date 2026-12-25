@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 import speedy_tokenizer as ST  # noqa: E402
-from serve import frontend, mistral5 as M  # noqa: E402
+from serve import frontend, responses, mistral5 as M  # noqa: E402
 from serve import server as S  # noqa: E402
 from serve.frontend import ChatTemplate  # noqa: E402
 
@@ -242,6 +242,38 @@ class Prompt(unittest.TestCase):
 
 
 @unittest.skipUnless((REAL / "chat_template.jinja").is_file(), "SPEEDY_MISTRAL5_TOKENIZER names no tokenizer folder of the model")
+class RealTemplate(unittest.TestCase):
+    """The template inside the model's GGUF file, with what the three APIs make of a request."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.t = ChatTemplate(REAL / "chat_template.jinja")
+
+    def test_a_picture_in_a_tool_result(self):
+        url = "data:image/png;base64,AAAA"
+        call = {"id": "abcdefghi", "type": "function", "function": {"name": "ping", "arguments": "{}"}}
+        text = {"type": "text", "text": "seen"}
+        for messages in (
+                frontend.openai_to_messages({"messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": None, "tool_calls": [call]},
+                    {"role": "tool", "tool_call_id": "abcdefghi", "content": [text, {"type": "image_url", "image_url": {"url": url}}]}]})[0],
+                frontend.anthropic_to_messages({"messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": [{"type": "tool_use", "id": "abcdefghi", "name": "ping", "input": {}}]},
+                    {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "abcdefghi", "content": [text, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}]}]}]})[0],
+                responses.input_messages({"input": [{"role": "user", "content": "x"}, {"type": "function_call", "call_id": "abcdefghi", "name": "ping", "arguments": "{}"},
+                    {"type": "function_call_output", "call_id": "abcdefghi", "output": [{"type": "input_text", "text": "seen"}, {"type": "input_image", "image_url": url}]}]})):
+            prompt = self.t.render(messages)
+            self.assertTrue(prompt.endswith("[TOOL_RESULTS]seen[IMG][/TOOL_RESULTS]"), prompt)
+            self.assertNotIn("AAAA", prompt)
+
+    def test_a_later_system_message_keeps_its_place(self):
+        first = [{"role": "system", "content": "S"}, {"role": "user", "content": "a"}]
+        more = [{"role": "assistant", "content": "b"}, {"role": "user", "content": "c"}, {"role": "system", "content": "NOTE"}]
+        for make in (lambda ms: frontend.openai_to_messages({"messages": ms})[0], lambda ms: frontend.anthropic_to_messages({"system": "S", "messages": ms[1:]})[0],
+                     lambda ms: responses.input_messages({"input": ms})):
+            before, after = self.t.render(make(first)), self.t.render(make(first + more))
+            self.assertEqual(after, before + "b</s>[INST]c\n\nNOTE[/INST]")          # (the saved chat goes on)
+
+
+@unittest.skipUnless((REAL / "chat_template.jinja").is_file(), "SPEEDY_MISTRAL5_TOKENIZER names no tokenizer folder of the model")
 class AgainstMistralCommon(unittest.TestCase):
     """The prompts and token ids of Mistral's own library (mistral_common), for the same requests."""
 
@@ -386,7 +418,14 @@ class Engine(unittest.TestCase):
         self.assertEqual(M.sampling_keys({"temperature": 0, "top_p": 0.5}), "")
         self.assertEqual(M.sampling_keys({"temperature": 1.0, "top_p": 0.9, "min_p": 0.005, "top_k": 20, "seed": 7, "presence_penalty": 1}),
                          " temperature=1.0 top_p=0.9 min_p=0.005 top_k=20 seed=7")
-        self.assertEqual(M.sampling_keys({"temperature": 0.7}), " temperature=0.7 min_p=0.0")
+        seeds = set()
+        for ask in ({}, {"seed": None}, {"seed": 0}, {"seed": -1}, {"seed": True}):       # no seed: another one for every request, not the engine's fixed one
+            for _ in range(5):
+                keys, _, seed = M.sampling_keys({"temperature": 0.7, **ask}).rpartition(" seed=")
+                self.assertEqual(keys, " temperature=0.7 min_p=0.0")
+                self.assertTrue(0 < int(seed) < 2 ** 63)
+                seeds.add(seed)
+        self.assertEqual(len(seeds), 25)
 
     def test_refused(self):
         for req in ({"logprobs": True}, {"logit_bias": {"5": 1}}, {"presence_penalty": 0.5}, {"repeat_penalty": 1.1}):

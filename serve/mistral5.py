@@ -21,6 +21,7 @@ import functools
 import json
 import os
 import re
+import secrets
 import struct
 
 from serve.ds_pictures import DsPictures, args_after
@@ -138,9 +139,9 @@ def sampling_keys(sampling: dict) -> str:
     k, seed = sampling.get("top_k"), sampling.get("seed")
     if isinstance(k, int) and not isinstance(k, bool) and k > 0:
         keys += f" top_k={k}"
-    if isinstance(seed, int) and not isinstance(seed, bool) and seed > 0:
-        keys += f" seed={seed}"
-    return keys
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed <= 0:
+        seed = secrets.randbelow(2 ** 63 - 1) + 1            # (told none, this engine takes the same one for every request)
+    return keys + f" seed={seed}"
 
 
 def is_fast(engine) -> bool:
