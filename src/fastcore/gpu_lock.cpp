@@ -1,6 +1,7 @@
 // The cards' locks at an engine's start (include/speedy/fastcore/gpu_lock.h says the rule).
 #include "speedy/fastcore/gpu_lock.h"
 
+#include <chrono>
 #include <thread>
 
 #include "speedy/fastcore/gpu_guard.h"
@@ -40,7 +41,9 @@ std::string take(const std::vector<int>& devs, bool shares) {
     for (int tries = 0; tries < 2; tries++) {
         std::vector<int> mine;
         bool met = false;
-        int waited = 0;  // for all cards together: their holder is stopped once
+        // for all cards together: their holder is stopped once. By the clock: a full card can take seconds to say what is free
+        std::chrono::steady_clock::time_point since;
+        auto waited = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count(); };
         for (int d : devs) {
             mine.push_back(d);
             const std::string id = uuid_of(d), path = lock_file(id);
@@ -50,12 +53,13 @@ std::string take(const std::vector<int>& devs, bool shares) {
             const std::string pid = holder_pid(fd);
             bool room = false;
             if (!is_free() && pid != me && (shares || holder_shares(path, pid))) {
+                if (!met) since = std::chrono::steady_clock::now();
                 met = true;
                 bool open = false;
-                for (bool told = false;; waited++) {
+                for (bool told = false;;) {
                     const bool ends = dying_holder(fd) == 1;
                     room = !ends && has_room(d);
-                    if (room || waited >= std::min(most, ends ? kEndWait : kStopWait)) break;
+                    if (room || waited() >= std::min(most, ends ? kEndWait : kStopWait)) break;
                     if (!told) fprintf(stderr, "fastcore: GPU %d is full and used by pid %s; waiting in case it is being stopped\n", d, pid.c_str());
                     told = true;
                     fc_os::nap_ms(1000);
