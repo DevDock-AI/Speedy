@@ -1365,6 +1365,9 @@ def knows_new_core(engine: Path, libs: list) -> bool:
         r = subprocess.run([str(engine), "--engines"], capture_output=True, text=True, timeout=120, env=env)
     except (OSError, subprocess.SubprocessError):
         return False
+    if r.returncode and "error while loading shared libraries" in r.stderr:
+        raise SystemExit(f"{engine} does not start on this PC: {r.stderr.strip().splitlines()[-1].rsplit(': error while ', 1)[-1]}\n"
+                         "(the ready-made engine brings its CUDA libraries along; with --engine they must be on this PC)")
     return r.returncode == 0 and "fastcore" in r.stdout
 
 
