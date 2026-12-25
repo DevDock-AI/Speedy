@@ -45,11 +45,11 @@ def add(old_path: Path, new_path: Path, new: dict, check: bool, asked: bool, say
     new_path.parent.mkdir(parents=True, exist_ok=True)
     new_path.write_text(json.dumps(new, indent=2) + "\n", encoding="utf-8")
     if check:
-        say("  testing the new core on this PC, then the engine of the earlier releases (about 5 minutes; --no-start-check skips it) ...")
+        say("  testing the new core on this PC with a few questions (about 3 minutes; --no-start-check skips it) ...")
         result = core_check.compare(new_path, old_path)
         new_path.with_name(CHECK_FILE).write_text(core_check.report(*result), encoding="utf-8")
         verdict = result[0]
-        if not verdict.new and not (asked and "slower" in verdict.why):
+        if not verdict.new:
             say(f"  The engine of the earlier releases is used: {verdict.why}. (the new core's log: {new['log']})")
             return False
         say(f"  {verdict.why}")

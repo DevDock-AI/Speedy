@@ -1,6 +1,6 @@
 """Which engine of the one `speedy` program runs Qwen4: the new core ("new", --engine fastcore) on every PC where it can start, the engine of the
 earlier releases ("old") where it cannot. The limits here are the program's own (file format, video memory, RAM, number of cards), not a list of
-PCs somebody measured: setup then starts the new core on the person's PC, asks it a few questions and compares its speed (tools/core_check.py).
+PCs somebody measured: setup then starts the new core on the person's PC and asks it a few questions (tools/core_check.py).
 setup_qwen4.py, setup.py --check and the tests use this one place; `./setup.sh --core new|old` overrides it, and an update never changes a config
 that is already installed.
 
@@ -25,11 +25,11 @@ EXPERTS = {6: 40 * 256 * 4 * 602112, 4: 16.6e9}   # all experts with 6 bits (the
 CARD_FIXED, CARD_SHARED, CARD_TOKEN = 4.4e9, 2.2e9, 1.1 * 10 * (1040 + 64)
 CARD_TAKEN = 0.02 * 2 ** 30, 350e6         # what is not free on an empty card: a part of each GiB, and the driver's own
 FEW_IN_RAM = 4e9                           # up to this many bytes of experts in RAM cost little speed
-SLOW_IN_RAM = 11e9                         # more than this on one card made the new core slower (one 20 GB card: 13 GB, 114 against 166 tokens/s)
+LEAST_RAM = 15.0                           # GiB, a 16 GB PC: experts that find no room in RAM either stay in a file on the SSD (tried with cards of 8 to 20 GB)
+OPEN_SHARE = "0.75"                        # one card without room for all experts: this part of its room follows the chat (20 GB: 186 against 142 tokens/s)
 # One card alone: bits per expert weight that fit its size, and whether tests on such a card have allowed them as the default. Up to the size in
 # GiB; a "20 GB" card has 19.6 to 20. No row is allowed yet, so expert_bits() says 6 everywhere.
 BITS_BY_SIZE = ((9, 4, False), (13, 4, False), (17, 4, False), (21, 4, False), (float("inf"), 6, True))
-HOST_BESIDE = 11e9                         # RAM beside the experts: the margin the program keeps free (8 GB), its own tables, the server
 
 
 class Pick(NamedTuple):
@@ -158,13 +158,9 @@ def can_run(model: str, quant: str, system: str = "linux", cards: list | None = 
     plan = new_core_plan(cards, bits)
     if plan is None:
         return "the new core needs a card with 8 GB of video memory or more"
-    need = (plan.in_ram + HOST_BESIDE) / 2 ** 30
-    if 0 < ram < need:
-        return f"the new core needs about {need:.0f} GiB of RAM with these cards (here {ram:.0f} GiB): it keeps the experts that do not fit on them there"
+    if 0 < ram < LEAST_RAM:
+        return f"the new core needs a PC with 16 GB of RAM or more (here {ram:.0f} GiB)"
     return ""
-
-
-SLOW_ALONE = "one card with less than 24 GB: the new core was slower there in long coding chats (114 against 166 tokens/s, RTX 3080 20 GB)"
 
 
 def pick_engine(model: str, quant: str, cards: list, system: str = "linux", ram: float = 0.0, bits: int = 6) -> Pick:
@@ -175,8 +171,6 @@ def pick_engine(model: str, quant: str, cards: list, system: str = "linux", ram:
     a = _ask("qwen4", cards, system, ram, bits=bits)
     if a is not None:
         return Pick(a["engine"], a["why"])
-    if bits == 6 and likely_slower(cards):       # without the test on the PC: its short requests say the opposite on a 20 GB card
-        return Pick("old", SLOW_ALONE)
     plan = new_core_plan(cards, bits)
     if bits == 6 and plan.measured and all(round(cards[i][1], 1) == 8.6 for i in plan.cards):
         return Pick("new", "measured on RTX 3080 20 GB + 10 GB: about 300 instead of 227 tokens/s")
@@ -209,13 +203,9 @@ def flash_next_no(size: str, context: int, cards: list, system: str, ram: float)
     return ""
 
 
-def likely_slower(cards: list, bits: int = 6) -> bool:
-    """One card that leaves so many experts in RAM that the new core lost where it was measured: the engine of the earlier releases stays the choice."""
-    a = _ask("qwen4", cards, "linux", 0.0, bits=bits)
-    if a is not None:
-        return a["slower_alone"]
-    plan = new_core_plan(cards, bits)
-    return plan is not None and len(plan.cards) == 1 and plan.in_ram > SLOW_IN_RAM
+def open_share(plan: Plan, bits: int = 6) -> str:
+    """SPEEDY_FC_EC_OPEN for this plan, "" to leave it out. The program takes no more RAM for it than it has to spare."""
+    return OPEN_SHARE if bits == 6 and len(plan.cards) == 1 and plan.in_ram > FEW_IN_RAM else ""
 
 
 def expert_bits(cards: list, asked: int | None = None, table: tuple = BITS_BY_SIZE) -> int:

@@ -23,7 +23,7 @@ The steps are the ones we used for the measured 20 GB + 10 GB setup (docs/QWEN4.
 
 Two engines can run this model: the one of the earlier releases and the new core (`speedy --engine fastcore`), which is used wherever it can
 run (tools/engine_pick.py has the limits).  Setup then also downloads its draft model, writes BOTH configs and tests both on this PC
-(tools/core_check.py): the old one is used when the new one does not start, answers wrong or is slower.  `--core old` or `--core new`
+(tools/core_check.py): the old one is used only when the new one does not start or answers wrong.  `--core old` or `--core new`
 decides it yourself, any time.
 
 Linux and Windows (Windows: the release zip, or Visual Studio + the CUDA toolkit to compile).  Measured on 20 GB + 10 GB
@@ -1379,6 +1379,8 @@ def new_core_config(context: str, plan: engine_pick.Plan, used: list, models_dir
     if plan.split:
         _set(args, "--split", plan.split)
     base["env"]["SPEEDY_FC_EXPERT_BITS"] = str(bits)
+    if engine_pick.open_share(plan, bits):
+        base["env"]["SPEEDY_FC_EC_OPEN"] = engine_pick.open_share(plan, bits)
     cfg = fill_preset(in_home(base), ROOT, models_dir, home() / "logs", [u for u, _ in used], vision, engine)
     cfg["env"]["CUDA_VISIBLE_DEVICES"] = ",".join(u for u, _ in used)   # (fill_preset counts cards by --layer-split, which this engine has not)
     if len(used) == 2 and (four or tokens == 1048576):
@@ -1408,13 +1410,13 @@ def used_mib(uuids: list) -> dict:
 CHECK_FILE = "qwen4-core-check.txt"       # in configs/mine: what the test of the new core found on this PC
 
 
-def test_new_core(new_cfg: Path, old_cfg: Path, doubt: bool) -> core_check.Verdict | None:
+def test_new_core(new_cfg: Path, old_cfg: Path) -> core_check.Verdict | None:
     """Run both engines on this PC (tools/core_check.py) and keep the result; None: not tried, the cards are in use."""
     uuids = json.loads(new_cfg.read_text(encoding="utf-8"))["env"]["CUDA_VISIBLE_DEVICES"].split(",")
     if any(m > 2048 for m in used_mib(uuids).values()):
         return None
-    say("  testing the new core on this PC, then the engine of the earlier releases (about 3 minutes; --no-start-check skips it) ...")
-    result = core_check.compare(new_cfg, old_cfg, doubt)
+    say("  testing the new core on this PC with a few questions (about 2 minutes; --no-start-check skips it) ...")
+    result = core_check.compare(new_cfg, old_cfg)
     new_cfg.with_name(CHECK_FILE).write_text(core_check.report(*result), encoding="utf-8")
     return result[0]
 
@@ -1641,7 +1643,6 @@ def main(argv=None) -> int:
         if not dry:
             engine_pick.use_program(engine, cfg.get("lib_dirs", []))      # (the program is here now: its own plan)
         plan = engine_pick.new_core_plan(seen, bits) or engine_pick.Plan(list(range(min(2, len(cards)))), 131072, "", 0.0, False)
-        slow = engine_pick.likely_slower(seen, bits)
         if not dry and not knows_new_core(engine, cfg.get("lib_dirs", [])):
             pick = engine_pick.Pick("old", "")
             say(f"  NOTE: {engine} has no new core (it comes with the ready-made engine): the config above is used")
@@ -1654,9 +1655,8 @@ def main(argv=None) -> int:
             if not dry:
                 write_config(nout, ncfg)
                 if not a.no_start_check:
-                    verdict = test_new_core(nout, out, slow)
-            asked = a.core == "new" or a.fast_4bit
-            if verdict is not None and not verdict.new and not (asked and "slower" in verdict.why):   # (asked for: slower is the person's choice)
+                    verdict = test_new_core(nout, out)
+            if verdict is not None and not verdict.new:
                 pick = engine_pick.Pick("old", "")
                 say(f"  The engine of the earlier releases is used: {verdict.why}.\n  ({out}; the new core's log: {ncfg['log']}; to use it "
                     f"anyway: {SETUP} --core new)")
@@ -1673,8 +1673,6 @@ def main(argv=None) -> int:
                     make_newest(out)
             if bits == 6 and engine_pick.fast_4bit_hint(seen):
                 say(f"  {SETUP} --fast-4bit: {engine_pick.fast_4bit_hint(seen)}")
-    elif pick.why == engine_pick.SLOW_ALONE:
-        say(f"  {SETUP} --core new uses the new core all the same; {SETUP} --fast-4bit: {engine_pick.fast_4bit_hint(card_caps(cards))}")
     say(f"\nStart it:\n  {'' if WIN else 'ulimit -l unlimited' + chr(10) + '  '}{start_line(out)}")
     if gen:
         say(f"  note: conversation cache {gen['conv_mib']} MiB; with more free RAM you can raise "

@@ -16,8 +16,8 @@ constexpr double kLeastCard = 7.4;                    // GiB: an 8 GB card as nv
 constexpr int kMostCards = 3;                         // four and more would run layer by layer, a way the server was never tested with
 constexpr double kBig = 19.5, kSecond = 9.5;          // GiB: a 20 GB card, a 10 GB card: the PC the presets were measured on
 constexpr long long kContexts[] = {1048576, 524288, 262144, 131072};
-constexpr double kFewInRam = 4e9, kSlowInRam = 11e9;  // bytes of experts in RAM: up to here they cost little speed; more than this on one card made the new engine slower
-constexpr double kHostBeside = 11e9;                  // RAM beside the experts: the margin the program keeps free, its own tables, the server
+constexpr double kFewInRam = 4e9;                     // bytes of experts in RAM: up to here they cost little speed
+constexpr double kLeastRam = 15;                      // GiB, a 16 GB PC: what finds no room in RAM either stays in a file on the SSD
 constexpr long long kFlashNextContext = 229376;       // Qwen3.8-Flash-Next: the longest chat the new engine was planned for
 constexpr double kFlashNextRam = 88;                  // GiB: 48 GB of experts beside the cards, the engine's own tables and the system
 inline double experts(int bits) { return bits == 6 ? 40.0 * 256 * 4 * 602112 : 16.6e9; }
@@ -96,23 +96,15 @@ inline std::string cannot(const std::string& quant, const std::string& system, c
     if (std::any_of(cards.begin(), cards.end(), old)) return "the new core needs RTX 30 cards or newer, and the program for a PC with an RTX 20 card is built without it";
     const Plan p = new_engine_plan(cards, bits);
     if (p.cards.empty()) return "the new core needs a card with 8 GB of video memory or more";
-    const double need = (p.in_ram + kHostBeside) / GiB;
-    if (0 < ram && ram < need) {
-        char b[240];
-        snprintf(b, sizeof b, "the new core needs about %.0f GiB of RAM with these cards (here %.0f GiB): it keeps the experts that do not fit on them there", need, ram);
+    if (0 < ram && ram < kLeastRam) {
+        char b[160];
+        snprintf(b, sizeof b, "the new core needs a PC with 16 GB of RAM or more (here %.0f GiB)", ram);
         return b;
     }
     return "";
 }
-// One card that leaves so many experts in RAM that the new engine lost where it was measured
-inline bool likely_slower(const std::vector<Card>& cards, int bits = 6) {
-    const Plan p = new_engine_plan(cards, bits);
-    return p.cards.size() == 1 && p.in_ram > kSlowInRam;
-}
-inline const char* const kSlowAlone = "one card with less than 24 GB: the new core was slower there in long coding chats (114 against 166 tokens/s, RTX 3080 20 GB)";
 inline Pick pick(const std::string& quant, const std::string& system, const std::vector<Card>& cards, double ram, int bits = 6) {
     if (const std::string no = cannot(quant, system, cards, ram, bits); !no.empty()) return {false, no};
-    if (bits == 6 && likely_slower(cards)) return {false, kSlowAlone};      // without the test on the PC: its short requests say the opposite on a 20 GB card
     const Plan p = new_engine_plan(cards, bits);
     if (bits == 6 && p.measured && std::all_of(p.cards.begin(), p.cards.end(), [&](int i) { return std::nearbyint(cards[i].generation * 10) == 86; }))
         return {true, "measured on RTX 3080 20 GB + 10 GB: about 300 instead of 227 tokens/s"};

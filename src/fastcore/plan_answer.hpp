@@ -45,7 +45,7 @@ inline plan_line::Answer answer(const fc_pc::Pc& pc, const plan_line::Asked& a) 
     plan_line::Answer r, s;
     r.ok = p.ok();
     s.put("engine", q.pick.new_engine ? "new" : "old").put("why", q.pick.why).put("cannot", q.cannot).put("cards", q.setup.cards).put("context", q.setup.context).put("split", q.setup.split);
-    s.put("in_ram", q.setup.in_ram).put("measured", q.setup.measured).put("slower_alone", Shape::kSmallCards && setup_rule::likely_slower(q.cards, q.w.bits));
+    s.put("in_ram", q.setup.in_ram).put("measured", q.setup.measured);
     r.put("unit", "fastcore").put("model", Shape::kName).put("ok", p.ok()).put("why", p.why).put("cards", p.cards).put("way", fc_stages::par_name(p.way)).put("way_why", p.way_why);
     r.put("prompt_workers", p.prompt_workers).put("small_cards", p.small).put("chats", p.slots).put("drafter", p.block_drafter ? "block" : "mtp").put("context", p.context);
     r.put("chats_on_first_use", p.lazy_slots).put("split", p.split).put("second_positions", p.second_positions).put("layers", p.layers).put("beside_experts", p.beside_experts);

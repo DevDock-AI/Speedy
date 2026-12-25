@@ -1,6 +1,6 @@
-"""Is the new core right and fast enough on this PC?  Setup runs this once after it wrote both Qwen4 configs: it starts the server with the new
-core, asks a few questions with one right answer and times two coding requests, then does the same with the engine of the earlier releases.
-The new core is kept unless it does not start, answers wrong where the other engine is right, or writes clearly slower.  About three minutes
+"""Does the new core work on this PC?  Setup runs this once after it wrote both Qwen4 configs: it starts the server with the new core, asks a few
+questions with one right answer and times two coding requests.  The new core is the default: it is kept unless it does not start, or answers wrong
+where the engine of the earlier releases is right (that one runs only when an answer was wrong).  Its speed is told, never judged.  About two minutes
 (the first start reads the model from disk); `--no-start-check` of setup skips it.  Alone:
 
     .venv/bin/python tools/core_check.py NEW_CONFIG OLD_CONFIG [--out FILE]        (exit code 0: the new core, 1: the earlier engine)
@@ -25,11 +25,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
-SLOWER = 0.9                      # below this part of the earlier engine's writing speed the new core is "clearly slower"
 START_S = 900                     # the first start reads 36 GB of files
 ASK_S = 120                       # one request
 OLD_START_S = 180                 # the earlier engine gets this long to start, or three times what the new core took when that is more
-LONG_S = 240                      # when the new core alone took longer than this, the other engine is timed only if `doubt` says so
 
 QUESTIONS = (("What is 17 * 23? Answer with the number only.", r"\b391\b"),
              ("Which planet is the largest in the solar system? Answer with one word.", r"jupiter"),
@@ -206,17 +204,14 @@ def judge(new: Run, old: Run | None) -> Verdict:
         return Verdict(True, f"tested on this PC: {len(new.right) - len(wrong)} of {len(new.right)} test questions right, {new.speed:.0f} tokens/s")
     if any(old.right[i] for i in wrong):       # a question both get wrong says nothing about the core
         return Verdict(False, "the new core answered a test question wrong that the engine of the earlier releases got right on this PC")
-    speeds = f"{new.speed:.0f} against {old.speed:.0f} tokens/s on this PC"
-    if new.speed < SLOWER * old.speed:
-        return Verdict(False, f"the new core is slower here: {speeds}")
-    return Verdict(True, f"tested on this PC, answers right, {speeds} (new core against the engine of the earlier releases)")
+    return Verdict(True, f"tested on this PC: no question wrong that the engine of the earlier releases gets right, {new.speed:.0f} tokens/s")
 
 
-def compare(new_cfg: Path, old_cfg: Path | None, doubt: bool = True, start_s: float = START_S, runner=None) -> tuple:
-    """(verdict, new run, old run or None).  `doubt`: the new core may be slower here, so the other engine is timed however long it takes."""
-    runner, t0 = runner or run, time.monotonic()
+def compare(new_cfg: Path, old_cfg: Path | None, start_s: float = START_S, runner=None) -> tuple:
+    """(verdict, new run, old run or None).  The other engine runs only when the new core answered a question wrong."""
+    runner = runner or run
     new = runner(new_cfg, start_s)
-    enough = new.failed or old_cfg is None or (not doubt and all(new.right) and time.monotonic() - t0 > LONG_S)
+    enough = new.failed or old_cfg is None or all(new.right)
     old = None if enough else runner(old_cfg, min(start_s, max(OLD_START_S, 3 * new.start_s)))    # one that does not start: the new core stays
     return judge(new, old), new, old
 
