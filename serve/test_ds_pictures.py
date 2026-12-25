@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from serve import ds_pictures as D  # noqa: E402
 
 try:
-    from PIL import Image
+    from PIL import Image, features
 except ImportError:                       # pragma: no cover
     Image = None
 
@@ -140,17 +140,17 @@ class Build(unittest.TestCase):
 
     def test_only_the_usual_formats_are_read(self):
         im = Image.new("RGB", (84, 84), (200, 30, 30))
-        for fmt in ("JPEG", "PNG", "WEBP", "GIF", "BMP"):
+        for fmt in ("JPEG", "PNG", "WEBP", "GIF", "BMP", "TIFF", *(("AVIF",) if features.check("avif") else ())):
             buf = io.BytesIO()
             im.save(buf, format=fmt)
             self.assertEqual(D.picture_format(buf.getvalue()), fmt)
             self.assertEqual(self.p.prepare(buf.getvalue())[:2], (84, 84), fmt)
-        for fmt in ("TIFF", "PPM", "TGA", "ICO", "PCX", "EPS"):         # Pillow could read them
+        for fmt in ("PPM", "TGA", "ICO", "PCX", "EPS"):         # Pillow could read them
             buf = io.BytesIO()
             im.save(buf, format=fmt)
-            with self.assertRaisesRegex(ValueError, "not supported: send JPEG, PNG, WebP, GIF or BMP"):
+            with self.assertRaisesRegex(ValueError, "not supported: send JPEG, PNG, WebP, GIF, BMP, TIFF or AVIF"):
                 self.p.prepare(buf.getvalue())
-        for data in (b"", b"RIFF", b"RIFF0000WAVE", b"<svg/>"):
+        for data in (b"", b"RIFF", b"RIFF0000WAVE", b"<svg/>", b"\0\0\0\x18ftypheic\0\0\0\0mif1heic"):
             with self.assertRaisesRegex(ValueError, "not supported"):
                 D.picture_format(data)
 
@@ -218,12 +218,12 @@ class Serve(unittest.TestCase):
     def test_another_format_is_a_400_that_names_the_usual_ones(self):
         self.start()
         buf = io.BytesIO()
-        Image.new("RGB", (84, 84)).save(buf, format="TIFF")
+        Image.new("RGB", (84, 84)).save(buf, format="PPM")
         body = self.picture_body()
         body["messages"][0]["content"][0]["image_url"]["url"] = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
         code, out = self.post(body)
         self.assertEqual(code, 400, out)
-        self.assertIn("send JPEG, PNG, WebP, GIF or BMP", out["error"]["message"])
+        self.assertIn("send JPEG, PNG, WebP, GIF, BMP, TIFF or AVIF", out["error"]["message"])
 
     def test_a_picture_reaches_the_engine_as_a_geni_file(self):
         self.start()

@@ -2218,6 +2218,9 @@ class OutputParser:
         self._final = False          # #4701: the turn has ended: a call held for what might follow it is decided now
         self._held = ""              # #5276/#5409: the end of a misspelt opener or a prefixed name still arriving (see _prefixed)
         self._reset_scan()
+        # a call of a tool the request did not declare, read on trial (_try_call): nothing of it is sent before it is known to be one
+        self._own = [k for k in self.__dict__ if k not in ("schemas", "aliases")]
+        self.trial: dict | None = None
 
     @property
     def clean(self) -> bool:
@@ -2625,6 +2628,14 @@ class OutputParser:
         self._func_end_seen = (0, "")
         return function_end(buf, self._final)
 
+    def _stray_text(self) -> bool:
+        """On trial: text stands in the call where only a tag can."""
+        if self.trial is None or self.ss not in ("between", "function_done"):
+            return False
+        rest = self.buf[self.sp:].lstrip()
+        return bool(rest) and not any(rest.startswith(t) or t.startswith(rest)
+                                      for t in (PARAM_START, FUNC_END, CALL_END, FUNC_START, CALL_START))
+
     def _scan(self) -> list[Event]:
         """Advance the streaming view of the call body in self.buf (see stream_tools)."""
         out = []
@@ -2922,6 +2933,8 @@ class OutputParser:
         return self._stamp(self._finish(reason))
 
     def _feed_delta(self, delta: str) -> list[Event]:
+        if self.trial is not None and delta:
+            self.trial["fed"].append(delta)
         if self._held:
             delta, self._held = self._held + delta, ""
         self.buf += delta
@@ -2929,9 +2942,77 @@ class OutputParser:
             self._held = self._prefixed(len(delta))
         return self._feed()
 
+    def _try_call(self, out: list, i: int, end: int, name: str) -> bool:
+        """self.buf[i:end] opens a call of `name`.  A name the request did not declare may as well be an example in an answer about the
+        call format, so the call is read on trial: its events are kept back until only white space or another call has followed it, and
+        when anything else does, or it does not read to its end, all of it is the text it is (_no_call)."""
+        if self.trial is not None or self._final or not (self.deferred and self.schemas) or self._declares_tool(name):
+            return False
+        j = i
+        while j > 0 and self.buf[j - 1] == "\n":
+            j -= 1
+        head = self.buf[:j] if self.buf[:j].strip() else ""
+        if head:
+            out.append(Event("content", self._track(head)))
+        self.buf = self.buf[len(head):]
+        own = {k: v.copy() if isinstance(v, (list, set, dict)) else v for k, v in ((k, self.__dict__[k]) for k in self._own)}
+        self.trial = {"own": own, "opener": end - len(head), "name": name, "fed": [], "events": [], "no": False, "whole": False}
+        return True
+
+    def _no_call(self) -> list[Event]:
+        """The call on trial is none: back to where it began, its opener is text, and what came after it is read again."""
+        trial, self.trial = self.trial, None
+        self.__dict__.update(trial["own"])
+        self.unread += 1                         # logged by the server: otherwise "the model ignored my tool" is the only clue
+        if len(self.unread_names) < 5:
+            self.unread_names.append(trial["name"][:80])
+        out = [Event("content", self._track(self.buf[:trial["opener"]]))]
+        self.buf = self.buf[trial["opener"]:]
+        out += self._feed()
+        return out + self._feed_delta("".join(trial["fed"])) if trial["fed"] else out
+
+    def _verdict(self, events: list[Event]) -> bool | None:
+        """Is the call on trial one, now that `events` came of what followed?  None: not known yet."""
+        self.trial["events"] += events
+        if self.trial["no"]:
+            return False
+        for ev in events:
+            if ev.kind == "content" and ev.text.strip():
+                return False
+            if ev.kind in ("tool_start", "tool_call"):
+                if self._declares_tool(ev.call.name):
+                    return True                  # another call follows, one that needs no trial
+                self.trial["whole"] = ev.kind == "tool_call"
+        return None
+
     def _feed(self) -> list[Event]:
         out: list[Event] = []
         while True:
+            on_trial = self.trial is not None
+            evs = self._read()
+            if not on_trial:
+                out += evs
+                if self.trial is None:
+                    return out
+            elif self._final:                    # (_finish decides)
+                out += evs
+                if not evs:
+                    return out
+            else:
+                verdict = self._verdict(evs)
+                if verdict:
+                    out += self.trial["events"]
+                    self.trial = None
+                elif verdict is False:
+                    return out + self._no_call()
+                elif not evs:
+                    return out
+
+    def _read(self) -> list[Event]:
+        out: list[Event] = []
+        while True:
+            if self.trial is not None and out:
+                return out                      # on trial: one step at a time, each is judged
             if self.swallow and self.state in ("content", "reasoning"):
                 # a bare call's optional </tool_call> follows its </function>: drop it, never show it as text
                 s = self.buf.lstrip()
@@ -3160,6 +3241,8 @@ class OutputParser:
                         return out
                     if loose:                            # #3441: `<=NAME>` etc. is `<function=NAME>`
                         at = len(self.buf) - len(after)
+                        if self._try_call(out, i, at + loose[1], loose[0]):
+                            return out
                         self.buf = self.buf[:at] + FUNC_START + loose[0] + ">" + after[loose[1]:]
                         continue
                 kind = self._follower(after) if self.recover else None
@@ -3167,6 +3250,9 @@ class OutputParser:
                         and not after.startswith(FUNC_START)):
                     self.unread += 1
                 if kind in ("param", "json", "missing"):
+                    named = _MISSING_FUNC_OPEN.match(after) if kind == "missing" else None
+                    if named and self._try_call(out, i, len(self.buf) - len(after) + named.end(), named.group(1)):
+                        return out
                     if i and self.buf[:i].strip():
                         out.append(Event("content", self._track(self.buf[:i].rstrip("\n"))))
                     rest = self.buf[i + len(CALL_START):]
@@ -3221,6 +3307,8 @@ class OutputParser:
                         out.append(Event("content", self._track(self.buf[:i + len(CALL_START)])))
                         self.buf = self.buf[i + len(CALL_START):]
                         continue
+                if self._try_call(out, i, len(self.buf) - len(after) + is_call.end(), name):
+                    return out
                 if i and self.buf[:i].strip():
                     out.append(Event("content", self._track(self.buf[:i].rstrip("\n"))))
                 self.buf = self.buf[i + len(CALL_START):]
@@ -3280,11 +3368,16 @@ class OutputParser:
                         final, self._final = self._final, True      # the structural walk confirmed this body's boundary
                         try:
                             out += self._scan()
+                            stray = self._stray_text()
                             out += self._close_scan()
                         finally:
                             self.buf, self._final = whole, final
                     else:
                         out += self._scan()
+                        stray = self._stray_text()
+                    if stray:
+                        self.trial["no"] = True
+                        return out
                 if i < 0 or drop is None:
                     return out
                 body = self.buf[:i]
@@ -3295,6 +3388,17 @@ class OutputParser:
                     self.state, self.lead = "call", False
 
     def _finish(self, reason: str | None = None) -> list[Event]:
+        out: list[Event] = []
+        while self.trial is not None:
+            verdict = self._verdict(self._end(reason))
+            if verdict or verdict is None and self.trial["whole"]:
+                out += self.trial["events"]
+                self.trial = None
+                return out
+            out += self._no_call()
+        return out + self._end(reason)
+
+    def _end(self, reason: str | None = None) -> list[Event]:
         """End of generation: flush whatever is held (an unterminated tool call is returned as content; one that was
         already announced stays unfinished: its JSON is not closed and no "tool_call" follows it, #211).  `reason` is
         how the turn ended: calls waiting from the reasoning become real calls only on a natural stop (None = stop);

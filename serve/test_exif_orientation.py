@@ -5,7 +5,7 @@ import unittest
 from serve.server import Vision
 
 try:
-    from PIL import Image
+    from PIL import Image, features
 except ImportError:                 # Pillow is optional: the image then goes through as it was
     Image = None
 
@@ -40,14 +40,16 @@ class ExifOrientation(unittest.TestCase):
 
     def test_webp_becomes_a_png_and_other_formats_are_refused(self):
         im = Image.new("RGB", (4, 4))
-        for fmt in ("WEBP", "GIF", "BMP", "TIFF", "PPM"):
+        for fmt in ("WEBP", "GIF", "BMP", "TIFF", "AVIF", "PPM"):
+            if fmt == "AVIF" and not features.check("avif"):
+                continue
             buf = io.BytesIO()
             im.save(buf, format=fmt)
             data = buf.getvalue()
-            if fmt in ("TIFF", "PPM"):
+            if fmt == "PPM":
                 with self.assertRaisesRegex(ValueError, "not supported: send JPEG"):
                     Vision.normalize(data)
-            elif fmt == "WEBP":
+            elif fmt in ("WEBP", "TIFF", "AVIF"):
                 self.assertEqual(Vision.normalize(data)[:8], b"\x89PNG\r\n\x1a\n")
             else:
                 self.assertIs(Vision.normalize(data), data)

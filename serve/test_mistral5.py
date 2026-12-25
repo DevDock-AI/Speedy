@@ -419,13 +419,14 @@ class Engine(unittest.TestCase):
         self.assertEqual(M.sampling_keys({"temperature": 1.0, "top_p": 0.9, "min_p": 0.005, "top_k": 20, "seed": 7, "presence_penalty": 1}),
                          " temperature=1.0 top_p=0.9 min_p=0.005 top_k=20 seed=7")
         seeds = set()
-        for ask in ({}, {"seed": None}, {"seed": 0}, {"seed": -1}, {"seed": True}):       # no seed: another one for every request, not the engine's fixed one
+        for ask in ({}, {"seed": None}, {"seed": -1}, {"seed": True}):       # no seed: another one for every request, not the engine's fixed one
             for _ in range(5):
                 keys, _, seed = M.sampling_keys({"temperature": 0.7, **ask}).rpartition(" seed=")
                 self.assertEqual(keys, " temperature=0.7 min_p=0.0")
                 self.assertTrue(0 < int(seed) < 2 ** 63)
                 seeds.add(seed)
-        self.assertEqual(len(seeds), 25)
+        self.assertEqual(len(seeds), 20)
+        self.assertEqual({M.sampling_keys({"temperature": 0.7, "seed": 0}) for _ in range(5)}, {" temperature=0.7 min_p=0.0 seed=9223372036854775807"})     # 0 is a seed: the same answer again
 
     def test_refused(self):
         for req in ({"logprobs": True}, {"logit_bias": {"5": 1}}, {"presence_penalty": 0.5}, {"repeat_penalty": 1.1}):
