@@ -7460,11 +7460,18 @@ class Service:
         thinking_n = 0                                  # tokens written while thinking (Responses' reasoning_tokens)
         stop_list = stop_strings(sampling)
         stops = StopMatcher(stop_list) if stop_list else None
+        one_call, called = one_call_only(sampling), False       # the client takes one tool call a reply; it is written
 
         def cut(evs):
-            """The events with the answer's text cut at a stop string (OpenAI stop, Anthropic stop_sequences)."""
+            """The events with the answer's text cut at a stop string (OpenAI stop, Anthropic stop_sequences), and nothing after the
+            only call a client takes."""
+            nonlocal called
             if detok.tag_ids:
                 evs = [unmark_tags(e) for e in evs]
+            if one_call:
+                first = next((i for i, e in enumerate(evs) if e.kind == "tool_call"), None)
+                evs = [] if called else evs if first is None else evs[:first + 1]
+                called = called or first is not None
             if stops is None:
                 return evs
             out = []
@@ -7859,7 +7866,7 @@ class Service:
                                     yield "ping", None
                                 if cto_now:
                                     break
-                                if stops is not None and stops.hit is not None:
+                                if called or stops is not None and stops.hit is not None:
                                     finish = "stop"         # gen.close() below STOPs the engine, as for a stop token
                                     break
                                 if (self.reasoning_loop_recovery and not recovery_count and parser.state == "reasoning"
@@ -8441,8 +8448,8 @@ class Service:
                 self._terminal_event_locked(request_id, event, finish)
             if emb:
                 Path(emb).unlink(missing_ok=True)
-        held_tail = cut(parser.feed(detok.flush())) if detok.held else []
-        for ev in held_tail + cut(parser.finish(finish)):
+        held_tail = cut(parser.feed(detok.flush())) if detok.held and not called else []
+        for ev in held_tail + (cut(parser.finish(finish)) if not called else []):       # (the start of a next call is not a broken one)
             if ev.kind == "content" and parser.schemas:
                 answer_parts.append(ev.text or "")
             answered = answered or (ev.kind in ("content", "tool_start", "tool_call")
@@ -8533,6 +8540,13 @@ class Service:
             done["rejected_tool_calls"] = rejected
         done["_gen_ids"] = list(raw_ids) if gen_ids_ok else None   # run() keeps them with the thinking (_Written), then drops the key
         yield "done", done
+
+
+def one_call_only(req) -> bool:
+    """The request takes at most one tool call in a reply: OpenAI's "parallel_tool_calls": false, Anthropic's "disable_parallel_tool_use"."""
+    req = req or {}
+    choice = req.get("tool_choice")
+    return req.get("parallel_tool_calls") is False or isinstance(choice, dict) and choice.get("disable_parallel_tool_use") is True
 
 
 def prompt_tokens_seen(prompt_tokens: int, last: dict) -> int:
