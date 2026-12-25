@@ -139,9 +139,9 @@ def sampling_keys(sampling: dict) -> str:
     k, seed = sampling.get("top_k"), sampling.get("seed")
     if isinstance(k, int) and not isinstance(k, bool) and k > 0:
         keys += f" top_k={k}"
-    if not isinstance(seed, int) or isinstance(seed, bool) or seed <= 0:
-        seed = secrets.randbelow(2 ** 63 - 1) + 1            # (told none, this engine takes the same one for every request)
-    return keys + f" seed={seed}"
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
+        seed = secrets.randbelow(2 ** 63 - 2) + 1            # (told none, this engine takes the same one for every request)
+    return keys + f" seed={seed or 2 ** 63 - 1}"             # (0 is a seed too, and this engine's keys want a positive one)
 
 
 def is_fast(engine) -> bool:
