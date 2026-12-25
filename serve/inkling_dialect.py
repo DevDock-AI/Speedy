@@ -22,6 +22,8 @@ import json
 import os
 import re
 
+from serve.frontend import FINITE
+
 MSG_MODEL = "<|message_model|>"
 CONTENT_THINK = "<|content_thinking|>"
 CONTENT_TEXT = "<|content_text|>"
@@ -82,7 +84,7 @@ def _extract_args_object(raw: str) -> dict | None:
             depth -= 1
             if depth == 0:
                 try:
-                    obj = json.loads(raw[start:i + 1])
+                    obj = json.loads(raw[start:i + 1], **FINITE)
                 except ValueError:
                     return None
                 return obj if isinstance(obj, dict) else None
@@ -105,7 +107,7 @@ def parse_tool(header_name: str, body: str, kind: str, *, truncated: bool = Fals
 
     if kind == "tool_json":
         try:
-            obj = json.loads(raw)
+            obj = json.loads(raw, **FINITE)
         except ValueError:
             # Recover common trailing garbage / unclosed brace if cut
             # the first object that parses from the first `{` (an extra `}` or text after it is left out); a
@@ -114,7 +116,7 @@ def parse_tool(header_name: str, body: str, kind: str, *, truncated: bool = Fals
             start = raw.find("{")
             if start >= 0:
                 try:
-                    obj, _ = json.JSONDecoder().raw_decode(raw, start)
+                    obj, _ = json.JSONDecoder(**FINITE).raw_decode(raw, start)
                 except ValueError:
                     obj = None
             if obj is None and fallback_name:          # #7347: a corrupted name key, the header NAME and args intact
@@ -129,7 +131,7 @@ def parse_tool(header_name: str, body: str, kind: str, *, truncated: bool = Fals
             bad = None
             if isinstance(args, str):
                 try:
-                    parsed = json.loads(args)
+                    parsed = json.loads(args, **FINITE)
                     if isinstance(parsed, dict):
                         args = parsed
                 except ValueError:
@@ -147,7 +149,7 @@ def parse_tool(header_name: str, body: str, kind: str, *, truncated: bool = Fals
     # tool_text / content_xml: check if it is JSON or XML `<function=...>` / raw text
     if raw.startswith("{"):
         try:
-            obj = json.loads(raw)
+            obj = json.loads(raw, **FINITE)
             if isinstance(obj, dict):
                 name = str(obj.get("name") or fallback_name).strip()
                 args = obj.get("args") if "args" in obj else obj.get("arguments", {})

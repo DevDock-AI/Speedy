@@ -25,7 +25,7 @@ import secrets
 import struct
 
 from serve.ds_pictures import DsPictures, args_after
-from serve.frontend import Event, OutputParser, ToolCall
+from serve.frontend import FINITE, Event, OutputParser, ToolCall
 
 FAMILY = "mistral5"
 ARCH = "nemochonk"                              # general.architecture of its GGUF files
@@ -304,7 +304,7 @@ def mend_args(s: str, props: dict | None = None) -> dict | None:
     closed = False
     for _ in range(64):
         try:
-            args = json.loads(s, strict=False)
+            args = json.loads(s, strict=False, **FINITE)
             return args if isinstance(args, dict) and not (closed and props and any(k not in props for k in args)) else None
         except json.JSONDecodeError as e:
             if s[e.pos:e.pos + 1] == "}" and (e.msg == "Expecting ',' delimiter" or s[:e.pos].rstrip().endswith("[")):
@@ -514,7 +514,11 @@ class MistralOutputParser(OutputParser):
 
     def _done(self, whole: str) -> list[Event]:
         call = self.call
-        call.arguments = json.loads(whole)
+        call.arguments = json.loads(whole, **FINITE)
+        try:
+            json.dumps(json.loads(whole), allow_nan=False)
+        except ValueError:                                           # (NaN or 1e999: no JSON for a client)
+            whole = json.dumps(call.arguments, ensure_ascii=False)
         self._clear_call()
         self.state, self.lead = "content", True
         out = [Event("tool_args", whole, call)] if self.stream_tools else []

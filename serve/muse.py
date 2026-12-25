@@ -437,7 +437,7 @@ class MuseOutputParser(OutputParser):
         if "<atem:" in inner or self._named(self.to) is None:
             return [], False
         try:
-            args = json.loads(inner, strict=False) if inner else {}
+            args = json.loads(inner, strict=False, **frontend.FINITE) if inner else {}
         except (ValueError, RecursionError):
             return [], False
         return ([(self.to, args)], True) if isinstance(args, dict) else ([], False)

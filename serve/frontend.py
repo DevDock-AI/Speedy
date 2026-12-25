@@ -19,6 +19,7 @@ import bisect
 import itertools
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -1559,6 +1560,14 @@ def function_end(text: str, final: bool = False) -> int:
 _JSON_FENCE = re.compile(r"```[ \t]*(?:json)?[ \t]*\r?\n\s*", re.I)
 
 
+def _finite(text: str):
+    v = float(text)
+    return v if math.isfinite(v) else text
+
+
+FINITE = {"parse_float": _finite, "parse_constant": str}      # for json.loads: NaN, Infinity and 1e999, which are no JSON, stay the text they are
+
+
 def json_tool_call(body: str, schemas: dict) -> ToolCall | None:
     """`{"name": N, "arguments": {...}}` (or "parameters", or the arguments as a JSON string) of a declared tool -> its
     call; anything else -> None.  #2037: the object may sit in a Markdown fence (```json ... ```)."""
@@ -1568,7 +1577,7 @@ def json_tool_call(body: str, schemas: dict) -> ToolCall | None:
         body = body[m.end():].rstrip()
         body = body[:-3] if body.endswith("```") else body
     try:
-        obj = json.loads(body)
+        obj = json.loads(body, **FINITE)
     except ValueError:
         return None
     if not isinstance(obj, dict) or not isinstance(obj.get("name"), str) or obj["name"] not in schemas:
@@ -1576,7 +1585,7 @@ def json_tool_call(body: str, schemas: dict) -> ToolCall | None:
     args = obj.get("arguments", obj.get("parameters", {}))
     if isinstance(args, str):
         try:
-            args = json.loads(args)
+            args = json.loads(args, **FINITE)
         except ValueError:
             return None
     if args is None:
@@ -1649,7 +1658,7 @@ class _Lenient:
         self.i = m.end()
         if m.group() in self._WORDS:
             return self._WORDS[m.group()]
-        return json.loads(m.group())            # a number, or ValueError
+        return json.loads(m.group(), **FINITE)            # a number, or ValueError
 
     def obj(self, depth: int):
         self.i += 1
@@ -1734,7 +1743,7 @@ def coerce_value(value: str, declared, notes: list | None = None):
     if not _declares(declared, "string") and (not s or s.lower() in ("null", "none")):
         return _SKIP
     try:
-        v = json.loads(value)
+        v = json.loads(value, **FINITE)
     except ValueError:
         if _declares(declared, "boolean") and s.lower() in ("true", "false"):
             return s.lower() == "true"
@@ -1752,7 +1761,7 @@ def coerce_value(value: str, declared, notes: list | None = None):
         return value                     # a union with text: JSON of a type the union does not allow stays the text
     if isinstance(v, str) and (_declares(declared, "array") or _declares(declared, "object")) and v.lstrip().startswith(("[", "{")):
         try:
-            return json.loads(v)
+            return json.loads(v, **FINITE)
         except ValueError:
             return coerce_value(v, declared, notes)
     if isinstance(v, str) and not _declares(declared, "string"):
@@ -1761,7 +1770,7 @@ def coerce_value(value: str, declared, notes: list | None = None):
         if _declares(declared, "integer") and re.fullmatch(r"-?\d+", t):
             return int(t)
         if _declares(declared, "number") and re.fullmatch(r"-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?", t):
-            return float(t) if any(c in t for c in ".eE") else int(t)
+            return _finite(t) if any(c in t for c in ".eE") else int(t)
         if _declares(declared, "boolean") and t.lower() in ("true", "false"):
             return t.lower() == "true"
     return v
@@ -3489,7 +3498,7 @@ class InklingOutputParser(OutputParser):
             body = body[m.end():].rstrip()
             body = body[:-3] if body.endswith("```") else body
         try:
-            obj = json.loads(body.replace("<\\/", "</") if "<\\/" in body else body)
+            obj = json.loads(body.replace("<\\/", "</") if "<\\/" in body else body, **FINITE)
         except ValueError:
             return None
         if not isinstance(obj, dict) or not isinstance(obj.get("name"), str) or not obj["name"].strip():
@@ -3497,7 +3506,7 @@ class InklingOutputParser(OutputParser):
         args = obj.get("arguments", obj.get("parameters", obj.get("args", {})))
         if isinstance(args, str):
             try:
-                args = json.loads(args)
+                args = json.loads(args, **FINITE)
             except ValueError:
                 return None
         if args is None:
