@@ -25,7 +25,9 @@ host() {
 }
 serve() { HF_ENDPOINT=http://127.0.0.1:9 "$PY" -m unittest discover -s serve -t . -p 'test_*.py'; }
 tools() { "$PY" -m unittest discover -s tools -p 'test_*.py'; }
-terminal() { "$PY" -m unittest discover -s tests/terminal -p 'test_*.py'; }
+# A job started with & ignores Ctrl+C, and so would the servers these tests stop with it: the default is put back first.
+CTRL_C='import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.executable, [sys.executable] + sys.argv[1:])'
+terminal() { "$PY" -c "$CTRL_C" -m unittest discover -s tests/terminal -p 'test_*.py' "$@"; }
 
 declare -A pid
 for s in serve tools terminal host; do ( $s ) > "$LOGS/$s.log" 2>&1 & pid[$s]=$!; done
