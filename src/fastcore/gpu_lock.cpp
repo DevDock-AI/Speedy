@@ -40,6 +40,7 @@ std::string take(const std::vector<int>& devs, bool shares) {
     for (int tries = 0; tries < 2; tries++) {
         std::vector<int> mine;
         bool met = false;
+        int waited = 0;  // for all cards together: their holder is stopped once
         for (int d : devs) {
             mine.push_back(d);
             const std::string id = uuid_of(d), path = lock_file(id);
@@ -51,11 +52,12 @@ std::string take(const std::vector<int>& devs, bool shares) {
             if (!is_free() && pid != me && (shares || holder_shares(path, pid))) {
                 met = true;
                 bool open = false;
-                for (int s = 0;; s++) {
+                for (bool told = false;; waited++) {
                     const bool ends = dying_holder(fd) == 1;
                     room = !ends && has_room(d);
-                    if (room || s >= std::min(most, ends ? kEndWait : kStopWait)) break;
-                    if (s == 0) fprintf(stderr, "fastcore: GPU %d is full and used by pid %s; waiting in case it is being stopped\n", d, pid.c_str());
+                    if (room || waited >= std::min(most, ends ? kEndWait : kStopWait)) break;
+                    if (!told) fprintf(stderr, "fastcore: GPU %d is full and used by pid %s; waiting in case it is being stopped\n", d, pid.c_str());
+                    told = true;
                     fc_os::nap_ms(1000);
                     if ((open = is_free())) break;
                 }

@@ -5,6 +5,7 @@
 #include "unit.hpp"
 
 std::string unit_cards(const char* devices);     // cards.cpp: "" when the unit may start on them, else why not
+bool unit_cards_refused();                       // the last answer was a refusal: another engine has the cards, so no other engine of ours should try them either
 
 static_assert(kUnit.whole(), "the unit lacks a function that every one needs (unit.hpp, the first group)");
 

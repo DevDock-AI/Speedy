@@ -5,6 +5,9 @@
 
 #include "speedy/fastcore/gpu_lock.h"
 
+static bool refused = false;
+bool unit_cards_refused() { return refused; }
+
 std::string unit_cards(const char* devices) {
     std::vector<int> v;
     for (const char* p = devices ? devices : ""; *p;) {
@@ -14,5 +17,7 @@ std::string unit_cards(const char* devices) {
         v.push_back((int) d);
         p = *end == ',' ? end + 1 : end;
     }
-    return fc_gpu_guard::take(v, true);
+    const std::string busy = fc_gpu_guard::take(v, true);
+    refused = !busy.empty();
+    return busy;
 }

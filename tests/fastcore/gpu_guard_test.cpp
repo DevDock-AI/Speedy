@@ -59,6 +59,14 @@ int main(int argc, char** argv) {
         const std::string s = c.said();
         chk(no(s) && s.find(" unit 0 ") != s.npos, "a full card that a unit has: refused, with its command", s);
         chk(now() - t < 10, "after a short wait");
+        const double t2 = now();
+        fc_os::env_put("FC_GPU_LOCK_WAIT_S", "4");
+        Other two("unit", "0,1");
+        const bool was_no = no(two.said());
+        const double took = now() - t2;
+        chk(was_no && took < 7, "two full cards: one wait for both, not one each", std::to_string(took));
+        fc_os::env_put("FC_GPU_LOCK_WAIT_S", "2");
+        chk(!unit_cards("0").empty() && unit_cards_refused(), "a unit can ask whether it was refused");
         Other d("unit", "3");
         chk(d.said() == "yes", "who is refused keeps no card");
         Other e("core", "1");
@@ -75,6 +83,7 @@ int main(int argc, char** argv) {
         fc_os::env_put("FC_ALLOW_SHARED_GPU", "0");
     }
     free_gb(room.c_str());
+    chk(unit_cards("3").empty() && !unit_cards_refused(), "and after a start that went well it was not");
     {
         Other a("core", "0");
         chk(a.said() == "yes", "the core alone");

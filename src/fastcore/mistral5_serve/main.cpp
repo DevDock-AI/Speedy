@@ -11,6 +11,8 @@
 #define FC_INFO " model=mistral5 shortest_first=1"
 #include "../serve_loop_tmp.cpp"
 
+bool unit_cards_refused();  // ../unit/cards.cpp
+
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -149,5 +151,6 @@ int SPEEDY_ENTRY(int argc, char** argv) {
         if (*was) fc_os::env_put("CUDA_VISIBLE_DEVICES", was); else ::unsetenv("CUDA_VISIBLE_DEVICES");
 #endif
     }
+    if (rc == 3 && unit_cards_refused()) return 3;  // (the line above names who has the cards; the earlier engine knows no lock and would run out of memory or crawl beside it)
     return other(rc == 3 ? "the fast engine did not start (the lines above say why)" : "the fast engine's start line was refused", argv);
 }
