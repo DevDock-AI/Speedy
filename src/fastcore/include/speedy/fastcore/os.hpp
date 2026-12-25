@@ -103,6 +103,7 @@ double card_host_budget(const char* luid);
 void nap_ms(int ms);
 [[noreturn]] void wait_forever();
 uint64_t thread_number();
+int processor_cores();                       // that this process may use, without their second threads
 #if defined(__CUDA_ARCH__)  // (the device pass parses host code too)
 inline void cpu_pause() {}
 inline void fence() {}

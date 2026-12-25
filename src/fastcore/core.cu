@@ -11,6 +11,7 @@
 #include "speedy/fastcore/core.hpp"
 #include "speedy/fastcore/pp_plan.h"
 #include "speedy/fastcore/slot_policy.h"
+#include "host_experts.hpp"
 #include "speedy/fastcore/link_check.h"
 #include "speedy/fastcore/lk_budget.h"
 #include <cuda.h>
@@ -86,6 +87,7 @@ namespace speedy::fastcore { inline namespace FC_MODEL {
 #include "state_alloc.cuh"
 #include "vram_move.cuh"
 #include "prompt_cold.cuh"
+#include "step_host.cuh"
 #include "cold.cuh"
 #include "step_control.cuh"
 #include "step_hc.cuh"

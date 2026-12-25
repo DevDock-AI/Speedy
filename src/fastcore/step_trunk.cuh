@@ -53,6 +53,7 @@ void CardCore::trunk(int m, const int* toks) {
         return;
     }
     if (Rsave_) streams(Rsave_, R_);
+    if (!pf_) host_mark(1);
     trunk_tokens(m);
 }
 

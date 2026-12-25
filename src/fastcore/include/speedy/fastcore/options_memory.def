@@ -26,3 +26,8 @@ OPT(Text, expert_use_file, "SPEEDY_FC_EC_PRIOR", nullptr, "file with how often e
 OPT_AUTO(int, small_cards, "SPEEDY_FC_SMALL_VRAM", "0: cards with little memory get the settings of big ones")
 OPT(double, open_share, "SPEEDY_FC_EC_OPEN", 0.0, "one card without room for every expert: share, 0 to 1, of the fixed experts whose room follows the conversation instead; needs host memory for their copies")
 OPT(int, small_cards_split, "SPEEDY_FC_SMALL_SPLIT", 1, "two unequal small cards divide the experts by their room")
+OPT(Text, host_experts, "SPEEDY_FC_HOST_EXPERTS", nullptr, "one card without room for every expert: 1: the processor computes a part of the missing experts of a written step while the card does the rest, auto: only where that saves time, 0: the card reads them all")
+OPT(double, host_share, "SPEEDY_FC_HOST_SHARE", -1.0, "with it: this share, 0 to 1, of the missing groups goes to the processor, for tests; negative: by the measured speed of link and processor")
+OPT_AUTO(int, admit_late, "SPEEDY_FC_EC_ADMIT_LATE", "when the cache of a step of one conversation decides what comes to the card next and copies it. 0: before the step, 1: after its launch, 2: before it, but the copies are queued behind the launch, so they do not hold it up; not set: 2 with SPEEDY_FC_HOST_EXPERTS, else 0")
+OPT(Text, host_timeline, "SPEEDY_FC_HOST_TIMELINE", nullptr, "with it: a file for the times of every layer of a written step, card and processor (tools/host_timeline.py reads it)")
+OPT_AUTO(int, host_threads, "SPEEDY_FC_HOST_THREADS", "with it: worker threads; not set: the fewest that are as fast as more, with some cores left free")

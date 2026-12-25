@@ -53,7 +53,8 @@ const char* site_name(unsigned s) {
                                       "attn_pkp work queue (same GPU)",
                                       "Flash engine QSA exchange flags (q / partials / indexer, n-gram stage)",
                                       "Flash engine row all-gather flags / acks",
-                                      "D3 C-worker exchange flag (k_cp_wait: the peer C worker's push of a layer)"};
+                                      "D3 C-worker exchange flag (k_cp_wait: the peer C worker's push of a layer)",
+                                      "the processor's part of the experts (k_host_join)"};
     return s < kWdSites ? n[s] : "?";
 }
 

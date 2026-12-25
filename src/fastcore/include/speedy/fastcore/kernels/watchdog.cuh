@@ -29,6 +29,7 @@ enum WdSite : unsigned {
     kWdQsaX,            // Flash-Next QSA exchanges (q / partials / indexer keys) and the n-gram stage handoff
     kWdRowAg,           // Flash-Next prefill row all-gather (HC-SP) flags / acks
     kWdCpX,             // D3 C worker: the peer C worker's per-layer push flag (k_cp_wait)
+    kWdHostExperts,     // the processor's part of a step's experts (k_host_join)
     kWdSites
 };
 

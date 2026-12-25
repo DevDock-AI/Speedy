@@ -428,6 +428,15 @@ double card_host_budget(const char* luid) {
 void nap_ms(int ms) { Sleep((DWORD)std::max(ms, 0)); }
 void wait_forever() { for (;;) Sleep(INFINITE); }
 uint64_t thread_number() { return GetCurrentThreadId(); }
+int processor_cores() {
+    DWORD n = 0;
+    (void)GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &n);
+    std::vector<char> b(n);
+    int cores = 0;
+    if (n && GetLogicalProcessorInformationEx(RelationProcessorCore, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)b.data(), &n))
+        for (DWORD at = 0; at < n; at += ((const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*)(b.data() + at))->Size) cores++;
+    return std::max(cores, 1);
+}
 
 // ---- the process
 void process_begin() {

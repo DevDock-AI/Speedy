@@ -15,6 +15,7 @@ struct StepShape {
     // the state of the sequence that changes which kernels run
     bool sampled = false, rules = false, select = false, confidence = false;
     bool chained = false;      // kDraft: continues the chain from its own last row
+    bool host = false;         // the processor computes some of the experts
 
     constexpr long long key() const {
         long long k = kind;
@@ -22,7 +23,7 @@ struct StepShape {
         add(drafter, 2);
         add(verify, 8);
         add(drafts + 1, 8);
-        for (const bool b : {lookup, sampled, rules, select, confidence, chained}) add(b, 1);
+        for (const bool b : {lookup, sampled, rules, select, confidence, chained, host}) add(b, 1);
         return k;
     }
 };

@@ -28,7 +28,7 @@ void CardCore::step_drafts(const StepShape& s) {
     k_draft0<<<1, 32, 0, st_>>>(motok_, acc_, dr_);
     if (s.confidence) {
         // go on while the product of the drafts' probabilities stays above the limit; the count goes to em_[MAXM + 1]
-        k_conf0<<<1, 32, 0, st_>>>(dconf_, acc_, cprod_, cgo_, em_, conf_tau_, conf_kmin_, conf_kmax_);
+        k_conf0<<<1, 32, 0, st_>>>(dconf_, acc_, cprod_, cgo_, em_, conf_tau_, conf_first_, conf_kmin_, conf_kmax_);
         for (int j = 1; j < conf_kmax_; j++)
             when(
                 [&](cudaGraphConditionalHandle h) { k_conf_cond<<<1, 32, 0, st_>>>(h, cgo_); },
@@ -79,6 +79,7 @@ void CardCore::step_commands(const StepShape& s) {
         CUDA_CHECK(cudaEventRecord(acke_[1], ackst_));
     }
     comm_begin_unit(ctr_, st_);
+    host_mark(0);
     if (s.lookup) k_vtok_lk<<<1, 32, 0, st_>>>(vtok_, lk_, s.verify);
     step_ngram(rows);
     vchain_ = true;
@@ -87,6 +88,7 @@ void CardCore::step_commands(const StepShape& s) {
     if (ahead_) CUDA_CHECK(cudaStreamWaitEvent(st_, acke_[1], 0));  // from here on em_ is written
     k_accept<<<1, 32, 0, st_>>>(vtok_, otok_, s.verify, posd_, mposd_, acc_, hist2_, em_);
     if (sampling_) pen_commit(sp_, em_, posd_, st_);
+    host_mark(2);
     if (s.drafter == StepShape::kBlock) {  // the MTP layer only keeps its keys and values up to date
         dfl_mtpkv(rows);
         dfl_next(s.verify, s.drafts);
@@ -94,6 +96,7 @@ void CardCore::step_commands(const StepShape& s) {
         return;
     }
     step_drafts(s);
+    host_mark(3);
     // (not in a step under a grammar: the host picks its drafts)
     if (lk_on_ && (s.drafts < 0 || s.drafter == StepShape::kLayerBesideBlock)) step_lookup(s.lookup);
 }

@@ -26,7 +26,9 @@ void CardCore::step_enter() {
 }
 // the step's rows end before position `end`: room for its keys, and whether the attention has to pick blocks
 void CardCore::step_reach(long long end) {
-    ec_tick((int)end, 0);
+    ec_hold_ = ec_order_ == 2;  // until ec_copies_go
+    ec_tick((int)end, 0, ec_order_ != 1);
+    host_lap(2);
     sel_on_ = needs_selection(end);
 }
 
@@ -51,14 +53,23 @@ void CardCore::step_start(StepShape s, const char* what, bool ring) {
     s.rules = rules_on_;
     s.select = sel_on_;
     s.confidence = conf_last_;
+    s.host = host_step_;
     const auto commands = [&] { step_commands(s); };
-    if (!options().step_graphs || lp_on()) return commands();  // capturing log-probabilities also notes on the host which rows they are, a replay would not
+    if (!options().step_graphs || lp_on()) {
+        commands();
+        return ec_copies_go();
+    }  // capturing log-probabilities also notes on the host which rows they are, a replay would not
     cudaGraphExec_t& graph = step_graphs_[s.key()];
+    if (!graph) ec_copies_go();  // recording may need memory and take slots from the cache
     record(graph, what, commands);
     step_events(ring);
     CUDA_CHECK(cudaEventRecord(ev0_, st_));
     replay(graph, commands);
     CUDA_CHECK(cudaEventRecord(ev1_, st_));
+    host_lap(3);
+    // which groups come to the card is looked at while the step runs; their copies start after it
+    if (ec_order_ == 1) ec_admit_late(ec_maxcopy_);
+    ec_copies_go();
 }
 
 // The first step of a reply: its verify rows (the last token, then the drafts), where they go, how many rows of the step
@@ -134,6 +145,7 @@ void CardCore::launch_with_block(int k) {
 
 void CardCore::spec_launch(int k, bool lookup) {
     step_enter();
+    host_lap(1);
     conf_last_ = false;
     if (dfl_ && !lookup) return launch_with_block(k);
     if (dfl_) {  // a lookup step beside the block drafter: the draft layer's chain drafts for the step after it
@@ -174,6 +186,7 @@ int CardCore::spec_finish(int* emitted) {
     } else {
         CUDA_CHECK(cudaStreamSynchronize(st_));
     }
+    host_lap(0);
     CUDA_CHECK(cudaGetLastError());
     if (time[0]) {
         CUDA_CHECK(cudaEventElapsedTime(&gpu_ms_last_, time[0], time[1]));
@@ -212,10 +225,13 @@ void CardCore::forward(const int* tokens, int pos, int m, const bf16* ple_rows, 
         s.verify = m;
         s.sampled = sampling_;
         s.select = sel_on_;
+        s.host = host_step_;
         cudaGraphExec_t& graph = step_graphs_[s.key()];
+        if (!graph) ec_copies_go();
         record(graph, "decode", commands);
         replay(graph, commands);
     }
+    ec_copies_go();
     pp_out_rows(pp_dout_, m);
     pp_hin_ = pp_hout_ = nullptr;
     pp_nxo_ = 0;

@@ -5,7 +5,7 @@ Lead = decode step, state, exchange.  A change to core.hpp goes through the lead
 lead      include/speedy/fastcore/core.hpp (Layer, Plan, jobs, CardCore), core.cu, core_kernels.cuh
           card_core.cuh (start, streams), split.cuh (who computes what), card_memory.cuh, card_share.*, pinned.*, step_rows.cuh
           state_alloc.cuh, state_kv.cuh, state_slots.cu, step_control.cuh, step_hc.cuh, step_gdn.cuh, step_attention.cuh,
-          step_experts.cuh, step_trunk.cuh, step_graph.cuh, step_launch.cuh, checks.cuh
+          step_experts.cuh, step_host.cuh, kernels_host.cuh, host_experts*.*, step_trunk.cuh, step_graph.cuh, step_launch.cuh, checks.cuh
           kernels_hc.cuh, kernels_gdn.cuh, kernels_attention.cuh, kernels_experts.cuh, kernels_step.cuh
           kernels/comm*, gemv*, gemm*, skinny.cu, ops.cu, watchdog.cu; run_main.cpp, main.cpp, CMakeLists.txt
 prompt    prompt.cuh, prompt_cold.cuh, prompt_kernels.cuh, kernels_prompt.cuh, kernels/dn_chunk.cu

@@ -920,6 +920,7 @@ public:
     int conf_kmax() const { return conf_kmax_; }
     int conf_kmin() const { return conf_kmin_; }
     float conf_tau() const { return conf_tau_; }
+    float conf_first() const { return conf_first_; }
     // drafts the last single-sequence step made for the next one (its verify rows - 1); kdef when it was not a
     // confidence step (lookup step, constrained, confidence off)
     int conf_next(int kdef) const { return conf_last_ ? em_h_[MAXM + 1] : kdef; }
@@ -962,6 +963,8 @@ public:
         int ncold = 0, resident = 0, live_slots = 0, slots = 0, bt_slots = 0;  // bt_slots: of them in the borrowed big-batch tails
         double seed_gbs = 0;   // H2D bandwidth of the startup seed copy
         std::vector<unsigned short> step_miss;  // per decode launch (this card)
+        long long host_groups = 0;  // of dec_miss computed by the processor (SPEEDY_FC_HOST_EXPERTS)
+        double host_us = 0;
     };
     const EcStats& ec_stats();   // collects the touches of the last launch first
     void ec_reset_stats();
@@ -1497,7 +1500,7 @@ private:
     // previous draft, default) | main (the trunk's residual row of the accepted position, every chain step)
     bool mtp_chain_main_ = false;
     bool mtp_chain_main_b_ = false;  // batched steps (SPEEDY_FC_MTP_CHAIN_B)
-    float conf_tau_ = 0.60f;
+    float conf_tau_ = 0.60f, conf_first_ = 0.43f;
     int conf_kmax_ = 5, conf_kmin_ = 3;
     float *cpairs_ = nullptr, *cpairs_all_ = nullptr, *dconf_ = nullptr, *cprod_ = nullptr;
     int* cgo_ = nullptr;
@@ -1563,8 +1566,26 @@ private:
     // ec_tick leaves them to ec_admit_late, run after the batched graph launch
     void ec_admissions(std::vector<std::pair<int, int>>& copies, size_t nrest, int cap = -1);
     void ec_issue(const std::vector<int>& killed, const std::vector<std::pair<int, int>>& copies);
-    void ec_admit_late();
+    void ec_admit_late(int most);
+    void ec_copy(const std::vector<std::pair<int, int>>& copies);
+    void ec_copies_go();
+    int ec_order_ = 0;                            // SPEEDY_FC_EC_ADMIT_LATE
+    bool ec_hold_ = false;                        // copies wait in ec_held_ until the step is launched
+    std::vector<std::pair<int, int>> ec_held_;
     void ec_collect();
+    // SPEEDY_FC_HOST_EXPERTS (step_host.cuh): null without it
+    std::shared_ptr<struct HostExperts> host_experts_;
+    void host_experts_start();
+    bool host_step_ = false;   // the step being launched posts to the host: part of a recorded step's key
+    void host_experts_tick();
+    void host_lap(int i);
+    void host_mark(int mark);  // a timeline's times within a step (kernels_host.cuh)
+    void host_experts_stop();
+    bool host_takes(const Layer& L, int m) const;
+    void host_post(Layer& L, int m);
+    void host_join(Layer& L, int m);
+    void host_stats(EcStats& s) const;
+    void host_stats_reset();
     ColdTab ctab(const Layer& L) const { return ColdTab(ec_tab_d_ ? ec_tab_d_ + L.coff : nullptr, ec_touch_d_ ? ec_touch_d_ + L.coff : nullptr); }
     // prefill staging of cold groups (own ring pfs_ring_): the copy engine copies a layer's host-backed groups into one half
     // of a device ring two layers ahead; the prefill MoE of that layer reads them through pfs_tab_d_ (ring addresses)
@@ -2457,8 +2478,15 @@ inline std::string ec_summary(std::vector<CardCore*>& W) {
              so.empty() ? 0 : so.back(), t ? 100.0 * (t - ms) / t : 100.0, t - ms, t, pt ? 100.0 * (pt - pm) / pt : 100.0,
              pt - pm, pt, cp, ek, ekp, ef, res, nc, live, slots, bw);
     std::string dts;  // 
+    char b2[128];
     for (CardCore* w : W)
         if (w->dt_on()) dts += "; " + w->dt_summary();
+    for (CardCore* w : W)
+        if (const CardCore::EcStats& s = w->ec_stats(); s.host_groups > 0) {
+            snprintf(b2, sizeof b2, "; by the processor %.1f groups/step, %.1f us per group", (double)s.host_groups / (double)std::max(1LL, s.dec_steps),
+                     s.host_us / (double)s.host_groups);
+            dts += b2;
+        }
     return std::string(b) + dts + "; " + graph_summary(W);
 }
 
