@@ -8196,7 +8196,8 @@ class Service:
                             # #1053: the model wrote its reasoning and stopped before </think>: the client would get
                             # an empty answer.  Close the thinking once and let it answer.
                             close_retried = True
-                            extra = self.tok.encode(THINK_END if getattr(self.template, "_is_qwen4", False) else REASONING_CLOSE,
+                            extra = self.tok.encode(getattr(parser, "wrap_up_short", None)       # (Mistral's and Muse's own close)
+                                                    or (THINK_END if getattr(self.template, "_is_qwen4", False) else REASONING_CLOSE),
                                                     parse_special=True)
                             if max_new - n - len(extra) >= 1:
                                 print("[speedy] the reply ended inside its thinking with no answer: closing the "
