@@ -28,6 +28,7 @@ FEW_IN_RAM = 4e9                           # up to this many bytes of experts in
 LEAST_RAM = 15.0                           # GiB, a 16 GB PC: experts that find no room in RAM either stay in a file on the SSD (tried with cards of 8 to 20 GB)
 OPEN_SHARE = "0.75"                        # one card without room for all experts: this part of its room follows the chat (20 GB: 186 against 142 tokens/s)
 SMALL_CARD_IN_RAM = 15e9                  # bytes of experts in RAM with 6 bits: 18.0e9 on a 16 GB card, 13.8e9 on a 20 GB one
+TWELVE_IN_RAM = 19.5e9, 22e9                # the same on cards of 11 and 12 GB: 21.6e9 and 20.6e9
 # One card alone: bits per expert weight that fit its size, and whether tests on such a card have allowed them as the default. Up to the size in
 # GiB; a "20 GB" card has 19.6 to 20. No row is allowed yet, so expert_bits() says 6 everywhere.
 BITS_BY_SIZE = ((9, 4, False), (13, 4, False), (17, 4, False), (21, 4, False), (float("inf"), 6, True))
@@ -214,7 +215,10 @@ def draft_rule(plan: Plan, bits: int = 6) -> dict:
     always 2 (16 GB: 122 against 116 tokens/s, 12 GB: 81 against 75, 8 GB: 50 against 46). From 20 GB on the block drafter writes; it has its own rule."""
     if bits != 6 or len(plan.cards) != 1 or plan.in_ram < SMALL_CARD_IN_RAM:
         return {}
-    return {"SPEEDY_FC_MTP_CONF": "1", "SPEEDY_FC_MTP_CONF_KMIN": "1", "SPEEDY_FC_MTP_CONF_KMAX": "3", "SPEEDY_FC_MTP_TAU": "0.6"}
+    rule = {"SPEEDY_FC_MTP_CONF": "1", "SPEEDY_FC_MTP_CONF_KMIN": "1", "SPEEDY_FC_MTP_CONF_KMAX": "3", "SPEEDY_FC_MTP_TAU": "0.6"}
+    if TWELVE_IN_RAM[0] < plan.in_ram < TWELVE_IN_RAM[1]:  # with the processor's help, two rounds: 132.7 against 130.1 tokens/s; no gain with 8 and 16 GB
+        rule.update({"SPEEDY_FC_MTP_CONF_KMIN": "0", "SPEEDY_FC_MTP_CONF_FIRST": "0.6", "SPEEDY_FC_MTP_CONF_KMAX": "2"})
+    return rule
 
 
 def processor_helps(plan: Plan, bits: int = 6) -> dict:

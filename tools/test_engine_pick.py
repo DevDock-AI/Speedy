@@ -172,6 +172,7 @@ class Table(unittest.TestCase):
             one = E.new_core_plan([(gib, 86)])
             self.assertEqual((bool(E.draft_rule(one)), E.draft_rule(one, 4)), (on, {}), gib)
             self.assertEqual((bool(E.processor_helps(one)), E.processor_helps(one, 4)), (on, {}), gib)
+            self.assertEqual("SPEEDY_FC_MTP_CONF_FIRST" in E.draft_rule(one), gib == 12, gib)
         self.assertEqual(E.draft_rule(E.new_core_plan(BOTH)), {})
         self.assertEqual(E.processor_helps(E.new_core_plan(BOTH)), {})
         self.assertEqual(E.fast_4bit_hint(BOTH), "")
