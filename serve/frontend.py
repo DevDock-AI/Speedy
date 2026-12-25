@@ -1359,6 +1359,10 @@ def _swallowed_call(body: str) -> int:
 _STRAY_CLOSERS = re.compile(r"(?:</(?:invoke|parameter)?>?[ \t]*\n\s*)+")
 
 
+# an XML element of that name in a value (`<parameter name="a">`), not the call's own `<parameter=NAME>`
+_ELEMENT_OPEN = re.compile(r"<parameter(?:\s[^<>]*)?(?<!/)>")
+
+
 def param_end(text: str, final: bool = False, name: str | None = None, hold: bool = True,
               allow_reopen: bool = False, held_ok: bool = True) -> int:
     """Where a parameter value in `text` ends: the first PARAM_END followed (after whitespace) by the next
@@ -1367,13 +1371,23 @@ def param_end(text: str, final: bool = False, name: str | None = None, hold: boo
     part of the value.  #4078: a close inside a call the value itself quotes (more _QUOTED_OPEN than FUNC_END before
     it), or one followed by the same string parameter `name` again, is part of the value too - unless only the rest
     of the call follows it (_ends_call: a quoted opener that is never closed; not `held_ok` inside that check, which
-    keeps it linear).  `text` starts at the value.
+    keeps it linear).  The close of an XML element `<parameter ...>` that the value opened is the value's when another
+    close follows it: that one is the call's.  `text` starts at the value.
     -1: none yet; -2: a candidate whose follower has not arrived (streaming; `final` accepts it)."""
     at, held = text.find(PARAM_END), -1
     # where the quoted openers and FUNC_END are, found once: counting them again before every close was quadratic
     opens = [m.start() for m in _QUOTED_OPEN.finditer(text)] if at >= 0 else []
     closes = [m.start() for m in re.finditer(FUNC_END, text)] if opens else []
+    elements = [m.start() for m in _ELEMENT_OPEN.finditer(text)] if at >= 0 else []
+    depth = seen = 0
     while at >= 0:
+        here = bisect.bisect_left(elements, at)
+        depth, seen = depth + here - seen, here
+        if depth:
+            depth -= 1
+            if text[at + len(PARAM_END):].lstrip().startswith(PARAM_END):
+                at = text.find(PARAM_END, at + 1)
+                continue
         if bisect.bisect_left(opens, at) <= bisect.bisect_left(closes, at):
             after = text[at + len(PARAM_END):].lstrip()
             stray = _STRAY_CLOSERS.match(after)
@@ -1381,10 +1395,10 @@ def param_end(text: str, final: bool = False, name: str | None = None, hold: boo
                 tail = after[stray.end():]
                 if tail.startswith((FUNC_END, CALL_END)):
                     after = tail
-                elif not final and any(x.startswith(tail) for x in (FUNC_END, CALL_END, "</invoke>")):
+                elif not final and any(x.startswith(tail) for x in (FUNC_END, CALL_END, PARAM_END, "</invoke>")):
                     return -2
-            elif not final and after and "</invoke>".startswith(after):
-                return -2                                         # a stray `</invoke>` may be arriving: hold
+            elif not final and after and ("</invoke>".startswith(after) or PARAM_END.startswith(after)):
+                return -2                                         # a stray `</invoke>` or a second close may be arriving: hold
             if after.startswith(PARAM_START):
                 gt = after.find(">")
                 if gt < 0:
