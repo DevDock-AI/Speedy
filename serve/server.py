@@ -78,6 +78,7 @@ from speedy_control import hipblaslt_tuning  # noqa: E402
 from speedy_control import vision_reader  # noqa: E402
 from serve import mistral5  # noqa: E402
 from serve import muse  # noqa: E402
+from serve import turn as turn_line  # noqa: E402
 from serve.read_order import Read, ReadOrder  # noqa: E402
 from serve.ds_pictures import DsPictures, is_clear, on_ground, picture_format  # noqa: E402
 from serve import inkling_kind  # noqa: E402
@@ -4989,7 +4990,7 @@ class Service:
         self.effort_floor, self.effort_floor_ctx_tokens = None, 0   # reasoning_effort_floor (set in main)
         self.config_effort = None                     # #1641: the config's "reasoning_effort": the level for requests with none
         self.keep_awake = None                        # #1727 (opt-in): serve.keepawake.KeepAwake, the config's "prevent_sleep"
-        self.fifo = threading.Lock()
+        self.fifo = turn_line.TurnLock()              # the longest waiting request is next
         self.slot_save_path = None                    # --slot-save-path: /slots/0?action=save|restore (off when None)
         self.embeddings = threading.local()           # the current request's image embeddings file (GENI)
         self.api_key = ""                              # when set, /v1/* needs it (Bearer or x-api-key)
@@ -5212,14 +5213,15 @@ class Service:
             with self.fifo:
                 yield
             return
-        while True:
-            if cancel is not None and cancel.is_set():
-                raise QueueCancelled("the client disconnected while waiting for the engine")
-            left = deadline - time.monotonic()
-            if left <= 0:
-                raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
-            if self.fifo.acquire(timeout=min(0.1, left)):
-                break
+        with turn_line.place(self.fifo) as line:
+            while True:
+                if cancel is not None and cancel.is_set():
+                    raise QueueCancelled("the client disconnected while waiting for the engine")
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
+                if line.acquire(timeout=min(0.1, left)):
+                    break
         try:
             if cancel is not None and cancel.is_set():
                 raise QueueCancelled("the client disconnected while waiting for the engine")
@@ -6195,9 +6197,10 @@ class Service:
         if cancel is None:
             self.fifo.acquire()
         else:
-            while not self.fifo.acquire(timeout=0.25):
-                if cancel.is_set():
-                    raise ClientGone()
+            with turn_line.place(self.fifo) as line:
+                while not line.acquire(timeout=0.25):
+                    if cancel.is_set():
+                        raise ClientGone()
         try:
             yield
         finally:
@@ -7545,23 +7548,24 @@ class Service:
                 # a stream idle timeout does not abort a healthy queued request (and its retry read the prompt again);
                 # a client that left while queued gives its place up instead of taking the turn only to cancel there
                 got = False
-                while not got:
-                    if cancel.is_set():
-                        raise QueueCancelled("the client disconnected while waiting for the engine")
-                    left = deadline - time.monotonic() if deadline is not None else QUEUE_BEAT_S
-                    if left <= 0:
-                        raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
-                    got = self.fifo.acquire(timeout=min(QUEUE_BEAT_S, left))
-                    if got:
+                with turn_line.place(self.fifo) as line:
+                    while not got:
                         if cancel.is_set():
-                            self.fifo.release()
                             raise QueueCancelled("the client disconnected while waiting for the engine")
-                        if deadline is not None and time.monotonic() >= deadline:
-                            self.fifo.release()
+                        left = deadline - time.monotonic() if deadline is not None else QUEUE_BEAT_S
+                        if left <= 0:
                             raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
-                        turn.callback(self.fifo.release)
-                    else:
-                        yield "ping", None
+                        got = line.acquire(timeout=min(QUEUE_BEAT_S, left))
+                        if got:
+                            if cancel.is_set():
+                                self.fifo.release()
+                                raise QueueCancelled("the client disconnected while waiting for the engine")
+                            if deadline is not None and time.monotonic() >= deadline:
+                                self.fifo.release()
+                                raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
+                            turn.callback(self.fifo.release)
+                        else:
+                            yield "ping", None
             with turn:
                 try:
                     with self.status_lock:
