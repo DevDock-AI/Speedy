@@ -6179,6 +6179,12 @@ def fresh_if_other_generator(bdir: Path, generator: str = "Ninja") -> bool:
     return True
 
 
+def write_bat(path: Path, *lines: str) -> None:
+    """A Windows batch file, as bytes (text mode would double the \\r) and in UTF-8, which cmd is told before the first folder name: it reads a
+    file in the system's code page otherwise, and a folder with an accent is not found.  A % in a line begins no variable."""
+    path.write_bytes("".join(x.replace("%", "%%") + "\r\n" for x in ("@echo off", "chcp 65001 >nul", *lines)).encode("utf-8"))
+
+
 def cmake_build(src, bdir, target, defs, vcvars, bat_name):
     acquisition.require("a compile (cmake)")
     cmake, ninja = ensure_build_tools()
@@ -6198,9 +6204,8 @@ def cmake_build(src, bdir, target, defs, vcvars, bat_name):
                  "needs no compiler: `speedy update` fetches it")
         bat = ROOT / bat_name
         q = lambda c: " ".join(f'"{x}"' if " " in str(x) else str(x) for x in c)  # noqa: E731
-        bat.write_text(f'@echo off\r\ncall "{vcvars}" >nul\r\n{q(conf)} || exit /b 1\r\n{q(build)} && exit /b 0\r\n'
-                       f'echo   (the build stopped - trying it once more)\r\n{q(build)} || exit /b 1\r\n',
-                       encoding="utf-8")
+        write_bat(bat, f'call "{vcvars}" >nul', f"{q(conf)} || exit /b 1", f"{q(build)} && exit /b 0",
+                  "echo   (the build stopped - trying it once more)", f"{q(build)} || exit /b 1")
         run(["cmd", "/c", str(bat)])
     else:
         run(conf)
@@ -8270,8 +8275,7 @@ def write_run_script(model, cfg_path, port, open_browser=True):
              "--port", str(port)] + (["--open"] if open_browser else [])
     if WIN:
         script = home() / f"run-{model.lower()}.bat"
-        script.write_text("@echo off\r\ntitle Speedy " + model + "\r\ncd /d \"" + str(ROOT) + "\"\r\n" +
-                          " ".join(f'"{x}"' for x in serve) + "\r\nif errorlevel 1 pause\r\n", encoding="utf-8")
+        write_bat(script, "title Speedy " + model, f'cd /d "{ROOT}"', " ".join(f'"{x}"' for x in serve), "if errorlevel 1 pause")
     else:
         script = home() / f"run-{model.lower()}.sh"
         script.write_text("#!/bin/sh\ncd \"" + str(ROOT) + "\"\nexec " + " ".join(f'"{x}"' for x in serve) + "\n",
@@ -8296,6 +8300,7 @@ def add_new_core(a, cfg_path: Path, cards: list, ram: float, model: Path, drafte
           or (cfg.get("parallel") or 1) > 1 or cfg.get("replicas") or cfg.get(user_args.USER_KEY)):
         why = "the options given are for it"
     else:
+        engine_pick.use_program(cfg["exe"], cfg.get("lib_dirs") or [])
         why = engine_pick.flash_next_no("UD-Q4_K_XL", a.context or 0, [(float(g["vram_gb"]), int(g["arch"]) / 10) for g in cards], system, ram)
         if not why and not Q.knows_new_core(Path(cfg["exe"]), cfg.get("lib_dirs") or []):
             why = "this engine has no new core (the ready-made one of the release has it, one compiled here has not)"
@@ -8311,7 +8316,7 @@ def add_new_core(a, cfg_path: Path, cards: list, ram: float, model: Path, drafte
     new = F.config(cfg, model, Path(drafter), [(r[0].strip(), float(g["vram_gb"])) for r, g in zip(rows, cards)], a.context or 0,
                    Path(cfg["log"]).with_name(name + ".log"))
     free = all(int(r[1]) <= 2048 for r in rows)
-    return F.add(cfg_path, home() / "configs" / "mine" / (name + ".json"), new, free and not a.no_start_check, a.core == "new", say)
+    return F.add(cfg_path, home() / "configs" / "mine" / (name + ".json"), new, free and not a.no_start_check, say)
 
 
 # ------------------------------------------------------------------------------------------------ the rope config

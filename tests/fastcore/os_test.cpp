@@ -53,7 +53,13 @@ int main(int argc, char** argv) {
     fd = file_open(g, kRead | kWrite); IS(file_lock(fd, false)); IS(file_write_at(fd, "1234\n", 5, 0) == 5);
     { const char* av[] = {self.c_str(), "--lock", g.c_str(), nullptr}; IS(output_of(av, 20).find("refused") == 0);
       const int r = file_open(g, kRead); char t[5]; IS(file_read_at(r, t, 5, 0) == 5 && !std::memcmp(t, "1234\n", 5)); file_close(r);
-      file_unlock(fd); IS(output_of(av, 20).find("got") == 0); }
+      // the holder asks again (gpu_guard.h does): granted, waiting or not; others stay out, and one unlock ends it
+      IS(file_lock(fd, false)); IS(file_lock(fd, true)); IS(output_of(av, 20).find("refused") == 0);
+      const int o = file_open(g, kRead | kWrite); IS(o >= 0 && !file_lock(o, false) && errno == EWOULDBLOCK); file_close(o);
+      file_unlock(fd); IS(output_of(av, 20).find("got") == 0);
+      // closed without an unlock: free, and the same number opened again holds nothing by itself
+      IS(file_lock(fd, false)); file_close(fd); IS(output_of(av, 20).find("got") == 0);
+      fd = file_open(g, kRead | kWrite); IS(output_of(av, 20).find("got") == 0); IS(file_lock(fd, false)); IS(output_of(av, 20).find("refused") == 0); }
     file_close(fd);
     // replaced and removed while a reader holds the old one
     fd = file_open(f, kRead); IS(file_replace(g, f)); IS(file_read_at(fd, b, 4096, 4096) == 4096 && !std::memcmp(b, a + 4096, 4096)); IS(!file_readable(g));
@@ -62,7 +68,14 @@ int main(int argc, char** argv) {
     std::vector<std::string> names; IS(dir_list(dir, names)); IS(std::count_if(names.begin(), names.end(), [](auto& n) { return n[0] == 't'; }) == 2);
     IS(!dir_list(dir + "/none", names)); IS(!link_dangles(tmp)); IS(!real_path(tmp).empty() && real_path(dir + "/none").empty()); IS(disk_free(dir) > 0); IS(disk_spins(dir) >= -1 && disk_spins(dir) <= 1); IS(disk_spins(dir + "/none") == -1); file_remove(tmp); file_remove(tmp2);
     // memory
-    char* z = (char*)zeros_reserve(1 << 22); IS(z && z[12345] == 0); std::memset(z, 7, 1 << 22); zeros_again(z + 65536, 65536); IS(z[65535] == 7 && z[65536] == 0 && z[131071] == 0 && z[131072] == 7); zeros_release(z, 1 << 22);
+    char* z = (char*)zeros_reserve(1 << 22); IS(z && zeros_use(z, 1 << 22) && z[12345] == 0); std::memset(z, 7, 1 << 22); zeros_again(z + 65536, 65536); IS(zeros_use(z + 65536, 65536)); IS(zeros_use(z, 1 << 22)); IS(z[65535] == 7 && z[65536] == 0 && z[131071] == 0 && z[131072] == 7); zeros_release(z, 1 << 22);
+    // address space costs nothing until it is used (Windows: 8 GB leave the commit limit alone, 256 MB in use do count)
+    { const int64_t c0 = (int64_t)meminfo_kb("CommitLeft"); char* r = (char*)zeros_reserve((size_t)8 << 30); IS(r); const int64_t c1 = (int64_t)meminfo_kb("CommitLeft");
+      IS(kWindows ? c0 > 0 && c0 - c1 < (2 << 20) : c0 == 0); IS(zeros_use(r + ((size_t)5 << 30), (size_t)256 << 20)); r[((size_t)5 << 30) + 77] = 1; IS(r[((size_t)5 << 30) + 78] == 0);
+      std::printf("may still be committed: %.2f GB, %.2f with 8 GB reserved, %.2f with 256 MB of it in use\n", c0 / 1048576., c1 / 1048576., meminfo_kb("CommitLeft") / 1048576.);
+      // a part that does not end on pages: its neighbours stay
+      char* u = r + ((size_t)5 << 30); std::memset(u, 9, 65536); zeros_again(u + 4096, 8192); IS(zeros_use(u + 4096, 8192)); IS(u[4095] == 9 && u[4096] == 0 && u[12287] == 0 && u[12288] == 9);
+      zeros_release(r, (size_t)8 << 30); }
     IS(meminfo_kb("MemTotal") > 1000000 && meminfo_kb("MemAvailable") > 0 && meminfo_kb("MemAvailable") <= meminfo_kb("MemTotal")); IS(!mem_nodes().empty()); mem_free(a); mem_free(b);
     // processes: arguments arrive as given, the deadline holds
     { const char* av[] = {self.c_str(), "--say", "two words \"q\" back\\ \xC3\xA4", nullptr}; const std::string s = output_of(av, 20); IS(s.find("[two words \"q\" back\\ \xC3\xA4]") == 0);

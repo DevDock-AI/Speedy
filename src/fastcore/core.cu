@@ -11,6 +11,8 @@
 #include "speedy/fastcore/core.hpp"
 #include "speedy/fastcore/pp_plan.h"
 #include "speedy/fastcore/slot_policy.h"
+#include "host_experts.hpp"
+#include "speedy/fastcore/link_check.h"
 #include "speedy/fastcore/lk_budget.h"
 #include <cuda.h>
 #include <cudaTypedefs.h>
@@ -48,7 +50,7 @@
 #include "speedy/fastcore/disk_tier_stage.h" // the staging ring request (state machine)
 #include "speedy/fastcore/ngram_rowcache.h"  // n-gram rows of the disk tier
 #include "speedy/fastcore/cold_groups.h"     // a layer's group map + cold list
-#include "speedy/kernels/fastcore_kf4.hpp"   // kf codes and scales from a GGUF's blocks
+#include "speedy/fastcore/kernels/kf4.hpp"   // kf codes and scales from a GGUF's blocks
 #include <random>
 
 // CUDA module loading EAGER, set when the library / fastcore is loaded (before the first CUDA call). With lazy loading
@@ -85,6 +87,7 @@ namespace speedy::fastcore { inline namespace FC_MODEL {
 #include "state_alloc.cuh"
 #include "vram_move.cuh"
 #include "prompt_cold.cuh"
+#include "step_host.cuh"
 #include "cold.cuh"
 #include "step_control.cuh"
 #include "step_hc.cuh"

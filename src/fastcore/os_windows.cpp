@@ -17,6 +17,7 @@
 #include <winioctl.h>
 #include <tlhelp32.h>
 
+#include "speedy/fastcore/host_rule.h"
 #include "speedy/fastcore/os.hpp"
 
 #include <fcntl.h>
@@ -27,6 +28,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <mutex>
+#include <set>
 #ifdef _MSC_VER
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "psapi.lib")
@@ -93,7 +96,23 @@ int file_open(const std::string& path, unsigned how) {
     if (fd < 0) CloseHandle(h);
     return fd;
 }
-int file_close(int fd) { return _close(fd); }
+// The descriptors that hold a lock. LockFileEx refuses a second lock also to the handle that has the first one, where flock
+// grants it (os.hpp: file_lock). Never destroyed: files are still closed while the process ends
+struct Held {
+    std::mutex mu;
+    std::set<int> fds;
+    bool has(int fd) { std::lock_guard<std::mutex> l(mu); return fds.count(fd) != 0; }
+    void add(int fd) { std::lock_guard<std::mutex> l(mu); fds.insert(fd); }
+    void drop(int fd) { std::lock_guard<std::mutex> l(mu); fds.erase(fd); }
+};
+static Held& held() {
+    static Held& h = *new Held;
+    return h;
+}
+int file_close(int fd) {
+    held().drop(fd);  // (before the number can be given out again)
+    return _close(fd);
+}
 int file_dup(int fd) { return _dup(fd); }
 
 static int64_t at_offset(int fd, void* p, size_t n, int64_t at, bool write) {
@@ -148,6 +167,7 @@ static OVERLAPPED lock_place() {
     return o;
 }
 bool file_lock(int fd, bool wait) {
+    if (held().has(fd)) return true;
     OVERLAPPED o = lock_place();
     o.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     DWORD n = 0;
@@ -156,9 +176,11 @@ bool file_lock(int fd, bool wait) {
     const DWORD e = r ? 0 : GetLastError();
     if (o.hEvent) CloseHandle(o.hEvent);
     if (!r) errno = reason(e);
+    else held().add(fd);
     return r != 0;
 }
 void file_unlock(int fd) {
+    held().drop(fd);
     OVERLAPPED o = lock_place();
     (void)UnlockFileEx(handle(fd), 0, 1, 0, &o);
 }
@@ -322,9 +344,16 @@ void mem_drop(void*, size_t) {}             // (mem_free gives it all back)
 void mem_on_nodes(void*, size_t, const std::vector<int>&) {}
 std::vector<int> mem_nodes() { return {0}; }  // (the system places pages by the thread that touches them first)
 void heap_trim() { (void)_heapmin(); }
-void* zeros_reserve(size_t n) { return VirtualAlloc(nullptr, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); }  // (counts against the commit limit at once)
+// (committed memory counts against the commit limit whether it is touched or not: only the parts in use are)
+void* zeros_reserve(size_t n) { return VirtualAlloc(nullptr, n, MEM_RESERVE, PAGE_READWRITE); }
+bool zeros_use(void* p, size_t n) { return !n || ok(VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE) != nullptr); }
 void zeros_again(void* p, size_t n) {
-    if (!VirtualFree(p, n, MEM_DECOMMIT) || !VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE)) memset(p, 0, n);
+    // whole pages go back; the rest of a page at either end may belong to a neighbour that is in use
+    const uintptr_t pg = mem_page(), a = (uintptr_t)p, z = a + n, a1 = (a + pg - 1) / pg * pg, z1 = z / pg * pg;
+    if (a1 >= z1) { memset(p, 0, n); return; }
+    memset(p, 0, a1 - a);
+    memset((void*)z1, 0, z - z1);
+    if (!VirtualFree((void*)a1, z1 - a1, MEM_DECOMMIT)) memset((void*)a1, 0, z1 - a1);
 }
 void zeros_release(void* p, size_t) { (void)VirtualFree(p, 0, MEM_RELEASE); }
 const void* map_read(int fd, size_t n) {
@@ -357,7 +386,8 @@ uint64_t meminfo_kb(const char* key) {
     const auto is = [&](const char* k) { return strcmp(key, k) == 0; };
     if (is("MemTotal")) return m.ullTotalPhys >> 10;
     // (also bounded by what may still be committed: allocations fail there although pages are free)
-    if (is("MemAvailable")) return std::min(m.ullAvailPhys, m.ullAvailPageFile) >> 10;
+    if (is("MemAvailable")) return fc_hostrule::usable(m.ullAvailPhys, m.ullAvailPageFile) >> 10;
+    if (is("CommitLeft")) return m.ullAvailPageFile >> 10;
     if (is("MemFree")) return m.ullAvailPhys >> 10;
     if (is("Cached")) return (uint64_t)p.SystemCache * page >> 10;
     if (is("SwapTotal") || is("SwapFree")) return swap_all >> 10;
@@ -398,6 +428,15 @@ double card_host_budget(const char* luid) {
 void nap_ms(int ms) { Sleep((DWORD)std::max(ms, 0)); }
 void wait_forever() { for (;;) Sleep(INFINITE); }
 uint64_t thread_number() { return GetCurrentThreadId(); }
+int processor_cores() {
+    DWORD n = 0;
+    (void)GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &n);
+    std::vector<char> b(n);
+    int cores = 0;
+    if (n && GetLogicalProcessorInformationEx(RelationProcessorCore, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)b.data(), &n))
+        for (DWORD at = 0; at < n; at += ((const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*)(b.data() + at))->Size) cores++;
+    return std::max(cores, 1);
+}
 
 // ---- the process
 void process_begin() {

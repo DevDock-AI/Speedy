@@ -42,6 +42,11 @@ DEFAULT_LEVEL = "high"
 BUDGET = {"low": 2048, "medium": 4096, "high": 8192, "xhigh": 32768}       # thinking tokens, when nothing else names a budget
 
 
+# What the template changes in every text ("<|" becomes "< |"), so that no control token can come out of it.  The server marks these before it
+# renders (Service.literals): the text keeps its form and is encoded as text.
+BROKEN_UP = ("<|", "<image>", "<video>")
+
+
 def is_muse(cfg) -> bool:
     return isinstance(cfg, dict) and cfg.get("arch") in ARCHS
 
@@ -235,6 +240,24 @@ def read_calls(body: str) -> tuple[list[tuple[str, dict[str, str]]], bool]:
     return out, bool(out)
 
 
+def unclosed_call(body: str) -> tuple[str, dict[str, str], str] | None:
+    """A message with one call whose last parameter has no closing tag: (name, {parameter: text}, that parameter).  None: it is not that."""
+    m = _INVOKE.search(body)
+    if m is None or _INVOKE.search(body, m.end()):
+        return None
+    at, params = m.end(), {}
+    while p := _PARAM.match(body, at):
+        end, key = _VALUE_END.search(body, p.end()), html.unescape(p.group(1))
+        if end is None:
+            rest = body[p.end():].rstrip()
+            while cut := next((t for t in ("</atem:invoke>", "</atem:function_calls>") if rest.endswith(t)), None):
+                rest = rest[:-len(cut)].rstrip()
+            params[key] = rest
+            return html.unescape(m.group(1)), params, key
+        params[key], at = body[p.end():end.start()], end.end()
+    return None
+
+
 class MuseOutputParser(OutputParser):
     """Reads the model's reply as typed events.  feed_token() is told which pieces are control tokens: only those are tags, the same
     characters in ordinary text stay text.  feed() takes text whose tags are tags (what the server writes itself, and tests).  `state` is
@@ -327,11 +350,13 @@ class MuseOutputParser(OutputParser):
         return self._say(text[:at])
 
     def _settle(self, natural: bool) -> list[Event]:
-        """The message ends: held text is a call when nothing follows it, it is whole, every name is declared and no code block is open."""
+        """The message ends: held text is a call when nothing follows it, it is whole, every name may be called and no code is open."""
         body, self.held = self.held, ""
         if not body:
             return []
-        if natural and self.shown.count("```") % 2 == 0 and _BLOCKS.fullmatch(body):
+        self._reset_track()
+        self._track(self.shown)
+        if natural and not self._in_code() and _BLOCKS.fullmatch(body):
             calls, whole = read_calls(body)
             if whole and all(self._named(name) for name, _ in calls):
                 self.notes.append("a call inside the message to the user, taken as a call")
@@ -341,14 +366,16 @@ class MuseOutputParser(OutputParser):
 
     # ---- calls
     def _named(self, name: str) -> str | None:
-        for n in (name, self.to):
+        """The tool a call means: the declared one that its name or the message's recipient names, else (undeclared names are calls too)
+        the name as written; None: no call."""
+        names = []
+        for n in (name, "" if self.to in ("user", "commentary", "self") else self.to):
             n = n if n in self.schemas else self.aliases.get(n, n)
             space, _, last = n.partition(".")
             if n not in self.schemas and space == last:      # "read.read": the model's way to write a tool that is alone in its namespace
                 n = last
-            if n and self._callable(n):
-                return n
-        return None
+            names.append(n)
+        return next((n for n in names if n and self._declares_tool(n)), None) or next((n for n in names if n and self._callable(n)), None)
 
     def _call(self, natural: bool) -> list[Event]:
         """The message to a tool is complete (natural) or the reply ended inside it."""
@@ -363,18 +390,16 @@ class MuseOutputParser(OutputParser):
         out = []
         for name, params in calls:
             known = self._named(name)
-            if known is None:                    # a tool nobody declared is not run
+            if known is None:                    # a tool nobody declared is not run ("undeclared_tool_calls": "text")
                 if len(self.unread_names) < 5:
                     self.unread_names.append((name or to)[:80])
                 self.unread += 1
                 return out + self._plain(body)
-            props = ((self.schemas.get(known) or {}).get("parameters") or {}).get("properties") or {}
-            args = {k: frontend.coerce_value(v, frontend._declared_type(props.get(k)) or ("string" if props else None), self.notes) if isinstance(v, str) else v
-                    for k, v in params.items()}
-            args = {k: v for k, v in args.items() if v is not frontend._SKIP}
-            out += self._made(known, args)
+            out += self._made(known, self._values(known, params))
         if whole:
             return out
+        if not calls and (made := self._unclosed(body)):
+            return made
         known = self._named(to)
         if known and ((self.schemas.get(known) or {}).get("parameters") or {}).get("required"):
             self.notes.append(f"{known}: a call that cannot be read, sent without arguments")
@@ -382,13 +407,37 @@ class MuseOutputParser(OutputParser):
         self.unread += 1
         return out + self._plain(body)
 
+    def _values(self, known: str, params: dict) -> dict:
+        """The parameters' texts as the values the tool declares."""
+        props = ((self.schemas.get(known) or {}).get("parameters") or {}).get("properties") or {}
+        args = {k: frontend.coerce_value(v, frontend._declared_type(props.get(k)) or ("string" if props else None), self.notes) if isinstance(v, str) else v
+                for k, v in params.items()}
+        return {k: v for k, v in args.items() if v is not frontend._SKIP}
+
+    def _unclosed(self, body: str) -> list[Event]:
+        """The model ended its turn right behind a value and left the closing tags out.  Only a declared array or object that is complete JSON
+        shows that nothing is missing; a text could be half a file."""
+        name, params, last = unclosed_call(body) or ("", {}, "")
+        known = self._named(name) if name else None
+        if known is None:
+            return []
+        declared = frontend._declared_type((((self.schemas.get(known) or {}).get("parameters") or {}).get("properties") or {}).get(last))
+        try:
+            value = json.loads(params[last])
+        except (ValueError, RecursionError):
+            return []
+        if frontend._declares(declared, "string") or not any(frontend._declares(declared, k) and frontend._json_kind(value, k) for k in ("array", "object")):
+            return []
+        self.notes.append(f"{known}: the closing tags left out behind a whole value")
+        return self._made(known, self._values(known, params))
+
     def _other_form(self, body: str) -> tuple[list, bool]:
         """A message to a declared tool without the tags: nothing in it is a call without arguments, a JSON object is its arguments."""
         inner = body.replace("<atem:function_calls>", "").replace("</atem:function_calls>", "").strip()
         if "<atem:" in inner or self._named(self.to) is None:
             return [], False
         try:
-            args = json.loads(inner, strict=False) if inner else {}
+            args = json.loads(inner, strict=False, **frontend.FINITE) if inner else {}
         except (ValueError, RecursionError):
             return [], False
         return ([(self.to, args)], True) if isinstance(args, dict) else ([], False)

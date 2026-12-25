@@ -102,7 +102,7 @@ are marked "Speedy:" in those files.
 engines/glm53/third_party/ggml (ggml-common.h, a patch) is from llama.cpp / ggml (MIT, its LICENSE beside it).
 Project Maya's Qwen4 MoE engine (Maya Attribution License) is NOT included.
 
-The grammar library (src/grammar, include/strata/grammar, tests/grammar) is Copyright (c) 2026 Jesús Gulfo, MIT License; licence text in
+The grammar library (src/fastcore/grammar, src/fastcore/include/speedy/grammar, tests/grammar) is Copyright (c) 2026 Jesús Gulfo, MIT License; licence text in
 licenses/Gulfo-MIT.txt.
 
 -------------------------------------------------------------------------------------------------------------------
@@ -113,6 +113,16 @@ Copyright (c) 2026 Niko1221 and the Strata contributors (engines/mistral5/LICENS
 made in Speedy are listed in engines/mistral5/UPSTREAM.txt. engines/mistral5/third_party/stb (MIT or public domain) keeps
 its own LICENSE file. The model weights are not part of this repository; they come under Mistral's own licence
 ("Mistral 5 Ecosystem Open-Weight License").
+Copied from it into the new engine, under the same licences: src/fastcore/mistral5_serve/picture_reader (nc_mmproj.hpp, nc_gguf.hpp;
+LICENSE beside them) and src/fastcore/mistral5_serve/picture_reader/third_party/stb (MIT or public domain, its own LICENSE).
+
+-------------------------------------------------------------------------------------------------------------------
+The new engine's copies of files of the earlier engine (src/fastcore/include/speedy/fastcore)
+-------------------------------------------------------------------------------------------------------------------
+gguf_reader.hpp, gguf_split.hpp, model_family.hpp, geometry.hpp, logit_bias.hpp, tool_name_constraint.hpp, sampler.hpp and
+oldnames.hpp are copies of the files of the same names under include/speedy (artifact, core, kernels, platform) and stay under those
+files' terms: MIT License, Copyright (c) 2026 Niko1221 and the Strata contributors, for what came from Strata (licenses/Strata-MIT.txt),
+the Speedy licence for the changes.
 
 -------------------------------------------------------------------------------------------------------------------
 Not bundled

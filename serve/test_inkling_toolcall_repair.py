@@ -375,6 +375,7 @@ class Routes(unittest.TestCase):
         cls.svc.model_arch = "inkling2_loop"
         cls.svc.set_family("inkling2")
         cls.svc.inkling_repair = 1
+        cls.svc.undeclared_tool_calls = "text"
         cls.httpd = S.serve(cls.svc, port=0)
         cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
 
@@ -445,6 +446,8 @@ class Routes(unittest.TestCase):
         msgs = [{"role": "user", "content": "q"}]
         for choice in ("required", {"type": "function", "function": {"name": "grep"}}):
             with self.subTest(choice=choice):
+                self.svc.undeclared_tool_calls = "call"          # the default: a forced call is still written again
+                self.addCleanup(setattr, self.svc, "undeclared_tool_calls", "text")
                 self.script(THINK + BAD, GOOD)
                 raw = self.post("/v1/chat/completions", {"model": "m", "messages": msgs, "tools": OA_TOOLS,
                                                          "tool_choice": choice, "reasoning_effort": "none",

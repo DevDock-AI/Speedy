@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 import speedy_tokenizer as ST  # noqa: E402
-from serve import frontend, mistral5 as M  # noqa: E402
+from serve import frontend, responses, mistral5 as M  # noqa: E402
 from serve import server as S  # noqa: E402
 from serve.frontend import ChatTemplate  # noqa: E402
 
@@ -156,6 +156,29 @@ class Reply(unittest.TestCase):
                            ("Free", '{"a": "b', {}), ("Other", '{"a": "b', {}), ("Write", '{"a": "b', {"tools": None, "declared_only": True})]:
             self.assertEqual(read([C, n, A, bad], **{"tools": tools, **kw})[2], [], n)
 
+    def test_a_list_left_open(self):
+        """A list that is still open where its object ends: closed there, when the rest is JSON then and holds only declared arguments."""
+        tools = [{"name": "todo", "parameters": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "list": {"type": "array"}, "o": {"type": "object"}}}}]
+        steps = [{"phase": "Fix ]}", "items": ["Read", "Edit [x"]}, {"phase": "Test", "items": ["Run"]}]
+        for bad, want in [
+                ('{"op":"init","list":[{"phase":"Fix ]}","items":["Read","Edit [x"},{"phase":"Test","items":["Run"}]}', {"op": "init", "list": steps}),
+                ('{"op":"init","list":[{"phase":"Fix ]}","items":["Read","Edit [x"},{"phase":"Test","items":["Run"]}]}', {"op": "init", "list": steps}),
+                ('{"op": "init", "list": ["a", "b" }', {"op": "init", "list": ["a", "b"]}),
+                ('{"op": "init", "list": [[1, 2], [3}', {"op": "init", "list": [[1, 2], [3]]}),
+                ('{"op": "init", "list": [}', {"op": "init", "list": []}),
+                ('{"list": ["a", "b"}, "op": "init"}', {}),                 # would end the object early
+                ('{"o": {"list": ["a"}, "op": "init", "x": 1}', {}),        # an argument that nobody declared: another reading
+                ('{"op": "init", "list": ["a", }', {}),                     # something is missing
+                ('{"op": "init", "list": ["a", "b"', {}),
+                ('{"op": "init", "list": ["a", {"b": }', {})]:
+            for step in (1, 999):
+                for stream in (True, False):
+                    for close in ([], [C, "todo", A, '{"op": "x"}']):
+                        _, c, calls, evs, p = read([C, "todo", A, *[bad[i:i + step] for i in range(0, len(bad), step)], *close], tools=tools, stream_tools=stream)
+                        self.assertEqual((c, calls[0]), ("", ("todo", want)), bad)
+                        self.assertEqual((len(calls), len(p.notes)), (1 + bool(close), 1))
+            self.assertEqual(read([C, "todo", A, bad], tools=tools, reason="length")[2], [])         # cut off: never run
+
     def test_no_object_after_args(self):
         _, c, calls, _, _ = read([C, "ping", A, "hello"], stream_tools=False)
         self.assertEqual((c, calls), ("[TOOL_CALLS]ping[ARGS]hello", []))
@@ -216,6 +239,38 @@ class Prompt(unittest.TestCase):
         self.assertTrue(text.endswith('[THINK]r[/THINK][TOOL_CALLS]ping[ARGS]{"a": 1}</s>[TOOL_RESULTS]ok[/TOOL_RESULTS]'))
         self.assertTrue(t.render([{"role": "user", "content": "x"}, {"role": "assistant", "content": "The"}]).endswith("[/INST]The"))
         self.assertTrue(all(t.caps.values()), t.caps)
+
+
+@unittest.skipUnless((REAL / "chat_template.jinja").is_file(), "SPEEDY_MISTRAL5_TOKENIZER names no tokenizer folder of the model")
+class RealTemplate(unittest.TestCase):
+    """The template inside the model's GGUF file, with what the three APIs make of a request."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.t = ChatTemplate(REAL / "chat_template.jinja")
+
+    def test_a_picture_in_a_tool_result(self):
+        url = "data:image/png;base64,AAAA"
+        call = {"id": "abcdefghi", "type": "function", "function": {"name": "ping", "arguments": "{}"}}
+        text = {"type": "text", "text": "seen"}
+        for messages in (
+                frontend.openai_to_messages({"messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": None, "tool_calls": [call]},
+                    {"role": "tool", "tool_call_id": "abcdefghi", "content": [text, {"type": "image_url", "image_url": {"url": url}}]}]})[0],
+                frontend.anthropic_to_messages({"messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": [{"type": "tool_use", "id": "abcdefghi", "name": "ping", "input": {}}]},
+                    {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "abcdefghi", "content": [text, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}]}]}]})[0],
+                responses.input_messages({"input": [{"role": "user", "content": "x"}, {"type": "function_call", "call_id": "abcdefghi", "name": "ping", "arguments": "{}"},
+                    {"type": "function_call_output", "call_id": "abcdefghi", "output": [{"type": "input_text", "text": "seen"}, {"type": "input_image", "image_url": url}]}]})):
+            prompt = self.t.render(messages)
+            self.assertTrue(prompt.endswith("[TOOL_RESULTS]seen[IMG][/TOOL_RESULTS]"), prompt)
+            self.assertNotIn("AAAA", prompt)
+
+    def test_a_later_system_message_keeps_its_place(self):
+        first = [{"role": "system", "content": "S"}, {"role": "user", "content": "a"}]
+        more = [{"role": "assistant", "content": "b"}, {"role": "user", "content": "c"}, {"role": "system", "content": "NOTE"}]
+        for make in (lambda ms: frontend.openai_to_messages({"messages": ms})[0], lambda ms: frontend.anthropic_to_messages({"system": "S", "messages": ms[1:]})[0],
+                     lambda ms: responses.input_messages({"input": ms})):
+            before, after = self.t.render(make(first)), self.t.render(make(first + more))
+            self.assertEqual(after, before + "b</s>[INST]c\n\nNOTE[/INST]")          # (the saved chat goes on)
 
 
 @unittest.skipUnless((REAL / "chat_template.jinja").is_file(), "SPEEDY_MISTRAL5_TOKENIZER names no tokenizer folder of the model")
@@ -363,7 +418,15 @@ class Engine(unittest.TestCase):
         self.assertEqual(M.sampling_keys({"temperature": 0, "top_p": 0.5}), "")
         self.assertEqual(M.sampling_keys({"temperature": 1.0, "top_p": 0.9, "min_p": 0.005, "top_k": 20, "seed": 7, "presence_penalty": 1}),
                          " temperature=1.0 top_p=0.9 min_p=0.005 top_k=20 seed=7")
-        self.assertEqual(M.sampling_keys({"temperature": 0.7}), " temperature=0.7 min_p=0.0")
+        seeds = set()
+        for ask in ({}, {"seed": None}, {"seed": -1}, {"seed": True}):       # no seed: another one for every request, not the engine's fixed one
+            for _ in range(5):
+                keys, _, seed = M.sampling_keys({"temperature": 0.7, **ask}).rpartition(" seed=")
+                self.assertEqual(keys, " temperature=0.7 min_p=0.0")
+                self.assertTrue(0 < int(seed) < 2 ** 63)
+                seeds.add(seed)
+        self.assertEqual(len(seeds), 20)
+        self.assertEqual({M.sampling_keys({"temperature": 0.7, "seed": 0}) for _ in range(5)}, {" temperature=0.7 min_p=0.0 seed=9223372036854775807"})     # 0 is a seed: the same answer again
 
     def test_refused(self):
         for req in ({"logprobs": True}, {"logit_bias": {"5": 1}}, {"presence_penalty": 0.5}, {"repeat_penalty": 1.1}):

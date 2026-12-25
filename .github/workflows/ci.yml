@@ -31,7 +31,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y ninja-build
       - run: python3 tools/check_card_configs.py
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_BUILD_TESTS=ON
+      - run: python3 tools/ci/engine_border.py   # the new engine takes nothing from outside its folder
+      # SPEEDY_BUILD_CONVERSATION_TESTS: without it about 30 tests of the new engine's units are left out and ctest still says "passed"
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_BUILD_TESTS=ON -DSPEEDY_BUILD_CONVERSATION_TESTS=ON
       - run: cmake --build build -j 4
       # tests that need a GPU or a model file are not built or skip in a CPU-only build.
       # Serial (-j 1): stage_pool_test is timing-sensitive. expert_parity and pool_test need a real model pack
@@ -138,6 +140,8 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: cmake -S engines/one -B build-one -G Ninja -DCMAKE_CUDA_ARCHITECTURES=86 -DSPEEDY_ONE_JOBS=$(nproc)
       - run: cmake --build build-one
+      - name: The new engine's parts read nothing outside their folder (what the compiler opened)
+        run: python3 tools/ci/engine_border.py --deps build-one/part-fastcore build-one/part-fastcore_flash_next build-one/part-mistral5_fast build-one/part-muse
       - name: Dispatcher runs on CPU (--engines, --version, --which-engine on header fixtures)
         shell: bash
         run: |
@@ -199,7 +203,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_BUILD_TESTS=ON
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_BUILD_TESTS=ON -DSPEEDY_BUILD_CONVERSATION_TESTS=ON
       - run: cmake --build build -j 4 -- -k 0
       - run: ctest --test-dir build -j 1 --output-on-failure -E "^(isa_guard_check|expert_parity|pool_test)$"
 

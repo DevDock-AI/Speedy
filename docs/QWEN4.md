@@ -47,23 +47,35 @@ A real coding session (0.7.0, OpenCode building a 3D game, temperature 1.0, tool
 ## Two engines
 
 Speedy has two engines for this model. The **new core** (Linux only in this release) is the default on every PC where it can run: RTX 30, 40
-or 50, one to three cards of 8 GB or more, the UD-Q4_K_XL file, and enough RAM for the experts that do not fit on the cards (about 10 GiB plus
-those experts: 12 GiB with one 32 GB card, 23 GiB with one 20 GB card, 33 GiB with one 8 GB card).
+or 50, one to three cards of 8 GB or more, 16 GB of RAM or more, and the UD-Q4_K_XL file. It is fastest when the experts that do not fit on the cards
+fit in RAM (about 10 GiB plus those experts: 12 GiB with one 32 GB card, 23 GiB with one 20 GB card, 33 GiB with one 8 GB card).
 
 **We develop it on RTX 3080 cards** and ran it on rented RTX 4090, RTX 5090, RTX PRO 4000 and RTX PRO 6000 Blackwell cards (table below). Two GeForce
 RTX 40 or 50 cards in one PC are not tested; they have no direct card-to-card access. With that access switched off, two RTX PRO 4000 Blackwell wrote
 398 / 496 / 275 tok/s and answered right. RTX 20 cards cannot run
-it (its kernels use instructions they do not have) and keep the engine of the earlier releases. So setup tests it on your
-PC: it starts the new core, asks four questions with one right answer, times two coding requests, and does the same with the engine of the earlier
-releases. That engine is used instead when the new core does not start, answers wrong or is more than a tenth slower; setup says which and why, and
-keeps the result in `configs/mine/qwen4-core-check.txt`. It takes about three minutes, longer when the model is read from a slow disk;
-`--no-start-check` skips it. One card of up to about 20 GB is not tested: the engine of the earlier releases is used there, because it was faster
-in long coding chats (table below). `--core new` or `--fast-4bit` asks for the new core.
+it (its kernels use instructions they do not have) and keep the engine of the earlier releases. Setup tests the new core on your
+PC: it starts it, asks four questions with one right answer and times two coding requests. The engine of the earlier releases is used only
+when the new core does not start, or answers a question wrong that the other one gets right; setup says which and why, and keeps the result in
+`configs/mine/qwen4-core-check.txt`. It takes about two minutes, longer when the model is read from a slow disk; `--no-start-check` skips it.
+
+**One card of 8 to 24 GB** cannot hold all experts in 6 bits. The new core keeps the rest in RAM, and on a PC with 16 GB of RAM in a file on the SSD (up to
+about 25 GB; `SPEEDY_FC_DISK_DIR` names the folder). Setup also sets `SPEEDY_FC_EC_OPEN=0.75`: three quarters of the experts' room on the card
+then follow the chat. On cards under 20 GB it also sets `SPEEDY_FC_HOST_EXPERTS=auto`: the processor computes a part of the experts that are not on the
+card. The engine leaves that off with fewer than 6 cores or less than 40 GB of RAM (without it: 119 / 79 / 50 tok/s on 16 / 12 / 8 GB); there
+`--fast-4bit` or `--core old` is faster. The start line in the log says which way it took.
+
+| One card, tok/s (one or two runs; under 20 GB held down on the 20 GB card, prose, code and a 10K prompt) | New core, as setup sets it | `--fast-4bit` | Engine of the earlier releases |
+|:---|---:|---:|---:|
+| 20 GB, 141 GB of RAM | **186** | 280 | 164 |
+| 16 GB, 64 GB of RAM | **168** | 199 | 151 |
+| 12 GB, 64 GB of RAM | 131 | 125 | 131 |
+| 8 GB, 64 GB of RAM | 95 | 71 | **99** |
+| 20 GB, 16 GB of RAM | 76 | 239 | does not start |
 
 | Measured on RTX 3080, recorded coding-agent chats | New core | Engine of the earlier releases |
 |:---|---:|---:|
 | 20 GB + 10 GB | **~300 tok/s** | ~227 tok/s |
-| one 20 GB card | 114 tok/s | **166 tok/s** |
+| one 20 GB card, without `SPEEDY_FC_EC_OPEN` | 114 tok/s | **166 tok/s** |
 | one 20 GB card, `--fast-4bit` | **275 tok/s** | 166 tok/s |
 
 | Rented cards, short test texts: code / edit / prose, tok/s | New core | Engine of the earlier releases |

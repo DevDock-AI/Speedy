@@ -88,14 +88,8 @@ struct CpHostHold {
 };
 static bool cp_peer_ok(const std::vector<std::string>& devs) {
     if (devs.size() != 2 || !options().peer_access) return false;
-    int a = 0, b = 0;
     const int d0 = std::stoi(devs[0]), d1 = std::stoi(devs[1]);
-    if (d0 == d1) return false;
-    if (cudaDeviceCanAccessPeer(&a, d0, d1) != cudaSuccess || cudaDeviceCanAccessPeer(&b, d1, d0) != cudaSuccess) {
-        (void)cudaGetLastError();
-        return false;
-    }
-    return a && b;
+    return d0 != d1 && peer_link_ok(d0, d1);               // (data has gone through it: link_check.h)
 }
 static bool split_by_position() {
     static const int dflt = 1;

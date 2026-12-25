@@ -26,11 +26,11 @@
 
 #include "../mistral5/engine.h"
 #include "../mistral5/img_place.h"
+#include "../unit/unit.hpp"
 #include "setup.hpp"
 #include "speedy/fastcore/draft_counts.hpp"
 #include "speedy/fastcore/host_mem.h"
 #include "speedy/fastcore/os.hpp"
-#include "speedy/fastcore/session_tmp.h"
 
 M5Setup g_m5;
 
@@ -211,6 +211,14 @@ struct Core {
         q.archived = true;
         return true;
     }
+    // the same for a conversation that leaves the cards whether there is memory for its copy or not: then it is only read again
+    void archive_all(int s) {
+        try { archive(s, 1ll << 60); }
+        catch (const std::exception& x) {
+            if (e->broken()) dead_end(x);
+            std::fprintf(stderr, "[fastcore] no copy of a conversation of %d tokens: %s\n", seat[(size_t) s].pos, x.what());
+        }
+    }
     // host memory for `more` bytes: the conversations unused for longest leave it (their files stay)
     void room(long long more) {
         while (g_held + more > ram_limit) {
@@ -382,7 +390,7 @@ struct Core {
     bool evict(int but) {
         const int o = oldest_idle(but);
         if (o < 0) return false;
-        archive(o, 1ll << 60);
+        archive_all(o);
         drop(o);
         return true;
     }
@@ -445,7 +453,7 @@ struct Core {
             const bool whole = best == q.pos;
             const BlobP b = whole ? nullptr : q.st.at(best);
             if (!whole) {                      // it leaves what the seat holds: that conversation stays in host memory
-                archive(s, 1ll << 60);
+                archive_all(s);
                 if (q.pos - best > 64) q.id = fresh();
             }
             if (!make_room(s, n, others, true)) return -1;
@@ -460,7 +468,7 @@ struct Core {
                 q.st[best] = b;
             } else e->begin(s, best);
         } else {
-            if (q.warm) { archive(s, 1ll << 60); drop(s); }
+            if (q.warm) { archive_all(s); drop(s); }
             if (!make_room(s, n, others, false)) return -1;
             e->give(s, q.p);
             e->begin(s, best);
@@ -612,15 +620,20 @@ struct Core {
         std::copy(t.begin(), t.end(), out);
         return (int) t.size();
     }
-    void park(int s) {                         // a reply that finds no room gives its pages to the others and waits
+    // A reply that finds no room gives its pages to the others and waits. Without host memory for its copy it ends, it alone, and its pages are free all the same
+    void park(int s) {
         Seat& q = seat[(size_t) s];
         leave_batch(s);
         q.smp = e->sampling_of(s);
         q.archived = false;
-        const bool ok = archive(s, 1ll << 60, true) && !q.kv.empty() && q.st.count(q.pos);
-        if (!ok) { q.fault = "no room for the reply"; return; }
+        try {
+            if (!archive(s, 1ll << 60, true) || q.kv.empty() || !q.st.count(q.pos)) q.fault = "no room for the reply";
+        } catch (const std::exception& x) {
+            if (e->broken()) dead_end(x);
+            q.fault = std::string("no room for the reply on the cards, and ") + x.what();
+        }
         pool.give(q.p), e->give(s, m5::PageSet{});
-        q.p = m5::PageSet{}, q.parked = true, q.g.drafts.clear(), q.g.conf.clear();
+        q.p = m5::PageSet{}, q.parked = q.fault.empty(), q.g.drafts.clear(), q.g.conf.clear();
     }
     bool unpark(int s, bool alone) {
         Seat& q = seat[(size_t) s];
@@ -632,6 +645,33 @@ struct Core {
         q.parked = false;
         return true;
     }
+    // pages for the next step of s, if need be those of the newest others in `order` (the oldest first); false: s waits itself, or has ended
+    bool make_way(int s, const std::vector<int>& order) {
+        const int rows = seat[(size_t) s].pos + kRows + 1;
+        if (grow(s, rows)) return true;
+        for (auto it = order.rbegin(); it != order.rend() && *it != s; ++it) {
+            const Seat& y = seat[(size_t) *it];
+            if (y.parked || !y.p.on || !y.fault.empty()) continue;
+            park(*it);
+            if (grow(s, rows)) return true;
+        }
+        park(s);
+        return false;
+    }
+    int lone(int s, int* out) {                // a step of one reply, beside others or not
+        Seat& q = seat[(size_t) s];
+        if (!q.fault.empty() || q.g.left <= 0) return 0;
+        std::vector<int> order;                // the replies under way; a prompt that is being read keeps its pages
+        bool alone = true;
+        for (int i = 0; i < (int) seat.size(); ++i) {
+            const Seat& x = seat[(size_t) i];
+            if (i != s && x.busy && x.p.on) alone = false;
+            if (i == s || (x.busy && (int) x.ids.size() > x.n)) order.push_back(i);
+        }
+        std::sort(order.begin(), order.end(), [&](int a, int b) { return seat[(size_t) a].used < seat[(size_t) b].used; });
+        if (q.parked && !unpark(s, alone)) return 0;
+        return make_way(s, order) ? step(s, out) : 0;
+    }
     void steps(const int* slots, int n, int* out, int* cnt) {
         std::vector<int> run;
         std::vector<int> order(slots, slots + n);
@@ -640,16 +680,7 @@ struct Core {
             Seat& q = seat[(size_t) s];
             if (!q.fault.empty() || q.g.left <= 0) continue;
             if (q.parked && !unpark(s, run.empty())) continue;
-            if (!grow(s, q.pos + kRows + 1)) {
-                for (auto it = order.rbegin(); it != order.rend() && *it != s; ++it) {
-                    Seat& y = seat[(size_t) *it];
-                    if (y.parked || !y.p.on || !y.fault.empty()) continue;
-                    park(*it);
-                    if (grow(s, q.pos + kRows + 1)) break;
-                }
-                if (!grow(s, q.pos + kRows + 1)) { park(s); continue; }
-            }
-            run.push_back(s);
+            if (make_way(s, order)) run.push_back(s);
         }
         if (run.empty()) return;
         auto place = [&](int s) { return (int) (std::find(slots, slots + n, s) - slots); };
@@ -708,7 +739,7 @@ Seat* S(void* e, int s) { return s >= 0 && s < (int) C(e)->seat.size() ? &C(e)->
 int say(char* b, int n, const std::string& s) { if (n > 0) std::snprintf(b, (size_t) n, "%s", s.c_str()); return 1; }
 }  // namespace
 
-extern "C" {
+namespace unit {                               // the names of session_tmp.h; ../unit/calls.hpp gives them to the server
 void* fc_create(const char* model, const char*, int max_t, const char*) try {
     auto c = std::make_unique<Core>();
     m5::Config& g = c->cfg;
@@ -746,19 +777,11 @@ void* fc_create(const char* model, const char*, int max_t, const char*) try {
     std::fprintf(stderr, "[fastcore] the fast Mistral 5 engine does not start: %s\n", x.what());
     return nullptr;
 }
-void fc_log_drain() { std::fflush(stderr); }
 int fc_max_context(void* e) { return C(e)->cfg.ctx; }
 int fc_vocab(void*) { return m5::VOCAB; }
 int fc_num_slots(void* e) { return (int) C(e)->seat.size(); }
 long long fc_pool_tokens(void* e) { return C(e)->total_tokens; }
 void fc_set_keep(void* e, int keep) { C(e)->keep_next = keep != 0; }
-void fc_set_prio(void*, int, int) {}
-void fc_set_concurrent(void*, int) {}
-void fc_set_lookahead(void*, int) {}
-void fc_lookup_corpus(void*, const int*, int) {}
-void fc_expert_cache_stats(void*, long long* o) { std::fill(o, o + 11, 0ll); }
-void fc_drafter_steps(void*, long long* o) { std::fill(o, o + 4, 0ll); }
-int fc_prefill_piped(void*, int) { return 0; }
 
 int fc_start_begin(void* e, const int* ids, int n, int, unsigned long long, int hint, const void* img, int img_rows, const int*, int) try {
     return C(e)->start(ids, n, hint, img, img_rows);
@@ -817,9 +840,7 @@ void fc_draft_stats(void* e, int s, long long* o) { if (Seat* q = S(e, s)) std::
 void fc_draft_counts(void* e, int s, speedy::fastcore::DraftCounts* o) { if (Seat* q = S(e, s)) std::copy(q->stat, q->stat + 5, o->sum); }
 
 int fc_spec_step(void* e, int* out) try {
-    Core& c = *C(e);
-    if (c.seat[(size_t) c.cur].parked && !c.unpark(c.cur, false)) return 0;
-    return c.step(c.cur, out);
+    return C(e)->lone(C(e)->cur, out);
 } catch (const std::exception& x) {
     if (C(e)->e->broken()) C(e)->dead_end(x);
     C(e)->seat[(size_t) C(e)->cur].fault = x.what();
@@ -841,7 +862,6 @@ unsigned* fc_mask_buffer(void* e, int s) { return S(e, s)->mask.data(); }
 int* fc_spec_io(void* e, int s) { return S(e, s)->io; }
 void fc_constrain(void* e, int s, int on) { if (Seat* q = S(e, s)) q->con = on != 0; }
 int fc_cut_after(void* e, int s, int tok) { if (Seat* q = S(e, s)) q->cut = tok; return 1; }
-void fc_logits_capture(void*, int, int) {}     // (every step's are at hand)
 int fc_logits_read(void* e, int s, int row, float* out) try {
     static std::vector<float> z;
     const float f = C(e)->e->logits(S(e, s)->row0 + row, z);
@@ -894,4 +914,14 @@ int fc_session_restore(void* e, const char* path, long long* bytes, char* why, i
     return (int) x->ids.size();
 } catch (const std::exception& x) { say(why, nwhy, x.what()); return -2; }
 void fc_vram_hold(void* e, long long, long long* o) { o[0] = std::min(C(e)->e->free_bytes(0), C(e)->e->free_bytes(1)); o[1] = o[2] = 0; }
-}
+}  // namespace unit
+constexpr speedy::fastcore::Unit kUnit{
+    .create = unit::fc_create, .max_context = unit::fc_max_context, .vocab = unit::fc_vocab, .num_slots = unit::fc_num_slots, .pool_tokens = unit::fc_pool_tokens,
+    .start_begin = unit::fc_start_begin, .prefill_pos = unit::fc_prefill_pos, .prefill_more_slot = unit::fc_prefill_more_slot, .start_finish_slot = unit::fc_start_finish_slot,
+    .slot_fault = unit::fc_slot_fault, .set_sampling = unit::fc_set_sampling, .spec_step = unit::fc_spec_step, .step_batch = unit::fc_step_batch, .resume = unit::fc_resume,
+    .release = unit::fc_release, .mask_buffer = unit::fc_mask_buffer, .spec_io = unit::fc_spec_io, .constrain = unit::fc_constrain, .cut_after = unit::fc_cut_after,
+    .set_rules = unit::fc_set_rules, .set_limit = unit::fc_set_limit, .set_keep = unit::fc_set_keep, .archive_more = unit::fc_archive_more, .mem_guard = unit::fc_mem_guard,
+    .persist = unit::fc_persist, .disk_flush = unit::fc_disk_flush, .session_save = unit::fc_session_save, .session_restore = unit::fc_session_restore, .vram_hold = unit::fc_vram_hold,
+    .logits_read = unit::fc_logits_read, .draft_stats = unit::fc_draft_stats, .draft_counts = unit::fc_draft_counts
+};
+#include "../unit/calls.hpp"

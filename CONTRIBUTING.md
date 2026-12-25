@@ -53,6 +53,10 @@ ctest --test-dir build -j 1 --output-on-failure      # serial: GPU parity tests 
 On Windows, use the same CMake lines from an **x64 Native Tools Command Prompt** (VS 2022 Build Tools + CUDA 13.x).
 See [docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md#from-source-windows). Stop any running server before the GPU tests.
 
+Without a card: `tools/ci/suites.sh` runs the server, setup, terminal and app suites side by side (what it needs is at its top). A change to
+`serve/` that must not change an answer is checked against recorded ones, `python -m unittest serve.test_recorded`; when the change is meant,
+`python -m serve.test_recorded --record` writes them again, and the PR shows what clients will see.
+
 ## Release checklist: GPU test gate (required before tagging)
 
 CI runs only the CPU tests. GPU-only tests (parity, prefill, MMQ) run nowhere unless someone runs them, so a release
@@ -67,6 +71,13 @@ The script exits non-zero on any configure, build or test failure. Do not tag un
 Tests run serially on purpose: in parallel, GPU tests run out of VRAM and fail falsely. Stop any running server
 first. `--arch`, `--shape qwen4_35b` and `--build-dir` change the build; `--cpu-only` only checks the script and is
 not a valid gate.
+
+## Publishing a release
+
+`tools/ci/release.py X.Y.Z --work DIR ...` goes from the finished branch to the published release, one step at a time. Without `--go` it is a dry
+run: it checks the tree, the texts, the workflow file and what GitHub holds, and prints what each step would do. `--long` adds CI's Linux jobs in
+containers (the steps are read from `ci.yml`), the suites, the finished zips, and an install and update trial from them. `--go STEP` writes that one step
+to GitHub, and only if everything before it is in order. `--help` lists the steps and options.
 
 ## Adding a GPU card
 

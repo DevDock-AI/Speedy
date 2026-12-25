@@ -22,20 +22,12 @@
 #include "speedy/fastcore/session_tmp.h"
 #include "speedy/fastcore/os.hpp"
 #include "speedy/fastcore/draft_counts.hpp"
-#include "speedy/core/tool_name_constraint.hpp"
+#include "speedy/fastcore/tool_name_constraint.hpp"
 #include "speedy/fastcore/grammar_seat.hpp"
 #include "speedy/fastcore/request.hpp"
 #include "speedy/fastcore/shape.hpp"
-#include "speedy/kernels/sampler.hpp"
-
-extern "C" {   // exported by the engine, not in its header
-void fc_log_drain();
-int fc_slot_fault(void* e, int slot, char* buf, int n);
-void fc_lookup_corpus(void* e, const int* ids, int n);
-void fc_expert_cache_stats(void* e, long long* out);
-void fc_drafter_steps(void* e, long long* out);
-void fc_draft_counts(void* e, int slot, speedy::fastcore::DraftCounts* out);
-}
+#include "speedy/fastcore/sampler.hpp"
+#include "unit/start_line.hpp"
 
 using speedy::fastcore::Request;
 using Clock = std::chrono::steady_clock;
@@ -455,7 +447,7 @@ struct Server {
 
     int run() {
         std::thread([this] { in.run(); }).detach();
-        putf("INFO engine=fastcore logit_bias=1 tool_name_constraint=2 think_cap=1 grammar=%d" FC_INFO "\n", book.ready() ? 1 : 0);
+        putf("INFO engine=fastcore logit_bias=1 tool_name_constraint=2 think_cap=1 grammar=%d%s" FC_INFO "\n", book.ready() ? 1 : 0, fc_chats_on_disk_only(e) ? " chats_on_disk_only=1" : "");
         putf("READY %d stop\n", ctx);
         bool archived = false, filed = true, later = false;   // later: host memory is short, the copy is asked for again once a second
         Clock::time_point idle = Clock::now();
@@ -512,9 +504,7 @@ int serve_main(int argc, char** argv) {
         else if (a == "--spec") o.k = std::atoi(v);
         else if (a == "--prefill") o.chunk = std::max(512, std::atoi(v));
         else if (a == "--busy-prefill") o.busy_chunk = std::max(512, std::atoi(v));
-        else if (a == "--conversation-disk") fc_os::env_put("SPEEDY_FC_DISK_CACHE", v);
-        else if (a == "--conversation-disk-gb") fc_os::env_put("SPEEDY_FC_DISK_CACHE_GB", v);          // its size at most (32)
-        else if (a == "--conversation-disk-free-gb") fc_os::env_put("SPEEDY_FC_DISK_RESERVE_GB", v);   // what stays free on that disk
+        else if (disk_option(a, v)) {}
         else if (a == "--chat-context") o.chat_context = std::max(0, std::atoi(v));
         else if (a == "--batch") o.batch = std::max(0, std::min(32, std::atoi(v)));
         else if (a == "--warmup") std::fprintf(stderr, "the fast core: --warmup has no effect, there is nothing to warm\n");  // (kept for older command lines)

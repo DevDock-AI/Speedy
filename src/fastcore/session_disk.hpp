@@ -86,6 +86,30 @@ inline bool FE::disk_job(const Conv& c, kvd::Job& j) {
     return states > 0;
 }
 
+// (the fingerprint in the name: the same text under another configuration is another file, never replaced by this one)
+inline std::string FE::disk_name(const std::vector<int>& toks, const std::string& steer) const {
+    char name[64];
+    snprintf(name, sizeof name, "/%016llx_%d.qfk", (unsigned long long)(kvd::hash_bytes(toks.data(), toks.size() * 4) ^ kvd::hash_bytes(disk_print.data(), disk_print.size()) ^
+                                                            (steer.empty() ? 0 : kvd::hash_bytes(steer.data(), steer.size()))), (int)toks.size());
+    return disk_path + name;
+}
+
+// the bytes its file takes
+inline uint64_t FE::disk_need(const kvd::Meta& m) const {
+    return kvd::data_bytes(m) + (uint64_t)m.toks.size() * 4 + m.blobs.size() * (uint64_t)(20 + 16 * ng) + disk_print.size() + 64;
+}
+
+inline bool FE::disk_room_for(const Conv& c, int n, uint64_t need) {
+    if (disk_make_room(need)) return true;
+    const double t = now_ms();
+    if (t - disk_room_logged > 60000) {
+        disk_room_logged = t;
+        fprintf(stderr, "[fastcore] disk cache: no room for conversation %d (%d tokens, %.2f GB; budget %.0f GB, %.2f GB used): it stays in memory only\n",
+                c.id, n, need / 1e9, disk_limit / (double)(1ull << 30), disk_bytes / 1e9);
+    }
+    return false;
+}
+
 // Queues a file for a conversation whose copy in host memory is whole. Nothing is copied: the writer holds the blobs.
 // Short conversations get none.
 // force: the save when idle or at the end. Otherwise (it left the card) at most one file per conversation in
@@ -99,21 +123,9 @@ inline void FE::disk_queue(Conv& c, bool force, bool eager) {
     if (sig == c.disk_signal || (!force && ((!eager && t - c.dk_ms < disk_min_ms) || dk->queued() >= 8))) return;
     kvd::Job j;
     if (!disk_job(c, j)) return;
-    const int n = c.toks.size();
-    const uint64_t need = kvd::data_bytes(j.m) + (uint64_t)n * 4 + j.m.blobs.size() * (uint64_t)(20 + 16 * ng) + disk_print.size() + 64;
-    if (!disk_make_room(need)) {
-        if (t - disk_room_logged > 60000) {
-            disk_room_logged = t;
-            fprintf(stderr, "[fastcore] disk cache: no room for conversation %d (%d tokens, %.2f GB; budget %.0f GB, %.2f GB used): it stays in memory only\n",
-                    c.id, n, need / 1e9, disk_limit / (double)(1ull << 30), disk_bytes / 1e9);
-        }
-        return;
-    }
-    char name[64];
-    // (the fingerprint in the name: the same text under another configuration is another file, never replaced by this one)
-    snprintf(name, sizeof name, "/%016llx_%d.qfk", (unsigned long long)(kvd::hash_bytes(c.toks.data(), (size_t)n * 4) ^ kvd::hash_bytes(disk_print.data(), disk_print.size()) ^
-                                                            (j.m.steer.empty() ? 0 : kvd::hash_bytes(j.m.steer.data(), j.m.steer.size()))), n);
-    j.path = disk_path + name;
+    const uint64_t need = disk_need(j.m);
+    if (!disk_room_for(c, (int)c.toks.size(), need)) return;
+    j.path = disk_name(c.toks, j.m.steer);
     j.old_path = c.file_path;
     j.keep_free = disk_free_min;
     // eager: a write of this conversation in progress finishes. This file replaces that one too, so that one goes when
@@ -136,38 +148,183 @@ inline void FE::disk_collect() {
     for (kvd::Done& d : dk->take_done()) {
         disk_bytes -= std::min(disk_bytes, d.reserved);
         disk_writing -= std::min(disk_writing, d.reserved);
-        Conv* c = nullptr;
-        for (auto& x : convs)
-            if (x.id == d.key) c = &x;
-        if (d.ok) {
-            disk_forget(d.path);
-            DkEnt en;
-            en.path = d.path;
-            en.bytes = d.m.data_off + d.m.total;
-            en.last_s = wall_s();
-            en.own = true;
-            en.m = std::move(d.m);
-            disk_bytes += en.bytes;
-            disk_files.push_back(std::move(en));
-            // the file it replaces, also when another write came between
-            if (!d.old_path.empty() && d.old_path != d.path) disk_remove(d.old_path);
-            if (c) {
-                if (!c->file_path.empty() && c->file_path != d.path) disk_remove(c->file_path);
-                c->file_path = d.path;
-            }
-            disk_pause = 60000;
-            disk_retry_at = 0;
-            fprintf(stderr, "[fastcore] disk cache: saved %zu tokens, %.2f GB in %.1f s (%s)\n", disk_files.back().m.toks.size(),
-                    disk_files.back().bytes / 1e9, d.ms / 1000.0, d.path.c_str());
-        } else if (!d.cancelled) {
-            if (c) c->disk_signal = 0;
-            disk_retry_at = now_ms() + disk_pause;
-            fprintf(stderr, "[fastcore] disk cache: write failed (%s): %s; no new writes for %.0f s, the conversation stays in memory only\n",
-                    strerror(d.err), d.path.c_str(), disk_pause / 1000.0);
-            disk_pause = std::min(disk_pause * 2, 600000.0);
-        }
+        disk_written(d);
     }
     files_counted();
+}
+
+// a write has ended: its file into the index, in place of the one before
+inline void FE::disk_written(kvd::Done& d) {
+    Conv* c = nullptr;
+    for (auto& x : convs)
+        if (x.id == d.key) c = &x;
+    if (d.ok) {
+        disk_forget(d.path);
+        DkEnt en;
+        en.path = d.path;
+        en.bytes = d.m.data_off + d.m.total;
+        en.last_s = wall_s();
+        en.own = true;
+        en.m = std::move(d.m);
+        disk_bytes += en.bytes;
+        disk_files.push_back(std::move(en));
+        // the file it replaces, also when another write came between
+        if (!d.old_path.empty() && d.old_path != d.path) disk_remove(d.old_path);
+        if (c) {
+            if (!c->file_path.empty() && c->file_path != d.path) disk_remove(c->file_path);
+            c->file_path = d.path;
+        }
+        disk_pause = 60000;
+        disk_retry_at = 0;
+        fprintf(stderr, "[fastcore] disk cache: saved %zu tokens, %.2f GB in %.1f s (%s)\n", disk_files.back().m.toks.size(),
+                disk_files.back().bytes / 1e9, d.ms / 1000.0, d.path.c_str());
+    } else if (!d.cancelled) {
+        if (c) c->disk_signal = 0;
+        disk_retry_at = now_ms() + disk_pause;
+        fprintf(stderr, "[fastcore] disk cache: write failed (%s): %s; no new writes for %.0f s, the conversation stays in memory only\n",
+                strerror(d.err), d.path.c_str(), disk_pause / 1000.0);
+        disk_pause = std::min(disk_pause * 2, 600000.0);
+    }
+}
+
+// ---- without a copy in host memory. The archive's budget is 0, or the machine has less free memory than the copy would take
+// (a PC with 32 GB, a small page file): then the files are written from the cards' rows and read into them, through one
+// buffer of 16 MB that lives only that long. The caller waits, so it is done when nothing runs or when a conversation would
+// be lost.
+struct FE::DiskBuffer {
+    std::unique_ptr<char[]> mem{new (std::nothrow) char[(size_t)16 << 20]};
+    kvd::Buffer b{mem.get(), (size_t)16 << 20};
+};
+// n bytes between a piece on card r and the buffer, as xfer does
+inline void FE::disk_piece(int r, char* to, const char* from, size_t n, bool to_host) {
+    job = [&](int i) {
+        if (i != r) return;
+        CUDA_CHECK(cudaSetDevice(W[r]->device()));
+        const cudaStream_t s = W[r]->stream();
+        if (host_ptr(to_host ? from : to)) {  // (KV in host memory)
+            CUDA_CHECK(cudaStreamSynchronize(s));
+            memcpy(to, from, n);
+            return;
+        }
+        CUDA_CHECK(cudaMemcpyAsync(to, from, n, cudaMemcpyDefault, s));
+        CUDA_CHECK(cudaStreamSynchronize(s));
+    };
+    run("disk copy");
+}
+
+// the whole copy of slot s's conversation has no place in host memory, whoever leaves it
+inline bool FE::no_copy_fits(int s) {
+    if (!budget) return true;
+    size_t need = 0, card = 0;
+    bytes_to_write(s, need, card);
+    return bytes_copied(*sl[s].conv) + need > archive_limit();
+}
+
+// Slot s's conversation from the cards to its file. true: written now
+inline bool FE::disk_save_direct(int s) {
+    Slot& q = sl[s];
+    Conv* c = q.conv;
+    if (!dk || !c || c->dk_no || c->once || q.active || q.paused || q.fault || q.synced || (int)q.hist.size() < disk_shortest || now_ms() < disk_retry_at) return false;
+    if (s == cs) drain();
+    else pipeline_settle();
+    if (q.dirty || q.fault || !no_copy_fits(s)) return false;  // (dirty: no end state)
+    const int n = q.hist.size();
+    kvd::Done d;
+    d.key = c->id;
+    d.m.fp = disk_print;
+    d.m.toks = q.hist;
+    d.m.ng = ng;
+    d.m.kv_n = n;
+    d.path = disk_name(d.m.toks, d.m.steer);
+    d.old_path = c->file_path;
+    if (dk->has(d.path)) return false;
+    for (auto& x : disk_files)
+        if (x.path == d.path) return false;  // (written before, nothing new since)
+    DiskBuffer b;
+    if (!b.mem) return false;
+    int pm = 0;
+    each([&](CardCore* w) { if (w == W[0]) pm = w->slot_prev_m(s); }, "save_state");
+    std::vector<std::vector<std::vector<kvd::Place>>> spots(2);
+    for (int i = 0; i < 2; i++) {  // its rows, its end state
+        kvd::BlobMeta bm;
+        bm.kind = i ? kvd::END_STATE : kvd::KV_SEG;
+        bm.a = i ? n : 0;
+        bm.b = i ? pm : n;
+        bm.pend = i;
+        bm.size.resize(ng);
+        spots[i].resize(ng);
+        job = [&](int r) {  // (the cards' threads say where their pieces are, as in xfer)
+            std::vector<CardCore::Piece> ps;
+            if (i) W[r]->state_pieces_of(s, true, ps);
+            else W[r]->kv_pieces_at(q.base, 0, n, ps);
+            for (auto& x : ps) spots[i][r].push_back({x.p, x.n, x.n});
+            bm.size[r] = bytes_of(ps);
+        };
+        run("disk copy");
+        d.m.blobs.push_back(std::move(bm));
+    }
+    if (!disk_room_for(*c, n, disk_need(d.m))) return false;
+    const double t0 = now_ms();
+    d.ok = kvd::write_direct(d.path, d.m, spots, disk_free_min, b.b, [&](int r, const char* from, char* to, size_t k) { disk_piece(r, to, from, k, true); }, d.err);
+    d.ms = now_ms() - t0;
+    const bool ok = d.ok;
+    disk_written(d);
+    files_counted();
+    return ok;
+}
+
+// The file chosen by disk_prepare into slot y, whose rows [0, L) are claimed. false: the slot holds nothing usable
+inline bool FE::disk_load_direct(int y) {
+    const DkDirect& f = *disk_from;
+    const double t0 = now_ms();
+    bool damaged = false;
+    DiskBuffer b;
+    bool ok = b.mem && f.fd >= 0;
+    const int base = sl[y].base;
+    for (size_t i : f.use) {
+        if (!ok) break;
+        const kvd::BlobMeta& m = f.m.blobs[i];
+        const bool rows = m.kind == kvd::KV_SEG;
+        std::vector<std::vector<kvd::Place>> v(ng);
+        job = [&](int r) {
+            std::vector<CardCore::Piece> full, part;
+            if (rows) {
+                W[r]->kv_pieces_at(base, m.a, m.b, full);
+                W[r]->kv_pieces_at(base, m.a, std::min(m.b, f.L), part);  // (as copy_part: only positions below L)
+            } else {
+                W[r]->state_pieces_of(y, m.pend != 0, full);
+                part = full;
+            }
+            for (size_t k = 0; k < full.size(); k++) v[r].push_back({full[k].p, full[k].n, k < part.size() ? part[k].n : 0});
+        };
+        run("disk copy");
+        for (int r = 0; ok && r < ng; r++)
+            ok = kvd::read_direct(f.fd, f.m, i, r, v[r], b.b, [&](int c, char* to, const char* from, size_t k) { disk_piece(c, to, from, k, false); }, damaged);
+        if (!ok) break;
+        if (rows) {  // KV streaming: cached copies of the rows are stale
+            job = [&](int r) { W[r]->kv_inval(base, m.a, std::min(m.b, f.L)); };
+            run("disk copy");
+        } else {
+            each([&](CardCore* w) { w->set_slot_prev_m(y, m.pend ? m.b : 0); }, "set_prev_m");
+        }
+    }
+    if (f.fd >= 0) fc_os::file_forget(f.fd);
+    DkEnt* en = nullptr;
+    for (auto& x : disk_files)
+        if (x.path == f.path) en = &x;
+    if (ok) {
+        fc_os::file_used(f.path);  // recently used
+        if (en) en->last_s = wall_s();
+        fprintf(stderr, "[fastcore] disk cache: %d of %zu tokens read into slot %d in %.2f s, no copy in host memory (%s)\n", f.L, f.m.toks.size(), y,
+                (now_ms() - t0) / 1000.0, f.path.c_str());
+        return true;
+    }
+    fprintf(stderr, "[fastcore] disk cache: %s refused (%s): the prompt prefills\n", f.path.c_str(),
+            damaged ? "checksum mismatch, file removed" : !b.mem ? "no memory" : "read error");
+    if (damaged) disk_remove(f.path);
+    else if (en) en->fail_ms = now_ms();
+    files_counted();
+    return false;
 }
 
 // (the index entry only: the file on disk was just replaced)
@@ -200,6 +357,20 @@ inline FE::DkPlan FE::disk_choose(const int* ids, int n) {
     return b;
 }
 
+// the pieces of the file that this start needs, and the host memory they would take
+inline uint64_t FE::disk_parts(const DkPlan& pl, std::vector<size_t>& use) {
+    uint64_t tot = 0;
+    const kvd::Meta& m = pl.e->m;
+    for (size_t i = 0; i < m.blobs.size(); i++) {
+        const kvd::BlobMeta& b = m.blobs[i];
+        const bool want = pl.whole || (b.kind == kvd::KV_SEG ? b.a < pl.L : b.kind == kvd::CK_STATE && b.a == pl.L);
+        if (!want) continue;
+        use.push_back(i);
+        for (uint64_t x : b.size) tot += (x + 4095) / 4096 * 4096;
+    }
+    return tot;
+}
+
 // Reads a file in the background: all of it when the conversation goes on, else the rows below L and the state at L. Its
 // blobs take room in the archive now, in the usual order. false: not possible.
 inline bool FE::disk_read_start(const DkPlan& pl) {
@@ -210,14 +381,7 @@ inline bool FE::disk_read_start(const DkPlan& pl) {
     l->whole = pl.whole;
     const kvd::Meta& m = l->m;
     std::vector<size_t> use;
-    uint64_t tot = 0;
-    for (size_t i = 0; i < m.blobs.size(); i++) {
-        const kvd::BlobMeta& b = m.blobs[i];
-        const bool want = pl.whole || (b.kind == kvd::KV_SEG ? b.a < pl.L : b.kind == kvd::CK_STATE && b.a == pl.L);
-        if (!want) continue;
-        use.push_back(i);
-        for (uint64_t x : b.size) tot += (x + 4095) / 4096 * 4096;
-    }
+    const uint64_t tot = disk_parts(pl, use);
     auto refuse = [&](const char* why) {
         pl.e->fail_ms = now_ms();
         fprintf(stderr, "[fastcore] disk cache: %s not read back (%s, %.2f GB); the prompt prefills\n", l->path.c_str(), why, tot / 1e9);
@@ -318,10 +482,21 @@ inline void FE::disk_read_done() {
 // SPEEDY_FC_DISK_LOAD_S the prompt is computed instead, and the read still ends in the archive.
 inline int FE::disk_prepare(const int* ids, int n) {
     disk_collect();
+    disk_from.reset();
     const DkPlan pl = disk_choose(ids, n);
     if (!pl.e || pl.L < best(ids, n, false).L + ckpt_min) return 0;
     if (disk_read) {
         if (disk_read->path != pl.e->path || disk_read->L != pl.L) return 0;  // one read at a time: this prompt does not wait for another's
+    } else if (std::vector<size_t> use; disk_parts(pl, use) > archive_limit()) {  // no memory for a copy: the start reads it into its slot
+        disk_from = std::make_unique<DkDirect>();
+        disk_from->path = pl.e->path;
+        disk_from->m = pl.e->m;
+        disk_from->L = pl.L;
+        disk_from->whole = pl.whole;
+        disk_from->fd = fc_os::file_open(pl.e->path, fc_os::kRead);  // (open now: the file may go while the slot is made free)
+        for (size_t i : use)  // of the states only the one at L
+            if (!pl.whole || pl.e->m.blobs[i].kind != kvd::CK_STATE) disk_from->use.push_back(i);
+        return 0;
     } else if (!disk_read_start(pl)) {
         return 0;
     }
@@ -343,6 +518,7 @@ inline void FE::disk_save_idle() {
     for (int s = 0; s < (int)sl.size(); s++) {
         Slot& q = sl[s];
         if (!q.conv || q.synced || q.active || q.fault) continue;
+        if (disk_save_direct(s)) continue;
         drain();
         if (sync(s) && q.synced) disk_queue(*q.conv, true);
     }
@@ -406,7 +582,6 @@ inline void FE::disk_init(const std::string& model) {
     auto off = [&](const std::string& why) {
         fprintf(stderr, "[fastcore] WARNING: disk cache off for this run: %s. Conversations do not survive a restart; everything else works as usual\n", why.c_str());
     };
-    if (!budget) return off("it needs the host archive (SPEEDY_FC_KV_ARCHIVE_GB or the host-RAM plan gave it 0)");
     disk_path = dir;
     fc_os::dir_make(disk_path);  // (an error shows at the lock file)
     disk_lock = fc_os::file_open((disk_path + "/.qfk.lock"), fc_os::kRead | fc_os::kWrite | fc_os::kCreate);
@@ -452,6 +627,7 @@ inline void FE::disk_init(const std::string& model) {
     }
     disk_make_room(0);
     files_counted();
+    if (!budget) fprintf(stderr, "[fastcore] disk cache: no host memory for copies of conversations (archive 0 GB): they go straight from the cards to the disk and back\n");
     fc_os::ignore_size_limit();  // (a file size limit is a failed write, not the end of the server)
     try {
         dk = std::make_unique<kvd::Writer>();

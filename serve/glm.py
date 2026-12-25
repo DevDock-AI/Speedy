@@ -15,6 +15,7 @@ Everything here is reached only when the server runs the GLM family (Service.set
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from serve.frontend import Event, OutputParser
@@ -95,6 +96,10 @@ def _partial_tag(s: str, tags) -> bool:
     return any(t.startswith(s) and len(s) < len(t) for t in tags)
 
 
+def _is_name(name: str) -> bool:
+    return re.fullmatch(r"[^<\s]+", name) is not None
+
+
 class GlmTranslator:
     """GLM call text -> the Qwen call text, a delta at a time.  Text outside a call passes through unchanged."""
 
@@ -113,17 +118,18 @@ class GlmTranslator:
         self.buf += delta
         return self._run(final=False)
 
-    def flush(self) -> str:
-        """The end of the output: a call cut short is closed (its arguments so far), a held tag is text."""
+    def flush(self, whole: bool = True) -> str:
+        """The end of the output: a held tag is text.  A call that lacks only its closing tag is closed when the model ended the
+        reply itself (`whole`).  One that ends inside its name or an argument stays open, as does any after max_tokens or a cancel:
+        what is there may be half a file, and OutputParser reports it as unfinished, as for the other families."""
         out = [self._run(final=True)]
         if self.state == "name":
-            name, self.name = self.name.strip(), ""
-            out.append(f"{CALL_START}{name}" if not name else f"<tool_call>\n<function={name}>\n")
-            if name:
-                out.append("</function>\n</tool_call>\n")
-        elif self.state == "value":
-            out.append("\n</parameter>\n</function>\n</tool_call>\n")
-        elif self.state in ("args", "key", "keyed"):
+            raw, name, self.name = self.name, self.name.strip(), ""
+            if not _is_name(name):
+                out.append(CALL_START + raw)
+            else:
+                out.append(f"<tool_call>\n<function={name}" + (">\n</function>\n</tool_call>\n" if whole else ""))
+        elif self.state == "args" and whole:
             out.append("</function>\n</tool_call>\n")
         self.state = "text"
         return "".join(out)
@@ -167,8 +173,8 @@ class GlmTranslator:
 
     def _open_call(self, out: list[str]) -> bool:
         raw, name, self.name = self.name, self.name.strip(), ""
-        if not name or "<" in name or "\n" in name:
-            # no name, or the Qwen form (`<tool_call><function=...`): passed on as written, for the parser's own reading
+        if not _is_name(name):
+            # no name, prose that names the tag, or the Qwen form (`<tool_call><function=...`): passed on as written, for the parser's own reading
             out.append(CALL_START + raw)
             self.state = "text"
             return False
@@ -226,7 +232,7 @@ class GlmOutputParser(OutputParser):
         return super().feed(self.glm.feed(delta))
 
     def finish(self, reason: str | None = None):
-        rest = self.glm.flush()
+        rest = self.glm.flush(reason in (None, "stop"))
         out = super().feed(rest) if rest else []
         return out + super().finish(reason)
 

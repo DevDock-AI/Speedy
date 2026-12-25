@@ -14,7 +14,8 @@ if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
   set(CMAKE_CUDA_ARCHITECTURES 86)
 endif()
 set(FC_JOBS 8 CACHE STRING "parallel jobs of one model's build")
-get_filename_component(_root ${CMAKE_CURRENT_SOURCE_DIR}/../../.. ABSOLUTE)
+get_filename_component(_fc ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
+get_filename_component(_root ${_fc}/../.. ABSOLUTE)   # tools/one, the link tools of the one-engine build
 string(REPLACE ";" "|" _archs "${CMAKE_CUDA_ARCHITECTURES}")
 set(_compilers)
 foreach(_v CMAKE_CUDA_COMPILER CMAKE_CXX_COMPILER CMAKE_CUDA_RUNTIME_LIBRARY)
@@ -30,7 +31,7 @@ foreach(_m fastcore=Qwen4_35B fastcore_flash_next=Qwen38_FlashNext)
   list(GET _m 0 _tag)
   list(GET _m 1 _model)
   set(_bin ${CMAKE_BINARY_DIR}/${_tag})
-  ExternalProject_Add(part_${_tag} SOURCE_DIR ${_root}/src/fastcore BINARY_DIR ${_bin} LIST_SEPARATOR |
+  ExternalProject_Add(part_${_tag} SOURCE_DIR ${_fc} BINARY_DIR ${_bin} LIST_SEPARATOR |
     CMAKE_ARGS -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} -DCMAKE_CUDA_ARCHITECTURES=${_archs} ${_compilers} -DFC_MODEL=${_model} -DSPEEDY_ONE_PART=${_tag} -DFC_OUTPUT=${_tag}
                -DCMAKE_CXX_FLAGS=-fno-gnu-unique -DCMAKE_CUDA_FLAGS=-Xcompiler=-fno-gnu-unique
     BUILD_COMMAND ${CMAKE_COMMAND} --build ${_bin} --parallel ${FC_JOBS} INSTALL_COMMAND "" BUILD_ALWAYS ON DEPENDS ${_before}
@@ -40,7 +41,7 @@ foreach(_m fastcore=Qwen4_35B fastcore_flash_next=Qwen38_FlashNext)
   list(APPEND _lazy --lazy-init ${_tag}.part.o=${_tag})
 endforeach()
 add_library(fastcore_main OBJECT main.cpp)
-target_include_directories(fastcore_main PRIVATE ${_root}/include)
+target_include_directories(fastcore_main PRIVATE ${_fc}/include)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/speedy-fastcore
   COMMAND ${Python3_EXECUTABLE} ${_root}/tools/one/final_link.py --cxx ${CMAKE_CXX_COMPILER} --out ${CMAKE_BINARY_DIR}/speedy-fastcore
           --objcopy ${SPEEDY_OBJCOPY} ${_lazy} $<TARGET_OBJECTS:fastcore_main> -- ${_parts}

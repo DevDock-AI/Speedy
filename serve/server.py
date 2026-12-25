@@ -12,8 +12,8 @@ Tools from MCP servers (serve/mcp.py, `"mcp_servers"` in the config or --mcp-con
 ask for them with `"speedy_mcp": true` - the web app does; other clients see exactly the API they always saw.
 Images (optional, when the config has a "vision" entry): OpenAI image_url parts and Anthropic image blocks (base64
 data, http(s) URLs or local file paths) go through `speedy-vision` (the model's mmproj file) and reach the engine as
-embeddings (`GENI`).  JPEG/PNG/BMP/GIF go straight in; WebP, TIFF, AVIF, ... (agents like omp send WebP) are
-converted to PNG first with Pillow.
+embeddings (`GENI`).  JPEG/PNG/BMP/GIF go straight in; WebP (agents like omp send it), TIFF and AVIF are
+converted to PNG first with Pillow; other formats are refused (serve/ds_pictures.py picture_format).
 A request whose prompt alone does not fit the engine's context is REJECTED with 400, never truncated.  When the prompt
 fits but prompt plus max tokens does not (Claude Code asks for 32000, the Harness for 16384), max tokens is shortened to
 the room left (less CTX_SLACK) and the thinking budget follows it; `--no-fit-max-tokens` / `"fit_max_tokens": false`
@@ -64,7 +64,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))   # run as a script (run-<model>.bat) as well as a module
 from speedy_control import oldnames as speedy_oldnames  # noqa: E402  (first: settings under the earlier name are read as SPEEDY_ ones)
 from serve.frontend import (CALL_START, THINK_END, ChatTemplate, Event, OutputParser, anthropic_to_messages, anthropic_tools,  # noqa: E402
-                            current_family, forced_call, images_of, literal_tags, mark_think_literals, openai_to_messages, require_messages,
+                            current_family, forced_call, has_literal, images_of, literal_tags, mark_think_literals, openai_to_messages, require_messages,
                             tool_choice_of, unmark_think_literals, _qwen4_template_kwargs, _qwen4_thinking_enabled)
 from serve.frontend import _STEP_ID  # noqa: E402  (the form of the tool call ids this server gives out)
 from serve.mcp import McpCancelled, hub_from_config  # noqa: E402
@@ -78,8 +78,9 @@ from speedy_control import hipblaslt_tuning  # noqa: E402
 from speedy_control import vision_reader  # noqa: E402
 from serve import mistral5  # noqa: E402
 from serve import muse  # noqa: E402
+from serve import turn as turn_line  # noqa: E402
 from serve.read_order import Read, ReadOrder  # noqa: E402
-from serve.ds_pictures import DsPictures  # noqa: E402
+from serve.ds_pictures import DsPictures, is_clear, on_ground, picture_format  # noqa: E402
 from serve import inkling_kind  # noqa: E402
 from serve import glm  # noqa: E402
 from serve import inkling_dialect  # noqa: E402
@@ -125,6 +126,7 @@ def popen(what: str, args: list, role: str = "engine", **kw):
 
 
 # How long close() gives the engine at each step of ending it (seconds). Module values so that a test can shorten them.
+ENGINE_WRITE_WAIT_S = 2      # close() waits this long for a command that is being written
 ENGINE_QUIT_WAIT_S, ENGINE_TERM_WAIT_S, ENGINE_KILL_WAIT_S = 20, 5, 20
 ENGINE_FILES_WAIT_S = 120                 # for an engine that writes its waiting chats first (SPEEDY_ENGINE_FILES_WAIT_S)
 
@@ -1743,8 +1745,7 @@ class SpeedyEngine:
         with the engine's reason (e.g. it was not started with --vram-elastic), EngineDied when it ended."""
         if not self.alive():
             raise EngineDied("the engine is not running")
-        self.proc.stdin.write("VRAM" + ("" if reserve_mib is None else f" {int(reserve_mib)}") + "\n")
-        self.proc.stdin.flush()
+        self._write("VRAM" + ("" if reserve_mib is None else f" {int(reserve_mib)}"))
         deadline = time.time() + timeout
         while True:
             try:
@@ -1883,12 +1884,18 @@ class SpeedyEngine:
         on = sampling.get("experimental_speed_projection")
         return f" cvec={int(on)}" if isinstance(on, bool) else ""
 
+    wlock = threading.Lock()                            # until the engine has its own (one that ends while it starts is closed too)
+
+    def _write(self, text: str):
+        """One command, whole: another thread's does not come between."""
+        with self.wlock:
+            self.proc.stdin.write(text + "\n")
+            self.proc.stdin.flush()
+
     def _send(self, text: str):
         btrace("send>", text[:60])
         try:
-            with self.wlock:
-                self.proc.stdin.write(text + "\n")
-                self.proc.stdin.flush()
+            self._write(text)
         except (OSError, AttributeError):                # the pipe is gone (or a restart's close() took the process):
             raise EngineDied(f"the engine stopped unexpectedly (exit code {self.exit_code()})") from None
 
@@ -2824,8 +2831,7 @@ class SpeedyEngine:
                 raise ValueError("prefill_only is a text prompt and max_new 0")
             head = "GEN 0 prefill=1"
         try:
-            self.proc.stdin.write(f"{head} {','.join(str(int(t)) for t in ids)}\n")
-            self.proc.stdin.flush()
+            self._write(f"{head} {','.join(str(int(t)) for t in ids)}")
         except OSError:                                  # the pipe is gone: the engine died (not the client)
             raise EngineDied(f"the engine stopped unexpectedly (exit code {self.exit_code()})") from None
         done = False
@@ -2921,8 +2927,7 @@ class SpeedyEngine:
             if not done:                                  # the consumer stopped early: stop the engine, drain to DONE
                 if self.can_stop:
                     try:
-                        self.proc.stdin.write("STOP\n")
-                        self.proc.stdin.flush()
+                        self._write("STOP")
                     except OSError:
                         pass
                 # #481: never an untimed wait here - it holds the request FIFO, and an engine that lost step never
@@ -3043,8 +3048,7 @@ class SpeedyEngine:
         if getattr(self, "mistral_engine", False) is True:
             raise SessionRefused("invalid", "session files are not supported by the Mistral 5 engine")
         try:
-            self.proc.stdin.write(f"{'SAVE' if action == 'save' else 'RESTORE'} {path}\n")
-            self.proc.stdin.flush()
+            self._write(f"{'SAVE' if action == 'save' else 'RESTORE'} {path}")
         except OSError:
             raise EngineDied(f"the engine stopped unexpectedly (exit code {self.exit_code()})") from None
         silence = float(self.silence_s or 0)
@@ -3150,9 +3154,14 @@ class SpeedyEngine:
                 try:
                     # STOP first: a request still running ends at its next step instead of being waited for (the
                     # engine reads stdin on its own thread; QUIT behind a long answer would sit in its queue)
-                    self.proc.stdin.write("STOP\nQUIT\n")
-                    self.proc.stdin.flush()
-                    self.proc.stdin.close()  # Windows' detached stdin reader must see EOF before shutdown
+                    if not self.wlock.acquire(timeout=ENGINE_WRITE_WAIT_S):       # it does not read its commands any more
+                        raise subprocess.TimeoutExpired("engine", ENGINE_WRITE_WAIT_S)
+                    try:
+                        self.proc.stdin.write("STOP\nQUIT\n")
+                        self.proc.stdin.flush()
+                        self.proc.stdin.close()  # Windows' detached stdin reader must see EOF before shutdown
+                    finally:
+                        self.wlock.release()
                     self.proc.wait(timeout=max(ENGINE_QUIT_WAIT_S, self._files_wait_s()))
                 except (OSError, ValueError, subprocess.TimeoutExpired):
                     self.proc.terminate()
@@ -3479,18 +3488,39 @@ class Vision:
         try:
             import io
             from PIL import Image
-            with Image.open(io.BytesIO(data)) as im:
+            with Image.open(io.BytesIO(data), formats=["JPEG"]) as im:
                 return im.getexif().get(0x0112, 1) not in (None, 0, 1)
         except Exception:  # noqa: BLE001 - any failure leaves the image as it was sent
             return False
 
     @staticmethod
+    def _grounded(data: bytes, kind: str) -> bytes:
+        """The picture as a PNG without transparency; the same bytes when it has none, without Pillow, or when it cannot be read."""
+        try:
+            import io
+            from PIL import Image
+            with Image.open(io.BytesIO(data), formats=[kind]) as im:
+                if not is_clear(im):
+                    return data
+                im = im.convert("RGBA")
+            if im.getchannel("A").getextrema()[0] == 255:
+                return data
+            out = io.BytesIO()
+            on_ground(im).save(out, format="PNG")
+            return out.getvalue()
+        except Exception:  # noqa: BLE001 - the decoder says what is wrong with it
+            return data
+
+    @staticmethod
     def normalize(data: bytes) -> bytes:
-        """The formats speedy-vision's decoder (stb_image) reads pass through; anything else is converted to PNG.
-        A JPEG with an EXIF Orientation other than 1 is turned upright first (needs Pillow)."""
-        jpeg = data[:3] == b"\xff\xd8\xff"
-        if (jpeg and not Vision._exif_rotated(data)) or data[:8] == b"\x89PNG\r\n\x1a\n" or data[:2] == b"BM" or \
-                data[:6] in (b"GIF87a", b"GIF89a"):
+        """The formats speedy-vision's decoder (stb_image) reads pass through; WebP, TIFF and AVIF are converted to PNG, other
+        formats are refused (picture_format).
+        A JPEG with an EXIF Orientation other than 1 is turned upright first (needs Pillow).  A PNG or GIF with transparent places is put on a
+        ground: the decoder drops the transparency, and a black drawing whose clear pixels are black too was all black."""
+        kind = picture_format(data)
+        if kind in ("PNG", "GIF"):
+            return Vision._grounded(data, kind)
+        if kind not in ("WEBP", "TIFF", "AVIF") and not (kind == "JPEG" and Vision._exif_rotated(data)):
             return data
         try:
             import io
@@ -3499,17 +3529,14 @@ class Vision:
             raise ValueError("this image format needs Pillow (python -m pip install pillow); JPEG, PNG, BMP and "
                              "GIF work without it") from None
         try:
-            im = Image.open(io.BytesIO(data))
+            im = Image.open(io.BytesIO(data), formats=[kind])
             im.load()
             from PIL import ImageOps
             im = ImageOps.exif_transpose(im)             # the camera's orientation tag, applied (#1229)
         except Exception as e:
             raise ValueError(f"the image could not be read ({e})") from None
-        if im.mode in ("RGBA", "LA", "P") and "transparency" in im.info or im.mode in ("RGBA", "LA"):
-            im = im.convert("RGBA")
-            bg = Image.new("RGB", im.size, (255, 255, 255))   # transparent areas become white, not black
-            bg.paste(im, mask=im.split()[-1])
-            im = bg
+        if is_clear(im):
+            im = on_ground(im)
         elif im.mode != "RGB":
             im = im.convert("RGB")
         out = io.BytesIO()
@@ -4539,11 +4566,30 @@ class _TextAt(str):
 
 class _Written(str):
     """Remembered thinking (the text the template renders) with the prompt ids and generated ids of its reply."""
-    def __new__(cls, text, prompt_ids=(), gen_ids=None, call_ids=()):
+    def __new__(cls, text, prompt_ids=(), gen_ids=None, call_ids=(), trail=None):
         self = super().__new__(cls, text)
+        self.trail = trail                           # what stood before it (chat_trails)
         self.prompt_ids, self.gen_ids = list(prompt_ids[-8:]), gen_ids
         self.call_ids = tuple(call_ids)              # the ids of the tool calls its reply made
         return self
+
+
+def chat_trails(messages) -> list:
+    """Two marks of what stands before each message, and at the end of all of them: of everything, and without the system texts (a client
+    may write the time there).  The same answer given twice in a chat, or in two chats, has other marks."""
+    whole, said = hashlib.sha256(), hashlib.sha256()
+    out = [(whole.digest(), said.digest())]
+    for m in messages:
+        content = m.get("content")
+        parts = content if isinstance(content, list) else [content]
+        text = "".join(p.get("text") or "" for p in parts if isinstance(p, dict) and p.get("type") == "text") if parts is content else content
+        other = [p for p in parts if isinstance(p, dict) and p.get("type") != "text"]
+        data = json.dumps([m.get("role"), Service._answer_key(text, m.get("tool_calls")), other], sort_keys=True, default=str).encode()
+        whole.update(data)
+        if m.get("role") != "system":
+            said.update(data)
+        out.append((whole.digest(), said.digest()))
+    return out
 
 
 # family -> (what the template writes before a reply, how a reply with this thinking begins, what ends it): Service._own_turns
@@ -4939,7 +4985,7 @@ class Service:
                  vision: Vision | None = None, sampling_defaults: dict | None = None,
                  fit_max_tokens: bool = True):
         self.engine, self.tok, self.template, self.model, self.vision = engine, tokenizer, template, model_name, vision
-        self.literals = literal_tags(getattr(tokenizer, "control_tokens", ()))   # texts that stay text inside a message
+        self.literals = self._literals()              # texts that stay text inside a message
         # the thinking of the latest replies, by their answer's text, each beside the end of the prompt it answered
         # (_restore_reasoning)
         self.recent_reasoning: collections.OrderedDict[str, list[tuple[str, str]]] = collections.OrderedDict()
@@ -4971,7 +5017,7 @@ class Service:
         self.effort_floor, self.effort_floor_ctx_tokens = None, 0   # reasoning_effort_floor (set in main)
         self.config_effort = None                     # #1641: the config's "reasoning_effort": the level for requests with none
         self.keep_awake = None                        # #1727 (opt-in): serve.keepawake.KeepAwake, the config's "prevent_sleep"
-        self.fifo = threading.Lock()
+        self.fifo = turn_line.TurnLock()              # the longest waiting request is next
         self.slot_save_path = None                    # --slot-save-path: /slots/0?action=save|restore (off when None)
         self.embeddings = threading.local()           # the current request's image embeddings file (GENI)
         self.api_key = ""                              # when set, /v1/* needs it (Bearer or x-api-key)
@@ -5056,7 +5102,7 @@ class Service:
         self.repeat_stop_tokens = REPEAT_STOP_TOKENS     # #606: one token this many times in a row ends a reply (0: off)
         self.anthropic_think_unasked = True               # #278: "anthropic_thinking": "on_request" -> False
         self.canonical_tools = False                      # config "canonical_tools": true: tools sorted by name, keys sorted, for rendering only
-        self.undeclared_tool_calls = "text"               # #4622: config "undeclared_tool_calls": "call" hands a call of an undeclared name to the client
+        self.undeclared_tool_calls = "call"               # a call of a name the request did not declare goes to the client (config "undeclared_tool_calls": "text": it stays text)
         self.tool_name_constraint = False                 # Speedy #5969: config "tool_name_constraint": true masks tool names to the declared ones (serve/tool_name_constraint.py)
         self.tool_call_recovery = True                    # default on (0.2.8): tool calls in forms next to the template's; config "tool_call_recovery": false turns it off
         self.images = None                                # serve/images.py's ImageGen when the config has "images"
@@ -5078,6 +5124,10 @@ class Service:
             slots = conversation_slots(engine)
             self.prompts = PromptEncoder(tokenizer, keep=slots) if slots is not None and slots > 0 \
                 else PromptEncoder(tokenizer)
+
+    def _literals(self, more=()) -> dict[str, str]:
+        """literal_tags of the tokenizer's control tokens, of its user-defined ones (matched in every text) and of `more`."""
+        return literal_tags(list(dict.fromkeys([*(getattr(self.tok, "control_tokens", None) or ()), *inkling_kind.literal_tags(self.tok), *more])))
 
     def set_family(self, family: str | None) -> None:
         """A family whose text differs from the Qwen form this server was written for (DeepSeek-V4.1: its own end
@@ -5104,6 +5154,7 @@ class Service:
             self.parser_cls = muse.MuseOutputParser
             self.parser_tag_ids = muse.tag_ids(self.tok)
             self._force_text = muse.force_text
+            self.literals = self._literals(muse.BROKEN_UP)
         if family == "inkling2":                         # Inkling 2 Mini (serve/inkling_dialect.py, serve/inkling_kind.py)
             from serve.frontend import InklingOutputParser
             self.inkling = True
@@ -5111,7 +5162,6 @@ class Service:
             # would each end the reply: Speedy #4576)
             single = {int(g[0]) for g in (self.tok.encode(m, parse_special=True) for m in (IM_END, "<|endoftext|>")) if len(g) == 1}
             self.stop_ids = single | inkling_kind.end_ids(self.tok)
-            self.literals = literal_tags(list(getattr(self.tok, "control_tokens", ())) + inkling_kind.literal_tags(self.tok))
             self.parser_cls = InklingOutputParser
             self._force_text = inkling_dialect.force_text
             env_budget = os.environ.get("SPEEDY_INKLING_THINKING_BUDGET", "").strip()
@@ -5128,7 +5178,11 @@ class Service:
     parser_tag_ids = None       # the control tokens whose text the parser reads as tags (feed_token); None: it reads them out of the text
 
     def force_text(self, force):
-        """forced_call's opening of the call the reply must make, in this model's spelling."""
+        """forced_call's opening of the call the reply must make, in this model's spelling.  None for a tool whose name holds a control token:
+        the opening is encoded with its tags as tags."""
+        if force and has_literal(force.partition("<function=")[2], self.literals):
+            print("[speedy] tool_choice names a tool with a control token in its name: the model decides", flush=True)
+            return None
         return self._force_text(force) if self._force_text is not None else force
 
     def loaded(self) -> bool:
@@ -5186,14 +5240,15 @@ class Service:
             with self.fifo:
                 yield
             return
-        while True:
-            if cancel is not None and cancel.is_set():
-                raise QueueCancelled("the client disconnected while waiting for the engine")
-            left = deadline - time.monotonic()
-            if left <= 0:
-                raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
-            if self.fifo.acquire(timeout=min(0.1, left)):
-                break
+        with turn_line.place(self.fifo) as line:
+            while True:
+                if cancel is not None and cancel.is_set():
+                    raise QueueCancelled("the client disconnected while waiting for the engine")
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
+                if line.acquire(timeout=min(0.1, left)):
+                    break
         try:
             if cancel is not None and cancel.is_set():
                 raise QueueCancelled("the client disconnected while waiting for the engine")
@@ -6046,6 +6101,12 @@ class Service:
                 "ram": {"used_gib": scaled(hw.get("ram_used"), 2 ** 30, 1),
                         "total_gib": scaled(hw.get("ram_total"), 2 ** 30, 1)} if hw.get("ram_total") else None}}
 
+    def _thinking_closed(self, ids) -> bool:
+        """The prompt ends behind a closed thinking block (a template that always writes an empty one): what follows is the answer."""
+        if self.inkling or self.family in (mistral5.FAMILY, muse.FAMILY):
+            return False
+        return self.tok.decode(list(ids[-16:])).rstrip().endswith(THINK_END)
+
     def _thinking_enabled(self, kwargs: dict) -> bool:
         """Whether the rendered prompt opens a thinking block.  Qwen4: from the normalized effort (Speedy #7782,
         411887d78); every other template: `enable_thinking` as before."""
@@ -6169,9 +6230,10 @@ class Service:
         if cancel is None:
             self.fifo.acquire()
         else:
-            while not self.fifo.acquire(timeout=0.25):
-                if cancel.is_set():
-                    raise ClientGone()
+            with turn_line.place(self.fifo) as line:
+                while not line.acquire(timeout=0.25):
+                    if cancel.is_set():
+                        raise ClientGone()
         try:
             yield
         finally:
@@ -6256,7 +6318,8 @@ class Service:
         ids = encoded_ids = self.encode_prompt(messages, tools, kwargs)
         if chars > 1000:
             self._tok_per_char = min(1.0, max(0.1, len(ids) / chars))
-        if force and (not self._thinking_enabled(kwargs) or self.inkling):   # Inkling: the call opens the reply
+        thinks = self._thinking_enabled(kwargs) and not self._thinking_closed(ids)
+        if force and (not thinks or self.inkling):   # Inkling: the call opens the reply
             ids = ids + self.tok.encode(force, parse_special=True)
         self.embeddings.path = None
         self.embeddings.keys = None
@@ -6378,7 +6441,7 @@ class Service:
             req["speedy_effort"] = mistral5.level_of(kwargs)       # (the default budget of this level: reasoning_budget)
         if self.family == muse.FAMILY and isinstance(req, dict):
             req["speedy_effort"] = muse.level_of(kwargs)
-        return ids, self._thinking_enabled(kwargs), max_new
+        return ids, thinks, max_new
 
     @staticmethod
     def deepseek_shared_start(messages) -> int:
@@ -6879,7 +6942,8 @@ class Service:
         if not reasoning:
             return
         end = self.tok.decode(ids[-160:])
-        kept = _Written(reasoning, ids, gen_ids, [c.id for c in calls or () if isinstance(getattr(c, "id", None), str)])
+        kept = _Written(reasoning, ids, gen_ids, [c.id for c in calls or () if isinstance(getattr(c, "id", None), str)],
+                        getattr(getattr(self, "embeddings", None), "trail", None))
         size = self._reasoning_size(end, kept)
         limit = getattr(self, "reasoning_kept_bytes", REASONING_KEPT_MB << 20)
         with self.reasoning_mu:
@@ -7094,8 +7158,10 @@ class Service:
         tokens, 3-4 s on a streamed arena); with it the prompt is what the model wrote."""
         if not getattr(self, "reasoning_restore", True):
             return
+        trails = chat_trails(messages)
+        self.embeddings.trail = trails[-1]               # for this request's own reply (_remember_reasoning)
         with self.reasoning_mu:
-            self._restore_reasoning_locked(messages, log)
+            self._restore_reasoning_locked(messages, log, trails)
 
     def _reasoning_by_id(self, m):
         """(the remembered thinking of the reply that emitted this turn's tool calls, None), or (None, why not).  The
@@ -7129,7 +7195,7 @@ class Service:
             ids = [c.get("id") if isinstance(c, dict) else None for c in calls]
         return ids
 
-    def _restore_reasoning_locked(self, messages, log):
+    def _restore_reasoning_locked(self, messages, log, trails=None):
         if not self.recent_reasoning and not getattr(self, "reasoning_by_call", None):
             return
         reuse_sent = getattr(self, "reuse_sent_thinking", False) or getattr(self, "family", None) in (*OWN_TURNS, muse.FAMILY)
@@ -7146,7 +7212,7 @@ class Service:
                     if not r:
                         key = self._answer_key(m.get("content"), m.get("tool_calls"))
                         r = self._reasoning_for(self.recent_reasoning.get(key), messages[i - 1] if i else None,
-                                                self._turn_call_ids(m))
+                                                self._turn_call_ids(m), trails and trails[i])
                     if r and str(r).strip() == sent.strip():
                         # (the text stays as the client sent it, should the turn not take its ids after all; Muse's own_tokens wants r)
                         m["reasoning_content"] = r if getattr(self, "family", None) == muse.FAMILY else \
@@ -7158,7 +7224,7 @@ class Service:
                 continue
             key = self._answer_key(m.get("content"), m.get("tool_calls"))
             r = self._reasoning_for(self.recent_reasoning.get(key), messages[i - 1] if i else None,
-                                    self._turn_call_ids(m))
+                                    self._turn_call_ids(m), trails and trails[i])
             if r:
                 m["reasoning_content"] = r
                 self.recent_reasoning.move_to_end(key)   # a conversation in use keeps its turns' thinking
@@ -7175,13 +7241,15 @@ class Service:
                       f"last {len(self.recent_reasoning)}; nearest ({len(best)} chars) differs at char {n}", flush=True)
 
     @staticmethod
-    def _reasoning_for(written, before, ids=()):
+    def _reasoning_for(written, before, ids=(), trail=None):
         """The thinking of the reply that wrote this turn: among the replies with this answer, the one whose prompt
         ended with the message this turn follows.  No such reply, none: another turn's thinking would change this
         turn's text from one request to the next, and every request would leave the conversation cache there.
         `ids`: the turn's tool call ids.  When they are ids this server gave out (new_id's form), a reply that made
         its calls under other ids is another reply, however alike its answer and the message before it are (the same
-        call with the same result, again and again): it is passed over.  A client's own ids say nothing."""
+        call with the same result, again and again): it is passed over.  A client's own ids say nothing.
+        `trail` (chat_trails): of several such replies the one with the same chat before it; when the chat was changed since, only
+        one that cannot be another: two chats, or two turns of one, must not swap their thinking."""
         if not written or before is None:
             return None
         ours = tuple(ids) if ids and all(isinstance(c, str) and _STEP_ID.match(c) for c in ids) else None
@@ -7192,6 +7260,7 @@ class Service:
         if not tail:
             return None
         note = f"\n\n[Note: {toolguard.REPEAT_NOTE}]"
+        found = []
         for ctx, r in reversed(written):   # only the template's turn markers may follow it
             if ours and getattr(r, "call_ids", ()) and r.call_ids != ours:
                 continue
@@ -7200,8 +7269,16 @@ class Service:
             for end in (ctx, ctx.replace(note, "")) if note in ctx else (ctx,):
                 at = end.rfind(tail)
                 if at >= 0 and len(end) - at - len(tail) <= 80:
-                    return r
-        return None
+                    found.append(r)
+                    break
+        if trail:
+            for k in (0, 1):
+                for r in found:
+                    if getattr(r, "trail", None) and r.trail[k] == trail[k]:
+                        return r
+            if len(set(found)) > 1 and all(getattr(r, "trail", None) for r in found):
+                return None
+        return found[0] if found else None
 
     def run(self, ids, thinking, tools, max_new, sampling, cancel, force=None,
             declared_only=False, deferred=False) -> Iterator[tuple[str, object]]:
@@ -7350,7 +7427,9 @@ class Service:
         history_tools = None if no_calls else with_history_tools(tools, sampling)
         parser = self.parser_cls(thinking=thinking, tools=history_tools, stream_tools=True,
                                  recover=self.tool_call_recovery and not no_calls, declared_only=declared_only or no_calls,
-                                 deferred=not no_calls and (deferred or self.undeclared_tool_calls == "call"))   # #4622: opt-in, as for a deferred tool
+                                 deferred=not no_calls and (deferred or self.undeclared_tool_calls == "call"
+                                                                    and not (sampling or {}).get("_undeclared_text")
+                                                                    and not (force and self.inkling)))     # (its own retry gets the call that was asked for)
         if self.draft_stats is not None:
             setattr(cancel, "_speedy_parser", parser)       # its counts of calls that could not be read (_put_draft_stats)
         # Inkling: its channel tags are fed as tags (a control token), never read out of text the model wrote
@@ -7367,7 +7446,7 @@ class Service:
         # request declared (as the parser sees them) may follow <function= or <invoke name=" inside a <tool_call>.
         # Off when tools are deferred (the declared set is incomplete) or none are declared, and skipped (not
         # refused: it only narrows names) on an engine that does not report the v2 capability.  Speedy: unlike upstream
-        # it also applies with undeclared_tool_calls "call" (our presets set it): the key is an explicit opt-in, and a
+        # it also applies with undeclared_tool_calls "call" (the default): the key is an explicit opt-in, and a
         # name the request (or its history) declared is all the model can then write.
         if (self.tool_name_constraint and history_tools and not deferred and not grammar and self.family not in (mistral5.FAMILY, muse.FAMILY) and tnc_api.engine_supports(self.engine)):
             tnc = tnc_api.build(self.tok, [t.get("name") for t in history_tools if isinstance(t, dict)], thinking)
@@ -7396,11 +7475,18 @@ class Service:
         thinking_n = 0                                  # tokens written while thinking (Responses' reasoning_tokens)
         stop_list = stop_strings(sampling)
         stops = StopMatcher(stop_list) if stop_list else None
+        one_call, called = one_call_only(sampling), False       # the client takes one tool call a reply; it is written
 
         def cut(evs):
-            """The events with the answer's text cut at a stop string (OpenAI stop, Anthropic stop_sequences)."""
+            """The events with the answer's text cut at a stop string (OpenAI stop, Anthropic stop_sequences), and nothing after the
+            only call a client takes."""
+            nonlocal called
             if detok.tag_ids:
                 evs = [unmark_tags(e) for e in evs]
+            if one_call:
+                first = next((i for i, e in enumerate(evs) if e.kind == "tool_call"), None)
+                evs = [] if called else evs if first is None else evs[:first + 1]
+                called = called or first is not None
             if stops is None:
                 return evs
             out = []
@@ -7517,23 +7603,24 @@ class Service:
                 # a stream idle timeout does not abort a healthy queued request (and its retry read the prompt again);
                 # a client that left while queued gives its place up instead of taking the turn only to cancel there
                 got = False
-                while not got:
-                    if cancel.is_set():
-                        raise QueueCancelled("the client disconnected while waiting for the engine")
-                    left = deadline - time.monotonic() if deadline is not None else QUEUE_BEAT_S
-                    if left <= 0:
-                        raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
-                    got = self.fifo.acquire(timeout=min(QUEUE_BEAT_S, left))
-                    if got:
+                with turn_line.place(self.fifo) as line:
+                    while not got:
                         if cancel.is_set():
-                            self.fifo.release()
                             raise QueueCancelled("the client disconnected while waiting for the engine")
-                        if deadline is not None and time.monotonic() >= deadline:
-                            self.fifo.release()
+                        left = deadline - time.monotonic() if deadline is not None else QUEUE_BEAT_S
+                        if left <= 0:
                             raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
-                        turn.callback(self.fifo.release)
-                    else:
-                        yield "ping", None
+                        got = line.acquire(timeout=min(QUEUE_BEAT_S, left))
+                        if got:
+                            if cancel.is_set():
+                                self.fifo.release()
+                                raise QueueCancelled("the client disconnected while waiting for the engine")
+                            if deadline is not None and time.monotonic() >= deadline:
+                                self.fifo.release()
+                                raise QueueWaitExpired("the inference queue wait deadline expired; retry later")
+                            turn.callback(self.fifo.release)
+                        else:
+                            yield "ping", None
             with turn:
                 try:
                     with self.status_lock:
@@ -7794,7 +7881,7 @@ class Service:
                                     yield "ping", None
                                 if cto_now:
                                     break
-                                if stops is not None and stops.hit is not None:
+                                if called or stops is not None and stops.hit is not None:
                                     finish = "stop"         # gen.close() below STOPs the engine, as for a stop token
                                     break
                                 if (self.reasoning_loop_recovery and not recovery_count and parser.state == "reasoning"
@@ -8131,7 +8218,8 @@ class Service:
                             # #1053: the model wrote its reasoning and stopped before </think>: the client would get
                             # an empty answer.  Close the thinking once and let it answer.
                             close_retried = True
-                            extra = self.tok.encode(THINK_END if getattr(self.template, "_is_qwen4", False) else REASONING_CLOSE,
+                            extra = self.tok.encode(getattr(parser, "wrap_up_short", None)       # (Mistral's and Muse's own close)
+                                                    or (THINK_END if getattr(self.template, "_is_qwen4", False) else REASONING_CLOSE),
                                                     parse_special=True)
                             if max_new - n - len(extra) >= 1:
                                 print("[speedy] the reply ended inside its thinking with no answer: closing the "
@@ -8375,8 +8463,8 @@ class Service:
                 self._terminal_event_locked(request_id, event, finish)
             if emb:
                 Path(emb).unlink(missing_ok=True)
-        held_tail = cut(parser.feed(detok.flush())) if detok.held else []
-        for ev in held_tail + cut(parser.finish(finish)):
+        held_tail = cut(parser.feed(detok.flush())) if detok.held and not called else []
+        for ev in held_tail + (cut(parser.finish(finish)) if not called else []):       # (the start of a next call is not a broken one)
             if ev.kind == "content" and parser.schemas:
                 answer_parts.append(ev.text or "")
             answered = answered or (ev.kind in ("content", "tool_start", "tool_call")
@@ -8426,6 +8514,9 @@ class Service:
         if getattr(parser, "notes", None):
             self.totals["tool_args_repaired"] = self.totals.get("tool_args_repaired", 0) + len(parser.notes)
             print(f"[speedy] {len(parser.notes)} tool call argument(s) repaired: {'; '.join(sorted(set(parser.notes)))}", flush=True)
+        if getattr(parser, "undeclared", None):
+            print(f"[speedy] call(s) of tools the request did not declare, sent to the client: {', '.join(parser.undeclared[:5])} "
+                  "(\"undeclared_tool_calls\": \"text\" keeps them as text)", flush=True)
         rejected = []
         if parser.unread:
             named = getattr(parser, "unread_names", None)
@@ -8464,6 +8555,13 @@ class Service:
             done["rejected_tool_calls"] = rejected
         done["_gen_ids"] = list(raw_ids) if gen_ids_ok else None   # run() keeps them with the thinking (_Written), then drops the key
         yield "done", done
+
+
+def one_call_only(req) -> bool:
+    """The request takes at most one tool call in a reply: OpenAI's "parallel_tool_calls": false, Anthropic's "disable_parallel_tool_use"."""
+    req = req or {}
+    choice = req.get("tool_choice")
+    return req.get("parallel_tool_calls") is False or isinstance(choice, dict) and choice.get("disable_parallel_tool_use") is True
 
 
 def prompt_tokens_seen(prompt_tokens: int, last: dict) -> int:
@@ -8584,6 +8682,9 @@ def run_with_mcp(svc: Service, hub, messages, tools, kw, ids, thinking, max_new,
     max_rounds = int(hub.settings["max_rounds"])
     total, rounds, done = 0, 0, None
     finalizing = False
+    if all(t.get("name") in mcp_names for t in tools or []):
+        # the request brought no tools of its own (the web app): nobody there answers a call of an unknown name
+        sampling = {**(sampling or {}), "_undeclared_text": True}
     messages = list(messages)
     while True:
         text, reasoning, calls, own_calls = [], [], [], 0
@@ -9499,7 +9600,7 @@ def make_handler(svc: Service):
                             self.record[key] = obj[key]
             body = json.dumps(obj, ensure_ascii=False).encode()
             self.send_response(code)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "application/json; charset=utf-8")
             for k, v in (headers or {}).items():
                 self.send_header(k, str(v))
             if retry_after is not None:
@@ -9835,7 +9936,9 @@ def make_handler(svc: Service):
                 self.end_headers()
                 self.wfile.write(body)
             elif path in ("/health", "/api/health"):
-                self._json(200, {"status": "ok", "max_context": svc.reported_ctx(), "model": svc.model,
+                # said only when it is so: finished chats have no copy in host memory (archive 0 GB), the disk cache holds them
+                disk = {"chats_on_disk_only": True} if (getattr(svc.engine, "info", None) or {}).get("chats_on_disk_only") else {}
+                self._json(200, {"status": "ok", "max_context": svc.reported_ctx(), "model": svc.model, **disk,
                                  "images": svc.vision is not None, "api_key": bool(svc.api_key),
                                  "image_generation": svc.images is not None,
                                  "loaded": svc.loaded(), "service": "strata", "speedy": speedy_version_info(svc)})
@@ -10318,7 +10421,7 @@ def make_handler(svc: Service):
         def _sse(self):
             self._note(http_status=200)
             self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("X-Accel-Buffering", "no")   # nginx and similar proxies pass each event at once
             self._cors()
@@ -10529,7 +10632,7 @@ def make_handler(svc: Service):
                 yield from asm.start()
                 done = None
                 quiet = time.perf_counter()
-                run = svc.run(ids, thinking, tools, max_new, req, cancel) if validator is None or tools else \
+                run = svc.run(ids, thinking, tools, max_new, req, cancel, declared_only=True) if validator is None or tools else \
                     svc.run_format(req, responses_api.text_format(req), validator, *again, ids, thinking, max_new, cancel)
                 for kind, x in run:
                     if kind == "ping":
@@ -10698,9 +10801,9 @@ def make_handler(svc: Service):
             self._json(200, {"input_tokens": len(svc.encode_prompt(messages, tools, kw, store=False))})
 
         def _anthropic(self, req):
-            svc.load()
             req = svc.with_shared(req, "anthropic")
             messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked)
+            require_messages(req.get("messages"))             # (a system text alone is no conversation)
             self._no_local_images(messages)
             callable_tools, deferred = anthropic_tools(req)     # #4663: the deferred tools are callable, unlisted
             shown = None                             # keep_tools_for_none: the tools the prompt keeps for "none"
@@ -10713,6 +10816,7 @@ def make_handler(svc: Service):
             svc.reasoning_budget(req)                         # a bad value is a 400 before anything is sent
             stop_strings(req)                                 # ... and so is a bad stop / stop_sequences
             check_request_sampling(req)                       # ... and a sampling field of the wrong type
+            svc.load()                                        # not for a request that is refused
             cancel = threading.Event()
             self._watch_client(cancel)                       # #430 #431 (#1999: before prepare, which can take long)
             setattr(cancel, "_speedy_session", request_session(self.headers, req))
@@ -11944,12 +12048,13 @@ def canonical_tools_setting(cfg: dict) -> bool:
 
 
 def undeclared_tool_calls_setting(cfg: dict) -> str:
-    """#4622: the config's "undeclared_tool_calls": "text" (the default, when the config does not name it) keeps a well-formed call of a tool the request
-    did not declare as the text the model wrote, with speedy_rejected_tool_calls beside it; "call" returns it as a tool call, for a client that has
-    its own policy for unknown names (it answers the model with the tool names it has).  Anything else stops the start."""
+    """The config's "undeclared_tool_calls": "call" (the default) returns a well-formed call of a tool the request did not declare as a tool
+    call: the client answers the model with the tool names it has and the model goes on, where raw text ends an agent's turn.  "text" keeps it
+    as the text the model wrote, with speedy_rejected_tool_calls beside it (the default before, #3075/#4622).  A request that
+    declares no tools, or says tool_choice "none", never gets a call either way.  Anything else stops the start."""
     mode = cfg.get("undeclared_tool_calls")
     if mode is None:                                  # the environment names it too (SPEEDY_UNDECLARED_TOOL_CALLS); the config wins
-        mode = os.environ.get("SPEEDY_UNDECLARED_TOOL_CALLS") or "text"
+        mode = os.environ.get("SPEEDY_UNDECLARED_TOOL_CALLS") or "call"
     if mode not in ("text", "call"):
         raise SystemExit(f"[speedy] config \"undeclared_tool_calls\" must be \"text\" or \"call\", not {mode!r}")
     return mode

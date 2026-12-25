@@ -3,6 +3,7 @@
 // MXFP4 + Speedy S4_K/S3_K/S2_K routed experts, GDP, DSA MQA, Wide Residual, MTP).
 #include "nc_engine.hpp"
 #include "nc_elastic.hpp"
+#include "nc_growth.hpp"
 #define NC_MMPROJ_STB_IMPL
 #include "nc_mmproj.hpp"
 #include "speedy/spec/suffix_drafter.hpp"
@@ -803,16 +804,18 @@ struct NcEngine::Impl {
     }
 
     static bool map_dsa_to_tokens(GpuCtx& g, DsaCache& dc, const NcConfig& cfg, int tokens,
-                                  NcStats* stats, std::string& err) {
+                                  NcStats* stats, size_t reserve_b, std::string& err) {
         const uint64_t gran = dc.k_vmm.granularity();
         const size_t kv_row_b = nc_kv_row_bytes(cfg.head_dim, dc.kv_type);
         const int64_t ck = kv_chunks_for_bytes(tokens, kv_row_b, gran);
         const int64_t cv = kv_chunks_for_bytes(tokens, kv_row_b, gran);
         const int64_t ci = kv_chunks_for_bytes(tokens, (size_t)cfg.dsa_head_dim * sizeof(__nv_bfloat16), gran);
+        size_t free_b = 0, tot_b = 0;
+        if (cudaMemGetInfo(&free_b, &tot_b) != cudaSuccess) free_b = 0;
+        NcGrowth grow{free_b, stats ? reserve_b : 0, gran};   // (at load the experts take their share after this)
         auto take_fn = [&]() -> uint64_t {
-            uint64_t h = nc_vmm_chunk_new(g.dev_id, gran);
-            if (h != 0) return h;
-            return stats ? borrow_expert_chunk(g, *stats) : 0;
+            return grow.take([&] { return nc_vmm_chunk_new(g.dev_id, gran); },
+                             [&]() -> uint64_t { return stats ? borrow_expert_chunk(g, *stats) : 0; });
         };
         if (!dc.k_vmm.map_range(0, ck, take_fn) ||
             !dc.v_vmm.map_range(0, cv, take_fn) ||
@@ -847,7 +850,7 @@ struct NcEngine::Impl {
         dc.v_cache     = reinterpret_cast<void*>(dc.v_vmm.base());
         dc.idx_k_cache = reinterpret_cast<__nv_bfloat16*>(dc.idx_vmm.base());
         const int init_tok = std::min(opts.max_ctx, std::max(256, opts.kv_init_tokens));
-        if (!map_dsa_to_tokens(g, dc, cfg, init_tok, nullptr, err)) return false;
+        if (!map_dsa_to_tokens(g, dc, cfg, init_tok, nullptr, 0, err)) return false;
         g.elastic_dsas.push_back(&dc);
         g.kv_mapped_tokens = std::max(g.kv_mapped_tokens, init_tok);
         return true;
@@ -880,9 +883,9 @@ struct NcEngine::Impl {
         const int target = std::min(opts.max_ctx, ((need_tokens + step - 1) / step) * step);
         for (auto& g : gpus) {
             if (g.elastic_dsas.empty() || target <= g.kv_mapped_tokens) continue;
-            drain_elastic_gpu(g);
+            drain_elastic_gpu(g);                          // (makes the card the current one)
             for (DsaCache* dc : g.elastic_dsas) {
-                if (!map_dsa_to_tokens(g, *dc, cfg, target, &stats, err)) return false;
+                if (!map_dsa_to_tokens(g, *dc, cfg, target, &stats, (size_t)(opts.vram_reserve_gib * 1024.0 * 1024.0 * 1024.0), err)) return false;
             }
             g.kv_mapped_tokens = target;
         }
@@ -3506,7 +3509,7 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         if (!(g.d_idx_scores       = g.dev_alloc<float>(idx_tile_rows * (size_t)opts.max_ctx, err))) return false;
         if (!(g.d_idx_topk_scratch = g.dev_alloc<uint32_t>((size_t)2052 + (size_t)opts.max_ctx, err))) return false;
         if (!(g.d_idx_topk         = g.dev_alloc<int32_t>((size_t)Tmax * cfg_.dsa_topk, err))) return false;
-        const size_t max_split_slots = std::max<size_t>((size_t)Tmax, 64u);
+        const size_t max_split_slots = std::max<size_t>((size_t)Tmax, 256u);   // up to 8 rows in 32 parts each (nc_mqa_attention)
         if (!(g.d_attn_split_o  = g.dev_alloc<float>(max_split_slots * cfg_.n_heads * cfg_.head_dim, err))) return false;
         if (!(g.d_attn_split_ml = g.dev_alloc<float>(max_split_slots * cfg_.n_heads * 2, err))) return false;
 

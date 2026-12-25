@@ -1,7 +1,7 @@
 // fast core: the request line and the penalty window.  CPU only.  The window is checked against penalty_rows, the
 // history our other engine part hands to its sampler, with a ring filled the way the verify steps fill it.
 #include "speedy/fastcore/request.hpp"
-#include "speedy/kernels/sampler.hpp"
+#include "speedy/fastcore/sampler.hpp"
 
 #include <cstdio>
 #include <memory>

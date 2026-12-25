@@ -273,6 +273,14 @@ class RamOrder(unittest.TestCase):
         p = self.plan(full - ple - 1.0)               # mmap is not enough: then the cache is cut, as before
         self.assertEqual((p["ple_io"], p["conv_mib"]), ("mmap", 2048))
 
+    def test_long_context_counts_its_ram(self):       # 0.8.0: 1M tokens on one 20 GB card with 32 GB of RAM, and the engine did not start
+        for vram in (20.0, 24.0, 32.0):
+            p = sq.plan_any([("a", vram * 0.98)], "Q4_K_XL", "1m", 32 * 0.98)
+            self.assertEqual(p["context"], 524288)
+            pinned = 10.31 * p["context"] / 1048576     # GiB, from the engine's log
+            self.assertLess(sq.experts_gib("Q4_K_XL") + pinned + p["conv_mib"] / 1024 + 4, 32 * 0.98)
+        self.assertEqual(sq.plan_any([("a", 20 * 0.98)], "Q4_K_XL", "1m", 128.0)["context"], 1048576)
+
     def test_note_in_generated_config(self):
         p = self.plan(64.0)
         base = json.loads(sq.base_preset("Q4_K_XL", "512k").read_text(encoding="utf-8"))

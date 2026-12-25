@@ -47,6 +47,74 @@ HTTPServer(("127.0.0.1", port), H).serve_forever()
 '''
 
 
+def rows():
+    """Every PC of the comparison between the program's rule and the one here: 1 to 4 cards, RAM, systems, bits."""
+    sizes = (6, 7.3, 7.4, 8, 9.5, 9.7, 11.6, 12, 13.9, 14, 15.6, 16, 19.4, 19.6, 20, 23.6, 24, 31.5, 47.5, 95)
+    sets = [[], *([a] for a in sizes), *([a, b] for a in sizes for b in sizes), *([a, a, b] for a in sizes for b in sizes), *([a, b, 8] for a in sizes for b in sizes),
+            *([a, a, b, b] for a in sizes for b in sizes)]
+    for s in sets:
+        for caps in ((8.6,), (8.9, 8.6), (7.5,), (8.6, 7.5), (0.0,), (12.0,)):
+            yield [(v, caps[i % len(caps)]) for i, v in enumerate(s)]
+
+
+@unittest.skipUnless(os.environ.get("SPEEDY_PLANS_TEST"), "SPEEDY_PLANS_TEST: the folder of fastcore_plans_test")
+class TheProgramsRule(unittest.TestCase):
+    """The rule in the program (setup_rule.h) and the numbers here give the same picks."""
+    def answers(self, exe, pcs):
+        text = "\n".join(json.dumps(p) for p in pcs) + "\n"
+        r = subprocess.run([str(Path(os.environ["SPEEDY_PLANS_TEST"]) / exe), "--answers"], input=text, capture_output=True, text=True)
+        return [json.loads(x)["setup"] for x in r.stdout.splitlines()]
+
+    @staticmethod
+    def pc(cards, system, ram, **wishes):
+        return {"system": system, "cards": [{"total": v * 2 ** 30, "generation": c} for v, c in cards], "ram": {"total": ram * 2 ** 30}, "wishes": wishes}
+
+    def test_qwen4(self):
+        E._PROGRAM = None
+        asked = [(c, s, r, b) for c in rows() for s, rams in (("linux", (0.0, 15.4, 21.0, 25.5, 31.0, 62.6, 125.0)), ("windows", (62.6,)), ("darwin", (62.6,))) for r in rams for b in (4, 6)]
+        got = self.answers("fastcore_plans_test", [self.pc(c, s, r, bits=b) for c, s, r, b in asked])
+        self.assertEqual(len(got), len(asked))
+        for (c, s, r, b), a in zip(asked, got):
+            pick, plan = E.pick_engine("qwen4", "Q4_K_XL", c, s, r, b), E.new_core_plan(c, b)
+            want = (*pick, E.can_run("qwen4", "Q4_K_XL", s, c, r, b), *(plan or ([], 0, "", 0.0, False)))
+            self.assertEqual((a["engine"], a["why"], a["cannot"], a["cards"], a["context"], ",".join(f"{x:.2f}" for x in a["split"]), a["measured"]), want[:6] + want[7:], (c, s, r, b))
+            self.assertAlmostEqual(a["in_ram"], want[6], delta=1)      # bytes (Python adds floats more exactly)
+        print(f"{len(asked)} PCs, the same picks", file=sys.stderr)
+
+    def test_qwen38(self):
+        E._PROGRAM = None
+        asked = [(q, n, c, s, r) for c in rows() for q in ("UD-Q4_K_XL", "UD-Q5_K_XL") for n in (0, 131072, 229376, 262144) for s in ("linux", "windows") for r in (0.0, 62.6, 88.0, 125.0)]
+        got = self.answers("fastcore_plans_qwen38_test", [self.pc(c, s, r, quant=q, **({"max-context": n} if n else {})) for q, n, c, s, r in asked])
+        self.assertEqual(len(got), len(asked))
+        for (q, n, c, s, r), a in zip(asked, got):
+            self.assertEqual(a["cannot"], E.flash_next_no(q, n, c, s, r), (q, n, c, s, r))
+        print(f"{len(asked)} PCs, the same answers", file=sys.stderr)
+
+
+class AskingTheProgram(unittest.TestCase):
+    def tearDown(self):
+        E.use_program("/nonexistent")
+
+    def program(self, d, plan: str, answer: str):
+        p = Path(d) / "speedy"
+        p.write_text(f"#!/bin/sh\nif [ \"$1\" = --engines ]; then echo 'parts: fastcore'; echo '{plan}'; exit 0; fi\necho '{answer}'\n")
+        p.chmod(0o755)
+        return p
+
+    @unittest.skipIf(os.name == "nt", "a shell script")
+    def test_new_old_and_broken(self):
+        setup_says = {"engine": "new", "why": "says the program", "cannot": "", "cards": [1, 0], "context": 4096, "split": [0.625, 0.375], "in_ram": 1.0, "measured": False}
+        with tempfile.TemporaryDirectory() as d:
+            self.assertTrue(E.use_program(self.program(d, "plan: qwen4 qwen38", json.dumps({"setup": setup_says}))))
+            self.assertEqual(E.new_core_plan(BOTH), E.Plan([1, 0], 4096, "0.62,0.38", 1.0, False))
+            self.assertEqual(E.pick_engine("qwen4", "Q4_K_XL", BOTH), E.Pick("new", "says the program"))
+            self.assertFalse(E.use_program(self.program(d, "", "{}")))                      # an older program: today's rule
+            self.assertEqual(E.new_core_plan(BOTH).context, 1048576)
+            self.assertTrue(E.use_program(self.program(d, "plan: qwen4 qwen38", "nonsense")))
+            self.assertEqual(E.new_core_plan(BOTH).context, 1048576)
+        self.assertFalse(E.use_program("/nonexistent"))
+
+
 class Table(unittest.TestCase):
     def test_every_row(self):
         for model, quant, cards, system, ram, want in (
@@ -55,15 +123,16 @@ class Table(unittest.TestCase):
                 ("qwen4", "Q4_K_XL", [(23.6, 8.6), (23.6, 8.6)], "linux", 125.0, "new"),
                 ("qwen4", "Q4_K_XL", BOTH, "linux", 0.0, "new"),                         # RAM not known
                 ("qwen4", "Q4_K_XL", BOTH, "linux", 31.0, "new"),
-                ("qwen4", "Q4_K_XL", BOTH, "linux", 15.4, "old"),                        # the experts that do not fit have no room in RAM
+                ("qwen4", "Q4_K_XL", BOTH, "linux", 15.4, "new"),                        # 16 GB: the rest of the experts stays on the SSD
+                ("qwen4", "Q4_K_XL", BOTH, "linux", 12.0, "old"),
                 ("qwen4", "Q4_K_XL", BOTH, "windows", 125.0, "old"),
                 ("qwen4", "Q4_K_XL", BOTH, "darwin", 125.0, "old"),
-                *(("qwen4", "Q4_K_XL", [(v * 0.98, c) for v in pc], "linux", 62.6, "old" if len(pc) == 1 and pc[0] < 24 else "new")
+                *(("qwen4", "Q4_K_XL", [(v * 0.98, c) for v in pc], "linux", 62.6, "new")
                   for c in (8.6, 8.9, 12.0) for pc in PCS),
                 *(("qwen4", "Q4_K_XL", [(v * 0.98, 7.5) for v in pc], "linux", 62.6, "old") for pc in PCS),     # RTX 20
                 ("qwen4", "Q4_K_XL", [(23.6, 8.6), (10.8, 7.5)], "linux", 62.6, "old"),
-                ("qwen4", "Q4_K_XL", [(8.0, 8.9)], "linux", 31.2, "old"),
-                ("qwen4", "Q4_K_XL", [(11.99, 8.9)], "linux", 31.2, "old"),
+                ("qwen4", "Q4_K_XL", [(8.0, 8.9)], "linux", 31.2, "new"),
+                ("qwen4", "Q4_K_XL", [(11.99, 8.9)], "linux", 31.2, "new"),
                 ("qwen4", "Q4_K_XL", [(5.9, 8.6)], "linux", 125.0, "old"),
                 ("qwen4", "Q4_K_XL", [(23.6, 6.1)], "linux", 125.0, "old"),              # GTX 10
                 ("qwen4", "Q4_K_XL", [], "linux", 125.0, "old"),
@@ -78,9 +147,9 @@ class Table(unittest.TestCase):
         with mock.patch.object(setup, "WIN", False), mock.patch.object(setup.sys, "platform", "linux"), \
                 mock.patch.object(setup, "qwen4_installed", return_value=[]):
             self.assertIn("the new core", setup.qwen4_engine_line(cards, 125.0))
-            self.assertIn("the one of the earlier releases", setup.qwen4_engine_line(cards[1:], 125.0))    # slower there
+            self.assertIn("the new core", setup.qwen4_engine_line(cards[1:], 125.0))
             self.assertIn("the new core", setup.qwen4_engine_line([{"vram_gb": 23.6, "arch": "89"}], 125.0))
-            self.assertIn("the one of the earlier releases", setup.qwen4_engine_line(cards[:1], 15.4))
+            self.assertIn("the one of the earlier releases", setup.qwen4_engine_line(cards[:1], 11.4))
 
     def test_the_plan(self):
         for pc, cards, context, split in (
@@ -93,20 +162,47 @@ class Table(unittest.TestCase):
         self.assertEqual(E.new_core_plan([(2.0, 6.1), (23.6, 8.9)]).cards, [1])
 
     def test_small_single_cards(self):
-        for v, slower, hint in ((10, True, True), (20, True, True), (24, False, True), (32, False, False)):
+        for v, small in ((8, True), (10, True), (16, True), (20, True), (24, True), (32, False)):
             cards = [(v * 0.98, 8.9)]
-            self.assertEqual((E.likely_slower(cards), bool(E.fast_4bit_hint(cards))), (slower, hint), v)
-        self.assertFalse(E.likely_slower([(19.6, 8.6)], bits=4))
+            plan = E.new_core_plan(cards)
+            self.assertEqual((E.pick_engine("qwen4", "Q4_K_XL", cards, "linux", 62.6).engine, bool(E.open_share(plan)), bool(E.fast_4bit_hint(cards))), ("new", small, small), v)
+            self.assertEqual(E.open_share(plan, 4), "")
+        self.assertEqual(E.open_share(E.new_core_plan(BOTH)), "")
+        for gib, on in ((8, True), (12, True), (16, True), (20, False), (24, False), (32, False)):
+            one = E.new_core_plan([(gib, 86)])
+            self.assertEqual((bool(E.draft_rule(one)), E.draft_rule(one, 4)), (on, {}), gib)
+            self.assertEqual((bool(E.processor_helps(one)), E.processor_helps(one, 4)), (on, {}), gib)
+            self.assertEqual("SPEEDY_FC_MTP_CONF_FIRST" in E.draft_rule(one), gib == 12, gib)
+        self.assertEqual(E.draft_rule(E.new_core_plan(BOTH)), {})
+        self.assertEqual(E.processor_helps(E.new_core_plan(BOTH)), {})
         self.assertEqual(E.fast_4bit_hint(BOTH), "")
+        self.assertEqual([bool(E.fast_4bit_hint([(v * 0.98, 8.9)], ram)) for v, ram in ((8, 62.6), (12, 62.6), (12, 31.2), (16, 62.6), (20, 62.6))],
+                         [False, False, True, True, True])
+
+    def test_expert_bits(self):
+        allowed = tuple((upto, bits, True) for upto, bits, _ in E.BITS_BY_SIZE)
+        one_row = tuple((upto, bits, ok or upto == 21) for upto, bits, ok in E.BITS_BY_SIZE)
+        for pc in PCS:
+            cards = [(v * 0.98, 8.9) for v in pc]
+            self.assertEqual(E.expert_bits(cards), 6, pc)                                  # the tests have allowed nothing yet
+            small = len(pc) == 1 and pc[0] < 24
+            self.assertEqual(E.expert_bits(cards, table=allowed), 4 if small else 6, pc)
+            self.assertEqual(E.expert_bits(cards, table=one_row), 4 if pc == [20] else 6, pc)
+            for asked in (4, 6):
+                self.assertEqual(E.expert_bits(cards, asked), asked, pc)
+                self.assertEqual(E.expert_bits(cards, asked, allowed), asked, pc)
+        self.assertEqual(E.expert_bits([(20.0, 8.6)], table=allowed), 4)                   # its full size too
+        self.assertEqual(E.expert_bits([(2.0, 6.1), (19.6, 8.6)], table=allowed), 4)       # the old display card does not count
+        self.assertEqual(E.expert_bits([], table=allowed), 6)
 
     @unittest.skipUnless(shutil.which("g++"), "no C++ compiler")
     def test_the_same_sizes_as_the_program(self):
-        """The bytes a card needs beside the experts, against include/speedy/fastcore/pp_plan.h."""
+        """The bytes a card needs beside the experts, against src/fastcore/include/speedy/fastcore/pp_plan.h."""
         with tempfile.TemporaryDirectory() as t:
             src = Path(t, "p.cpp")
             src.write_text('#define FC_MODEL Qwen4_35B\n#include "speedy/fastcore/pp_plan.h"\n#include <cstdio>\nint main() { for (int n : {1, 2, 3}) '
                            'for (long long c : {1048576LL, 262144LL, 131072LL}) printf("%.0f\\n", fc_stages::tp_fixed_real(n, 1, c)); }\n')
-            subprocess.run(["g++", "-std=c++20", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src' / 'fastcore'}", str(src), "-o", t + "/p"], check=True)
+            subprocess.run(["g++", "-std=c++20", f"-I{ROOT / 'src' / 'fastcore' / 'include'}", f"-I{ROOT / 'src' / 'fastcore'}", str(src), "-o", t + "/p"], check=True)
             real = [float(x) for x in subprocess.run([t + "/p"], capture_output=True, text=True, check=True).stdout.split()]
         ours = [E._fixed(n, c) for n in (1, 2, 3) for c in (1048576, 262144, 131072)]
         for a, b in zip(ours, real, strict=True):
@@ -119,10 +215,9 @@ GOOD = C.Run("", 20.0, (True,) * 4, 114.0)
 class Check(unittest.TestCase):
     def test_judge(self):
         old = GOOD._replace(speed=166.0)
-        v = C.judge(GOOD, old)                              # the known case: one RTX 3080 20 GB, experts with 6 bits
-        self.assertFalse(v.new)
-        self.assertIn("114 against 166 tokens/s", v.why)
-        self.assertTrue(C.judge(GOOD._replace(speed=160.0), old).new)                       # within a tenth: the new core stays
+        v = C.judge(GOOD, old)                              # slower than the other one: the new core stays all the same
+        self.assertTrue(v.new)
+        self.assertIn("114 tokens/s", v.why)
         self.assertTrue(C.judge(GOOD._replace(speed=300.0), old).new)
         wrong = (True, False, True, True)
         self.assertFalse(C.judge(GOOD._replace(right=wrong, speed=300.0), old).new)
@@ -148,7 +243,7 @@ class Check(unittest.TestCase):
             self.assertIn("not enough graphics memory", C.run(cfg("dies"), 30, command=command).failed)
             self.assertIn("not ready after", C.run(cfg("hangs"), 1, command=command).failed)
             self.assertIn("used: the engine of the earlier releases", C.report(*C.compare(
-                cfg("100"), cfg("300"), runner=lambda c, s: C.run(c, s, command=command))))
+                cfg("wrong"), cfg("300"), runner=lambda c, s: C.run(c, s, command=command))))
 
 
     def test_the_earlier_engine_has_less_time_to_start(self):
@@ -157,7 +252,7 @@ class Check(unittest.TestCase):
             got = []
             def runner(c, s):
                 got.append(s)
-                return GOOD._replace(start_s=up) if c == "new" else C.Run("it was not ready", s, (False,) * 4, 0.0)
+                return GOOD._replace(start_s=up, right=(True, False, True, True)) if c == "new" else C.Run("it was not ready", s, (False,) * 4, 0.0)
             v, _, old = C.compare("new", "old", runner=runner)
             self.assertEqual((got, v.new, bool(old.failed)), ([900, want], True, True))
 
@@ -219,7 +314,7 @@ class Installer(unittest.TestCase):
     def test_the_new_core_with_the_old_config_beside_it(self):
         said = self.main()
         self.assertEqual(self.installed(), [sq.PRESET_NEW.name, sq.PRESET.name])       # the first is the one ./setup.sh starts
-        self.assertIn("300 against 227 tokens/s on this PC", said)
+        self.assertIn("tested on this PC: 4 of 4 test questions right, 300 tokens/s", said)
         self.assertIn("used: the new core", (self.d / "configs" / "mine" / sq.CHECK_FILE).read_text())
         self.assertIn((f"https://huggingface.co/{sq.DFLASH_REPO}/resolve/{sq.DFLASH_REV}/model.safetensors", sq.DFLASH_FILE[1:]), self.got)
         self.assertNotIn("<", (self.d / "configs" / "mine" / sq.PRESET_NEW.name).read_text())
@@ -251,20 +346,12 @@ class Installer(unittest.TestCase):
                 self.assertEqual(self.installed()[0], f"strata-qwen4-35b-a3b-{name}-vision-fastcore.json", (cap, cards))
 
     def test_slower_or_wrong_here(self):
-        self.runs[True] = GOOD
-        self.runs[False] = GOOD._replace(speed=166.0)
-        said = self.main()
-        self.assertIn("the new core is slower here: 114 against 166 tokens/s", said)
-        self.assertNotIn("fastcore", self.installed()[0])
-        self.runs = {}                                                # one small card: known, nothing is tested and no drafter fetched
-        self.got.clear()
-        said = self.main(cards=(("a", 19.6),))
-        self.assertIn("--fast-4bit", said)
-        self.assertNotIn("fastcore", self.installed()[0])
-        self.assertFalse(any(sq.DFLASH_REPO in u for u, _ in self.got))
-        self.runs = {True: GOOD, False: GOOD._replace(speed=166.0)}
-        self.main("--core", "new", cards=(("a", 19.6),))              # asked for: slower is the person's choice
-        self.assertIn("fastcore", self.installed()[0])
+        self.runs[True], self.runs[False] = GOOD, GOOD._replace(speed=166.0)
+        self.main()
+        self.assertEqual(self.installed()[0], sq.PRESET_NEW.name)     # slower is no reason for the other engine
+        self.main(cards=(("a", 19.6),))                               # one small card too, with the room that follows the chat
+        cfg = json.loads((self.d / "configs" / "mine" / self.installed()[0]).read_text())
+        self.assertEqual((cfg["args"][:2], cfg["env"]["SPEEDY_FC_EXPERT_BITS"], cfg["env"]["SPEEDY_FC_EC_OPEN"]), (["--engine", "fastcore"], "6", "0.75"))
         self.runs[True] = GOOD._replace(speed=300.0, right=(False,) * 4)
         self.assertIn("answered a test question wrong", self.main())
         self.assertEqual(self.installed()[0], sq.PRESET.name)
@@ -279,8 +366,8 @@ class Installer(unittest.TestCase):
     def test_not_tested(self):
         self.assertIn("was not tested here", self.main("--no-start-check"))
         self.assertEqual(self.installed()[0], sq.PRESET_NEW.name)
-        self.assertIn("one card with less than 24 GB", self.main("--no-start-check", cards=(("a", 11.8),)))
-        self.assertNotIn("fastcore", self.installed()[0])
+        self.main("--no-start-check", cards=(("a", 11.8),))
+        self.assertIn("fastcore", self.installed()[0])
 
     def test_it_does_not_start(self):
         self.runs[True] = C.Run("[fastcore] not enough graphics memory", 3.0, (False,) * 4, 0.0)

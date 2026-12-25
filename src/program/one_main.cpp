@@ -2,18 +2,19 @@
 // build (flash_next, also the qwen35moe family), the Qwen4-35B-A3B build (qwen4_35b), Inkling 2 Mini (inkling) and
 // DeepSeek-V4.1-Flash (dsv41) and GLM-5.3-Flash (glm53, Project Maya's GLM engine: engines/glm53) and Mistral 5 Nano (mistral5: engines/mistral5) -
 // each linked in as a part compiled exactly like its own executable (cmake/one_engine_part.cmake).  This main only
-// chooses the part, from the model file's header (include/speedy/program/engine_pick.hpp), before any engine state or
+// chooses the part, from the model file's header (src/fastcore/include/speedy/fastcore/engine_pick.hpp), before any engine state or
 // GPU call exists, and hands it the unchanged command line.
 //
 //   speedy-inkling ...          (a link or copy named speedy-inkling*) -> inkling, as the serve layer expects
 //   --engine NAME / SPEEDY_ENGINE=NAME  -> that part (flash_next | qwen4_35b | inkling | dsv41 | glm53 | mistral5 | mistral5_nc | muse | fastcore); --engine is removed from argv
 //   --engines                   -> lists the parts and exits
+//   --plan, --pc-info           -> what a new engine would do on this PC (plan_answer below)
 //   --which-engine              -> prints the part the command line would run (and the header it read) and exits
 //   --glm-pack DIR              -> glm53 (only the GLM engine has that flag)
 //   otherwise                   -> the part for the --native / --model file (else a DeepSeek-V4.1 --pack directory); no model -> flash_next (the default
 //                                  engine, as the plain `speedy` was: --help, --version, --families stay its own)
 #include "speedy/fastcore/pick_model.hpp"
-#include "speedy/program/engine_pick.hpp"
+#include "speedy/fastcore/engine_pick.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -65,7 +66,7 @@ static void run_lazy_init(SpeedyInitFn* f, SpeedyInitFn* end, int argc, char** a
 #define SPEEDY_ONE_REVISION "unknown"
 #endif
 
-#include "speedy/platform/oldnames.hpp"
+#include "speedy/fastcore/oldnames.hpp"
 
 using speedy::program::EnginePart;
 
@@ -75,9 +76,49 @@ static std::string base_name(const char* p) {
     return k == std::string::npos ? s : s.substr(k + 1);
 }
 
+// `speedy --plan [--json] [--family NAME | --model FILE]`: what a new engine would do on this PC, or on the one of --pc FILE, without a card in use. The part answers
+// (src/fastcore/unit/plan_line.hpp has the options); this only finds it. `speedy --pc-info`: the PC as the engines see it.
+static bool plan_asked(const std::vector<char*>& args) {
+    for (size_t i = 1; i < args.size(); ++i) if (!std::strcmp(args[i], "--plan") || !std::strcmp(args[i], "--pc-info")) return true;
+    return false;
+}
+static int plan_answer(std::vector<char*> args) {
+#ifdef SPEEDY_ONE_NO_NEW_PARTS
+    (void) args;
+    std::fprintf(stderr, "speedy: the new engines need RTX 30 cards or newer; this is the program for RTX 20, which is built without them and has no --plan\n");
+    return 2;
+#else
+    std::string family;
+    for (size_t i = 1; i + 1 < args.size(); ++i) {
+        if (!std::strcmp(args[i], "--family") || !std::strcmp(args[i], "--engine")) {
+            family = args[i + 1];
+            args.erase(args.begin() + (long) i, args.begin() + (long) i + 2), --i;
+        } else if (family.empty() && (!std::strcmp(args[i], "--model") || !std::strcmp(args[i], "--native"))) {
+            const speedy::program::ModelHeader h = speedy::program::read_model_header(args[i + 1]);
+            const EnginePart p = speedy::program::pick_engine_part(h);
+            if (h.kind == speedy::program::ModelFileKind::Unknown && std::string(args[i + 1]).find("muse") != std::string::npos) family = "muse";      // (a folder)
+            else if (h.kind == speedy::program::ModelFileKind::Unknown) { std::fprintf(stderr, "--plan: %s is not a model file it knows; name the family: --family qwen4, qwen38, mistral5 or muse\n", args[i + 1]); return 2; }
+            else family = speedy::program::engine_part_name(p);
+        }
+    }
+    EnginePart part = EnginePart::Qwen4_35B;
+    if (!family.empty() && family != "fastcore" && !speedy::program::engine_part_from_name(family, part)) part = EnginePart::Inkling;
+    args.push_back(nullptr);
+    const int n = (int) args.size() - 1;
+    switch (part) {
+    case EnginePart::Qwen4_35B: return SPEEDY_RUN_PART(fastcore, n, args.data());
+    case EnginePart::FlashNext: return SPEEDY_RUN_PART(fastcore_flash_next, n, args.data());
+    case EnginePart::Mistral5: return SPEEDY_RUN_PART(mistral5_fast, n, args.data());
+    case EnginePart::Muse: return SPEEDY_RUN_PART(muse, n, args.data());
+    default: std::fprintf(stderr, "--plan answers for the families qwen4, qwen38, mistral5 and muse, not for %s\n", family.c_str()); return 2;
+    }
+#endif
+}
+
 int main(int argc, char** argv) {
     speedy_adopt_old_names();
     std::vector<char*> args(argv, argv + argc);
+    if (plan_asked(args)) return plan_answer(std::move(args));
     bool forced = false, which = false;
     EnginePart part = EnginePart::FlashNext;
     std::string why = "default engine (no model on the command line)";
@@ -108,6 +149,9 @@ int main(int argc, char** argv) {
             SPEEDY_PART_THERE(mistral5_fast) SPEEDY_PART_THERE(muse) SPEEDY_PART_THERE(fastcore) SPEEDY_PART_THERE(fastcore_flash_next)
 #endif
             std::printf("\n");
+#ifndef SPEEDY_ONE_NO_NEW_PARTS
+            std::printf("plan: qwen4 qwen38 mistral5 muse\n");      // the families --plan --json answers for (tools/engine_pick.py looks for this line)
+#endif
             return 0;
         }
         if (std::strcmp(args[i], "--which-engine") == 0) { which = true; args.erase(args.begin() + (long) i); continue; }

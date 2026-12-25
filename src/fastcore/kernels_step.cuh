@@ -110,14 +110,16 @@ __global__ void k_argmax_conf_final(const float* __restrict__ all, int ngpu, int
     conf[mi] = s > 0.f ? 1.f / s : 0.f;
 }
 // chain state after the first draft (row *acc of the verify rows' draft head): prod = p1, drafts = 1, go = prod >= tau
+// kmin 0: a first draft less likely than `first` is dropped too, the next step then checks none
 // (a later draft only lowers the product: below tau already, no chain pass is computed)
 __global__ void k_conf0(const float* __restrict__ conf, const int* __restrict__ acc, float* __restrict__ prod,
-                        int* __restrict__ go, int* __restrict__ em, float tau, int kmin, int kmax) {
+                        int* __restrict__ go, int* __restrict__ em, float tau, float first, int kmin, int kmax) {
     if (threadIdx.x) return;
     const float p = conf[*acc];
+    const bool keep = kmin > 0 || p >= first;
     *prod = p;
-    *go = kmax > 1 && (kmin > 1 || p >= tau);
-    em[MAXM + 1] = 1;
+    *go = keep && kmax > 1 && (kmin > 1 || p >= tau);
+    em[MAXM + 1] = keep;
 }
 __global__ void k_conf_cond(cudaGraphConditionalHandle h, const int* __restrict__ go) {
     if (threadIdx.x == 0) cudaGraphSetConditional(h, *go ? 1u : 0u);

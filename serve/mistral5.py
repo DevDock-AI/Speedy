@@ -21,10 +21,11 @@ import functools
 import json
 import os
 import re
+import secrets
 import struct
 
 from serve.ds_pictures import DsPictures, args_after
-from serve.frontend import Event, OutputParser, ToolCall
+from serve.frontend import FINITE, Event, OutputParser, ToolCall
 
 FAMILY = "mistral5"
 ARCH = "nemochonk"                              # general.architecture of its GGUF files
@@ -138,9 +139,9 @@ def sampling_keys(sampling: dict) -> str:
     k, seed = sampling.get("top_k"), sampling.get("seed")
     if isinstance(k, int) and not isinstance(k, bool) and k > 0:
         keys += f" top_k={k}"
-    if isinstance(seed, int) and not isinstance(seed, bool) and seed > 0:
-        keys += f" seed={seed}"
-    return keys
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
+        seed = secrets.randbelow(2 ** 63 - 2) + 1            # (told none, this engine takes the same one for every request)
+    return keys + f" seed={seed or 2 ** 63 - 1}"             # (0 is a seed too, and this engine's keys want a positive one)
 
 
 def is_fast(engine) -> bool:
@@ -296,14 +297,19 @@ _CTRL = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
 _BARE = re.compile(r"[:\[,]\s*(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)\Z")
 
 
-def mend_args(s: str) -> dict | None:
-    """The arguments object of s without such quotes, None when it is none then.  Only where the JSON reader stops, so text inside a
-    string is never touched; every other slip has more than one reading and is not guessed."""
-    for _ in range(16):
+def mend_args(s: str, props: dict | None = None) -> dict | None:
+    """The arguments object of s without such quotes, and with a list closed that is still open where its object ends ({"a": ["b"}), None when
+    it is none then.  Only where the JSON reader stops, so text inside a string is never touched; every other slip has more than one
+    reading and is not guessed.  `props`: the tool's parameters; a name beside them after a list was closed shows that it was read wrongly."""
+    closed = False
+    for _ in range(64):
         try:
-            args = json.loads(s, strict=False)
-            return args if isinstance(args, dict) else None
+            args = json.loads(s, strict=False, **FINITE)
+            return args if isinstance(args, dict) and not (closed and props and any(k not in props for k in args)) else None
         except json.JSONDecodeError as e:
+            if s[e.pos:e.pos + 1] == "}" and (e.msg == "Expecting ',' delimiter" or s[:e.pos].rstrip().endswith("[")):
+                s, closed = s[:e.pos] + "]" + s[e.pos:], True             # (behind a value the reader wants a comma here only inside a list)
+                continue
             if s[e.pos:e.pos + 1] != '"' or not _BARE.search(s, 0, e.pos):
                 return None
             s = s[:e.pos] + s[e.pos + 1:]
@@ -363,7 +369,7 @@ class MistralOutputParser(OutputParser):
             return self._stamp(self._as_text())
         if natural and (mended := self._mended()) is not None:
             return self._stamp(mended)
-        if self.unsure and (natural or not self.stream_tools):
+        if self.unsure and (natural or not self.stream_tools) or not self._declares_tool(self.call.name):
             return self._stamp(self._as_text())
         # the reply ended inside the arguments: never run, and said unless the finish reason says it ("length", a cancel)
         name, announced = self.call.name, self.stream_tools
@@ -418,7 +424,7 @@ class MistralOutputParser(OutputParser):
 
     def _as_text(self) -> list[Event]:
         """What was read of a call was none: it is the text it is."""
-        raw, name, announced = self.raw, self.call.name if self.call else "", self.call is not None and self.stream_tools
+        raw, name, announced = self.raw, self.call.name if self.call else "", self._announced()
         self._clear_call()
         self.state = "content"
         self.unread += 1
@@ -436,7 +442,11 @@ class MistralOutputParser(OutputParser):
                 self.unread_names.append(name[:80])
             return self._as_text()
         self.call = ToolCall(name=name, arguments={})
-        return [Event("tool_start", call=self.call)] if self.stream_tools else []
+        return [Event("tool_start", call=self.call)] if self._announced() else []
+
+    def _announced(self) -> bool:
+        """The call was sent to the client when it began.  One of a tool nobody declared waits for its end: it may be none."""
+        return self.call is not None and self.stream_tools and self._declares_tool(self.call.name)
 
     def _arguments(self, text: str) -> list[Event]:
         """The JSON object, character by character: strings and nesting are followed to find its end.  A raw line break inside a string
@@ -493,13 +503,13 @@ class MistralOutputParser(OutputParser):
         """The model ended a call whose arguments are no JSON.  mend_args, or, for a tool with required arguments, a call without any:
         the client refuses it, the model reads the error and writes it again.  As text it would end an agent's session, and a guess
         could write a wrong file.  None: neither."""
-        if self.call is None:
+        if self.call is None or self.schemas and not self._declares_tool(self.call.name):
             return None
-        name = self.call.name
-        args = mend_args(self.raw.split(ARGS, 1)[1].strip())
+        name, params = self.call.name, (self.schemas.get(self.call.name) or {}).get("parameters") or {}
+        args = mend_args(self.raw.split(ARGS, 1)[1].strip(), params.get("properties"))
         if args is not None:
-            self.notes.append(f"{name}: a quote behind a bare value left out")
-        elif ((self.schemas.get(name) or {}).get("parameters") or {}).get("required"):
+            self.notes.append(f"{name}: a quote behind a bare value left out, or a list closed at its object's end")
+        elif params.get("required"):
             args = {}
             self.notes.append(f"{name}: arguments that are no JSON, sent without any")
         else:
@@ -507,11 +517,15 @@ class MistralOutputParser(OutputParser):
         return self._done(json.dumps(args, ensure_ascii=False))
 
     def _done(self, whole: str) -> list[Event]:
-        call = self.call
-        call.arguments = json.loads(whole)
+        call, start = self.call, [] if self._announced() else [Event("tool_start", call=self.call)]
+        call.arguments = json.loads(whole, **FINITE)
+        try:
+            json.dumps(json.loads(whole), allow_nan=False)
+        except ValueError:                                           # (NaN or 1e999: no JSON for a client)
+            whole = json.dumps(call.arguments, ensure_ascii=False)
         self._clear_call()
         self.state, self.lead = "content", True
-        out = [Event("tool_args", whole, call)] if self.stream_tools else []
+        out = [*start, Event("tool_args", whole, call)] if self.stream_tools else []
         return out + [Event("tool_call", call=call)]
 
 

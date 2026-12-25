@@ -463,8 +463,8 @@ void* fc_create(const char* model_dir, const char* devices, int max_t, const cha
         const cudaError_t ce = cudaGetDeviceCount(&nd);
         if (ce != cudaSuccess) { fc_diag::explain_start_failure("cudaGetDeviceCount", ce); delete e; return nullptr; }
     }
-    {  // one fastcore process per GPU (gpu_guard.h)
-        const std::string busy = fc_gpu_guard::acquire(e->devs);
+    {  // one fastcore process per GPU (gpu_lock.h)
+        const std::string busy = fc_gpu_guard::take(e->devs);
         if (!busy.empty()) { fprintf(stderr, "fastcore: %s\n", busy.c_str()); delete e; return nullptr; }
     }
     // (KV in host memory needs tp. With 4 cards the automatic choice is refused here, before anything is built, when the
@@ -762,6 +762,8 @@ void* fc_create(const char* model_dir, const char* devices, int max_t, const cha
         e->table_locked = e->hb.ngram_pinned;
         if (in.kv_want > 0) set_kv_ram_plan((long long)(e->hb.kv / kv_ram_tok_bytes() + 0.5));
         for (auto& w : e->hb.warn) fprintf(stderr, "[fastcore] host RAM plan: warning: %s\n", w.c_str());
+        if (const std::string h = fc_hostmem::page_file_hint((size_t)(e->hb.pinned + e->hb.archive + e->hb.prefix)); !h.empty())
+            fprintf(stderr, "[fastcore] host RAM plan: warning: %s\n", h.c_str());
         {  // expert tiers: the RAM tier the host can pin for the cold experts (disk_tier.h), before the load
             fc_disktier::In& t = e->dt_in;
             t.total = in.total;
@@ -793,6 +795,8 @@ void* fc_create(const char* model_dir, const char* devices, int max_t, const cha
             tu.cold = 1e15;          // the real count is known only after the expert budget)
             disk_tier_config().plan_tier = fc_disktier::plan(tu).tier;
             disk_tier_config().plan_floor = t.floor;
+            disk_tier_config().open_room = fc_open::room(disk_tier_config().plan_tier, o.hb_rule, hb::eff_avail(in) - in.margin_now,
+                                                         e->hb.ngram_pinned ? in.ngram : 0.0, e->hb.kv);
         }
     }
     // The n-gram table is copied into page-locked memory in the background while the workers load; the cards read it
@@ -1140,7 +1144,6 @@ void* fc_create(const char* model_dir, const char* devices, int max_t, const cha
                             "slot's state block is allocated at load\n");
         // (the start-up wait is against the full plan, every slot's block; both fits below use that
         // one free value)
-        int Sf = S;
         // (one small card: the measured part without experts, tp_fixed_real, and what the system needs,
         // fc_stages::small_os_margin. SPEEDY_FC_TEST_SMALL_UNDER_GB, a test: plans that much too little, so the second
         // try is needed)
@@ -1161,10 +1164,9 @@ void* fc_create(const char* model_dir, const char* devices, int max_t, const cha
         }
         // two cards of different size: when an even split of the positions has no room for the context, by the room of each card
         if (e->small && n == 2 && !small_kvr && e->ng == 2 && fc_stages::small_split_mixed(e->small_sizes) && !options().second_card_positions.set) {
-            const std::vector<double> room = free_bytes(e->devs);
-            long long c = e->ctx;
-            int second;
-            while (!(second = fc_stages::small_kv_second(Sf, c, room, e->small_margin - under)) && c > 8192) c = std::max<long long>(8192, (c - 8192) / 8192 * 8192);
+            const fc_stages::Positions at = fc_stages::plan_positions(S, e->ctx, free_bytes(e->devs), e->small_margin - under);
+            const long long c = at.context;
+            const int second = at.second;
             if (second && second != 512) {
                 speedy::fastcore::second_card_positions() = second;
                 speedy::fastcore::share_positions(e->plans);
@@ -1173,48 +1175,41 @@ void* fc_create(const char* model_dir, const char* devices, int max_t, const cha
             }
         }
         // (an uneven split: the smaller card decides, and it holds the smaller share)
-        const int second = speedy::fastcore::second_card_positions();
-        const double share = n == 2 ? std::min(second, 1024 - second) / 512.0 : 1.0;
-        auto need = [&, share](long long asked) {
-            const long long c = e->small && !small_kvr ? (long long)(asked * share) : asked;
-            return e->small ? fc_stages::small_need(Sf, c, small_kvr ? fc_stages::small_kv_pool(S, c, e->small_kv_tokens) : 0, n) - under + e->small_margin
-                            : fc_stages::tp_fixed_need(n, Sf, c);
-        };
+        // (the order of the questions: context_plan.h)
+        fc_stages::ContextIn ci;
+        ci.small = e->small;
+        ci.kv_ram = small_kvr;
+        ci.cards = n;
+        ci.slots = S;
+        ci.context = e->ctx;
+        ci.kv_pool = e->small_kv_tokens;
+        ci.share = fc_stages::positions_share(n, speedy::fastcore::second_card_positions());
+        ci.margin = e->small_margin;
+        ci.under = under;
+        ci.lazy_ok = lazy_ok;
+        ci.on_demand = options().slots_on_demand;
+        int Sf = S;
+        auto need = [&](long long asked) { return fc_stages::context_need(ci, Sf, e->small_margin, asked); };
         int dmin = e->devs[0];
         // (SPEEDY_FC_TEST_TP_CTX_STOP=1, test only: the refusal below with the auto fallback armed)
         const double fmin = options().test_load_context_stop && fc_load_oom_fallback_armed() ? 1e6 : wait_for_vram(e->devs, need(e->ctx), &dmin);
         const long long cmin = std::min<long long>(8192, e->ctx);
-        // (this margin never refuses a start that would load: it is at most what the lowest plan leaves)
-        if (e->small_margin > 0) {
-            const double x0 = e->small_margin;
-            e->small_margin = 0;
-            Sf = lazy_ok && S > 1 ? 1 : S;  // (the lowest plan: lazy slots charge one block; re-checked below when they are not picked)
-            const double room = fmin - need(cmin);
-            Sf = S;
-            e->small_margin = std::clamp(room, 0.0, x0);
-            if (e->small_margin < x0)
-                fprintf(stderr, "[fastcore] small-VRAM mode: only %.0f of the %.0f MB of extra margin fit even at %lld tokens: planned that much\n",
-                        e->small_margin / 1048576.0, x0 / 1048576.0, cmin);
-        }
-        // (steps of 1/8: a small shortfall costs a little context, not half, L8)
-        auto fit = [&](int sl) {
-            Sf = sl;
-            return fc_stages::ctx_fit(e->ctx, fmin, need);
-        };
-        long long c_full = fit(S);
-        const long long c_lazy = lazy_ok && S > 1 ? fit(1) : c_full;
+        ci.free = fmin;
+        const fc_stages::ContextOut co = fc_stages::plan_context(ci);
+        if (co.margin_cut)
+            fprintf(stderr, "[fastcore] small-VRAM mode: only %.0f of the %.0f MB of extra margin fit even at %lld tokens: planned that much\n",
+                    co.margin_first / 1048576.0, co.margin_asked / 1048576.0, cmin);
+        e->small_margin = co.margin;
+        const long long c_full = co.all_at_load, c_lazy = co.on_first_use;
         // (small cards only: on 16 GB with the normal rules it also gave a longer context, but the memory was then
         // missing in the expert cache: 8,690 slots and not 11,327, decoding 2.4 % slower. With the rules for small cards
         // 12 and 16 GB reach 262,144 anyway, so only 8 GB cards change)
-        const bool lazy = fc_stages::slot_lazy_pick(lazy_ok, S, c_full, c_lazy, e->small, options().slots_on_demand);  // (2: always, where it can)
-        Sf = lazy ? 1 : S;
+        const bool lazy = co.lazy;
+        Sf = co.charged;
         speedy::fastcore::slot_lazy_flag().store(lazy);
-        long long c = lazy ? c_lazy : c_full;
-        if (!lazy && e->small_margin > 0 && need(c) > fmin) {  // (every block at load: the extra margin only as far as it fits)
-            e->small_margin = std::max(0.0, e->small_margin - (need(cmin) - fmin));
-            c = c_full = fit(S);
+        long long c = co.context;
+        if (co.margin_all >= 0)
             fprintf(stderr, "[fastcore] small-VRAM mode: every slot's block at load: %.0f MB of extra margin planned\n", e->small_margin / 1048576.0);
-        }
         if (lazy)
             fprintf(stderr, "[fastcore] dynamic slots: lazy slot memory: context %lld instead of %lld (the fit charges 1 of %d slots' state; the "
                             "others are backed on first use; SPEEDY_FC_SLOT_LAZY=0: all at load)\n", c_lazy, c_full, S);

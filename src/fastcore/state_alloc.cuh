@@ -952,7 +952,8 @@ void CardCore::alloc_state() {
     }
     conf_tau_ = (float)env_double("SPEEDY_FC_MTP_TAU", 0.60);
     conf_kmax_ = std::max(1, std::min(env_int("SPEEDY_FC_MTP_CONF_KMAX", 5), MAXP - 1));  // (the kept drafts are the next verify rows: <= MAXP, review H1)
-    conf_kmin_ = std::max(1, std::min(env_int("SPEEDY_FC_MTP_CONF_KMIN", 3), conf_kmax_));
+    conf_kmin_ = std::max(0, std::min(env_int("SPEEDY_FC_MTP_CONF_KMIN", 3), conf_kmax_));  // (0: a step may check no draft)
+    conf_first_ = (float)env_double("SPEEDY_FC_MTP_CONF_FIRST", 0.43);  // (with 0: the least probability of a first draft)
     if (conf_on_ && !lk_avail_) mkstream(&lkst_, cudaStreamNonBlocking, 0);  // (conditional chain bodies; with lookup: below)
     if (env_int("SPEEDY_FC_DETERMINISTIC", 0)) {  // fixed-order / exact float sums
         // MoE partial / HC down sums (16 KB per row: reserved for the disk tier's big batch, backed with it)

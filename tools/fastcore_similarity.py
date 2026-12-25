@@ -12,7 +12,7 @@ Lines without a letter or digit ("}", ");") count nowhere: they are equal in any
 import argparse, os, re, sys
 
 EXT = ('.cu', '.cuh', '.cpp', '.h', '.hpp')
-DIRS = ('src/fastcore', 'include/speedy/fastcore')
+DIRS = ('src/fastcore',)
 KEYWORDS = set('''if else for while do switch case default break continue return goto const constexpr static inline extern
 int unsigned signed long short char bool float double void auto struct class enum union namespace using typedef template
 typename public private protected virtual override operator new delete sizeof true false nullptr this try catch throw

@@ -8,7 +8,7 @@ static bool next_step(FE* e, int& ks, bool& lk, bool ahead = false) {
     // confidence-limited chain kept
     const CardCore* wd = e->W[0];
     // DFlash2: the drafts the worker holds (block or MTP chain), capped below like the MTP count
-    const int kd = wd->dfl_on() ? std::max(1, wd->dfl_kv()) : e->S().ck > 0 ? e->S().ck : e->k;
+    const int kd = wd->dfl_on() ? std::max(1, wd->dfl_kv()) : e->S().ck >= 0 ? e->S().ck : e->k;
     ks = lk ? e->lookup_next : kd;
     const int hn = e->S().hist.size();
     if (lk && hn + ks + 2 > e->ctx) { lk = false; ks = kd; }

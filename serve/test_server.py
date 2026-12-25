@@ -537,11 +537,12 @@ class ImageMarkers(unittest.TestCase):
             # no picture: the quoted markers are text too
             ids, _, _ = svc.prepare([{"role": "user", "content": quoted}], None, {})
             self.assertEqual([t for t in ids if t in (start, pad, end)], [])
-            # markers cut apart across three text parts are no picture's: refused, not a silent shift
+            # markers cut apart across three text parts are text as well
             cut = [{"type": "text", "text": "<|vision_sta"}, {"type": "text", "text": "rt|><|image_pa"},
                    {"type": "text", "text": "d|>"}, *pictures]
-            with self.assertRaisesRegex(ValueError, "do not match"):
-                svc.prepare([{"role": "user", "content": cut}], None, {})
+            ids, _, _ = svc.prepare([{"role": "user", "content": cut}], None, {})
+            self.assertEqual((ids.count(start), ids.count(pad), ids.count(end)), (2, 7, 2))
+            self.assertIn("<|vision_start|><|image_pad|>", tok.decode(ids))
             # a prompt without the marker strings has exactly the ids it had
             old = lambda m, t=None: tok.encode(svc.template.render(m, tools=t), parse_special=True)   # noqa: E731
             for msgs, tools in (([{"role": "user", "content": "plain text, no markers"}], None),   # (#931: control-token text is text now)
@@ -3831,6 +3832,18 @@ class UsageAndStatus(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/health", timeout=10) as r:
             self.assertIsNone(r.headers.get("Access-Control-Allow-Origin"))
 
+    def test_health_says_when_chats_are_kept_on_disk_alone(self):
+        def health():
+            with urllib.request.urlopen(self.base + "/health", timeout=10) as r:
+                return json.loads(r.read())
+        self.assertNotIn("chats_on_disk_only", health())
+        had = getattr(self.svc.engine, "info", None)
+        self.svc.engine.info = {"chats_on_disk_only": 1}
+        try:
+            self.assertIs(health()["chats_on_disk_only"], True)
+        finally:
+            self.svc.engine.info = had
+
     def test_cors_for_the_configured_origins_on_the_api_only(self):
         self.svc.cors_origins = ["https://chat.example.com"]
         try:
@@ -4603,7 +4616,9 @@ class ForcedToolChoice(unittest.TestCase):
         self.engine.generate = generate
 
     def test_a_call_the_request_never_offered_stays_text(self):
-        """#3075: the model goes on writing the format it was shown; a request that offered no such tool gets text."""
+        """#3075: the model goes on writing the format it was shown; a request that offered no tools gets text, and with
+        "undeclared_tool_calls": "text" so does one that offered others."""
+        self.svc.undeclared_tool_calls = "text"
         from serve.frontend import CALL_END, CALL_START
         answer = ("I will check that.\n" + CALL_START + "\n<function=lookup>\n<parameter=q>\n2+2\n</parameter>\n"
                   "</function>\n" + CALL_END + "\nHere is the report.")
@@ -4636,7 +4651,9 @@ class ForcedToolChoice(unittest.TestCase):
 
     def test_an_undeclared_call_is_named_in_the_response(self):
         """#3796: the call stays text and finish_reason stays "stop"; the response also lists the names the model wrote
-        (speedy_rejected_tool_calls), so a client can tell this from an ordinary answer and answer the model."""
+        (speedy_rejected_tool_calls), so a client can tell this from an ordinary answer and answer the model.
+        ("undeclared_tool_calls": "text")"""
+        self.svc.undeclared_tool_calls = "text"
         self.says(self._undeclared_call_answer("execute_gdscript"))
         for stream in (False, True):
             with self.subTest(stream=stream):
@@ -4650,34 +4667,31 @@ class ForcedToolChoice(unittest.TestCase):
                     self.assertIn("<function=execute_gdscript>", b["choices"][0]["message"]["content"])   # the text is untouched
 
     def test_undeclared_tool_calls_call_hands_the_call_to_the_client(self):
-        """#4622: "undeclared_tool_calls": "call" returns the well-formed call of an undeclared name as a tool call (the client has its
-        own policy for unknown names); the default ("text") is the test above, unchanged."""
+        """#4622: the default returns the well-formed call of an undeclared name as a tool call (the client has its own policy for
+        unknown names); "text" is the test above."""
         self.says(self._undeclared_call_answer("execute_gdscript"))
-        self.svc.undeclared_tool_calls = "call"
-        try:
-            for stream in (False, True):
-                with self.subTest(stream=stream):
-                    code, b = self.openai(stream=stream)
-                    finish, calls, _ = self.call_of(code, b, stream)
-                    self.assertEqual((finish, calls), ("tool_calls", [("execute_gdscript", {"q": "2+2"})]), b)
-                    self.assertIsNone(self._rejected_of(b, stream))
-            # prose that names the format is still text
-            self.says("Write <tool_call> and <function=x> to call a tool.")
-            code, b = self.openai(stream=False)
-            finish, calls, _ = self.call_of(code, b, False)
-            self.assertEqual((finish, calls), ("stop", []), b)
-        finally:
-            self.svc.undeclared_tool_calls = "text"
+        self.assertEqual(self.svc.undeclared_tool_calls, "call")
+        for stream in (False, True):
+            with self.subTest(stream=stream):
+                code, b = self.openai(stream=stream)
+                finish, calls, _ = self.call_of(code, b, stream)
+                self.assertEqual((finish, calls), ("tool_calls", [("execute_gdscript", {"q": "2+2"})]), b)
+                self.assertIsNone(self._rejected_of(b, stream))
+        # prose that names the format is still text
+        self.says("Write <tool_call> and <function=x> to call a tool.")
+        code, b = self.openai(stream=False)
+        finish, calls, _ = self.call_of(code, b, False)
+        self.assertEqual((finish, calls), ("stop", []), b)
 
     def test_undeclared_tool_calls_setting(self):
         from serve.server import undeclared_tool_calls_setting
         old = os.environ.pop("SPEEDY_UNDECLARED_TOOL_CALLS", None)
         try:
-            self.assertEqual(undeclared_tool_calls_setting({}), "text")
-            self.assertEqual(undeclared_tool_calls_setting({"undeclared_tool_calls": "call"}), "call")
-            os.environ["SPEEDY_UNDECLARED_TOOL_CALLS"] = "call"
             self.assertEqual(undeclared_tool_calls_setting({}), "call")
-            self.assertEqual(undeclared_tool_calls_setting({"undeclared_tool_calls": "text"}), "text")   # the config wins
+            self.assertEqual(undeclared_tool_calls_setting({"undeclared_tool_calls": "text"}), "text")
+            os.environ["SPEEDY_UNDECLARED_TOOL_CALLS"] = "text"
+            self.assertEqual(undeclared_tool_calls_setting({}), "text")
+            self.assertEqual(undeclared_tool_calls_setting({"undeclared_tool_calls": "call"}), "call")   # the config wins
             for bad in ("yes", True, 1):
                 with self.assertRaises(SystemExit):
                     undeclared_tool_calls_setting({"undeclared_tool_calls": bad})
@@ -4715,6 +4729,7 @@ class ForcedToolChoice(unittest.TestCase):
 
     def test_the_anthropic_reply_names_the_rejected_call_too(self):
         self.says(self._undeclared_call_answer("bash"))
+        self.svc.undeclared_tool_calls = "text"
         body = {"model": "m", "max_tokens": 400, "messages": [{"role": "user", "content": "2+2?"}],
                 "tools": [{"name": "search", "description": "search", "input_schema": {"type": "object", "properties": {}}}]}
         req = urllib.request.Request(self.base + "/v1/messages", data=json.dumps(body).encode(),

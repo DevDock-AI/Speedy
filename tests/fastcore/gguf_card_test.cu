@@ -15,7 +15,7 @@
 #include "speedy/fastcore/common.h"
 #include "speedy/fastcore/ngram_fmt.h"
 #include "speedy/fastcore/weights_gguf.h"
-#include "speedy/kernels/fastcore_kf4.hpp"
+#include "speedy/fastcore/kernels/kf4.hpp"
 
 [[noreturn]] void fc_fatal_check() { exit(1); }
 [[noreturn]] void fc_fatal_cuda(int e, const char* f, int l) { printf("cuda error %d at %s:%d\n", e, f, l); exit(1); }
@@ -78,7 +78,7 @@ static int experts(const SafeTensors& st) {
         for (int e : {0, 97, NE - 1}) for (int g = 0; g < INTER / GRP; g++, n++) {
             x.gather(e, g, o.data());
             ck(cudaMemcpy(raw, o.data(), x.group_bytes(), cudaMemcpyHostToDevice));
-            x.make_record(raw, g, (uint32_t*)d, (uint16_t*)(d + gq * 4), (uint32_t*)(d + gq * 4 + gs * 2), (uint16_t*)(d + gq * 4 + gs * 2 + dq * 4), 0);
+            x.make_record(raw, g, (uint32_t*)d, (uint16_t*)(d + gq * 4), (uint32_t*)(d + gq * 4 + gs * 2), (uint16_t*)(d + gq * 4 + gs * 2 + dq * 4), nullptr, 0);
             ck(cudaMemcpy(c.data(), d, B, cudaMemcpyDeviceToHost));
             memset(h.data(), 0, B);
             uint32_t *hq = (uint32_t*)h.data(), *hd = (uint32_t*)(h.data() + gq * 4 + gs * 2);

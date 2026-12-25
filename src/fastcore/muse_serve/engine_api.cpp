@@ -14,12 +14,13 @@
 #include "../muse/engine.h"
 #include "../muse/drafting.h"
 #include "../muse/layout.h"
+#include "../muse/pair_plan.h"
 #include "../muse/tree.h"
 #include "../muse/vision.h"
+#include "../unit/unit.hpp"
 #include "setup.h"
 #include "speedy/fastcore/draft_counts.hpp"
 #include "speedy/fastcore/host_mem.h"
-#include "speedy/fastcore/session_tmp.h"
 
 MuseSetup g_muse;
 
@@ -224,18 +225,27 @@ bool muse_vision(const uint8_t* rgb, int w, int h, std::vector<uint16_t>& rows, 
     return true;
 } catch (const std::exception& x) { err = x.what(); return false; }
 
-extern "C" {
+namespace unit {                               // the names of session_tmp.h; ../unit/calls.hpp gives them to the server
 void* fc_create(const char* model, const char* devices, int max_t, const char*) try {
     auto c = std::make_unique<Core>();
     Config g;
     g.model = model, g.drafter = g_muse.drafter, g.devices = devices ? devices : "", g_muse.model = g.model, g_muse.card = std::atoi(g.devices.c_str());
-    g.set.seats = g_muse.seats, g.set.chat = std::min(g_muse.chat, max_t), g.set.pool = g_muse.pool, g.set.split.kv_b = g_muse.kv_b ? 1 : 0, g.set.drafts = !g.drafter.empty() && g_muse.drafts > 0, g.trees = g_muse.trees = g_muse.trees && g.set.drafts;
+    g.set.seats = g_muse.seats, g.set.chat = std::min(g_muse.chat, max_t), g.set.pool = g_muse.pool, g.set.drafts = !g.drafter.empty() && g_muse.drafts > 0, g.trees = g_muse.trees = g_muse.trees && g.set.drafts;
     if (!g.set.drafts) g_muse.drafts = 0;
-    if (g.set.chat > 262144 && g.set.split.kv_b) g.set.split.head_a += 128 * WGRP;      // one long chat: 32,768 more rows of the head on the first card leave the second one 0.14 GB more
-    try { c->e = muse::open(g); } catch (const std::exception& x) {
-        if (g_muse.kv_b >= 0) throw;
-        std::fprintf(stderr, "[fastcore] Muse: no K/V head on the second card (%s): the first one takes both\n", x.what());
-        g.set.split.kv_b = 0, c->e = muse::open(g);
+    // the cuts of the model in their order (../muse/pair_plan.h); the engine measures and refuses before it loads
+    const std::vector<Split> usual = usual_splits(g_muse.kv_b, g.set.chat);
+    for (size_t i = 0; !c->e; ++i) {
+        g.set.split = usual[i];
+        try { c->e = muse::open(g); } catch (const NoRoom& x) {
+            if (i + 1 < usual.size()) { std::fprintf(stderr, "[fastcore] Muse: no K/V head on the second card (%s): the first one takes both\n", x.what()); continue; }
+            if (!uneven_split(x.set, g_muse.kv_b, &g.set.split)) throw;
+            std::fprintf(stderr, "[fastcore] Muse: %s; the MLPs are cut unevenly instead: %d %% on the first card, %d K/V head%s on the second (never timed on such a pair)\n", x.what(),
+                         (int) (g.set.split.ff_a * 100.0 / FF + 0.5), g.set.split.kv_b, g.set.split.kv_b == 1 ? "" : "s");
+            c->e = muse::open(g);
+        } catch (const std::exception& x) {
+            if (i + 1 >= usual.size()) throw;
+            std::fprintf(stderr, "[fastcore] Muse: no K/V head on the second card (%s): the first one takes both\n", x.what());
+        }
     }
     c->set = g.set;
     if (g.trees) c->rule.mode = TREES;
@@ -268,19 +278,11 @@ void* fc_create(const char* model, const char* devices, int max_t, const char*) 
     std::fprintf(stderr, "[fastcore] the Muse engine does not start: %s\n", x.what());
     return nullptr;
 }
-void fc_log_drain() { std::fflush(stderr); }
 int fc_max_context(void* e) { return C(e)->set.chat; }
 int fc_vocab(void*) { return VOCAB; }
 int fc_num_slots(void* e) { return (int) C(e)->r.size(); }
 long long fc_pool_tokens(void* e) { return (long long) C(e)->e->pool_pages() * PAGE; }
 void fc_set_keep(void* e, int keep) { C(e)->keep = keep != 0; }
-void fc_set_prio(void*, int, int) {}
-void fc_set_concurrent(void*, int) {}
-void fc_set_lookahead(void*, int) {}
-void fc_lookup_corpus(void*, const int*, int) {}
-void fc_expert_cache_stats(void*, long long* o) { std::fill(o, o + 11, 0ll); }
-void fc_drafter_steps(void*, long long* o) { std::fill(o, o + 4, 0ll); }
-int fc_prefill_piped(void*, int) { return 0; }
 
 int fc_start_begin(void* e, const int* ids, int n, int, unsigned long long, int hint, const void* img, int img_rows, const int*, int) {
     return guarded(e, -1, -2, [&] { return C(e)->start(ids, n, hint, (const uint16_t*) img, img_rows); });
@@ -322,13 +324,11 @@ unsigned* fc_mask_buffer(void* e, int k) { return R(e, k)->mask.data(); }
 int* fc_spec_io(void* e, int k) { return R(e, k)->io; }
 void fc_constrain(void* e, int k, int on) { if (Reply* q = R(e, k)) q->con = on != 0; }
 int fc_cut_after(void* e, int k, int tok) { if (Reply* q = R(e, k)) q->cut = tok; return 1; }
-void fc_logits_capture(void*, int, int) {}     // (every step's are at hand)
 int fc_logits_read(void* e, int k, int row, float* out) { return guarded(e, -1, 0, [&] { return C(e)->e->logits(k, row, out) ? VOCAB : 0; }); }
 
 int fc_archive_more(void* e, long long budget) { return guarded(e, -1, 1, [&] { return (int) C(e)->s->archive(budget); }); }
 void fc_mem_guard(void* e) { if (fc_hostmem::available() < (4ull << 30) && C(e)->s->shrink()) std::fprintf(stderr, "[fastcore] host memory is short: a waiting chat left it\n"), fc_os::heap_trim(); }
 void fc_persist(void* e) { guarded(e, -1, 0, [&] { return C(e)->s->persist(); }); }      // (the server calls it when nothing runs)
-int fc_disk_flush(void*, double) { return 1; }
 int fc_session_save(void* e, const char* path, long long* bytes, char* why, int n) {
     std::string w = "the engine cannot go on";
     const int k = guarded(e, -1, -1, [&] { return C(e)->s->save_to(path, *bytes, w); });
@@ -340,4 +340,14 @@ int fc_session_restore(void* e, const char* path, long long* bytes, char* why, i
     return say(why, n, w), k;
 }
 void fc_vram_hold(void* e, long long, long long* o) { o[0] = std::min(C(e)->e->free_bytes(0), C(e)->e->free_bytes(1)), o[1] = o[2] = 0; }
-}
+}  // namespace unit
+constexpr speedy::fastcore::Unit kUnit{
+    .create = unit::fc_create, .max_context = unit::fc_max_context, .vocab = unit::fc_vocab, .num_slots = unit::fc_num_slots, .pool_tokens = unit::fc_pool_tokens,
+    .start_begin = unit::fc_start_begin, .prefill_pos = unit::fc_prefill_pos, .prefill_more_slot = unit::fc_prefill_more_slot, .start_finish_slot = unit::fc_start_finish_slot,
+    .slot_fault = unit::fc_slot_fault, .set_sampling = unit::fc_set_sampling, .spec_step = unit::fc_spec_step, .step_batch = unit::fc_step_batch, .resume = unit::fc_resume,
+    .release = unit::fc_release, .mask_buffer = unit::fc_mask_buffer, .spec_io = unit::fc_spec_io, .constrain = unit::fc_constrain, .cut_after = unit::fc_cut_after,
+    .set_rules = unit::fc_set_rules, .set_limit = unit::fc_set_limit, .set_keep = unit::fc_set_keep, .archive_more = unit::fc_archive_more, .mem_guard = unit::fc_mem_guard,
+    .persist = unit::fc_persist, .session_save = unit::fc_session_save, .session_restore = unit::fc_session_restore, .vram_hold = unit::fc_vram_hold, .logits_read = unit::fc_logits_read,
+    .draft_stats = unit::fc_draft_stats, .draft_counts = unit::fc_draft_counts
+};
+#include "../unit/calls.hpp"

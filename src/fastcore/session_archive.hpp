@@ -48,6 +48,7 @@ inline void FE::free_the_slot(int s, bool write, const char* why) {
     if (q.conv) {
         const double idle = q.conv->t_used > 0 ? (now_ms() / 1e3 - q.conv->t_used) : -1;
         if (write && budget && !q.synced) sync(s);
+        if (dk && !q.synced) disk_save_direct(s);  // (no memory for a copy: its file, or it is lost)
         Conv* c = q.conv;
         c->slot = -1;
         const bool part = budget && !q.synced && !q.fault;

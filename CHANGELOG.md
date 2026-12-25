@@ -1,5 +1,50 @@
 # Changelog
 
+## Speedy 0.8.1: the new engine for every single RTX 30, 40 and 50 card (2026-12-26)
+
+**Changed**
+- **One RTX 30, 40 or 50 card of 8 GB or more gets the new Qwen4 engine (Linux), also with 16 GB of RAM.** The earlier engine is used only where the new one
+  cannot start or answers wrong; `--core old` still chooses it. An installed Qwen4 stays as it is until you run `./setup.sh --core new`.
+  - 20 GB: 186 tok/s instead of 164 with the earlier engine (6 kinds of work, one run). Three quarters of the experts' room now follow the chat.
+  - 16, 12 and 8 GB: 168, 131 and 95 tok/s against 151, 131 and 99 with the earlier engine (a 20 GB card held down to these sizes, 64 GB of RAM, one or two
+    runs). The processor now computes a part of the experts that do not fit on the card (`SPEEDY_FC_HOST_EXPERTS=auto`). That needs 6 cores and 40 GB of
+    RAM; without it the new engine wrote 119, 79 and 50 tok/s, and `./setup.sh --fast-4bit` (199, 125 and 71, less exact on long texts) or `--core old` is
+    faster there.
+  - 20 GB with 16 GB of RAM: 76 tok/s, 239 with `--fast-4bit`. The earlier engine did not start there.
+- Qwen3.8-Flash-Next UD-Q4_K_XL (two cards): the same rule, the new engine stays unless it fails or answers wrong.
+- Chats go straight from the graphics cards to the SSD when RAM has no room for a copy. While such a chat is saved, other chats pause: 0.6 s at 30K tokens,
+  2.1 s at 150K (RTX 3080 20 GB + 10 GB). `/health` says when chats are kept on the disk alone.
+- Pictures: JPEG, PNG, WebP, GIF, BMP, TIFF and AVIF are read. Other formats get an error that says so.
+- `disable_parallel_tool_use` and `parallel_tool_calls: false` are followed: one call per answer.
+
+**Security**
+- Control tokens written in messages, files, tool results or tool lists stay plain text for the model, also when they are split over two parts.
+
+**Fixed: tool calls**
+- Muse: a call whose closing tags the model leaves out runs with its arguments. Before, an edit could arrive empty.
+- Mistral: a list left open in a call no longer loses the arguments.
+- A call of a tool the request did not declare goes to the client on every model. On Mistral, Muse, DeepSeek, GLM and Inkling it came as raw text and ended the
+  agent's turn. `"undeclared_tool_calls": "text"` keeps the old behaviour.
+- Parameters typed by `$ref` or `allOf` keep their value (1.10 stays 1.10, long ids stay whole). A required parameter that may be null keeps its null. NaN and
+  Infinity no longer give broken JSON. A file that ends in an XML `<parameter>` element keeps its last tag.
+- GLM: a call cut off by `max_tokens` or a cancel is reported as unfinished. It could reach the client with half an argument.
+
+**Fixed: everything else**
+- Qwen4 on one card of 20 GB or more with 32 GB of RAM: the earlier engine did not start, because setup gave it chats of 1M tokens and counted too little RAM.
+- Mistral on one card: a long chat no longer uses up the reserved graphics memory, and asking again without a seed gives another answer.
+- Mistral and Muse end with a message that names the other engine when the graphics cards are taken. Mistral no longer starts its slower engine beside it.
+- Repeated equal answers keep their own thinking, also across two chats. Waiting requests are served in the order they came.
+- Black or white drawings on a transparent ground are readable for the model.
+- Two cards: direct copies between them are used only after a test with real data.
+- An engine left behind by a killed start is always recognised and ended.
+- Answers name UTF-8, so PowerShell 5.1 shows accents right. `/v1/messages` without messages is refused with 400 and does not load the model.
+- Windows: start files work in folders with accents (not run on Windows by us).
+
+**New**
+- `speedy --plan --json` prints what an engine would do on this PC, without using a card; `--pc-info` describes the PC.
+
+Against 0.8.0, two cards, temperature 0: the same texts on Qwen4, Qwen 3.8, Mistral, Muse and Muse 1M; writing within 0.3%, reading within 1.1%.
+
 ## Speedy 0.8.0: a new engine for Qwen4, and two new models (2026-12-24)
 
 **Faster**

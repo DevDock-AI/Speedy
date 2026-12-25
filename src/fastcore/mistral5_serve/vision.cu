@@ -1,7 +1,7 @@
-// The model's vision tower (--mmproj) for the fast engine: the reader of engines/mistral5, compiled into this part.  It holds no
+// The model's vision tower (--mmproj) for the fast engine: the reader in picture_reader/, compiled into this part.  It holds no
 // VRAM between two pictures; the card with more free memory works on one.
 #define NC_MMPROJ_STB_IMPL
-#include "nc_mmproj.hpp"
+#include "picture_reader/nc_mmproj.hpp"
 
 #include "setup.hpp"
 

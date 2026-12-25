@@ -35,7 +35,7 @@ Runs on gaming cards or a Mac and plugs into the coding agent you already use. F
 - 🛡️ **Setup proves it on your PC:** it runs the new core against the earlier engine for about three minutes and keeps the better one.
 
 <sub>Updating is `./speedy-update`; an installed Qwen4 keeps its engine until you run `./setup.sh --core new` (`--core old` goes back).
-One card under 24 GB, RTX 20 cards, Windows and Mac keep the earlier engine for now. [Everything that changed](CHANGELOG.md)</sub>
+RTX 20 cards, Windows and Mac keep the earlier engine for now. [Everything that changed](CHANGELOG.md)</sub>
 
 ## Speed
 
@@ -131,9 +131,9 @@ Point OpenCode, Claude Code, Codex CLI or any OpenAI or Anthropic client at `htt
 
 | Your PC | Start with |
 |:---|:---|
-| **Linux**, one RTX 30, 40 or 50 card of 24 GB or more | Qwen4-35B-A3B on the new core |
+| **Linux**, one RTX 30, 40 or 50 card of 8 GB or more | Qwen4-35B-A3B on the new core |
 | **Linux**, two cards (measured on 20 GB + 10 GB) | Qwen4-35B-A3B on the new core; Muse Glimmer 1.5 and Mistral 5 Nano to try |
-| **Linux**, one card under 24 GB or an RTX 20 card · **Windows**, RTX 20 to 50 | Qwen4-35B-A3B on the earlier engine |
+| **Linux**, RTX 20 cards · **Windows**, RTX 20 to 50 | Qwen4-35B-A3B on the earlier engine |
 | **Mac**, Apple Silicon, 32 GB or more, macOS 15+ | Qwen4-35B-A3B, text only for now ([more on Macs](docs/MAC.md)) |
 | lots of RAM (up to ~128 GB) and disk | the big ones too: Qwen3.8-Flash-Next, GLM-5.3-Flash, DeepSeek-V4.1-Flash |
 

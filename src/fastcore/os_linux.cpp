@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <malloc.h>
 #include <poll.h>
+#include <sched.h>
 #include <spawn.h>
 #include <sys/file.h>
 #include <sys/mman.h>
@@ -210,6 +211,7 @@ void* zeros_reserve(size_t n) {
     void* p = ::mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     return p == MAP_FAILED ? nullptr : p;
 }
+bool zeros_use(void*, size_t) { return true; }  // (the first touch does it)
 void zeros_again(void* p, size_t n) { (void)::madvise(p, n, MADV_DONTNEED); }
 void zeros_release(void* p, size_t n) { (void)::munmap(p, n); }
 const void* map_read(int fd, size_t n) {
@@ -250,6 +252,36 @@ double card_host_budget(const char*) { return 0; }
 void nap_ms(int ms) { ::usleep((useconds_t)ms * 1000); }
 void wait_forever() { for (;;) ::pause(); }
 uint64_t thread_number() { return (uint64_t)::gettid(); }
+static long number_in(const std::string& path) {
+    long v = -1;
+    if (FILE* f = fopen(path.c_str(), "r")) {
+        if (fscanf(f, "%ld", &v) != 1) v = -1;
+        fclose(f);
+    }
+    return v;
+}
+int processor_cores() {
+    constexpr int kMost = 4096;
+    cpu_set_t* set = CPU_ALLOC(kMost);
+    const size_t n = CPU_ALLOC_SIZE(kMost);
+    std::set<std::pair<long, long>> cores;
+    if (set && ::sched_getaffinity(0, n, set) == 0)
+        for (int c = 0; c < kMost; c++) {
+            if (!CPU_ISSET_S(c, n, set)) continue;
+            const std::string at = "/sys/devices/system/cpu/cpu" + std::to_string(c) + "/topology/";
+            const long core = number_in(at + "core_id");
+            cores.insert(core < 0 ? std::pair<long, long>{-1, c} : std::pair<long, long>{number_in(at + "physical_package_id"), core});
+        }
+    if (set) CPU_FREE(set);
+    double most = std::max<double>(1, (double)cores.size());
+    // a container may have less time than the processors it sees
+    if (FILE* f = fopen("/sys/fs/cgroup/cpu.max", "r")) {
+        double quota = 0, period = 0;
+        if (fscanf(f, "%lf %lf", &quota, &period) == 2 && quota > 0 && period > 0) most = std::clamp(quota / period, 1.0, most);
+        fclose(f);
+    }
+    return (int)most;
+}
 
 // ---- the process
 void process_begin() {}

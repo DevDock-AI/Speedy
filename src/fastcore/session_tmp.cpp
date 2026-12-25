@@ -13,6 +13,7 @@
 #include "speedy/fastcore/disk_tier.h"
 #include "speedy/fastcore/ngram_ahead.h"
 #include "speedy/fastcore/pool_order.h"
+#include "speedy/fastcore/link_check.h"
 #include "speedy/fastcore/lk_budget.h"
 #include "speedy/fastcore/slot_policy.h"
 #include "speedy/fastcore/kernels/watchdog.cuh"
@@ -47,6 +48,7 @@
 #include "speedy/fastcore/json.h"
 #include "speedy/fastcore/side_files.h"
 #include "speedy/fastcore/core.hpp"
+#include "speedy/fastcore/context_plan.h"
 #include "speedy/fastcore/pp_plan.h"
 #include "speedy/fastcore/choices.hpp"
 #include "speedy/fastcore/stages.h"
@@ -60,8 +62,10 @@
 #include "speedy/fastcore/host_budget.h"
 [[noreturn]] void fc_wd_host_timeout(const char* what);  // kernels/watchdog.cu: report + exit 75
 #include "speedy/fastcore/gpu_guard.h"
+#include "speedy/fastcore/gpu_lock.h"
 #include "speedy/fastcore/host_pressure.h"
 #include "speedy/fastcore/gpu_diag.h"
+#include "speedy/fastcore/session_tmp.h"      // (their declarations: one that differs from what the server calls does not compile)
 
 using namespace speedy::fastcore;
 
@@ -372,7 +376,11 @@ void fc_mem_guard(void* p) {  // (also the idle reclaim: the next request decode
 }
 int fc_archive_more(void* p, long long budget) {
     FE* e = (FE*)p;
-    if (!e->budget || !e->pfs.empty()) return 1;
+    if (!e->pfs.empty()) return 1;
+    if (e->dk && e->disk_each_reply)
+        for (int s = 0; s < (int)e->sl.size(); s++)
+            if (e->disk_save_direct(s)) return 0;
+    if (!e->budget) return 1;
     e->mem_guard();
     // the machine is below its margin: no optional copies, they would fill what the guard is freeing. 2: not now, the
     // server asks again after a second

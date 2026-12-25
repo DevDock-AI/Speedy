@@ -114,6 +114,7 @@ void CardCore::moe_batch(Layer& L, int m) {
 // a job computes only the rows that picked its expert.
 void CardCore::moe_step(Layer& L, int m) {
     const bool few = m <= 8;
+    if (host_step_ && few && host_takes(L, m)) host_mark(-1);
     if (few) {
         k_route_f<<<dim3((RF_TILES + 3) / 4, RF_SPLIT), 512, 0, st_>>>(L.router8.q, L.router8.s, x_, m, rfpart_, rfcnt_, rlog_, gsel_, gw_, gsh_, L.stats,
                                                                      L.gmap, L.groups, ctab(L), L.ndev, jobs_, jw_, njobs_, coldcnt_ FC_RP_ARG(L));
@@ -134,6 +135,8 @@ void CardCore::moe_step(Layer& L, int m) {
         dt_hint(L, m);                                        // reads the next layer's likely experts from disk
         dt_gate(L, jobs_, (int)sizeof(MoeJob), false, m);     // waits for this layer's
     }
+    const bool by_host = few && host_takes(L, m);
+    if (by_host) host_post(L, m);  // takes its part out of the job list
     const int jobs = std::min(maxjob_, NGRP * (m * TOPK + 1));  // at most; blocks without a job return
     with_expert_format(L.wf, [&]<int WF>() {
         const dim3 gate_up(2 * GRP / 16, few ? jobs : std::min(jobs, 320));
@@ -147,6 +150,7 @@ void CardCore::moe_step(Layer& L, int m) {
             else k_moe_dn_g<false, WF><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
         }
     });
+    if (by_host) host_join(L, m);
 }
 
 // the table of experts that sit whole on the cards, the same on every card (each card routes by itself): taken once after

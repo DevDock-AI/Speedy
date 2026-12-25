@@ -56,16 +56,16 @@ class FlashNextCore(unittest.TestCase):
 
     def test_choice_and_server(self):
         run = core_check.Run("", 1.0, (True,) * 4, 100.0)
-        for new_speed, asked, kept in ((120.0, False, True), (50.0, False, False), (50.0, True, True)):
+        for new_speed, right, kept in ((120.0, (True,) * 4, True), (50.0, (True,) * 4, True), (120.0, (False,) * 4, False)):
             self.old.write_text(json.dumps(OLD), encoding="utf-8")
-            new = run._replace(speed=new_speed)
+            new = run._replace(speed=new_speed, right=right)
             result = (core_check.judge(new, run), new, run)
             said = []
             with mock.patch.object(core_check, "compare", return_value=result):
-                self.assertEqual(F.add(self.old, self.new, self.config(), True, asked, said.append), kept)
+                self.assertEqual(F.add(self.old, self.new, self.config(), True, said.append), kept)
             cfg = json.loads(self.old.read_text(encoding="utf-8"))
             self.assertEqual("new_core" in cfg, kept)
-            self.assertTrue(kept or any("slower" in x for x in said))
+            self.assertTrue(kept or any("wrong" in x for x in said))
             runs = server.new_core_settings(cfg, NO_OPTIONS)
             self.assertEqual("fastcore" in runs["args"], kept)
             self.assertEqual(runs["host"], "0.0.0.0")                      # the person's own settings stay

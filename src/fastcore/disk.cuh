@@ -2484,13 +2484,14 @@ unsigned long long CardCore::dt_group_csum(int li, int k) {
 // (review N4) the staging copy stream too (a k_dt_stage_wait must not spin on a freed block); (review L3) the
 // n-gram staging thread stops here as well (with or without the disk tier), after the streams are drained
 void CardCore::dt_stop() {
-    if (!dt_ && !ngram_server_) return;
+    if (!dt_ && !ngram_server_ && !host_experts_) return;
     CUDA_CHECK(cudaSetDevice(dev_));
     if (st_) (void)cudaStreamSynchronize(st_);
     if (ec_cs_) (void)cudaStreamSynchronize(ec_cs_);
     if (dst_) (void)cudaStreamSynchronize(dst_);
     cudaGetLastError();
     ngram_stop();
+    host_experts_stop();
     if (dt_) dt_release();
 }
 

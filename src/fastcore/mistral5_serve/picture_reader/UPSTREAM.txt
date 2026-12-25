@@ -1,0 +1,6 @@
+picture_reader - origin of these files
+======================================
+
+nc_mmproj.hpp and nc_gguf.hpp (MIT, LICENSE in this directory) and third_party/stb (MIT or public domain, its own LICENSE) are copies of
+engines/mistral5/src/nemochonk and engines/mistral5/third_party/stb of this repository; engines/mistral5/UPSTREAM.txt says where that tree
+comes from and what was changed in it. Unchanged here.

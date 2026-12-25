@@ -43,6 +43,8 @@ public:
                         fprintf(stderr, "[fastcore] archive pool: pinning held at %.1f GB (MemAvailable %.1f GB, margin %.1f GB%s)\n",
                                 pinned_ / 1e9, fc_hostmem::available() / 1e9, fc_hostmem::margin() / 1e9,
                                 fc_memp::holding() ? ", host memory pressure" : "");
+                    if (!held)
+                        if (const std::string h = fc_hostmem::page_file_hint(sz + 8 * slab); !h.empty()) fprintf(stderr, "[fastcore] archive pool: %s\n", h.c_str());
                     held = true;
                     std::unique_lock<std::mutex> l(mu_);
                     cv_.wait_for(l, std::chrono::seconds(2), [&] { return stop_.load(); });

@@ -9,6 +9,7 @@ void fc_persist(void* p) {
     if (e->dk) e->disk_save_idle();
 }
 // until the queued files are written, at most `seconds`; 1: all done (or no disk cache), 0: the time ran out. Any thread
+int fc_chats_on_disk_only(void* p) { return ((FE*)p)->dk && !((FE*)p)->budget; }
 int fc_disk_flush(void* p, double seconds) {
     FE* e = (FE*)p;
     return !e->dk || e->dk->wait(seconds) ? 1 : 0;

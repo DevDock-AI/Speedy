@@ -1,6 +1,6 @@
-// The one-engine dispatcher's rule (include/speedy/program/engine_pick.hpp): synthetic GGUF / .strata headers written to
+// The one-engine dispatcher's rule (src/fastcore/include/speedy/fastcore/engine_pick.hpp): synthetic GGUF / .strata headers written to
 // a temporary file, read back header-only, and the engine each one picks.  CPU only, no model.
-#include "speedy/program/engine_pick.hpp"
+#include "speedy/fastcore/engine_pick.hpp"
 
 #include <cstdio>
 #include <cstdlib>

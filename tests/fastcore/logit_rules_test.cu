@@ -1,5 +1,5 @@
 // fast core: the penalty / bias kernels against a plain host computation.  Needs one card, no model:
-//   nvcc -std=c++20 -Iinclude tests/fastcore/logit_rules_test.cu -o logit_rules_test
+//   nvcc -std=c++20 -Isrc/fastcore/include tests/fastcore/logit_rules_test.cu -o logit_rules_test
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

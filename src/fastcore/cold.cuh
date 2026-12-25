@@ -40,12 +40,13 @@ void CardCore::ec_init() {
     // (128 batched): A-KF c=1 code / narrative 12 GB 135.2 / 102.5 -> 157.1 / 121.7 tok/s, 8 GB 75.7 / 52.0 -> 92.5 / 70.2,
     // 16 GB 252.4 / 206.2 -> 286.8 / 230.0; md5 unchanged. 24 GB cards and several cards: as before, except
     // two cards in small mode (smaller card < 14 GiB): both TP ranks take these constants
-    const bool small = g_small_card();
-    const double kEcDecay = small ? 0.99 : kEcDecay0;
-    const int kEcCopiesB = small ? 128 : kEcCopiesB0;
-    if (small && !env_set("SPEEDY_FC_EC_COPIES")) ec_maxcopy_ = 64;
+    const bool small = g_small_card(), open = !open_pieces_.empty();
+    const double kEcDecay = small ? 0.99 : open ? fc_open::kDecay : kEcDecay0;
+    const int kEcCopiesB = small ? 128 : open ? fc_open::kCopiesBatched : kEcCopiesB0;
+    if ((small || open) && !env_set("SPEEDY_FC_EC_COPIES")) ec_maxcopy_ = fc_open::kCopies;
     const double decay = env_double("SPEEDY_FC_EC_DECAY", kEcDecay);  // per launch
     ec_logd_ = std::log(decay);
+    ec_order_ = options().admit_late.or_(0);
     ec_hyst_ = env_double("SPEEDY_FC_EC_HYST", ec_hyst_);
     ec_maxcopy_ = env_int("SPEEDY_FC_EC_COPIES", ec_maxcopy_);
     ec_maxcopy_b_ = env_int("SPEEDY_FC_EC_COPIES_B", env_set("SPEEDY_FC_EC_COPIES") ? ec_maxcopy_ : kEcCopiesB);
@@ -69,6 +70,26 @@ void CardCore::ec_init() {
         for (int j = 0; j < (int)L.cdev.size() && j < L.ncold; j++)
             if (L.cdev[j] == 2) ec_tab_h_[L.coff + j] = ec_host_[L.coff + j];
     if (ec_on_) {
+        // SPEEDY_FC_EC_OPEN: the opened room first, so the seed below puts the most used groups there, where they were
+        for (auto& [q, m] : open_pieces_) {
+            fx_pieces_.push_back({q, m, (int)ec_slots_.size(), true});
+            lend_own_.push_back({(uintptr_t)q, 0});
+            for (int i = 0; i < m; i++) {
+                EcSlot sl;
+                sl.addr = q + (size_t)i * GRP_BYTES;
+                sl.off = (size_t)-1 >> 1;  // (never under KV rows)
+                sl.ci = -1;
+                sl.live = true;
+                sl.fx = true;
+                CUDA_CHECK(cudaEventCreateWithFlags(&sl.ev, cudaEventDisableTiming));
+                ec_slots_.push_back(sl);
+            }
+        }
+        if (open) {
+            ec_use_.start(n);
+            if (env_int("SPEEDY_FC_VRAM_ADAPT", 1)) vadapt_ = true;
+        }
+        const size_t nopen = ec_slots_.size();
         std::vector<Layer*> kvl = ls;
         if (has_mtp_) kvl.push_back(&mtp_);
         const size_t asz = (size_t)srows_ * NKV * kv_hb();
@@ -107,7 +128,7 @@ void CardCore::ec_init() {
         // slots ordered by offset descending (the last to be reclaimed by a growing context first; indexer-key slots
         // by their share of the array)
         // (the KV tails shared with big batches, al, after the others: filled last, like the bt slots)
-        std::stable_sort(ec_slots_.begin(), ec_slots_.end(), [&](const EcSlot& a, const EcSlot& b) {
+        std::stable_sort(ec_slots_.begin() + nopen, ec_slots_.end(), [&](const EcSlot& a, const EcSlot& b) {
             if (a.al != b.al) return b.al;
             if (a.ik == b.ik) return a.off > b.off;
             return (double)a.off / (a.ik ? iasz : asz) > (double)b.off / (b.ik ? iasz : asz);
@@ -194,6 +215,7 @@ void CardCore::ec_init() {
         ec_bound_ = 0;
     }
     CUDA_CHECK(cudaMemcpy(ec_tab_d_, ec_tab_h_, (size_t)n * sizeof(uintptr_t), cudaMemcpyHostToDevice));
+    host_experts_start();
 }
 
 // issue #59: a D3 C worker whose load ran out of memory used to keep its partial allocations (2 x 16 GB cards:
@@ -206,6 +228,7 @@ size_t CardCore::release_failed_load(bool tp_rank) {
     const size_t had = wbytes_;
     drop_all_graphs(nullptr);
     dt_release();  // the RAM tier, its threads and the group file
+    host_experts_stop();
     // (review L3) the lazy slot blocks: chunks released, address ranges freed (small_load_retry loads again)
     for (auto& r : ss_vr_) r.free_all();
     ss_vr_.clear();
@@ -566,10 +589,13 @@ void CardCore::ec_collect() {
     const bool dtk = dt_ && ec_kind_ == 0;  // decode's uses: the RAM tier's LRU order (review N7: the touched keys)
     if (dtk) dt_tk_.clear();
     long long t = 0, ms = 0;
+    const bool in_use = !ec_use_.at.empty() && ec_kind_ == 0;
+    if (in_use) ec_use_.step++;
     for (int ci = 0; ci < ec_n_; ci++) {
         if (!ec_touch_h_[ci]) continue;
         ec_touch_h_[ci] = 0;
         t++;
+        if (in_use) ec_use_.note(ci);
         if (dtk) {
             const int key = dt_key(ci);
             if (dt_tk_.empty() || dt_tk_.back() != key) dt_tk_.push_back(key);
@@ -601,6 +627,7 @@ void CardCore::ec_collect() {
 // copy into a slot is issued here or by ec_admit_late (batched steps, after their launch), on ec_cs_ behind an event
 // recorded on st_, and the batch ends with a sync of st_)
 void CardCore::ec_tick(int ctx_end, int kind, bool adm) {
+    host_step_ = false;
     if (lend_arr_) lend_note((long long)ctx_end + ctx_off_);
     if (vready_) vram_tick();
     if (kvs_ && kvh_lazy_)  // KV in RAM: the host rows of every position in use pinned before the launch
@@ -631,6 +658,7 @@ void CardCore::ec_tick(int ctx_end, int kind, bool adm) {
     ec_kind_ = kind;
     if (!ec_on_) return;
     if (kind == 0) ec_now_++;  // the clock of the decayed counts: decode launches
+    if (host_experts_ && kind == 0) host_experts_tick();
     if ((++ec_pub_n_ & 63) == 1) {  // (published for the idle reclaim on another thread)
         int live = 0, nss = 0;
         for (auto& sl : ec_slots_) { live += sl.live; nss += (sl.ss >= 0 || sl.fx) && !sl.live; }  // (given-back fx too)
@@ -775,37 +803,20 @@ void CardCore::ec_admissions(std::vector<std::pair<int, int>>& copies, size_t nr
         // SPEEDY_FC_EC_SCAN_FULL=1: the old full lists
         static const bool full = env_int("SPEEDY_FC_EC_SCAN_FULL", 0);
         const size_t need = std::min<size_t>(ec_cand_.size(), (size_t)maxcopy);
+        const auto may_go = [&](int g) { return !ec_pend_[g] && !ec_use_.busy(g, ec_touch_h_); };
         bool vsorted = false;
         if (full || lowfirst) {
             for (int s2 = 0; s2 < (int)ec_slots_.size(); s2++) {
                 const EcSlot& sl = ec_slots_[s2];
                 if (!sl.live) continue;
                 if (sl.ci < 0) fr.push_back(s2);
-                else if (!ec_pend_[sl.ci]) vic.push_back(s2);
+                else if (may_go(sl.ci)) vic.push_back(s2);
             }
             if (lowfirst) std::reverse(fr.begin(), fr.end());
         } else {
-            auto& vh = ec_vh_;
-            vh.clear();
-            for (int s2 = 0; s2 < (int)ec_slots_.size(); s2++) {
-                const EcSlot& sl = ec_slots_[s2];
-                if (!sl.live) continue;
-                if (sl.ci < 0) {
-                    if (fr.size() < need) fr.push_back(s2);
-                    if (fr.size() >= need) break;  // every candidate gets a free slot: no victim is read (review L1)
-                } else if (!ec_pend_[sl.ci]) {
-                    const double ls = ec_ls_[sl.ci];
-                    if (vh.size() < need) {
-                        vh.push_back({ls, s2});
-                        std::push_heap(vh.begin(), vh.end());
-                    } else if (ls < vh.front().first) {
-                        std::pop_heap(vh.begin(), vh.end());
-                        vh.back() = {ls, s2};
-                        std::push_heap(vh.begin(), vh.end());
-                    }
-                }
-            }
-            std::sort_heap(vh.begin(), vh.end());  // ascending decayed count
+            auto& vh = ec_vh_;  // (ascending decayed count)
+            fc_open::pick_slots((int)ec_slots_.size(), need, [&](int s2) { return std::pair<bool, int>(ec_slots_[s2].live, ec_slots_[s2].ci); },
+                                may_go, ec_ls_, fr, vh);
             for (auto& pr : vh) vic.push_back(pr.second);
             vsorted = true;
         }
@@ -850,8 +861,21 @@ void CardCore::ec_issue(const std::vector<int>& killed, const std::vector<std::p
     }
     for (int s2 : killed) CUDA_CHECK(cudaMemsetAsync(ec_slots_[s2].addr, 0, GRP_BYTES, st_));
     if (!copies.empty()) {
-        // the copies start after everything queued so far on the work stream (readers of evicted slots, table update)
         CUDA_CHECK(cudaEventRecord(ec_evt_, st_));
+        if (ec_hold_) ec_held_ = copies;  // (step_reach .. ec_copies_go: nothing looks at the slots in between)
+        else ec_copy(copies);
+    }
+}
+// SPEEDY_FC_EC_ADMIT_LATE=2: the copies of this step's bookkeeping, now that the step is launched
+void CardCore::ec_copies_go() {
+    ec_hold_ = false;
+    if (ec_held_.empty()) return;
+    ec_copy(ec_held_);
+    ec_held_.clear();
+}
+void CardCore::ec_copy(const std::vector<std::pair<int, int>>& copies) {
+    {
+        // the copies start after everything queued so far on the work stream (readers of evicted slots, table update)
         CUDA_CHECK(cudaStreamWaitEvent(ec_cs_, ec_evt_, 0));
         // SPEEDY_FC_EC_DELAY=ns: stress test, the copies land late (slot reclaim / pointer switch vs in-flight copies)
         static const unsigned delay = (unsigned)env_int("SPEEDY_FC_EC_DELAY", 0u);
@@ -869,10 +893,10 @@ void CardCore::ec_issue(const std::vector<int>& killed, const std::vector<std::p
         ec_st_.copies += copies.size();
     }
 }
-void CardCore::ec_admit_late() {
+void CardCore::ec_admit_late(int most) {
     if (!ec_n_ || ec_frozen_ || !ec_on_) return;  // (as ec_tick: no admissions then)
     std::vector<std::pair<int, int>> copies;
-    ec_admissions(copies, 0, ec_maxcopy_b_);  // (batched steps: their own copy cap)
+    ec_admissions(copies, 0, most);
     ec_issue({}, copies);
 }
 
@@ -1024,6 +1048,7 @@ const CardCore::EcStats& CardCore::ec_stats() {
     for (auto& sl : ec_slots_) { live += sl.live; res += sl.live && sl.ci >= 0 && !ec_pend_[sl.ci]; }
     ec_st_.resident = res;
     ec_st_.live_slots = live;
+    host_stats(ec_st_);
     return ec_st_;
 }
 
@@ -1210,6 +1235,7 @@ void CardCore::ec_reset_stats() {
     z.bt_slots = ec_st_.bt_slots;
     z.seed_gbs = ec_st_.seed_gbs;
     ec_st_ = z;
+    host_stats_reset();
 }
 
 void CardCore::get_stats(std::vector<int>& out) {

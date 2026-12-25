@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "speedy/fastcore/weights_gguf.h"
-#include "speedy/kernels/fastcore_kf4.hpp"
+#include "speedy/fastcore/kernels/kf4.hpp"
 
 namespace kf = speedy::kernels::fc::kf4;
 static float bf(const char* p, size_t i) { uint16_t h; memcpy(&h, p + 2 * i, 2); const uint32_t u = (uint32_t)h << 16; float f; memcpy(&f, &u, 4); return f; }

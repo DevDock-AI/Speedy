@@ -840,6 +840,7 @@ void CardCore::batch_launch(const int* slots, const int* bases, const int* lims,
     // then start after this step instead of beside it (cached groups only: the results do not change)
     static const bool ec_late = env_int("SPEEDY_FC_EC_LATE", 1) != 0;
     ec_tick(0, 0, !ec_late);
+    if (m > fc_host::kRows) host_step_ = false;
     bgap_te1_ = bgap_now();
     bnseg_ = nseg;
     brps_ = k + 1;
@@ -863,7 +864,7 @@ void CardCore::batch_launch(const int* slots, const int* bases, const int* lims,
     brule_ = false;
     for (int i = 0; i < nseg; i++) brule_ |= rule_on_.at(slots[i]) != 0;
     // (the rows' layout is read from device tables: one graph per total row count; m = nseg * (k + 1) is the old key)
-    const long long key = ((long long)brule_ << 44) | ((long long)lpb_ << 43) | ((long long)bmask_ << 42) | ((long long)con_ << 40) | ((long long)(ragged ? m : 0) << 24) | ((long long)nseg << 16) |
+    const long long key = ((long long)host_step_ << 45) | ((long long)brule_ << 44) | ((long long)lpb_ << 43) | ((long long)bmask_ << 42) | ((long long)con_ << 40) | ((long long)(ragged ? m : 0) << 24) | ((long long)nseg << 16) |
                           ((long long)k << 1) | (bsamp_ ? 1 : 0);
     if (!ev0_) { CUDA_CHECK(cudaEventCreate(&ev0_)); CUDA_CHECK(cudaEventCreate(&ev1_)); }
     CUDA_CHECK(cudaEventRecord(ev0_, st_));
@@ -913,7 +914,7 @@ void CardCore::batch_launch(const int* slots, const int* bases, const int* lims,
         CUDA_CHECK(cudaMemcpyAsync(lpx_h_, lpx_d_, (size_t)m * LP_K * 4, cudaMemcpyDeviceToHost, st_));
     }
     lpb_ = false;
-    if (ec_late) ec_admit_late();
+    if (ec_late) ec_admit_late(ec_maxcopy_b_);  // (their own copy cap)
     pp_out_rows(pp_dout_, m);  // pipeline stage before the last: this stage's rows for the next one
     pp_hin_ = nullptr;
     pp_hout_ = nullptr;

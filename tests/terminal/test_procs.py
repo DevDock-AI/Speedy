@@ -65,6 +65,16 @@ class Procs(unittest.TestCase):
         self.assertTrue(self.gone(child))
         self.assertEqual(procs.records(), [], "the record goes with the process")
 
+    def test_a_command_line_that_is_still_the_starters_is_not_recorded(self):
+        child, real, seen = self.sleeper(), procs.command_line, []
+
+        def early(pid):                                         # the child's first reading still shows the starter's
+            seen.append(pid)
+            return real(os.getpid()) if pid == child.pid and seen.count(pid) == 1 else real(pid)
+        with mock.patch.object(procs, "command_line", early):
+            self.assertIsNotNone(procs.write_record(child.pid, "engine"))
+        self.assertEqual(procs.records()[0]["cmd"], real(child.pid))
+
     def test_a_child_with_a_live_starter_is_never_touched(self):
         starter, child = self.recorded_pair()
         result = procs.end_leftovers(grace=1)

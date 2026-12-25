@@ -49,9 +49,10 @@ static void places(const Split& sp) {
     chk(at("mlp.gate_proj")[0].r1 == sp.ff_a && at("mlp.down_proj")[0].c1 * 2 == sp.ff_a && at("mlp.up_proj")[1].r0 == sp.ff_a, "MLP share");
     chk(at("self_attn.q_proj").size() == (sp.kv_b ? 2u : 1u) && at("self_attn.q_proj")[0].r1 == at("self_attn.o_proj")[0].c1 * 2, "attention share");
 }
+static Setting pair() { Setting s; s.usable[0] = 20220000000ll, s.usable[1] = 9560000000ll; return s; }     // a 20 GB and a 10 GB card
 static void tables() {
     Room r[2];
-    Setting s;
+    Setting s = pair();
     int pages = 0;
     chk(fit_error(s, r, &pages).empty() && pages == 15625, "4 x 200K in a pool of 1.0M");
     printf("%s", room_table(r).c_str());
@@ -64,13 +65,13 @@ static void tables() {
       chk(fit_error(m, r, &pages).empty() && pages == 8192, "32 seats of 16K in 512K");
       m.pool = 65536; chk(why(m).find("32 chats at once need at least 131072 tokens") == 0, "a pool too small for the seats");
       m.pool = 524288, m.usable[1] = 6000000000ll; chk(!why(m).empty(), "32 seats: no room on the second card"); }
-    s = Setting{}, s.chat = 1100000; const std::string e = why(s);
+    s = pair(), s.chat = 1100000; const std::string e = why(s);
     chk(e.find("a chat of 1100000 tokens needs 1100032 tokens") != std::string::npos, "a chat longer than the pool");
-    s = Setting{}, s.pool = 3000000; chk(why(s).find("card 1 has room for") != std::string::npos, "pool of 3M");
-    s = Setting{}, s.usable[1] = 6000000000ll; chk(why(s).find("card 2: weights") != std::string::npos, "small second card");
-    s = Setting{}, s.split.ff_a = 10000; chk(!why(s).empty(), "a cut inside a group");
-    s = Setting{}, s.pool = -1; chk(fit_error(s, r, &pages).empty() && r[0].left() >= s.spare && r[0].left() < s.spare + page_bytes(s.split, 0), "all that fits");
-    s = Setting{}, s.split.kv_b = 1, s.chat = 128000, s.pool = -1;    // one K/V head on the second card, which then bounds the pool
+    s = pair(), s.pool = 3000000; chk(why(s).find("card 1 has room for") != std::string::npos, "pool of 3M");
+    s = pair(), s.usable[1] = 6000000000ll; chk(why(s).find("card 2: weights") != std::string::npos, "small second card");
+    s = pair(), s.split.ff_a = 10000; chk(!why(s).empty(), "a cut inside a group");
+    s = pair(), s.pool = -1; chk(fit_error(s, r, &pages).empty() && r[0].left() >= s.spare && r[0].left() < s.spare + page_bytes(s.split, 0), "all that fits");
+    s = pair(), s.split.kv_b = 1, s.chat = 128000, s.pool = -1;    // one K/V head on the second card, which then bounds the pool
     chk(fit_error(s, r, &pages).empty() && page_bytes(s.split, 0) == page_bytes(s.split, 1) && page_bytes(s.split, 0) * 2 == PAGE * 4160ll && r[1].rings > 0, "one head on each card");
     printf("one K/V head on card 2: %d tokens in all\n%s", pages * PAGE, room_table(r).c_str());
 }

@@ -1,0 +1,1071 @@
+=== answer, whole: /v1/chat/completions
+prompt "<|begin_of_text|><|start|>system<|message|>Reasoning: high.<|eot|><|start|>user<|message|>What is 2+2?<|eot|><|start|>assistant"
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4.", "reasoning_content": "Add them."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 21, "completion_tokens": 19, "total_tokens": 40, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 19, "predicted_ms": 190.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== answer, streamed: /v1/chat/completions
+200 text/event-stream; charset=utf-8
+data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "Add"}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": " them"}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "."}, "finish_reason": null}]}
+
+data: ~{"content": "It"}, "finish_reason": null}]}
+
+data: ~{"content": " is"}, "finish_reason": null}]}
+
+data: ~{"content": " 4"}, "finish_reason": null}]}
+
+data: ~{"content": "."}, "finish_reason": null}]}
+
+data: ~{}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 21, "completion_tokens": 19, "total_tokens": 40, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 19, "predicted_ms": 190.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+data: [DONE]
+
+=== answer, whole: /v1/messages
+prompt of answer, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "thinking", "thinking": "Add them.", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 19, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 19, "predicted_ms": 190.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== answer, streamed: /v1/messages
+200 text/event-stream; charset=utf-8
+event: message_start
+data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 21, "output_tokens": 0}}}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "Add"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": " them"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 0}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "It"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": " is"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": " 4"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 1}
+
+event: message_delta
+data: {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": null}, "usage": {"input_tokens": 1, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 0, "output_tokens": 19}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 19, "predicted_ms": 190.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+event: message_stop
+data: {"type": "message_stop"}
+
+=== answer, whole: /v1/responses
+prompt of answer, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add them."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 21, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 19, "output_tokens_details": {"reasoning_tokens": 14}, "total_tokens": 40}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 19, "predicted_ms": 190.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== answer, streamed: /v1/responses
+200 text/event-stream; charset=utf-8
+event: response.created
+data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.in_progress
+data: {"type": "response.in_progress", "sequence_number": 1, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 2, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "in_progress", "summary": [], "content": [{"type": "reasoning_text", "text": ""}]}}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 3, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "Add"}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 4, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": " them"}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 5, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "."}
+
+event: response.reasoning_text.done
+data: {"type": "response.reasoning_text.done", "sequence_number": 6, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "text": "Add them."}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 7, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add them."}]}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 8, "output_index": 1, "item": {"id": "<msg 1>", "type": "message", "status": "in_progress", "role": "assistant", "content": []}}
+
+event: response.content_part.added
+data: {"type": "response.content_part.added", "sequence_number": 9, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": [], "logprobs": []}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 10, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": "It", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 11, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": " is", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 12, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": " 4", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 13, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": ".", "logprobs": []}
+
+event: response.output_text.done
+data: {"type": "response.output_text.done", "sequence_number": 14, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "text": "It is 4.", "logprobs": []}
+
+event: response.content_part.done
+data: {"type": "response.content_part.done", "sequence_number": 15, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "part": {"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 16, "output_index": 1, "item": {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}}
+
+event: response.completed
+data: {"type": "response.completed", "sequence_number": 17, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add them."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 21, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 19, "output_tokens_details": {"reasoning_tokens": 14}, "total_tokens": 40}, "user": null, "metadata": {}, "completed_at": <time>}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 19, "predicted_ms": 190.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== tool call, whole: /v1/chat/completions
+prompt "<|begin_of_text|><|start|>system<|message|>Reasoning: high. Tools: [{\"name\": \"read\", \"description\": \"Read a file.\", \"parameters\": {\"type\": \"object\", \"required\": [\"path\"], \"properties\": {\"path\": {\"type\": \"string\"}, \"lines\": {\"type\": \"integer\"}}}}, {\"name\": \"ping\", \"description\": \"Ping.\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}]<|eot|><|start|>user<|message|>What is 2+2?<|eot|><|start|>assistant"
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "I read it.", "reasoning_content": "Look.", "tool_calls": [{"id": "<call 1>", "type": "function", "function": {"name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 168, "completion_tokens": 97, "total_tokens": 265, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 97, "predicted_ms": 970.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== tool call, streamed: /v1/chat/completions
+200 text/event-stream; charset=utf-8
+data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "Look"}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "."}, "finish_reason": null}]}
+
+data: ~{"content": "I"}, "finish_reason": null}]}
+
+data: ~{"content": " read"}, "finish_reason": null}]}
+
+data: ~{"content": " it"}, "finish_reason": null}]}
+
+data: ~{"content": "."}, "finish_reason": null}]}
+
+data: ~{"tool_calls": [{"index": 0, "id": "<call 1>", "type": "function", "function": {"name": "read", "arguments": ""}}]}, "finish_reason": null}]}
+
+data: ~{"tool_calls": [{"index": 0, "function": {"arguments": "{\"path\": \"a.py\", \"lines\": 20}"}}]}, "finish_reason": null}]}
+
+data: ~{}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 168, "completion_tokens": 97, "total_tokens": 265, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 97, "predicted_ms": 970.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+data: [DONE]
+
+=== tool call, whole: /v1/messages
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "thinking", "thinking": "Look.", "signature": ""}, {"type": "text", "text": "I read it."}, {"type": "tool_use", "id": "<call 1>", "name": "read", "input": {"path": "a.py", "lines": 20}}], "stop_reason": "tool_use", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 97, "cache_creation_input_tokens": 167, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 97, "predicted_ms": 970.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== tool call, streamed: /v1/messages
+200 text/event-stream; charset=utf-8
+event: message_start
+data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 168, "output_tokens": 0}}}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "Look"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 0}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "I"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": " read"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": " it"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 1}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 2, "content_block": {"type": "tool_use", "id": "<call 1>", "name": "read", "input": {}}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 2, "delta": {"type": "input_json_delta", "partial_json": "{\"path\": \"a.py\", \"lines\": 20}"}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 2}
+
+event: message_delta
+data: {"type": "message_delta", "delta": {"stop_reason": "tool_use", "stop_sequence": null}, "usage": {"input_tokens": 1, "cache_creation_input_tokens": 167, "cache_read_input_tokens": 0, "output_tokens": 97}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 97, "predicted_ms": 970.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+event: message_stop
+data: {"type": "message_stop"}
+
+=== tool call, whole: /v1/responses
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I read it.", "annotations": [], "logprobs": []}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 168, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 97, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 265}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 97, "predicted_ms": 970.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== tool call, streamed: /v1/responses
+200 text/event-stream; charset=utf-8
+event: response.created
+data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.in_progress
+data: {"type": "response.in_progress", "sequence_number": 1, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 2, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "in_progress", "summary": [], "content": [{"type": "reasoning_text", "text": ""}]}}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 3, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "Look"}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 4, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "."}
+
+event: response.reasoning_text.done
+data: {"type": "response.reasoning_text.done", "sequence_number": 5, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "text": "Look."}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 6, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 7, "output_index": 1, "item": {"id": "<msg 1>", "type": "message", "status": "in_progress", "role": "assistant", "content": []}}
+
+event: response.content_part.added
+data: {"type": "response.content_part.added", "sequence_number": 8, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": [], "logprobs": []}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 9, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": "I", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 10, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": " read", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 11, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": " it", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 12, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": ".", "logprobs": []}
+
+event: response.output_text.done
+data: {"type": "response.output_text.done", "sequence_number": 13, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "text": "I read it.", "logprobs": []}
+
+event: response.content_part.done
+data: {"type": "response.content_part.done", "sequence_number": 14, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "part": {"type": "output_text", "text": "I read it.", "annotations": [], "logprobs": []}}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 15, "output_index": 1, "item": {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I read it.", "annotations": [], "logprobs": []}]}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 16, "output_index": 2, "item": {"id": "<item 2>", "type": "function_call", "status": "in_progress", "call_id": "<call 1>", "name": "read", "arguments": ""}}
+
+event: response.function_call_arguments.delta
+data: {"type": "response.function_call_arguments.delta", "sequence_number": 17, "item_id": "<item 2>", "output_index": 2, "delta": "{\"path\": \"a.py\", \"lines\": 20}"}
+
+event: response.function_call_arguments.done
+data: {"type": "response.function_call_arguments.done", "sequence_number": 18, "item_id": "<item 2>", "output_index": 2, "name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 19, "output_index": 2, "item": {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}}
+
+event: response.completed
+data: {"type": "response.completed", "sequence_number": 20, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I read it.", "annotations": [], "logprobs": []}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 168, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 97, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 265}, "user": null, "metadata": {}, "completed_at": <time>}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 97, "predicted_ms": 970.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== two calls after a result, whole: /v1/chat/completions
+prompt "<|begin_of_text|><|start|>system<|message|>Reasoning: high. Tools: [{\"name\": \"read\", \"description\": \"Read a file.\", \"parameters\": {\"type\": \"object\", \"required\": [\"path\"], \"properties\": {\"path\": {\"type\": \"string\"}, \"lines\": {\"type\": \"integer\"}}}}, {\"name\": \"ping\", \"description\": \"Ping.\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}]<|eot|><|start|>system<|message|>Be brief.<|eot|><|start|>user<|message|>Read a.py<|eot|><|start|>assistant to=self<|message|>Look.<|eom|><|start|>assistant to=read<|message|><atem:function_calls>
+       <atem:invoke name=\"read\">
+       <atem:parameter name=\"path\">a.py</atem:parameter>
+       </atem:invoke>
+       </atem:function_calls><|eot|><|start|>tool<|message|><tool_output name=\"read\">
+       x = 1
+       </tool_output><|eot|><|start|>user<|message|>So?<|eot|><|start|>assistant"
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": null, "reasoning_content": "More.", "tool_calls": [{"id": "<call 1>", "type": "function", "function": {"name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}}, {"id": "<call 2>", "type": "function", "function": {"name": "ping", "arguments": "{}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 274, "completion_tokens": 127, "total_tokens": 401, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 274, "prompt_ms": 5.0, "prompt_per_token_ms": 0.018, "prompt_per_second": 54800.0, "predicted_n": 127, "predicted_ms": 1270.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== two calls after a result, streamed: /v1/chat/completions
+200 text/event-stream; charset=utf-8
+data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "More"}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "."}, "finish_reason": null}]}
+
+data: ~{"tool_calls": [{"index": 0, "id": "<call 1>", "type": "function", "function": {"name": "read", "arguments": ""}}]}, "finish_reason": null}]}
+
+data: ~{"tool_calls": [{"index": 0, "function": {"arguments": "{\"path\": \"a.py\", \"lines\": 20}"}}]}, "finish_reason": null}]}
+
+data: ~{"tool_calls": [{"index": 1, "id": "<call 2>", "type": "function", "function": {"name": "ping", "arguments": ""}}]}, "finish_reason": null}]}
+
+data: ~{"tool_calls": [{"index": 1, "function": {"arguments": "{}"}}]}, "finish_reason": null}]}
+
+data: ~{}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 274, "completion_tokens": 127, "total_tokens": 401, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 274, "prompt_ms": 5.0, "prompt_per_token_ms": 0.018, "prompt_per_second": 54800.0, "predicted_n": 127, "predicted_ms": 1270.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+data: [DONE]
+
+=== two calls after a result, whole: /v1/messages
+prompt of two calls after a result, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "thinking", "thinking": "More.", "signature": ""}, {"type": "tool_use", "id": "<call 1>", "name": "read", "input": {"path": "a.py", "lines": 20}}, {"type": "tool_use", "id": "<call 2>", "name": "ping", "input": {}}], "stop_reason": "tool_use", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 127, "cache_creation_input_tokens": 273, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 274, "prompt_ms": 5.0, "prompt_per_token_ms": 0.018, "prompt_per_second": 54800.0, "predicted_n": 127, "predicted_ms": 1270.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== two calls after a result, streamed: /v1/messages
+200 text/event-stream; charset=utf-8
+event: message_start
+data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 274, "output_tokens": 0}}}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "More"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 0}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "<call 1>", "name": "read", "input": {}}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": "{\"path\": \"a.py\", \"lines\": 20}"}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 1}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 2, "content_block": {"type": "tool_use", "id": "<call 2>", "name": "ping", "input": {}}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 2, "delta": {"type": "input_json_delta", "partial_json": "{}"}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 2}
+
+event: message_delta
+data: {"type": "message_delta", "delta": {"stop_reason": "tool_use", "stop_sequence": null}, "usage": {"input_tokens": 1, "cache_creation_input_tokens": 273, "cache_read_input_tokens": 0, "output_tokens": 127}, "timings": {"cache_n": 0, "prompt_n": 274, "prompt_ms": 5.0, "prompt_per_token_ms": 0.018, "prompt_per_second": 54800.0, "predicted_n": 127, "predicted_ms": 1270.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+event: message_stop
+data: {"type": "message_stop"}
+
+=== two calls after a result, whole: /v1/responses
+prompt "<|begin_of_text|><|start|>system<|message|>Reasoning: high. Tools: [{\"name\": \"read\", \"description\": \"Read a file.\", \"parameters\": {\"type\": \"object\", \"required\": [\"path\"], \"properties\": {\"path\": {\"type\": \"string\"}, \"lines\": {\"type\": \"integer\"}}}}, {\"name\": \"ping\", \"description\": \"Ping.\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}]<|eot|><|start|>system<|message|>Be brief.<|eot|><|start|>user<|message|>Read a.py<|eot|><|start|>assistant to=read<|message|><atem:function_calls>
+       <atem:invoke name=\"read\">
+       <atem:parameter name=\"path\">a.py</atem:parameter>
+       </atem:invoke>
+       </atem:function_calls><|eot|><|start|>tool<|message|><tool_output name=\"read\">
+       x = 1
+       </tool_output><|eot|><|start|>user<|message|>So?<|eot|><|start|>assistant"
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": "Be brief.", "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "More."}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}, {"id": "<item 3>", "type": "function_call", "status": "completed", "call_id": "<call 2>", "name": "ping", "arguments": "{}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 265, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 127, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 392}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 265, "prompt_ms": 5.0, "prompt_per_token_ms": 0.019, "prompt_per_second": 53000.0, "predicted_n": 127, "predicted_ms": 1270.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== two calls after a result, streamed: /v1/responses
+200 text/event-stream; charset=utf-8
+event: response.created
+data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": "Be brief.", "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.in_progress
+data: {"type": "response.in_progress", "sequence_number": 1, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": "Be brief.", "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 2, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "in_progress", "summary": [], "content": [{"type": "reasoning_text", "text": ""}]}}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 3, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "More"}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 4, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "."}
+
+event: response.reasoning_text.done
+data: {"type": "response.reasoning_text.done", "sequence_number": 5, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "text": "More."}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 6, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "More."}]}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 7, "output_index": 1, "item": {"id": "<item 2>", "type": "function_call", "status": "in_progress", "call_id": "<call 1>", "name": "read", "arguments": ""}}
+
+event: response.function_call_arguments.delta
+data: {"type": "response.function_call_arguments.delta", "sequence_number": 8, "item_id": "<item 2>", "output_index": 1, "delta": "{\"path\": \"a.py\", \"lines\": 20}"}
+
+event: response.function_call_arguments.done
+data: {"type": "response.function_call_arguments.done", "sequence_number": 9, "item_id": "<item 2>", "output_index": 1, "name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 10, "output_index": 1, "item": {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 11, "output_index": 2, "item": {"id": "<item 3>", "type": "function_call", "status": "in_progress", "call_id": "<call 2>", "name": "ping", "arguments": ""}}
+
+event: response.function_call_arguments.delta
+data: {"type": "response.function_call_arguments.delta", "sequence_number": 12, "item_id": "<item 3>", "output_index": 2, "delta": "{}"}
+
+event: response.function_call_arguments.done
+data: {"type": "response.function_call_arguments.done", "sequence_number": 13, "item_id": "<item 3>", "output_index": 2, "name": "ping", "arguments": "{}"}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 14, "output_index": 2, "item": {"id": "<item 3>", "type": "function_call", "status": "completed", "call_id": "<call 2>", "name": "ping", "arguments": "{}"}}
+
+event: response.completed
+data: {"type": "response.completed", "sequence_number": 15, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": "Be brief.", "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "More."}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\": \"a.py\", \"lines\": 20}"}, {"id": "<item 3>", "type": "function_call", "status": "completed", "call_id": "<call 2>", "name": "ping", "arguments": "{}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 265, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 127, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 392}, "user": null, "metadata": {}, "completed_at": <time>}, "timings": {"cache_n": 0, "prompt_n": 265, "prompt_ms": 5.0, "prompt_per_token_ms": 0.019, "prompt_per_second": 53000.0, "predicted_n": 127, "predicted_ms": 1270.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== undeclared tool, whole: /v1/chat/completions
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "I look.", "reasoning_content": "Look.", "tool_calls": [{"id": "<call 1>", "type": "function", "function": {"name": "search", "arguments": "{\"q\": \"x\"}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 168, "completion_tokens": 76, "total_tokens": 244, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 76, "predicted_ms": 760.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== undeclared tool, streamed: /v1/chat/completions
+200 text/event-stream; charset=utf-8
+data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "Look"}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "."}, "finish_reason": null}]}
+
+data: ~{"content": "I"}, "finish_reason": null}]}
+
+data: ~{"content": " look"}, "finish_reason": null}]}
+
+data: ~{"content": "."}, "finish_reason": null}]}
+
+data: ~{"tool_calls": [{"index": 0, "id": "<call 1>", "type": "function", "function": {"name": "search", "arguments": ""}}]}, "finish_reason": null}]}
+
+data: ~{"tool_calls": [{"index": 0, "function": {"arguments": "{\"q\": \"x\"}"}}]}, "finish_reason": null}]}
+
+data: ~{}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 168, "completion_tokens": 76, "total_tokens": 244, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 76, "predicted_ms": 760.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+data: [DONE]
+
+=== undeclared tool, whole: /v1/messages
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "thinking", "thinking": "Look.", "signature": ""}, {"type": "text", "text": "I look."}, {"type": "tool_use", "id": "<call 1>", "name": "search", "input": {"q": "x"}}], "stop_reason": "tool_use", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 76, "cache_creation_input_tokens": 167, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 76, "predicted_ms": 760.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== undeclared tool, streamed: /v1/messages
+200 text/event-stream; charset=utf-8
+event: message_start
+data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 168, "output_tokens": 0}}}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "Look"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 0}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "I"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": " look"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 1}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 2, "content_block": {"type": "tool_use", "id": "<call 1>", "name": "search", "input": {}}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 2, "delta": {"type": "input_json_delta", "partial_json": "{\"q\": \"x\"}"}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 2}
+
+event: message_delta
+data: {"type": "message_delta", "delta": {"stop_reason": "tool_use", "stop_sequence": null}, "usage": {"input_tokens": 1, "cache_creation_input_tokens": 167, "cache_read_input_tokens": 0, "output_tokens": 76}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 76, "predicted_ms": 760.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+event: message_stop
+data: {"type": "message_stop"}
+
+=== undeclared tool, whole: /v1/responses
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I look.", "annotations": [], "logprobs": []}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "search", "arguments": "{\"q\": \"x\"}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 168, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 76, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 244}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 76, "predicted_ms": 760.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== undeclared tool, streamed: /v1/responses
+200 text/event-stream; charset=utf-8
+event: response.created
+data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.in_progress
+data: {"type": "response.in_progress", "sequence_number": 1, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 2, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "in_progress", "summary": [], "content": [{"type": "reasoning_text", "text": ""}]}}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 3, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "Look"}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 4, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "."}
+
+event: response.reasoning_text.done
+data: {"type": "response.reasoning_text.done", "sequence_number": 5, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "text": "Look."}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 6, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 7, "output_index": 1, "item": {"id": "<msg 1>", "type": "message", "status": "in_progress", "role": "assistant", "content": []}}
+
+event: response.content_part.added
+data: {"type": "response.content_part.added", "sequence_number": 8, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": [], "logprobs": []}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 9, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": "I", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 10, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": " look", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 11, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": ".", "logprobs": []}
+
+event: response.output_text.done
+data: {"type": "response.output_text.done", "sequence_number": 12, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "text": "I look.", "logprobs": []}
+
+event: response.content_part.done
+data: {"type": "response.content_part.done", "sequence_number": 13, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "part": {"type": "output_text", "text": "I look.", "annotations": [], "logprobs": []}}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 14, "output_index": 1, "item": {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I look.", "annotations": [], "logprobs": []}]}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 15, "output_index": 2, "item": {"id": "<item 2>", "type": "function_call", "status": "in_progress", "call_id": "<call 1>", "name": "search", "arguments": ""}}
+
+event: response.function_call_arguments.delta
+data: {"type": "response.function_call_arguments.delta", "sequence_number": 16, "item_id": "<item 2>", "output_index": 2, "delta": "{\"q\": \"x\"}"}
+
+event: response.function_call_arguments.done
+data: {"type": "response.function_call_arguments.done", "sequence_number": 17, "item_id": "<item 2>", "output_index": 2, "name": "search", "arguments": "{\"q\": \"x\"}"}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 18, "output_index": 2, "item": {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "search", "arguments": "{\"q\": \"x\"}"}}
+
+event: response.completed
+data: {"type": "response.completed", "sequence_number": 19, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I look.", "annotations": [], "logprobs": []}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "search", "arguments": "{\"q\": \"x\"}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 168, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 76, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 244}, "user": null, "metadata": {}, "completed_at": <time>}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 76, "predicted_ms": 760.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== tool_choice none, whole: /v1/chat/completions
+prompt of answer, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4.", "reasoning_content": "No tools."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 21, "completion_tokens": 19, "total_tokens": 40, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 19, "predicted_ms": 190.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== tool_choice none, whole: /v1/messages
+prompt of answer, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "thinking", "thinking": "No tools.", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 19, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 19, "predicted_ms": 190.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== tool_choice none, whole: /v1/responses
+prompt of answer, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "No tools."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "none", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 21, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 19, "output_tokens_details": {"reasoning_tokens": 14}, "total_tokens": 40}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 19, "predicted_ms": 190.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== call cut off, whole: /v1/chat/completions
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 40, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": null, "reasoning_content": "Look."}, "finish_reason": "length"}], "usage": {"prompt_tokens": 168, "completion_tokens": 40, "total_tokens": 208, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}, "speedy_rejected_tool_calls": [{"name": "read", "reason": "unfinished"}]}
+
+=== call cut off, streamed: /v1/chat/completions
+200 text/event-stream; charset=utf-8
+data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "Look"}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "."}, "finish_reason": null}]}
+
+data: ~{}, "finish_reason": "length"}], "usage": {"prompt_tokens": 168, "completion_tokens": 40, "total_tokens": 208, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}, "speedy_rejected_tool_calls": [{"name": "read", "reason": "unfinished"}]}
+
+data: [DONE]
+
+=== call cut off, whole: /v1/messages
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 40, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "thinking", "thinking": "Look.", "signature": ""}], "stop_reason": "max_tokens", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 40, "cache_creation_input_tokens": 167, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}, "speedy_rejected_tool_calls": [{"name": "read", "reason": "unfinished"}]}
+
+=== call cut off, streamed: /v1/messages
+200 text/event-stream; charset=utf-8
+event: message_start
+data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 168, "output_tokens": 0}}}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "Look"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 0}
+
+event: message_delta
+data: {"type": "message_delta", "delta": {"stop_reason": "max_tokens", "stop_sequence": null}, "usage": {"input_tokens": 1, "cache_creation_input_tokens": 167, "cache_read_input_tokens": 0, "output_tokens": 40}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}, "speedy_rejected_tool_calls": [{"name": "read", "reason": "unfinished"}]}
+
+event: message_stop
+data: {"type": "message_stop"}
+
+=== call cut off, whole: /v1/responses
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 40, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "incomplete", "background": false, "error": null, "incomplete_details": {"reason": "max_output_tokens"}, "instructions": null, "max_output_tokens": 40, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "incomplete", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 168, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 40, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 208}, "user": null, "metadata": {}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== call cut off, streamed: /v1/responses
+200 text/event-stream; charset=utf-8
+event: response.created
+data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 40, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.in_progress
+data: {"type": "response.in_progress", "sequence_number": 1, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 40, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 2, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "in_progress", "summary": [], "content": [{"type": "reasoning_text", "text": ""}]}}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 3, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "Look"}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 4, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "."}
+
+event: response.reasoning_text.done
+data: {"type": "response.reasoning_text.done", "sequence_number": 5, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "text": "Look."}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 6, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "incomplete", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}}
+
+event: response.incomplete
+data: {"type": "response.incomplete", "sequence_number": 7, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "incomplete", "background": false, "error": null, "incomplete_details": {"reason": "max_output_tokens"}, "instructions": null, "max_output_tokens": 40, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "incomplete", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 168, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 40, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 208}, "user": null, "metadata": {}}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== thinking off, whole: /v1/chat/completions
+prompt "<|begin_of_text|><|start|>system<|message|>Reasoning: low.<|eot|><|start|>user<|message|>What is 2+2?<|eot|><|start|>assistant"
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 21, "completion_tokens": 9, "total_tokens": 30, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== thinking off, streamed: /v1/chat/completions
+200 text/event-stream; charset=utf-8
+data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
+
+data: ~{"content": "It"}, "finish_reason": null}]}
+
+data: ~{"content": " is"}, "finish_reason": null}]}
+
+data: ~{"content": " 4"}, "finish_reason": null}]}
+
+data: ~{"content": "."}, "finish_reason": null}]}
+
+data: ~{}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 21, "completion_tokens": 9, "total_tokens": 30, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+data: [DONE]
+
+=== thinking off, whole: /v1/messages
+prompt of thinking off, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 9, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== thinking off, streamed: /v1/messages
+200 text/event-stream; charset=utf-8
+event: message_start
+data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 21, "output_tokens": 0}}}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "It"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": " is"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": " 4"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 0}
+
+event: message_delta
+data: {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": null}, "usage": {"input_tokens": 1, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 0, "output_tokens": 9}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+event: message_stop
+data: {"type": "message_stop"}
+
+=== thinking off, whole: /v1/responses
+prompt of thinking off, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "none", "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 21, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 9, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 30}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== thinking off, streamed: /v1/responses
+200 text/event-stream; charset=utf-8
+event: response.created
+data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "none", "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.in_progress
+data: {"type": "response.in_progress", "sequence_number": 1, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "none", "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 2, "output_index": 0, "item": {"id": "<msg 1>", "type": "message", "status": "in_progress", "role": "assistant", "content": []}}
+
+event: response.content_part.added
+data: {"type": "response.content_part.added", "sequence_number": 3, "item_id": "<msg 1>", "output_index": 0, "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": [], "logprobs": []}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 4, "item_id": "<msg 1>", "output_index": 0, "content_index": 0, "delta": "It", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 5, "item_id": "<msg 1>", "output_index": 0, "content_index": 0, "delta": " is", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 6, "item_id": "<msg 1>", "output_index": 0, "content_index": 0, "delta": " 4", "logprobs": []}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 7, "item_id": "<msg 1>", "output_index": 0, "content_index": 0, "delta": ".", "logprobs": []}
+
+event: response.output_text.done
+data: {"type": "response.output_text.done", "sequence_number": 8, "item_id": "<msg 1>", "output_index": 0, "content_index": 0, "text": "It is 4.", "logprobs": []}
+
+event: response.content_part.done
+data: {"type": "response.content_part.done", "sequence_number": 9, "item_id": "<msg 1>", "output_index": 0, "content_index": 0, "part": {"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 10, "output_index": 0, "item": {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}}
+
+event: response.completed
+data: {"type": "response.completed", "sequence_number": 11, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "none", "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 21, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 9, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 30}, "user": null, "metadata": {}, "completed_at": <time>}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== low effort, sampling, whole: /v1/chat/completions
+prompt of thinking off, whole: /v1/chat/completions
+engine {"max_new": 4000, "seed": 7, "temperature": 0.5, "top_k": 64, "top_p": 0.9}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4.", "reasoning_content": "Add."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 21, "completion_tokens": 18, "total_tokens": 39, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== low effort, sampling, whole: /v1/messages
+prompt of thinking off, whole: /v1/chat/completions
+engine {"max_new": 4000, "seed": 7, "temperature": 0.5, "top_k": 64, "top_p": 0.9}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "thinking", "thinking": "Add.", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 18, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== low effort, sampling, whole: /v1/responses
+prompt of thinking off, whole: /v1/chat/completions
+engine {"max_new": 4000, "seed": 7, "temperature": 0.5, "top_k": 64, "top_p": 0.9}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "low", "summary": null}, "store": false, "temperature": 0.5, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": 0.9, "truncation": "disabled", "usage": {"input_tokens": 21, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 18, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 39}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== stop string, whole: /v1/chat/completions
+prompt of answer, whole: /v1/chat/completions
+engine {"max_new": 4000, "stop": ["END"], "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4. ", "reasoning_content": "Add."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 21, "completion_tokens": 18, "total_tokens": 39, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== stop string, streamed: /v1/chat/completions
+200 text/event-stream; charset=utf-8
+data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "Add"}, "finish_reason": null}]}
+
+data: ~{"reasoning_content": "."}, "finish_reason": null}]}
+
+data: ~{"content": "It"}, "finish_reason": null}]}
+
+data: ~{"content": " is"}, "finish_reason": null}]}
+
+data: ~{"content": " 4"}, "finish_reason": null}]}
+
+data: ~{"content": "."}, "finish_reason": null}]}
+
+data: ~{"content": " "}, "finish_reason": null}]}
+
+data: ~{}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 21, "completion_tokens": 18, "total_tokens": 39, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+data: [DONE]
+
+=== stop string, whole: /v1/messages
+prompt of answer, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "thinking", "thinking": "Add.", "signature": ""}, {"type": "text", "text": "It is 4. "}], "stop_reason": "stop_sequence", "stop_sequence": "END", "usage": {"input_tokens": 1, "output_tokens": 18, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== stop string, streamed: /v1/messages
+200 text/event-stream; charset=utf-8
+event: message_start
+data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 21, "output_tokens": 0}}}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "Add"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "."}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 0}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "It"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": " is"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": " 4"}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "."}}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": " "}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 1}
+
+event: message_delta
+data: {"type": "message_delta", "delta": {"stop_reason": "stop_sequence", "stop_sequence": "END"}, "usage": {"input_tokens": 1, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 0, "output_tokens": 18}, "timings": {"cache_n": 0, "prompt_n": 21, "prompt_ms": 5.0, "prompt_per_token_ms": 0.238, "prompt_per_second": 4200.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+event: message_stop
+data: {"type": "message_stop"}
+
+=== json schema, whole: /v1/chat/completions
+prompt "<|begin_of_text|><|start|>system<|message|>Reasoning: high.<|eot|><|start|>system<|message|>OUTPUT FORMAT REQUIREMENT: Return exactly one JSON object matching the JSON Schema below. No Markdown, headings, code fences, commentary, or text outside the JSON. Use every required field, correct types, and only allowed fields. Put all requested writing inside the appropriate JSON string fields.
+       JSON Schema:
+       {\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}},\"required\":[\"sum\"],\"additionalProperties\":false}<|eot|><|start|>user<|message|>What is 2+2?<|eot|><|start|>assistant"
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "{\"sum\":4}", "reasoning_content": "Add."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 129, "completion_tokens": 21, "total_tokens": 150, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 129, "prompt_ms": 5.0, "prompt_per_token_ms": 0.039, "prompt_per_second": 25800.0, "predicted_n": 21, "predicted_ms": 210.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== json schema, streamed: /v1/chat/completions
+200 text/event-stream; charset=utf-8
+data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
+
+data: ~{"content": "{\"sum\":4}", "reasoning_content": "Add."}, "finish_reason": null}]}
+
+data: ~{}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 129, "completion_tokens": 21, "total_tokens": 150, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 129, "prompt_ms": 5.0, "prompt_per_token_ms": 0.039, "prompt_per_second": 25800.0, "predicted_n": 21, "predicted_ms": 210.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+data: [DONE]
+
+=== json schema, whole: /v1/responses
+prompt of json schema, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "{\"sum\":4}", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "json_schema", "name": "s", "strict": true, "schema": {"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"], "additionalProperties": false}}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 129, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 21, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 150}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 129, "prompt_ms": 5.0, "prompt_per_token_ms": 0.039, "prompt_per_second": 25800.0, "predicted_n": 21, "predicted_ms": 210.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== json schema, streamed: /v1/responses
+200 text/event-stream; charset=utf-8
+event: response.created
+data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "json_schema", "name": "s", "strict": true, "schema": {"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"], "additionalProperties": false}}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.in_progress
+data: {"type": "response.in_progress", "sequence_number": 1, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "json_schema", "name": "s", "strict": true, "schema": {"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"], "additionalProperties": false}}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 2, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "in_progress", "summary": [], "content": [{"type": "reasoning_text", "text": ""}]}}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 3, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "Add"}
+
+event: response.reasoning_text.delta
+data: {"type": "response.reasoning_text.delta", "sequence_number": 4, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "delta": "."}
+
+event: response.reasoning_text.done
+data: {"type": "response.reasoning_text.done", "sequence_number": 5, "item_id": "<item 1>", "output_index": 0, "content_index": 0, "text": "Add."}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 6, "output_index": 0, "item": {"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add."}]}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 7, "output_index": 1, "item": {"id": "<msg 1>", "type": "message", "status": "in_progress", "role": "assistant", "content": []}}
+
+event: response.content_part.added
+data: {"type": "response.content_part.added", "sequence_number": 8, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": [], "logprobs": []}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 9, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "delta": "{\"sum\":4}", "logprobs": []}
+
+event: response.output_text.done
+data: {"type": "response.output_text.done", "sequence_number": 10, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "text": "{\"sum\":4}", "logprobs": []}
+
+event: response.content_part.done
+data: {"type": "response.content_part.done", "sequence_number": 11, "item_id": "<msg 1>", "output_index": 1, "content_index": 0, "part": {"type": "output_text", "text": "{\"sum\":4}", "annotations": [], "logprobs": []}}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 12, "output_index": 1, "item": {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "{\"sum\":4}", "annotations": [], "logprobs": []}]}}
+
+event: response.completed
+data: {"type": "response.completed", "sequence_number": 13, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "{\"sum\":4}", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "json_schema", "name": "s", "strict": true, "schema": {"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"], "additionalProperties": false}}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 129, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 21, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 150}, "user": null, "metadata": {}, "completed_at": <time>}, "timings": {"cache_n": 0, "prompt_n": 129, "prompt_ms": 5.0, "prompt_per_token_ms": 0.039, "prompt_per_second": 25800.0, "predicted_n": 21, "predicted_ms": 210.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== json schema missed, whole: /v1/chat/completions
+prompt of json schema, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+prompt "<|begin_of_text|><|start|>system<|message|>Reasoning: high.<|eot|><|start|>system<|message|>OUTPUT FORMAT REQUIREMENT: Return exactly one JSON object matching the JSON Schema below. No Markdown, headings, code fences, commentary, or text outside the JSON. Use every required field, correct types, and only allowed fields. Put all requested writing inside the appropriate JSON string fields.
+       JSON Schema:
+       {\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}},\"required\":[\"sum\"],\"additionalProperties\":false}<|eot|><|start|>user<|message|>What is 2+2?<|eot|><|start|>assistant to=self<|message|>Add.<|eom|><|start|>assistant to=user<|message|>It is 4.<|eot|><|start|>user<|message|>That answer was not accepted: model did not return valid JSON: Expecting value: line 1 column 1 (char 0)
+       Write the whole JSON object again, with this corrected and everything else as it was.<|eot|><|start|>assistant"
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+502 application/json; charset=utf-8
+{"error": {"type": "structured_output_failed", "code": "structured_output_failed", "message": "model did not return valid JSON: Expecting value: line 1 column 1 (char 0)"}}
+
+=== json schema missed, whole: /v1/responses
+prompt of json schema, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+prompt of json schema missed, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+502 application/json; charset=utf-8
+{"error": {"message": "model did not return valid JSON: Expecting value: line 1 column 1 (char 0)", "type": "server_error", "param": null, "code": "structured_output_failed"}}
+
+=== picture refused, whole: /v1/chat/completions
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "this server was started without the vision encoder (run setup again and choose 'vision'), so it cannot read images"}}
+
+=== picture refused, whole: /v1/messages
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "this server was started without the vision encoder (run setup again and choose 'vision'), so it cannot read images"}}
+
+=== picture refused, whole: /v1/responses
+400 application/json; charset=utf-8
+{"error": {"message": "this server was started without the vision encoder (run setup again and choose 'vision'), so it cannot read images", "type": "invalid_request_error", "param": "input", "code": null}}
+
+=== tool_choice nothing, whole: /v1/chat/completions
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 168, "completion_tokens": 9, "total_tokens": 177, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== tool_choice nothing, whole: /v1/messages
+prompt of tool call, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 9, "cache_creation_input_tokens": 167, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 168, "prompt_ms": 5.0, "prompt_per_token_ms": 0.03, "prompt_per_second": 33600.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== no JSON: /v1/chat/completions
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}}
+
+=== no messages: /v1/chat/completions
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
+
+=== no messages: /v1/messages
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
+
+=== no input: /v1/responses
+prompt "<|begin_of_text|><|start|>system<|message|>Reasoning: high.<|eot|><|start|>assistant"
+engine {"max_new": 2000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 2000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 11, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 18, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 29}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 11, "prompt_ms": 5.0, "prompt_per_token_ms": 0.455, "prompt_per_second": 2200.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== a role that is no text: /v1/chat/completions
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "messages[0].role must be a string"}}
+
+=== temperature that is no number: /v1/chat/completions
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "temperature: a number"}}
+
+=== temperature that is no number: /v1/responses
+400 application/json; charset=utf-8
+{"error": {"message": "temperature: a number", "type": "invalid_request_error", "param": "temperature", "code": null}}
+
+=== too many stop strings: /v1/chat/completions
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "stop takes at most 4 strings"}}
+
+=== tools that are no list: /v1/messages
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "tools must be a list of tool objects, each {\"name\": ..., \"input_schema\": {...}}"}}
+
+=== previous_response_id: /v1/responses
+400 application/json; charset=utf-8
+{"error": {"message": "this server keeps no responses (stateless): send the whole conversation in input instead of previous_response_id", "type": "invalid_request_error", "param": "previous_response_id", "code": "unsupported_parameter"}}
+
+=== schema with tools: /v1/chat/completions
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "structured response_format with tools/MCP is not supported"}}
+
+=== a prompt that is too long: /v1/chat/completions
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "request exceeds the context window: prompt (40016 tokens) leaves no room to answer in the context (32768); requests are never truncated"}}
+
+=== a prompt that is too long: /v1/responses
+400 application/json; charset=utf-8
+{"error": {"message": "request exceeds the context window: prompt (40016 tokens) leaves no room to answer in the context (32768); requests are never truncated", "type": "invalid_request_error", "param": "input", "code": "context_length_exceeded"}}
+
+=== no such endpoint: /v1/completions
+404 application/json; charset=utf-8
+{"error": {"message": "not found"}}
+
+=== count: /v1/messages/count_tokens
+200 application/json; charset=utf-8
+{"input_tokens": 168}
+
+=== picture, whole: /v1/chat/completions
+prompt "<|begin_of_text|><|start|>system<|message|>Reasoning: high.<|eot|><|start|>user<|message|>What is it?<200080><200092><200092><200092><200092><200081><|eot|><|start|>assistant"
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "muse-glimmer-1.5", "choices": [{"index": 0, "message": {"role": "assistant", "content": "A grey square.", "reasoning_content": "Look."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 25, "completion_tokens": 18, "total_tokens": 43, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 25, "prompt_ms": 5.0, "prompt_per_token_ms": 0.2, "prompt_per_second": 5000.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== picture, whole: /v1/messages
+prompt of picture, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "muse-glimmer-1.5", "content": [{"type": "thinking", "thinking": "Look.", "signature": ""}, {"type": "text", "text": "A grey square."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 18, "cache_creation_input_tokens": 24, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 25, "prompt_ms": 5.0, "prompt_per_token_ms": 0.2, "prompt_per_second": 5000.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+
+=== picture, whole: /v1/responses
+prompt of picture, whole: /v1/chat/completions
+engine {"max_new": 4000, "temperature": 1.0, "top_k": 64, "top_p": 0.95}
+200 application/json; charset=utf-8
+{"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "muse-glimmer-1.5", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "A grey square.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 25, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 18, "output_tokens_details": {"reasoning_tokens": 13}, "total_tokens": 43}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 25, "prompt_ms": 5.0, "prompt_per_token_ms": 0.2, "prompt_per_second": 5000.0, "predicted_n": 18, "predicted_ms": 180.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}

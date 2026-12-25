@@ -196,6 +196,12 @@ int fc_start_begin(void* p, const int* ids, int n, int k, unsigned long long aff
             if (e->sl[i].conv && !e->sl[i].active && !e->sl[i].paused) e->free_the_slot(i, true, "a one-shot request needs the slot");
     FE::Src s = e->best(ids, n, false);
     if (!e->budget && s.c && !s.live) s = FE::Src{};  // archive off: only a live sequence is reused
+    if (e->disk_from) {  // a file goes further than anything in memory: into the slot itself, without a copy
+        const int known = s.maxm;
+        s = FE::Src{};
+        s.maxm = known;
+    }
+    struct Unread { FE* e; ~Unread() { e->disk_from.reset(); } } unread{e};
     const double ts_best = FE::now_ms();
     const char* src = "new";  // where the start resumed (slow-start log)
     bool l_ck = false;         // the resume point L is a checkpoint the conversation keeps ()
@@ -356,13 +362,32 @@ int fc_start_begin(void* p, const int* ids, int n, int k, unsigned long long aff
         if (e->log) fprintf(stderr, "[fastcore] archive: slot %d starts from the pinned system prefix (%d tokens, %.1f ms)\n", y, L,
                             pf.ms_restore);
     } else {
+        const double t0 = FE::now_ms();
         y = acquire_slot(e, n, {});
         if (y < 0) return e->hold = nullptr, -1;
         e->bind(y);
-        e->job = [&](int r) { e->W[r]->reset_slot(y); e->W[r]->dfl_forget(y); };  // ()
-        e->run("acquire_slot");
+        if (e->disk_from) {
+            pf.ms_pool = FE::now_ms() - t0;
+            const int upto = e->disk_from->L;
+            e->job = [&](int r) { e->W[r]->kv_claim(upto); e->W[r]->dfl_forget(y); };
+            e->run("acquire_slot");
+            if (e->disk_load_direct(y)) {
+                copied = L = upto;
+                src = "disk";
+                pf.ms_restore = FE::now_ms() - t0 - pf.ms_pool;
+            }
+        }
+        if (!L) {
+            e->job = [&](int r) { e->W[r]->reset_slot(y); e->W[r]->dfl_forget(y); };  // ()
+            e->run("acquire_slot");
+        }
         e->sl[y].hist.clear();
         target = new_conv(nullptr);
+        if (L) {
+            const std::vector<int>& k = e->disk_from->m.toks;
+            e->sl[y].hist.assign(k.begin(), k.begin() + L);
+            if (e->disk_from->whole) target->file_path = e->disk_from->path;  // (its next file replaces this one)
+        }
     }
     e->hold = nullptr;
     // which drafter works best is remembered per conversation: kept only when its own slot goes on, reset for every
@@ -374,6 +399,7 @@ int fc_start_begin(void* p, const int* ids, int n, int k, unsigned long long aff
     q.conv = target;
     target->slot = y;
     target->once = once;
+    if (!e->budget && !e->unparking) target->dk_no = !e->start_keep;  // (a one-shot request's conversation gets no file)
     q.dirty = false;
     q.batch_history = -1;
     q.synced = false;
