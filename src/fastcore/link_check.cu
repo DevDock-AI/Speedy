@@ -7,7 +7,9 @@
 #include <chrono>
 #include <cstdio>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <thread>
 #include <utility>
 
 #include "speedy/fastcore/env.h"
@@ -86,8 +88,17 @@ bool check(int a, int b) {
         cudaGetLastError();
         if (e != cudaSuccess && e != cudaErrorPeerAccessAlreadyEnabled) return false;
     }
-    Cards c(a, b);
-    if (!c.memory()) {
+    // This runs before the wait for the cards' lock: an engine that is just ending may still fill a card. The answer is kept for the whole run, so wait for the memory, as the lock does
+    std::unique_ptr<Cards> room;
+    bool have = false;
+    for (int i = 0; i < 80 && !have; i++) {
+        if (i) std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        room.reset();                                      // (gives back the half of a failed try first)
+        room.reset(new Cards(a, b));
+        have = room->memory();
+    }
+    Cards& c = *room;
+    if (!have) {
         fprintf(stderr, "[fastcore] peer access between GPU%d and GPU%d could not be checked (no memory for it): host memory there\n", a, b);
         return false;
     }
