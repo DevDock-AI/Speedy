@@ -1676,8 +1676,8 @@ def main(argv=None) -> int:
                 out, gen = nout, None
                 if not dry:
                     make_newest(out)
-            if bits == 6 and engine_pick.fast_4bit_hint(seen):
-                say(f"  {SETUP} --fast-4bit: {engine_pick.fast_4bit_hint(seen)}")
+            if bits == 6 and engine_pick.fast_4bit_hint(seen, ram):
+                say(f"  {SETUP} --fast-4bit: {engine_pick.fast_4bit_hint(seen, ram)}")
     say(f"\nStart it:\n  {'' if WIN else 'ulimit -l unlimited' + chr(10) + '  '}{start_line(out)}")
     if gen:
         say(f"  note: conversation cache {gen['conv_mib']} MiB; with more free RAM you can raise "

@@ -60,15 +60,16 @@ when the new core does not start, or answers a question wrong that the other one
 
 **One card of 8 to 24 GB** cannot hold all experts in 6 bits. The new core keeps the rest in RAM, and on a PC with 16 GB of RAM in a file on the SSD (up to
 about 25 GB; `SPEEDY_FC_DISK_DIR` names the folder). Setup also sets `SPEEDY_FC_EC_OPEN=0.75`: three quarters of the experts' room on the card
-then follow the chat. On 16 GB and less the engine of the earlier releases still writes faster (table below); `--core old` chooses it,
-`--fast-4bit` is the faster way with the new core.
+then follow the chat. On cards under 20 GB it also sets `SPEEDY_FC_HOST_EXPERTS=auto`: the processor computes a part of the experts that are not on the
+card. The engine leaves that off with fewer than 6 cores or less than 40 GB of RAM (without it: 119 / 79 / 50 tok/s on 16 / 12 / 8 GB); there
+`--fast-4bit` or `--core old` is faster. The start line in the log says which way it took.
 
-| One card, short and long chats, tok/s (one run; under 20 GB held down on the 20 GB card) | New core, as setup sets it | `--fast-4bit` | Engine of the earlier releases |
+| One card, tok/s (one or two runs; under 20 GB held down on the 20 GB card, prose, code and a 10K prompt) | New core, as setup sets it | `--fast-4bit` | Engine of the earlier releases |
 |:---|---:|---:|---:|
 | 20 GB, 141 GB of RAM | **186** | 280 | 164 |
-| 16 GB, 64 GB of RAM | 116 | 199 | **150** |
-| 12 GB, 64 GB of RAM | 75 | 125 | **134** |
-| 8 GB, 64 GB of RAM | 46 (without the setting) | 71 | **100** |
+| 16 GB, 64 GB of RAM | **168** | 199 | 151 |
+| 12 GB, 64 GB of RAM | 131 | 125 | 131 |
+| 8 GB, 64 GB of RAM | 95 | 71 | **99** |
 | 20 GB, 16 GB of RAM | 76 | 239 | does not start |
 
 | Measured on RTX 3080, recorded coding-agent chats | New core | Engine of the earlier releases |

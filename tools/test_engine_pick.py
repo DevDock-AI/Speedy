@@ -176,6 +176,8 @@ class Table(unittest.TestCase):
         self.assertEqual(E.draft_rule(E.new_core_plan(BOTH)), {})
         self.assertEqual(E.processor_helps(E.new_core_plan(BOTH)), {})
         self.assertEqual(E.fast_4bit_hint(BOTH), "")
+        self.assertEqual([bool(E.fast_4bit_hint([(v * 0.98, 8.9)], ram)) for v, ram in ((8, 62.6), (12, 62.6), (12, 31.2), (16, 62.6), (20, 62.6))],
+                         [False, False, True, True, True])
 
     def test_expert_bits(self):
         allowed = tuple((upto, bits, True) for upto, bits, _ in E.BITS_BY_SIZE)

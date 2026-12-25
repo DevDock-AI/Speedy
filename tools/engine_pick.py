@@ -238,10 +238,11 @@ def expert_bits(cards: list, asked: int | None = None, table: tuple = BITS_BY_SI
     return next(bits if allowed else 6 for upto, bits, allowed in table if size <= upto)
 
 
-def fast_4bit_hint(cards: list) -> str:
-    """One line about the named choice, where one card is too small for all experts with 6 bits; "" elsewhere."""
+def fast_4bit_hint(cards: list, ram: float = 0) -> str:
+    """One line about the named choice, where one card is too small for all experts with 6 bits; "" elsewhere, and with 40 GiB of
+    RAM or more on cards of 12 GB and less: there the processor's help makes 6 bits faster (12 GB: 131 against 125 tokens/s, 8 GB: 95 against 71)."""
     plan = new_core_plan(cards)
-    if plan is None or len(plan.cards) != 1 or plan.in_ram <= FEW_IN_RAM:
+    if plan is None or len(plan.cards) != 1 or plan.in_ram <= FEW_IN_RAM or (ram >= 40 and plan.in_ram > TWELVE_IN_RAM[0]):
         return ""
     return ("this card is too small for all experts with 6 bits; this keeps them with 4 bits: about 275 instead of 166 tokens/s on an "
             "RTX 3080 20 GB, less exact on long texts")
