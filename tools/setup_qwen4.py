@@ -1080,7 +1080,8 @@ MIN_CACHE_GIB = 0.5               # #496: a working cache needs the prompt path'
 LATE_GIB = 256 / 1024             # kLateAllocMib: what is allocated after the cache
 SMALL_RESERVE_MIB = 300           # kSmallReserveMib: the least reserve the engine lowers itself to
 RESERVE_1X, RESERVE_FIRST, RESERVE_LATER = 700, 444, 919   # the measured presets' --vram-reserve(-later)-mib
-KV_RAM_GIB_PER_1M = 6.19          # "KV streaming: 20480 of 1048576 cells ... the K/V in 6.19 GiB of pinned RAM"
+KV_RAM_GIB_PER_1M = 10.32         # one card, "KV streaming: ... the K/V in 10.31 GiB of pinned RAM" at 1M, 5.16 at 512K, 1.29 at 128K; up to 0.8.0
+                                  # 6.19 stood here, too little: one 20 GB card with 32 GB of RAM got 1M tokens and the engine did not start
 OS_RAM_GIB = 4.0                  # uma_desktop_reserve: the OS, the desktop and request-time CPU work
 CONV_CACHE_MIB = 8192             # the presets' --conversation-cache-mib (system RAM)
 CONTEXTS = (1048576, 524288, 262144, 131072, 65536, 32768, 16384)
