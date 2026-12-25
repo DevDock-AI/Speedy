@@ -79,7 +79,7 @@ from speedy_control import vision_reader  # noqa: E402
 from serve import mistral5  # noqa: E402
 from serve import muse  # noqa: E402
 from serve.read_order import Read, ReadOrder  # noqa: E402
-from serve.ds_pictures import DsPictures, picture_format  # noqa: E402
+from serve.ds_pictures import DsPictures, is_clear, on_ground, picture_format  # noqa: E402
 from serve import inkling_kind  # noqa: E402
 from serve import glm  # noqa: E402
 from serve import inkling_dialect  # noqa: E402
@@ -3485,11 +3485,32 @@ class Vision:
             return False
 
     @staticmethod
+    def _grounded(data: bytes, kind: str) -> bytes:
+        """The picture as a PNG without transparency; the same bytes when it has none, without Pillow, or when it cannot be read."""
+        try:
+            import io
+            from PIL import Image
+            with Image.open(io.BytesIO(data), formats=[kind]) as im:
+                if not is_clear(im):
+                    return data
+                im = im.convert("RGBA")
+            if im.getchannel("A").getextrema()[0] == 255:
+                return data
+            out = io.BytesIO()
+            on_ground(im).save(out, format="PNG")
+            return out.getvalue()
+        except Exception:  # noqa: BLE001 - the decoder says what is wrong with it
+            return data
+
+    @staticmethod
     def normalize(data: bytes) -> bytes:
         """The formats speedy-vision's decoder (stb_image) reads pass through; a WebP is converted to PNG, other
         formats are refused (picture_format).
-        A JPEG with an EXIF Orientation other than 1 is turned upright first (needs Pillow)."""
+        A JPEG with an EXIF Orientation other than 1 is turned upright first (needs Pillow).  A PNG or GIF with transparent places is put on a
+        ground: the decoder drops the transparency, and a black drawing whose clear pixels are black too was all black."""
         kind = picture_format(data)
+        if kind in ("PNG", "GIF"):
+            return Vision._grounded(data, kind)
         if kind != "WEBP" and not (kind == "JPEG" and Vision._exif_rotated(data)):
             return data
         try:
@@ -3505,11 +3526,8 @@ class Vision:
             im = ImageOps.exif_transpose(im)             # the camera's orientation tag, applied (#1229)
         except Exception as e:
             raise ValueError(f"the image could not be read ({e})") from None
-        if im.mode in ("RGBA", "LA", "P") and "transparency" in im.info or im.mode in ("RGBA", "LA"):
-            im = im.convert("RGBA")
-            bg = Image.new("RGB", im.size, (255, 255, 255))   # transparent areas become white, not black
-            bg.paste(im, mask=im.split()[-1])
-            im = bg
+        if is_clear(im):
+            im = on_ground(im)
         elif im.mode != "RGB":
             im = im.convert("RGB")
         out = io.BytesIO()
