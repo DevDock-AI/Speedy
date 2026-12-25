@@ -296,14 +296,19 @@ _CTRL = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
 _BARE = re.compile(r"[:\[,]\s*(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)\Z")
 
 
-def mend_args(s: str) -> dict | None:
-    """The arguments object of s without such quotes, None when it is none then.  Only where the JSON reader stops, so text inside a
-    string is never touched; every other slip has more than one reading and is not guessed."""
-    for _ in range(16):
+def mend_args(s: str, props: dict | None = None) -> dict | None:
+    """The arguments object of s without such quotes, and with a list closed that is still open where its object ends ({"a": ["b"}), None when
+    it is none then.  Only where the JSON reader stops, so text inside a string is never touched; every other slip has more than one
+    reading and is not guessed.  `props`: the tool's parameters; a name beside them after a list was closed shows that it was read wrongly."""
+    closed = False
+    for _ in range(64):
         try:
             args = json.loads(s, strict=False)
-            return args if isinstance(args, dict) else None
+            return args if isinstance(args, dict) and not (closed and props and any(k not in props for k in args)) else None
         except json.JSONDecodeError as e:
+            if s[e.pos:e.pos + 1] == "}" and (e.msg == "Expecting ',' delimiter" or s[:e.pos].rstrip().endswith("[")):
+                s, closed = s[:e.pos] + "]" + s[e.pos:], True             # (behind a value the reader wants a comma here only inside a list)
+                continue
             if s[e.pos:e.pos + 1] != '"' or not _BARE.search(s, 0, e.pos):
                 return None
             s = s[:e.pos] + s[e.pos + 1:]
@@ -495,11 +500,11 @@ class MistralOutputParser(OutputParser):
         could write a wrong file.  None: neither."""
         if self.call is None:
             return None
-        name = self.call.name
-        args = mend_args(self.raw.split(ARGS, 1)[1].strip())
+        name, params = self.call.name, (self.schemas.get(self.call.name) or {}).get("parameters") or {}
+        args = mend_args(self.raw.split(ARGS, 1)[1].strip(), params.get("properties"))
         if args is not None:
-            self.notes.append(f"{name}: a quote behind a bare value left out")
-        elif ((self.schemas.get(name) or {}).get("parameters") or {}).get("required"):
+            self.notes.append(f"{name}: a quote behind a bare value left out, or a list closed at its object's end")
+        elif params.get("required"):
             args = {}
             self.notes.append(f"{name}: arguments that are no JSON, sent without any")
         else:

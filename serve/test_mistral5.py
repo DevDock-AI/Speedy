@@ -156,6 +156,29 @@ class Reply(unittest.TestCase):
                            ("Free", '{"a": "b', {}), ("Other", '{"a": "b', {}), ("Write", '{"a": "b', {"tools": None, "declared_only": True})]:
             self.assertEqual(read([C, n, A, bad], **{"tools": tools, **kw})[2], [], n)
 
+    def test_a_list_left_open(self):
+        """A list that is still open where its object ends: closed there, when the rest is JSON then and holds only declared arguments."""
+        tools = [{"name": "todo", "parameters": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "list": {"type": "array"}, "o": {"type": "object"}}}}]
+        steps = [{"phase": "Fix ]}", "items": ["Read", "Edit [x"]}, {"phase": "Test", "items": ["Run"]}]
+        for bad, want in [
+                ('{"op":"init","list":[{"phase":"Fix ]}","items":["Read","Edit [x"},{"phase":"Test","items":["Run"}]}', {"op": "init", "list": steps}),
+                ('{"op":"init","list":[{"phase":"Fix ]}","items":["Read","Edit [x"},{"phase":"Test","items":["Run"]}]}', {"op": "init", "list": steps}),
+                ('{"op": "init", "list": ["a", "b" }', {"op": "init", "list": ["a", "b"]}),
+                ('{"op": "init", "list": [[1, 2], [3}', {"op": "init", "list": [[1, 2], [3]]}),
+                ('{"op": "init", "list": [}', {"op": "init", "list": []}),
+                ('{"list": ["a", "b"}, "op": "init"}', {}),                 # would end the object early
+                ('{"o": {"list": ["a"}, "op": "init", "x": 1}', {}),        # an argument that nobody declared: another reading
+                ('{"op": "init", "list": ["a", }', {}),                     # something is missing
+                ('{"op": "init", "list": ["a", "b"', {}),
+                ('{"op": "init", "list": ["a", {"b": }', {})]:
+            for step in (1, 999):
+                for stream in (True, False):
+                    for close in ([], [C, "todo", A, '{"op": "x"}']):
+                        _, c, calls, evs, p = read([C, "todo", A, *[bad[i:i + step] for i in range(0, len(bad), step)], *close], tools=tools, stream_tools=stream)
+                        self.assertEqual((c, calls[0]), ("", ("todo", want)), bad)
+                        self.assertEqual((len(calls), len(p.notes)), (1 + bool(close), 1))
+            self.assertEqual(read([C, "todo", A, bad], tools=tools, reason="length")[2], [])         # cut off: never run
+
     def test_no_object_after_args(self):
         _, c, calls, _, _ = read([C, "ping", A, "hello"], stream_tools=False)
         self.assertEqual((c, calls), ("[TOOL_CALLS]ping[ARGS]hello", []))
