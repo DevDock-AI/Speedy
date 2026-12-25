@@ -21,7 +21,7 @@ class MarksAsBefore(unittest.TestCase):
             for tag, mark in tags.items():
                 want = want.replace(tag, mark)
             self.assertEqual(f._mark(text, tags), want)
-            self.assertEqual(f._has_tag([{"x": text}], tags), want != text)
+            self.assertEqual(f.has_literal([{"k": text}], tags), want != text)
             back, spans = f.unmark_think_literals(want + "\U000F0E0B", tags)
             self.assertEqual(back, text + "\U000F0E0B")
             self.assertTrue(all(back[a:b] in tags for a, b in spans))

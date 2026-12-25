@@ -16,6 +16,7 @@ and the formats change often; the engine boundary is token ids in, text deltas o
 from __future__ import annotations
 
 import bisect
+import itertools
 import json
 import logging
 import os
@@ -505,6 +506,7 @@ TOOL_LITERAL_TAGS = {"</tool_call>": "\U000F0E07", "<tool_call>": "\U000F0E08", 
                      "</tool_response>": "\U000F0E0A"}
 LITERAL_TAGS = {**THINK_TAGS, **VISION_TAGS, **TOOL_LITERAL_TAGS}
 THINK_MARKS = {v: k for k, v in LITERAL_TAGS.items()}
+CUT_MARK = "\U000F0E0F"      # the character behind it begins a tag that is cut into two text parts (_joined_marks)
 CONTROL_MARK0 = 0xF0E10      # the control tokens' marks start here, clear of the two sets above
 
 
@@ -557,19 +559,47 @@ def _mark_deep(v, tags: dict[str, str] = LITERAL_TAGS):
     if isinstance(v, str):
         return _mark(v, tags)
     if isinstance(v, dict):
-        return {k: _mark_deep(x, tags) for k, x in v.items()}
+        return {_mark(k, tags) if isinstance(k, str) else k: _mark_deep(x, tags) for k, x in v.items()}
     if isinstance(v, list):
-        return [_mark_deep(x, tags) for x in v]
+        return [_mark_deep(x, tags) for x in _joined_marks(v, tags)]
     return v
 
 
-def _has_tag(v, tags: dict[str, str] = LITERAL_TAGS) -> bool:
+def _joined_marks(parts: list, tags: dict[str, str]) -> list:
+    """A message's parts with CUT_MARK in front of every tag that two or more text parts next to each other make together ("a<", "|im_end|>b"):
+    a template may write them without anything between.  The same list when there is none."""
+    out, i = parts, 0
+    while i < len(parts):
+        j = i
+        while j < len(parts) and isinstance(parts[j], dict) and parts[j].get("type") in TEXT_PARTS and isinstance(parts[j].get("text"), str):
+            j += 1
+        texts = [p["text"] for p in parts[i:j]]
+        whole = "".join(texts) if len(texts) > 1 else ""
+        starts = list(itertools.accumulate(map(len, texts), initial=0))      # of each part in the whole
+        cut = set()
+        for tag in _present(whole, tags):
+            at = whole.find(tag)
+            while at >= 0:
+                if bisect.bisect_right(starts, at) != bisect.bisect_left(starts, at + len(tag)):
+                    cut.add(at)
+                at = whole.find(tag, at + 1)
+        if cut:
+            out = list(out)
+            for at in sorted(cut, reverse=True):
+                k = bisect.bisect_right(starts, at) - 1
+                at, text = at - starts[k], out[i + k]["text"]
+                out[i + k] = {**out[i + k], "text": text[:at] + CUT_MARK + text[at:]}
+        i = max(j, i + 1)
+    return out
+
+
+def has_literal(v, tags: dict[str, str] = LITERAL_TAGS) -> bool:
     if isinstance(v, str):
         return bool(_present(v, tags))
     if isinstance(v, dict):
-        return any(_has_tag(x, tags) for x in v.values())
+        return any(has_literal(k, tags) or has_literal(x, tags) for k, x in v.items())
     if isinstance(v, list):
-        return any(_has_tag(x, tags) for x in v)
+        return any(has_literal(x, tags) for x in v) or _joined_marks(v, tags) is not v
     return False
 
 
@@ -617,7 +647,7 @@ def mark_think_literals(messages: list[dict], tools: list[dict] | None, tags: di
     whether there was one (None: no change, the same objects back - a prompt without them renders as it always did).
     An assistant message whose content opens with a whole <think>...</think> block (clients that send the reasoning
     inline) keeps that one block as the model's markers, as before."""
-    if not _has_tag(messages, tags) and not _has_tag(tools, tags):
+    if not has_literal(messages, tags) and not has_literal(tools, tags):
         return messages, tools, False
     out = []
     own = {t: v for t, v in tags.items() if t not in TOOL_LITERAL_TAGS}     # what an assistant message keeps as written
@@ -641,7 +671,7 @@ def mark_think_literals(messages: list[dict], tools: list[dict] | None, tags: di
     return out, _mark_deep(tools, tags), True
 
 
-_THINK_MARK_RE = re.compile("|".join(THINK_MARKS))
+_THINK_MARK_RE = re.compile("|".join([*THINK_MARKS, CUT_MARK]))
 
 
 def unmark_think_literals(prompt: str, tags: dict[str, str] = LITERAL_TAGS) -> tuple[str, list[tuple[int, int]]]:
@@ -649,9 +679,16 @@ def unmark_think_literals(prompt: str, tags: dict[str, str] = LITERAL_TAGS) -> t
     tags in it: the server encodes them as ordinary text (the tokenizer's encode_plain_spans)."""
     marks = THINK_MARKS if tags is LITERAL_TAGS else {v: k for k, v in tags.items()}
     # (one range over all the marks: looking for 2,000 of them one by one took a second in a chat of 300,000 characters)
-    mark_re = _THINK_MARK_RE if tags is LITERAL_TAGS or not marks else re.compile(f"[{min(marks)}-{max(marks)}]")
+    mark_re = _THINK_MARK_RE if tags is LITERAL_TAGS or not marks else re.compile(f"[{min(marks)}-{max(marks)}{CUT_MARK}]")
     out, spans, pos, n = [], [], 0, 0
     for m in mark_re.finditer(prompt):
+        if m.group(0) == CUT_MARK:               # goes, and what begins behind it is text (another mark says so itself)
+            out.append(prompt[pos:m.start()])
+            n += m.start() - pos
+            pos = m.end()
+            if prompt[pos:pos + 1] not in marks:
+                spans.append((n, n + 1))
+            continue
         if m.group(0) not in marks:
             continue
         out.append(prompt[pos:m.start()])

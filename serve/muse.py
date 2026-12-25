@@ -42,6 +42,11 @@ DEFAULT_LEVEL = "high"
 BUDGET = {"low": 2048, "medium": 4096, "high": 8192, "xhigh": 32768}       # thinking tokens, when nothing else names a budget
 
 
+# What the template changes in every text ("<|" becomes "< |"), so that no control token can come out of it.  The server marks these before it
+# renders (Service.literals): the text keeps its form and is encoded as text.
+BROKEN_UP = ("<|", "<image>", "<video>")
+
+
 def is_muse(cfg) -> bool:
     return isinstance(cfg, dict) and cfg.get("arch") in ARCHS
 

@@ -64,7 +64,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))   # run as a script (run-<model>.bat) as well as a module
 from speedy_control import oldnames as speedy_oldnames  # noqa: E402  (first: settings under the earlier name are read as SPEEDY_ ones)
 from serve.frontend import (CALL_START, THINK_END, ChatTemplate, Event, OutputParser, anthropic_to_messages, anthropic_tools,  # noqa: E402
-                            current_family, forced_call, images_of, literal_tags, mark_think_literals, openai_to_messages, require_messages,
+                            current_family, forced_call, has_literal, images_of, literal_tags, mark_think_literals, openai_to_messages, require_messages,
                             tool_choice_of, unmark_think_literals, _qwen4_template_kwargs, _qwen4_thinking_enabled)
 from serve.frontend import _STEP_ID  # noqa: E402  (the form of the tool call ids this server gives out)
 from serve.mcp import McpCancelled, hub_from_config  # noqa: E402
@@ -4939,7 +4939,7 @@ class Service:
                  vision: Vision | None = None, sampling_defaults: dict | None = None,
                  fit_max_tokens: bool = True):
         self.engine, self.tok, self.template, self.model, self.vision = engine, tokenizer, template, model_name, vision
-        self.literals = literal_tags(getattr(tokenizer, "control_tokens", ()))   # texts that stay text inside a message
+        self.literals = self._literals()              # texts that stay text inside a message
         # the thinking of the latest replies, by their answer's text, each beside the end of the prompt it answered
         # (_restore_reasoning)
         self.recent_reasoning: collections.OrderedDict[str, list[tuple[str, str]]] = collections.OrderedDict()
@@ -5079,6 +5079,10 @@ class Service:
             self.prompts = PromptEncoder(tokenizer, keep=slots) if slots is not None and slots > 0 \
                 else PromptEncoder(tokenizer)
 
+    def _literals(self, more=()) -> dict[str, str]:
+        """literal_tags of the tokenizer's control tokens, of its user-defined ones (matched in every text) and of `more`."""
+        return literal_tags(list(dict.fromkeys([*(getattr(self.tok, "control_tokens", None) or ()), *inkling_kind.literal_tags(self.tok), *more])))
+
     def set_family(self, family: str | None) -> None:
         """A family whose text differs from the Qwen form this server was written for (DeepSeek-V4.1: its own end
         token, DSML tool calls, reasoning-effort words).  The others keep the defaults."""
@@ -5104,6 +5108,7 @@ class Service:
             self.parser_cls = muse.MuseOutputParser
             self.parser_tag_ids = muse.tag_ids(self.tok)
             self._force_text = muse.force_text
+            self.literals = self._literals(muse.BROKEN_UP)
         if family == "inkling2":                         # Inkling 2 Mini (serve/inkling_dialect.py, serve/inkling_kind.py)
             from serve.frontend import InklingOutputParser
             self.inkling = True
@@ -5111,7 +5116,6 @@ class Service:
             # would each end the reply: Speedy #4576)
             single = {int(g[0]) for g in (self.tok.encode(m, parse_special=True) for m in (IM_END, "<|endoftext|>")) if len(g) == 1}
             self.stop_ids = single | inkling_kind.end_ids(self.tok)
-            self.literals = literal_tags(list(getattr(self.tok, "control_tokens", ())) + inkling_kind.literal_tags(self.tok))
             self.parser_cls = InklingOutputParser
             self._force_text = inkling_dialect.force_text
             env_budget = os.environ.get("SPEEDY_INKLING_THINKING_BUDGET", "").strip()
@@ -5128,7 +5132,11 @@ class Service:
     parser_tag_ids = None       # the control tokens whose text the parser reads as tags (feed_token); None: it reads them out of the text
 
     def force_text(self, force):
-        """forced_call's opening of the call the reply must make, in this model's spelling."""
+        """forced_call's opening of the call the reply must make, in this model's spelling.  None for a tool whose name holds a control token:
+        the opening is encoded with its tags as tags."""
+        if force and has_literal(force.partition("<function=")[2], self.literals):
+            print("[speedy] tool_choice names a tool with a control token in its name: the model decides", flush=True)
+            return None
         return self._force_text(force) if self._force_text is not None else force
 
     def loaded(self) -> bool:
