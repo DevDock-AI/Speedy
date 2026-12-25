@@ -4558,11 +4558,30 @@ class _TextAt(str):
 
 class _Written(str):
     """Remembered thinking (the text the template renders) with the prompt ids and generated ids of its reply."""
-    def __new__(cls, text, prompt_ids=(), gen_ids=None, call_ids=()):
+    def __new__(cls, text, prompt_ids=(), gen_ids=None, call_ids=(), trail=None):
         self = super().__new__(cls, text)
+        self.trail = trail                           # what stood before it (chat_trails)
         self.prompt_ids, self.gen_ids = list(prompt_ids[-8:]), gen_ids
         self.call_ids = tuple(call_ids)              # the ids of the tool calls its reply made
         return self
+
+
+def chat_trails(messages) -> list:
+    """Two marks of what stands before each message, and at the end of all of them: of everything, and without the system texts (a client
+    may write the time there).  The same answer given twice in a chat, or in two chats, has other marks."""
+    whole, said = hashlib.sha256(), hashlib.sha256()
+    out = [(whole.digest(), said.digest())]
+    for m in messages:
+        content = m.get("content")
+        parts = content if isinstance(content, list) else [content]
+        text = "".join(p.get("text") or "" for p in parts if isinstance(p, dict) and p.get("type") == "text") if parts is content else content
+        other = [p for p in parts if isinstance(p, dict) and p.get("type") != "text"]
+        data = json.dumps([m.get("role"), Service._answer_key(text, m.get("tool_calls")), other], sort_keys=True, default=str).encode()
+        whole.update(data)
+        if m.get("role") != "system":
+            said.update(data)
+        out.append((whole.digest(), said.digest()))
+    return out
 
 
 # family -> (what the template writes before a reply, how a reply with this thinking begins, what ends it): Service._own_turns
@@ -6908,7 +6927,8 @@ class Service:
         if not reasoning:
             return
         end = self.tok.decode(ids[-160:])
-        kept = _Written(reasoning, ids, gen_ids, [c.id for c in calls or () if isinstance(getattr(c, "id", None), str)])
+        kept = _Written(reasoning, ids, gen_ids, [c.id for c in calls or () if isinstance(getattr(c, "id", None), str)],
+                        getattr(getattr(self, "embeddings", None), "trail", None))
         size = self._reasoning_size(end, kept)
         limit = getattr(self, "reasoning_kept_bytes", REASONING_KEPT_MB << 20)
         with self.reasoning_mu:
@@ -7123,8 +7143,10 @@ class Service:
         tokens, 3-4 s on a streamed arena); with it the prompt is what the model wrote."""
         if not getattr(self, "reasoning_restore", True):
             return
+        trails = chat_trails(messages)
+        self.embeddings.trail = trails[-1]               # for this request's own reply (_remember_reasoning)
         with self.reasoning_mu:
-            self._restore_reasoning_locked(messages, log)
+            self._restore_reasoning_locked(messages, log, trails)
 
     def _reasoning_by_id(self, m):
         """(the remembered thinking of the reply that emitted this turn's tool calls, None), or (None, why not).  The
@@ -7158,7 +7180,7 @@ class Service:
             ids = [c.get("id") if isinstance(c, dict) else None for c in calls]
         return ids
 
-    def _restore_reasoning_locked(self, messages, log):
+    def _restore_reasoning_locked(self, messages, log, trails=None):
         if not self.recent_reasoning and not getattr(self, "reasoning_by_call", None):
             return
         reuse_sent = getattr(self, "reuse_sent_thinking", False) or getattr(self, "family", None) in (*OWN_TURNS, muse.FAMILY)
@@ -7175,7 +7197,7 @@ class Service:
                     if not r:
                         key = self._answer_key(m.get("content"), m.get("tool_calls"))
                         r = self._reasoning_for(self.recent_reasoning.get(key), messages[i - 1] if i else None,
-                                                self._turn_call_ids(m))
+                                                self._turn_call_ids(m), trails and trails[i])
                     if r and str(r).strip() == sent.strip():
                         # (the text stays as the client sent it, should the turn not take its ids after all; Muse's own_tokens wants r)
                         m["reasoning_content"] = r if getattr(self, "family", None) == muse.FAMILY else \
@@ -7187,7 +7209,7 @@ class Service:
                 continue
             key = self._answer_key(m.get("content"), m.get("tool_calls"))
             r = self._reasoning_for(self.recent_reasoning.get(key), messages[i - 1] if i else None,
-                                    self._turn_call_ids(m))
+                                    self._turn_call_ids(m), trails and trails[i])
             if r:
                 m["reasoning_content"] = r
                 self.recent_reasoning.move_to_end(key)   # a conversation in use keeps its turns' thinking
@@ -7204,13 +7226,15 @@ class Service:
                       f"last {len(self.recent_reasoning)}; nearest ({len(best)} chars) differs at char {n}", flush=True)
 
     @staticmethod
-    def _reasoning_for(written, before, ids=()):
+    def _reasoning_for(written, before, ids=(), trail=None):
         """The thinking of the reply that wrote this turn: among the replies with this answer, the one whose prompt
         ended with the message this turn follows.  No such reply, none: another turn's thinking would change this
         turn's text from one request to the next, and every request would leave the conversation cache there.
         `ids`: the turn's tool call ids.  When they are ids this server gave out (new_id's form), a reply that made
         its calls under other ids is another reply, however alike its answer and the message before it are (the same
-        call with the same result, again and again): it is passed over.  A client's own ids say nothing."""
+        call with the same result, again and again): it is passed over.  A client's own ids say nothing.
+        `trail` (chat_trails): of several such replies the one with the same chat before it; when the chat was changed since, only
+        one that cannot be another: two chats, or two turns of one, must not swap their thinking."""
         if not written or before is None:
             return None
         ours = tuple(ids) if ids and all(isinstance(c, str) and _STEP_ID.match(c) for c in ids) else None
@@ -7221,6 +7245,7 @@ class Service:
         if not tail:
             return None
         note = f"\n\n[Note: {toolguard.REPEAT_NOTE}]"
+        found = []
         for ctx, r in reversed(written):   # only the template's turn markers may follow it
             if ours and getattr(r, "call_ids", ()) and r.call_ids != ours:
                 continue
@@ -7229,8 +7254,16 @@ class Service:
             for end in (ctx, ctx.replace(note, "")) if note in ctx else (ctx,):
                 at = end.rfind(tail)
                 if at >= 0 and len(end) - at - len(tail) <= 80:
-                    return r
-        return None
+                    found.append(r)
+                    break
+        if trail:
+            for k in (0, 1):
+                for r in found:
+                    if getattr(r, "trail", None) and r.trail[k] == trail[k]:
+                        return r
+            if len(set(found)) > 1 and all(getattr(r, "trail", None) for r in found):
+                return None
+        return found[0] if found else None
 
     def run(self, ids, thinking, tools, max_new, sampling, cancel, force=None,
             declared_only=False, deferred=False) -> Iterator[tuple[str, object]]:
