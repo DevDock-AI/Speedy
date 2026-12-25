@@ -1004,13 +1004,11 @@ engine {"max_new": 4000, "min_p": 0.005, "temperature": 1.0}
 {"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
 
 === no messages: /v1/messages
-prompt "<s>[MODEL_SETTINGS]high[/MODEL_SETTINGS]"
-engine {"max_new": 2000, "min_p": 0.005, "temperature": 1.0}
-200 application/json
-{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "mistral-5-nano", "content": [{"type": "thinking", "thinking": "Add.", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 9, "cache_creation_input_tokens": 12, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 13, "prompt_ms": 5.0, "prompt_per_token_ms": 0.385, "prompt_per_second": 2600.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+400 application/json
+{"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
 
 === no input: /v1/responses
-prompt of no messages: /v1/messages
+prompt "<s>[MODEL_SETTINGS]high[/MODEL_SETTINGS]"
 engine {"max_new": 2000, "min_p": 0.005, "temperature": 1.0}
 200 application/json
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 2000, "model": "mistral-5-nano", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 13, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 9, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 22}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 13, "prompt_ms": 5.0, "prompt_per_token_ms": 0.385, "prompt_per_second": 2600.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}

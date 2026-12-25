@@ -1627,16 +1627,14 @@ engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
 {"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
 
 === no messages: /v1/messages
+400 application/json
+{"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
+
+=== no input: /v1/responses
 prompt "<|im_start|>system
        Reasoning effort is set to high.<|im_end|>
        <|im_start|>assistant
        <think>"
-engine {"max_new": 2000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
-{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Add.\n", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 9, "cache_creation_input_tokens": 14, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 15, "prompt_ms": 5.0, "prompt_per_token_ms": 0.333, "prompt_per_second": 3000.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
-
-=== no input: /v1/responses
-prompt of no messages: /v1/messages
 engine {"max_new": 2000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
 200 application/json
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 2000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add.\n"}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 15, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 9, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 24}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 15, "prompt_ms": 5.0, "prompt_per_token_ms": 0.333, "prompt_per_second": 3000.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}

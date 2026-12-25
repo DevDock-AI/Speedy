@@ -1649,7 +1649,7 @@ engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
 
 === no messages: /v1/messages
 400 application/json
-{"error": {"type": "invalid_request_error", "message": "No messages provided."}}
+{"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
 
 === no input: /v1/responses
 400 application/json
