@@ -200,13 +200,24 @@ def procs_dir(create: bool = True) -> Path:
     return base
 
 
+def _own_command_line(pid: int, seconds: float = 0.5) -> list[str] | None:
+    """command_line() of a process this one has just started. For an instant after the start Linux can still show the
+    starter's command line there (seen once in 88,000 starts); recorded, it would never match the process again."""
+    end, starter = time.monotonic() + seconds, command_line(os.getpid())
+    while True:
+        command = command_line(pid)
+        if command != starter or pid == os.getpid() or time.monotonic() >= end:
+            return command
+        time.sleep(0.01)
+
+
 def write_record(pid: int, role: str, *, profile: str | None = None, cmd: list[str] | None = None,
                  parent_pid: int | None = None) -> str | None:
     """Record that this process started `pid`; returns the process's start token (None: nothing was written).
     Best effort: a record that cannot be written never stops a launch."""
     try:
         token = start_token(pid)
-        command = list(cmd) if cmd else command_line(pid)
+        command = list(cmd) if cmd else _own_command_line(pid)
         parent_pid = os.getpid() if parent_pid is None else parent_pid
         parent_token = start_token(parent_pid)
         if token is None or not command or parent_token is None:
