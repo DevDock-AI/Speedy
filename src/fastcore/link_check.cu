@@ -79,29 +79,34 @@ struct Cards {
     }
 };
 
-bool check(int a, int b) {
+// 1: the two cards may use each other's memory and the check's memory is there; 0: the driver says no; -1: not now (a full card cannot even be opened)
+int prepare(Cards& c, int a, int b) {
     for (int k = 0; k < 2; k++) {
         const int d = k ? b : a, o = k ? a : b;
         int can = 0;
-        if (cudaDeviceCanAccessPeer(&can, d, o) != cudaSuccess || !can || cudaSetDevice(d) != cudaSuccess) return cudaGetLastError(), false;
+        if (cudaDeviceCanAccessPeer(&can, d, o) != cudaSuccess) return cudaGetLastError(), -1;
+        if (!can) return 0;
+        if (cudaSetDevice(d) != cudaSuccess) return cudaGetLastError(), -1;
         const cudaError_t e = cudaDeviceEnablePeerAccess(o, 0);
         cudaGetLastError();
-        if (e != cudaSuccess && e != cudaErrorPeerAccessAlreadyEnabled) return false;
+        if (e != cudaSuccess && e != cudaErrorPeerAccessAlreadyEnabled) return e == cudaErrorMemoryAllocation ? -1 : 0;
     }
+    return c.memory() ? 1 : -1;
+}
+
+bool check(int a, int b) {
     // This runs before the wait for the cards' lock: an engine that is just ending may still fill a card. The answer is kept for the whole run, so wait for the memory, as the lock does
     std::unique_ptr<Cards> room;
-    bool have = false;
-    for (int i = 0; i < 80 && !have; i++) {
+    int ready = -1;
+    for (int i = 0; i < 80 && ready < 0; i++) {
         if (i) std::this_thread::sleep_for(std::chrono::milliseconds(250));
         room.reset();                                      // (gives back the half of a failed try first)
         room.reset(new Cards(a, b));
-        have = room->memory();
+        ready = prepare(*room, a, b);
     }
     Cards& c = *room;
-    if (!have) {
-        fprintf(stderr, "[fastcore] peer access between GPU%d and GPU%d could not be checked (no memory for it): host memory there\n", a, b);
-        return false;
-    }
+    if (ready < 0) fprintf(stderr, "[fastcore] peer access between GPU%d and GPU%d could not be checked (no memory for it): host memory there\n", a, b);
+    if (ready <= 0) return false;
     if (link_carries(c) && !env_int("SPEEDY_FC_LINK_BAD", 0)) return true;
     fprintf(stderr, "[fastcore] WARNING peer access between GPU%d and GPU%d does not carry data correctly (%u wrong words%s): host memory there\n", a, b, c.wrong,
             c.stuck ? ", a transfer did not end" : "");
