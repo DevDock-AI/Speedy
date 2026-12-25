@@ -217,6 +217,12 @@ def draft_rule(plan: Plan, bits: int = 6) -> dict:
     return {"SPEEDY_FC_MTP_CONF": "1", "SPEEDY_FC_MTP_CONF_KMIN": "1", "SPEEDY_FC_MTP_CONF_KMAX": "3", "SPEEDY_FC_MTP_TAU": "0.6"}
 
 
+def processor_helps(plan: Plan, bits: int = 6) -> dict:
+    """On one card under 20 GB the processor computes a part of the experts that are not on the card; the program leaves it off by itself where
+    that saves no time, with fewer than 6 cores and with less than 40 GB of RAM."""
+    return {"SPEEDY_FC_HOST_EXPERTS": "auto"} if bits == 6 and len(plan.cards) == 1 and plan.in_ram >= SMALL_CARD_IN_RAM else {}
+
+
 def expert_bits(cards: list, asked: int | None = None, table: tuple = BITS_BY_SIZE) -> int:
     """Bits per expert weight for the new core on this PC. What the person asked for always counts; several cards keep 6. Not used by setup yet."""
     if asked is not None:

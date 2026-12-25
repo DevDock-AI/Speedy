@@ -112,6 +112,7 @@ void CardCore::host_experts_start() {
     // over the link: 12 GB, 7 instead of 8 or 16 lookup drafts: prose / code / 10K 121.3 -> 127.0 tok/s (without lookup
     // 128.9), code written out again 116 -> 153 (without lookup 136)
     ec_order_ = options().admit_late.or_(2);  // the cache's copies behind the launch: +5 % at 12 GB
+    if (!env_set("SPEEDY_FC_LK_MIN")) lk_mmin_ = 12;  // shorter matches fail too often for what their rows bring from host memory
     if (!env_set("SPEEDY_FC_LK_LMAX")) {
         lk_lmax_ = std::min(lk_lmax_, fc_host::kRows - 1);
         lk_llo_ = std::min(lk_llo_, lk_lmax_);

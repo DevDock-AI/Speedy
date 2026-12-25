@@ -171,7 +171,9 @@ class Table(unittest.TestCase):
         for gib, on in ((8, True), (12, True), (16, True), (20, False), (24, False), (32, False)):
             one = E.new_core_plan([(gib, 86)])
             self.assertEqual((bool(E.draft_rule(one)), E.draft_rule(one, 4)), (on, {}), gib)
+            self.assertEqual((bool(E.processor_helps(one)), E.processor_helps(one, 4)), (on, {}), gib)
         self.assertEqual(E.draft_rule(E.new_core_plan(BOTH)), {})
+        self.assertEqual(E.processor_helps(E.new_core_plan(BOTH)), {})
         self.assertEqual(E.fast_4bit_hint(BOTH), "")
 
     def test_expert_bits(self):
