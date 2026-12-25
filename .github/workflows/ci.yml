@@ -203,7 +203,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_BUILD_TESTS=ON
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEEDY_BUILD_TESTS=ON -DSPEEDY_BUILD_CONVERSATION_TESTS=ON
       - run: cmake --build build -j 4 -- -k 0
       - run: ctest --test-dir build -j 1 --output-on-failure -E "^(isa_guard_check|expert_parity|pool_test)$"
 
