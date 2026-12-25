@@ -23,6 +23,7 @@ import os
 import re
 import threading
 import unicodedata
+import urllib.parse
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -1798,6 +1799,50 @@ def _declared_type(prop):
     return t
 
 
+def with_types(tool):
+    """The tool for the parsers: a parameter that says its type by `$ref` (into the tool's own schema) or `allOf` gets the type itself.  What leads
+    nowhere (a loop, a name that is not there) stays as it is.  The same object when nothing changes."""
+    params = tool.get("parameters") if isinstance(tool, dict) else None
+    props = params.get("properties") if isinstance(params, dict) else None
+    if not isinstance(props, dict):
+        return tool
+    steps = 1000                                 # (a schema whose references branch again and again)
+
+    def target(ref):
+        at = params
+        for name in urllib.parse.unquote(ref[1:]).split("/")[1:]:
+            at = at.get(name.replace("~1", "/").replace("~0", "~")) if isinstance(at, dict) else None
+        return at
+
+    def typed(prop, seen=()):
+        nonlocal steps
+        steps -= 1
+        if not isinstance(prop, dict) or steps < 0 or not prop.keys() & {"$ref", "allOf", "anyOf", "oneOf", "items"}:
+            return prop
+        out, ref = prop, prop.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#") and ref not in seen and isinstance(found := target(ref), dict):
+            seen = (*seen, ref)
+            out = {**typed(found, seen), **{k: v for k, v in prop.items() if k != "$ref"}}
+        for key in ("allOf", "anyOf", "oneOf"):
+            if isinstance(out.get(key), list):
+                parts = [typed(b, seen) for b in out[key]]
+                if any(a is not b for a, b in zip(parts, out[key])):
+                    out = {**out, key: parts}
+        if isinstance(out.get("allOf"), list) and "type" not in out:
+            each = [k if isinstance(k, list) else [k] for k in map(_declared_type, out["allOf"]) if k is not None]
+            kinds = [k for k in dict.fromkeys(itertools.chain(*each)) if all(k in x or k == "integer" and "number" in x for x in each)]
+            if kinds:
+                items = next((b["items"] for b in out["allOf"] if isinstance(b, dict) and "items" in b), None)
+                out = {**out, "type": kinds[0] if len(kinds) == 1 else kinds, **({"items": items} if items is not None and "items" not in out else {})}
+        if isinstance(out.get("items"), dict) and (items := typed(out["items"], seen)) is not out["items"]:
+            out = {**out, "items": items}
+        return out
+    new = {k: typed(v) for k, v in props.items()}
+    if all(new[k] is v for k, v in props.items()):
+        return tool
+    return {**tool, "parameters": {**params, "properties": new}}
+
+
 def _tool_params(schema):
     """#6285: the (properties, required) a tool's schema declares; ({}, []) when it declares none."""
     params = schema.get("parameters") if isinstance(schema, dict) else None
@@ -2054,7 +2099,7 @@ class OutputParser:
         self._call_text = False         # the answer showed a call format as text (see _orphan_tail)
         self._call_seen = ""
         self.lead = False
-        self.schemas = {t.get("name"): t for t in tools or []}
+        self.schemas = {t.get("name"): with_types(t) for t in tools or []}
         # #4663: the request defers tools (Anthropic's tool search, see anthropic_tools): the client holds back more tools
         # than it declares, so a call for an undeclared name is a call too - Claude Code runs it, where text ended the turn.
         # The server also sets it for every request that declares tools, unless "undeclared_tool_calls" is "text".
