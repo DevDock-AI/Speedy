@@ -126,6 +126,7 @@ def popen(what: str, args: list, role: str = "engine", **kw):
 
 
 # How long close() gives the engine at each step of ending it (seconds). Module values so that a test can shorten them.
+ENGINE_WRITE_WAIT_S = 2      # close() waits this long for a command that is being written
 ENGINE_QUIT_WAIT_S, ENGINE_TERM_WAIT_S, ENGINE_KILL_WAIT_S = 20, 5, 20
 ENGINE_FILES_WAIT_S = 120                 # for an engine that writes its waiting chats first (SPEEDY_ENGINE_FILES_WAIT_S)
 
@@ -1744,8 +1745,7 @@ class SpeedyEngine:
         with the engine's reason (e.g. it was not started with --vram-elastic), EngineDied when it ended."""
         if not self.alive():
             raise EngineDied("the engine is not running")
-        self.proc.stdin.write("VRAM" + ("" if reserve_mib is None else f" {int(reserve_mib)}") + "\n")
-        self.proc.stdin.flush()
+        self._write("VRAM" + ("" if reserve_mib is None else f" {int(reserve_mib)}"))
         deadline = time.time() + timeout
         while True:
             try:
@@ -1884,12 +1884,18 @@ class SpeedyEngine:
         on = sampling.get("experimental_speed_projection")
         return f" cvec={int(on)}" if isinstance(on, bool) else ""
 
+    wlock = threading.Lock()                            # until the engine has its own (one that ends while it starts is closed too)
+
+    def _write(self, text: str):
+        """One command, whole: another thread's does not come between."""
+        with self.wlock:
+            self.proc.stdin.write(text + "\n")
+            self.proc.stdin.flush()
+
     def _send(self, text: str):
         btrace("send>", text[:60])
         try:
-            with self.wlock:
-                self.proc.stdin.write(text + "\n")
-                self.proc.stdin.flush()
+            self._write(text)
         except (OSError, AttributeError):                # the pipe is gone (or a restart's close() took the process):
             raise EngineDied(f"the engine stopped unexpectedly (exit code {self.exit_code()})") from None
 
@@ -2825,8 +2831,7 @@ class SpeedyEngine:
                 raise ValueError("prefill_only is a text prompt and max_new 0")
             head = "GEN 0 prefill=1"
         try:
-            self.proc.stdin.write(f"{head} {','.join(str(int(t)) for t in ids)}\n")
-            self.proc.stdin.flush()
+            self._write(f"{head} {','.join(str(int(t)) for t in ids)}")
         except OSError:                                  # the pipe is gone: the engine died (not the client)
             raise EngineDied(f"the engine stopped unexpectedly (exit code {self.exit_code()})") from None
         done = False
@@ -2922,8 +2927,7 @@ class SpeedyEngine:
             if not done:                                  # the consumer stopped early: stop the engine, drain to DONE
                 if self.can_stop:
                     try:
-                        self.proc.stdin.write("STOP\n")
-                        self.proc.stdin.flush()
+                        self._write("STOP")
                     except OSError:
                         pass
                 # #481: never an untimed wait here - it holds the request FIFO, and an engine that lost step never
@@ -3044,8 +3048,7 @@ class SpeedyEngine:
         if getattr(self, "mistral_engine", False) is True:
             raise SessionRefused("invalid", "session files are not supported by the Mistral 5 engine")
         try:
-            self.proc.stdin.write(f"{'SAVE' if action == 'save' else 'RESTORE'} {path}\n")
-            self.proc.stdin.flush()
+            self._write(f"{'SAVE' if action == 'save' else 'RESTORE'} {path}")
         except OSError:
             raise EngineDied(f"the engine stopped unexpectedly (exit code {self.exit_code()})") from None
         silence = float(self.silence_s or 0)
@@ -3151,9 +3154,14 @@ class SpeedyEngine:
                 try:
                     # STOP first: a request still running ends at its next step instead of being waited for (the
                     # engine reads stdin on its own thread; QUIT behind a long answer would sit in its queue)
-                    self.proc.stdin.write("STOP\nQUIT\n")
-                    self.proc.stdin.flush()
-                    self.proc.stdin.close()  # Windows' detached stdin reader must see EOF before shutdown
+                    if not self.wlock.acquire(timeout=ENGINE_WRITE_WAIT_S):       # it does not read its commands any more
+                        raise subprocess.TimeoutExpired("engine", ENGINE_WRITE_WAIT_S)
+                    try:
+                        self.proc.stdin.write("STOP\nQUIT\n")
+                        self.proc.stdin.flush()
+                        self.proc.stdin.close()  # Windows' detached stdin reader must see EOF before shutdown
+                    finally:
+                        self.wlock.release()
                     self.proc.wait(timeout=max(ENGINE_QUIT_WAIT_S, self._files_wait_s()))
                 except (OSError, ValueError, subprocess.TimeoutExpired):
                     self.proc.terminate()
