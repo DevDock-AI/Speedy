@@ -11,6 +11,7 @@
 #include "speedy/fastcore/core.hpp"
 #include "speedy/fastcore/pp_plan.h"
 #include "speedy/fastcore/slot_policy.h"
+#include "speedy/fastcore/link_check.h"
 #include "speedy/fastcore/lk_budget.h"
 #include <cuda.h>
 #include <cudaTypedefs.h>

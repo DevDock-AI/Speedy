@@ -13,6 +13,7 @@
 #include "speedy/fastcore/disk_tier.h"
 #include "speedy/fastcore/ngram_ahead.h"
 #include "speedy/fastcore/pool_order.h"
+#include "speedy/fastcore/link_check.h"
 #include "speedy/fastcore/lk_budget.h"
 #include "speedy/fastcore/slot_policy.h"
 #include "speedy/fastcore/kernels/watchdog.cuh"

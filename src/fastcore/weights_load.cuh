@@ -499,8 +499,7 @@ void CardCore::view_groups(Layer& L, int li, const SafeTensors& st, const std::s
         }
         if (res.empty()) continue;
         const int rd = vtp_[r]->device();
-        int can = 0;
-        bool peer = peer_ok && cudaDeviceCanAccessPeer(&can, dev_, rd) == cudaSuccess && can;
+        bool peer = peer_ok && peer_link_ok(dev_, rd);
         if (peer) {
             const cudaError_t e = cudaDeviceEnablePeerAccess(rd, 0);
             peer = e == cudaSuccess || e == cudaErrorPeerAccessAlreadyEnabled;

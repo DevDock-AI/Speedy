@@ -1589,12 +1589,7 @@ void CardCore::cp_link(CardCore* peer) {
     CHECK(p_.ngpu == 1 && p_.first() && p_.last() && !kvs_ && peer, "fastcore: context-parallel prefill needs one-card workers without KV streaming");
     CUDA_CHECK(cudaSetDevice(dev_));
     if (peer->dev_ != dev_ && options().prompt_workers_through_host.or_(1)) {  // no peer access: staged through host memory
-        int a = 0, b = 0;
-        if (cudaDeviceCanAccessPeer(&a, dev_, peer->dev_) != cudaSuccess || cudaDeviceCanAccessPeer(&b, peer->dev_, dev_) != cudaSuccess) {
-            (void)cudaGetLastError();
-            a = b = 0;
-        }
-        cph_ = !(a && b) || !options().peer_access;
+        cph_ = !options().peer_access || !peer_link_ok(dev_, peer->dev_);
     }
     if (peer->dev_ != dev_ && !cph_) {
         const cudaError_t e = cudaDeviceEnablePeerAccess(peer->dev_, 0);
