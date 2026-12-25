@@ -16,12 +16,15 @@ and the formats change often; the engine boundary is token ids in, text deltas o
 from __future__ import annotations
 
 import bisect
+import itertools
 import json
 import logging
+import math
 import os
 import re
 import threading
 import unicodedata
+import urllib.parse
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -505,6 +508,7 @@ TOOL_LITERAL_TAGS = {"</tool_call>": "\U000F0E07", "<tool_call>": "\U000F0E08", 
                      "</tool_response>": "\U000F0E0A"}
 LITERAL_TAGS = {**THINK_TAGS, **VISION_TAGS, **TOOL_LITERAL_TAGS}
 THINK_MARKS = {v: k for k, v in LITERAL_TAGS.items()}
+CUT_MARK = "\U000F0E0F"      # the character behind it begins a tag that is cut into two text parts (_joined_marks)
 CONTROL_MARK0 = 0xF0E10      # the control tokens' marks start here, clear of the two sets above
 
 
@@ -557,19 +561,47 @@ def _mark_deep(v, tags: dict[str, str] = LITERAL_TAGS):
     if isinstance(v, str):
         return _mark(v, tags)
     if isinstance(v, dict):
-        return {k: _mark_deep(x, tags) for k, x in v.items()}
+        return {_mark(k, tags) if isinstance(k, str) else k: _mark_deep(x, tags) for k, x in v.items()}
     if isinstance(v, list):
-        return [_mark_deep(x, tags) for x in v]
+        return [_mark_deep(x, tags) for x in _joined_marks(v, tags)]
     return v
 
 
-def _has_tag(v, tags: dict[str, str] = LITERAL_TAGS) -> bool:
+def _joined_marks(parts: list, tags: dict[str, str]) -> list:
+    """A message's parts with CUT_MARK in front of every tag that two or more text parts next to each other make together ("a<", "|im_end|>b"):
+    a template may write them without anything between.  The same list when there is none."""
+    out, i = parts, 0
+    while i < len(parts):
+        j = i
+        while j < len(parts) and isinstance(parts[j], dict) and parts[j].get("type") in TEXT_PARTS and isinstance(parts[j].get("text"), str):
+            j += 1
+        texts = [p["text"] for p in parts[i:j]]
+        whole = "".join(texts) if len(texts) > 1 else ""
+        starts = list(itertools.accumulate(map(len, texts), initial=0))      # of each part in the whole
+        cut = set()
+        for tag in _present(whole, tags):
+            at = whole.find(tag)
+            while at >= 0:
+                if bisect.bisect_right(starts, at) != bisect.bisect_left(starts, at + len(tag)):
+                    cut.add(at)
+                at = whole.find(tag, at + 1)
+        if cut:
+            out = list(out)
+            for at in sorted(cut, reverse=True):
+                k = bisect.bisect_right(starts, at) - 1
+                at, text = at - starts[k], out[i + k]["text"]
+                out[i + k] = {**out[i + k], "text": text[:at] + CUT_MARK + text[at:]}
+        i = max(j, i + 1)
+    return out
+
+
+def has_literal(v, tags: dict[str, str] = LITERAL_TAGS) -> bool:
     if isinstance(v, str):
         return bool(_present(v, tags))
     if isinstance(v, dict):
-        return any(_has_tag(x, tags) for x in v.values())
+        return any(has_literal(k, tags) or has_literal(x, tags) for k, x in v.items())
     if isinstance(v, list):
-        return any(_has_tag(x, tags) for x in v)
+        return any(has_literal(x, tags) for x in v) or _joined_marks(v, tags) is not v
     return False
 
 
@@ -617,7 +649,7 @@ def mark_think_literals(messages: list[dict], tools: list[dict] | None, tags: di
     whether there was one (None: no change, the same objects back - a prompt without them renders as it always did).
     An assistant message whose content opens with a whole <think>...</think> block (clients that send the reasoning
     inline) keeps that one block as the model's markers, as before."""
-    if not _has_tag(messages, tags) and not _has_tag(tools, tags):
+    if not has_literal(messages, tags) and not has_literal(tools, tags):
         return messages, tools, False
     out = []
     own = {t: v for t, v in tags.items() if t not in TOOL_LITERAL_TAGS}     # what an assistant message keeps as written
@@ -641,7 +673,7 @@ def mark_think_literals(messages: list[dict], tools: list[dict] | None, tags: di
     return out, _mark_deep(tools, tags), True
 
 
-_THINK_MARK_RE = re.compile("|".join(THINK_MARKS))
+_THINK_MARK_RE = re.compile("|".join([*THINK_MARKS, CUT_MARK]))
 
 
 def unmark_think_literals(prompt: str, tags: dict[str, str] = LITERAL_TAGS) -> tuple[str, list[tuple[int, int]]]:
@@ -649,9 +681,16 @@ def unmark_think_literals(prompt: str, tags: dict[str, str] = LITERAL_TAGS) -> t
     tags in it: the server encodes them as ordinary text (the tokenizer's encode_plain_spans)."""
     marks = THINK_MARKS if tags is LITERAL_TAGS else {v: k for k, v in tags.items()}
     # (one range over all the marks: looking for 2,000 of them one by one took a second in a chat of 300,000 characters)
-    mark_re = _THINK_MARK_RE if tags is LITERAL_TAGS or not marks else re.compile(f"[{min(marks)}-{max(marks)}]")
+    mark_re = _THINK_MARK_RE if tags is LITERAL_TAGS or not marks else re.compile(f"[{min(marks)}-{max(marks)}{CUT_MARK}]")
     out, spans, pos, n = [], [], 0, 0
     for m in mark_re.finditer(prompt):
+        if m.group(0) == CUT_MARK:               # goes, and what begins behind it is text (another mark says so itself)
+            out.append(prompt[pos:m.start()])
+            n += m.start() - pos
+            pos = m.end()
+            if prompt[pos:pos + 1] not in marks:
+                spans.append((n, n + 1))
+            continue
         if m.group(0) not in marks:
             continue
         out.append(prompt[pos:m.start()])
@@ -1320,6 +1359,10 @@ def _swallowed_call(body: str) -> int:
 _STRAY_CLOSERS = re.compile(r"(?:</(?:invoke|parameter)?>?[ \t]*\n\s*)+")
 
 
+# an XML element of that name in a value (`<parameter name="a">`), not the call's own `<parameter=NAME>`
+_ELEMENT_OPEN = re.compile(r"<parameter(?:\s[^<>]*)?(?<!/)>")
+
+
 def param_end(text: str, final: bool = False, name: str | None = None, hold: bool = True,
               allow_reopen: bool = False, held_ok: bool = True) -> int:
     """Where a parameter value in `text` ends: the first PARAM_END followed (after whitespace) by the next
@@ -1328,13 +1371,23 @@ def param_end(text: str, final: bool = False, name: str | None = None, hold: boo
     part of the value.  #4078: a close inside a call the value itself quotes (more _QUOTED_OPEN than FUNC_END before
     it), or one followed by the same string parameter `name` again, is part of the value too - unless only the rest
     of the call follows it (_ends_call: a quoted opener that is never closed; not `held_ok` inside that check, which
-    keeps it linear).  `text` starts at the value.
+    keeps it linear).  The close of an XML element `<parameter ...>` that the value opened is the value's when another
+    close follows it: that one is the call's.  `text` starts at the value.
     -1: none yet; -2: a candidate whose follower has not arrived (streaming; `final` accepts it)."""
     at, held = text.find(PARAM_END), -1
     # where the quoted openers and FUNC_END are, found once: counting them again before every close was quadratic
     opens = [m.start() for m in _QUOTED_OPEN.finditer(text)] if at >= 0 else []
     closes = [m.start() for m in re.finditer(FUNC_END, text)] if opens else []
+    elements = [m.start() for m in _ELEMENT_OPEN.finditer(text)] if at >= 0 else []
+    depth = seen = 0
     while at >= 0:
+        here = bisect.bisect_left(elements, at)
+        depth, seen = depth + here - seen, here
+        if depth:
+            depth -= 1
+            if text[at + len(PARAM_END):].lstrip().startswith(PARAM_END):
+                at = text.find(PARAM_END, at + 1)
+                continue
         if bisect.bisect_left(opens, at) <= bisect.bisect_left(closes, at):
             after = text[at + len(PARAM_END):].lstrip()
             stray = _STRAY_CLOSERS.match(after)
@@ -1342,10 +1395,10 @@ def param_end(text: str, final: bool = False, name: str | None = None, hold: boo
                 tail = after[stray.end():]
                 if tail.startswith((FUNC_END, CALL_END)):
                     after = tail
-                elif not final and any(x.startswith(tail) for x in (FUNC_END, CALL_END, "</invoke>")):
+                elif not final and any(x.startswith(tail) for x in (FUNC_END, CALL_END, PARAM_END, "</invoke>")):
                     return -2
-            elif not final and after and "</invoke>".startswith(after):
-                return -2                                         # a stray `</invoke>` may be arriving: hold
+            elif not final and after and ("</invoke>".startswith(after) or PARAM_END.startswith(after)):
+                return -2                                         # a stray `</invoke>` or a second close may be arriving: hold
             if after.startswith(PARAM_START):
                 gt = after.find(">")
                 if gt < 0:
@@ -1521,6 +1574,14 @@ def function_end(text: str, final: bool = False) -> int:
 _JSON_FENCE = re.compile(r"```[ \t]*(?:json)?[ \t]*\r?\n\s*", re.I)
 
 
+def _finite(text: str):
+    v = float(text)
+    return v if math.isfinite(v) else text
+
+
+FINITE = {"parse_float": _finite, "parse_constant": str}      # for json.loads: NaN, Infinity and 1e999, which are no JSON, stay the text they are
+
+
 def json_tool_call(body: str, schemas: dict) -> ToolCall | None:
     """`{"name": N, "arguments": {...}}` (or "parameters", or the arguments as a JSON string) of a declared tool -> its
     call; anything else -> None.  #2037: the object may sit in a Markdown fence (```json ... ```)."""
@@ -1530,7 +1591,7 @@ def json_tool_call(body: str, schemas: dict) -> ToolCall | None:
         body = body[m.end():].rstrip()
         body = body[:-3] if body.endswith("```") else body
     try:
-        obj = json.loads(body)
+        obj = json.loads(body, **FINITE)
     except ValueError:
         return None
     if not isinstance(obj, dict) or not isinstance(obj.get("name"), str) or obj["name"] not in schemas:
@@ -1538,7 +1599,7 @@ def json_tool_call(body: str, schemas: dict) -> ToolCall | None:
     args = obj.get("arguments", obj.get("parameters", {}))
     if isinstance(args, str):
         try:
-            args = json.loads(args)
+            args = json.loads(args, **FINITE)
         except ValueError:
             return None
     if args is None:
@@ -1611,7 +1672,7 @@ class _Lenient:
         self.i = m.end()
         if m.group() in self._WORDS:
             return self._WORDS[m.group()]
-        return json.loads(m.group())            # a number, or ValueError
+        return json.loads(m.group(), **FINITE)            # a number, or ValueError
 
     def obj(self, depth: int):
         self.i += 1
@@ -1696,7 +1757,7 @@ def coerce_value(value: str, declared, notes: list | None = None):
     if not _declares(declared, "string") and (not s or s.lower() in ("null", "none")):
         return _SKIP
     try:
-        v = json.loads(value)
+        v = json.loads(value, **FINITE)
     except ValueError:
         if _declares(declared, "boolean") and s.lower() in ("true", "false"):
             return s.lower() == "true"
@@ -1714,7 +1775,7 @@ def coerce_value(value: str, declared, notes: list | None = None):
         return value                     # a union with text: JSON of a type the union does not allow stays the text
     if isinstance(v, str) and (_declares(declared, "array") or _declares(declared, "object")) and v.lstrip().startswith(("[", "{")):
         try:
-            return json.loads(v)
+            return json.loads(v, **FINITE)
         except ValueError:
             return coerce_value(v, declared, notes)
     if isinstance(v, str) and not _declares(declared, "string"):
@@ -1723,7 +1784,7 @@ def coerce_value(value: str, declared, notes: list | None = None):
         if _declares(declared, "integer") and re.fullmatch(r"-?\d+", t):
             return int(t)
         if _declares(declared, "number") and re.fullmatch(r"-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?", t):
-            return float(t) if any(c in t for c in ".eE") else int(t)
+            return _finite(t) if any(c in t for c in ".eE") else int(t)
         if _declares(declared, "boolean") and t.lower() in ("true", "false"):
             return t.lower() == "true"
     return v
@@ -1759,6 +1820,50 @@ def _declared_type(prop):
     if t is None and isinstance(enum, list) and any(isinstance(v, str) for v in enum) and all(v is None or isinstance(v, str) for v in enum):
         return ["string", "null"] if None in enum else "string"
     return t
+
+
+def with_types(tool):
+    """The tool for the parsers: a parameter that says its type by `$ref` (into the tool's own schema) or `allOf` gets the type itself.  What leads
+    nowhere (a loop, a name that is not there) stays as it is.  The same object when nothing changes."""
+    params = tool.get("parameters") if isinstance(tool, dict) else None
+    props = params.get("properties") if isinstance(params, dict) else None
+    if not isinstance(props, dict):
+        return tool
+    steps = 1000                                 # (a schema whose references branch again and again)
+
+    def target(ref):
+        at = params
+        for name in urllib.parse.unquote(ref[1:]).split("/")[1:]:
+            at = at.get(name.replace("~1", "/").replace("~0", "~")) if isinstance(at, dict) else None
+        return at
+
+    def typed(prop, seen=()):
+        nonlocal steps
+        steps -= 1
+        if not isinstance(prop, dict) or steps < 0 or not prop.keys() & {"$ref", "allOf", "anyOf", "oneOf", "items"}:
+            return prop
+        out, ref = prop, prop.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#") and ref not in seen and isinstance(found := target(ref), dict):
+            seen = (*seen, ref)
+            out = {**typed(found, seen), **{k: v for k, v in prop.items() if k != "$ref"}}
+        for key in ("allOf", "anyOf", "oneOf"):
+            if isinstance(out.get(key), list):
+                parts = [typed(b, seen) for b in out[key]]
+                if any(a is not b for a, b in zip(parts, out[key])):
+                    out = {**out, key: parts}
+        if isinstance(out.get("allOf"), list) and "type" not in out:
+            each = [k if isinstance(k, list) else [k] for k in map(_declared_type, out["allOf"]) if k is not None]
+            kinds = [k for k in dict.fromkeys(itertools.chain(*each)) if all(k in x or k == "integer" and "number" in x for x in each)]
+            if kinds:
+                items = next((b["items"] for b in out["allOf"] if isinstance(b, dict) and "items" in b), None)
+                out = {**out, "type": kinds[0] if len(kinds) == 1 else kinds, **({"items": items} if items is not None and "items" not in out else {})}
+        if isinstance(out.get("items"), dict) and (items := typed(out["items"], seen)) is not out["items"]:
+            out = {**out, "items": items}
+        return out
+    new = {k: typed(v) for k, v in props.items()}
+    if all(new[k] is v for k, v in props.items()):
+        return tool
+    return {**tool, "parameters": {**params, "properties": new}}
 
 
 def _tool_params(schema):
@@ -2017,7 +2122,7 @@ class OutputParser:
         self._call_text = False         # the answer showed a call format as text (see _orphan_tail)
         self._call_seen = ""
         self.lead = False
-        self.schemas = {t.get("name"): t for t in tools or []}
+        self.schemas = {t.get("name"): with_types(t) for t in tools or []}
         # #4663: the request defers tools (Anthropic's tool search, see anthropic_tools): the client holds back more tools
         # than it declares, so a call for an undeclared name is a call too - Claude Code runs it, where text ended the turn.
         # The server also sets it for every request that declares tools, unless "undeclared_tool_calls" is "text".
@@ -3407,7 +3512,7 @@ class InklingOutputParser(OutputParser):
             body = body[m.end():].rstrip()
             body = body[:-3] if body.endswith("```") else body
         try:
-            obj = json.loads(body.replace("<\\/", "</") if "<\\/" in body else body)
+            obj = json.loads(body.replace("<\\/", "</") if "<\\/" in body else body, **FINITE)
         except ValueError:
             return None
         if not isinstance(obj, dict) or not isinstance(obj.get("name"), str) or not obj["name"].strip():
@@ -3415,7 +3520,7 @@ class InklingOutputParser(OutputParser):
         args = obj.get("arguments", obj.get("parameters", obj.get("args", {})))
         if isinstance(args, str):
             try:
-                args = json.loads(args)
+                args = json.loads(args, **FINITE)
             except ValueError:
                 return None
         if args is None:

@@ -537,11 +537,12 @@ class ImageMarkers(unittest.TestCase):
             # no picture: the quoted markers are text too
             ids, _, _ = svc.prepare([{"role": "user", "content": quoted}], None, {})
             self.assertEqual([t for t in ids if t in (start, pad, end)], [])
-            # markers cut apart across three text parts are no picture's: refused, not a silent shift
+            # markers cut apart across three text parts are text as well
             cut = [{"type": "text", "text": "<|vision_sta"}, {"type": "text", "text": "rt|><|image_pa"},
                    {"type": "text", "text": "d|>"}, *pictures]
-            with self.assertRaisesRegex(ValueError, "do not match"):
-                svc.prepare([{"role": "user", "content": cut}], None, {})
+            ids, _, _ = svc.prepare([{"role": "user", "content": cut}], None, {})
+            self.assertEqual((ids.count(start), ids.count(pad), ids.count(end)), (2, 7, 2))
+            self.assertIn("<|vision_start|><|image_pad|>", tok.decode(ids))
             # a prompt without the marker strings has exactly the ids it had
             old = lambda m, t=None: tok.encode(svc.template.render(m, tools=t), parse_special=True)   # noqa: E731
             for msgs, tools in (([{"role": "user", "content": "plain text, no markers"}], None),   # (#931: control-token text is text now)

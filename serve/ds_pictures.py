@@ -42,6 +42,31 @@ def picture_format(data: bytes) -> str:
     raise ValueError(f"this image format is not supported: send {FORMATS}")
 
 
+def is_clear(im) -> bool:
+    """A Pillow image that may have transparent places."""
+    return im.mode in ("RGBA", "LA", "PA", "RGBa", "La") or "transparency" in im.info
+
+
+def on_ground(im):
+    """A picture with transparent places -> RGB over a ground on which its drawing can be seen: white, black for a white drawing, grey for one
+    with a good part of both.  What counts are the pixels beside the transparent ones: a white panel hides no words that stand next to it."""
+    from PIL import Image, ImageChops, ImageFilter
+    im = im.convert("RGBA")
+    small = im if max(im.size) <= 1024 else im.resize([max(1, n * 1024 // max(im.size)) for n in im.size], Image.NEAREST)
+    alpha = small.getchannel("A")
+    seen = alpha.point([0] * 64 + [255] * 192)
+    beside = ImageChops.darker(seen, ImageChops.invert(seen).filter(ImageFilter.MaxFilter(5)))
+    counts = small.convert("RGB").convert("L").histogram(beside)
+    dark, light = sum(counts[:49]), sum(counts[224:])             # what black and what white would swallow
+    if 8 * min(dark, light) > dark + light and 2 * (dark + light) > sum(counts):
+        ground = 128
+    else:
+        ground = 0 if light > dark else 255
+    out = Image.new("RGB", im.size, (ground,) * 3)
+    out.paste(im, mask=im.getchannel("A"))
+    return out
+
+
 def pack_keys(pack_dir) -> dict:
     """The pack's ds4.txt as {key: value-string} ({} when it cannot be read)."""
     out = {}
@@ -149,7 +174,7 @@ class DsPictures:
     # ---- the work
     @staticmethod
     def decode(data: bytes):
-        """-> a Pillow RGB image (upright by its EXIF tag; transparency over white)."""
+        """-> a Pillow RGB image (upright by its EXIF tag; transparency: on_ground)."""
         kind = picture_format(data)
         try:
             from PIL import Image, ImageOps
@@ -161,11 +186,8 @@ class DsPictures:
             im = ImageOps.exif_transpose(im)
         except Exception as e:  # noqa: BLE001 - any decoder failure is the picture's
             raise ValueError(f"the image could not be read ({e})") from None
-        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
-            im = im.convert("RGBA")
-            bg = Image.new("RGB", im.size, (255, 255, 255))
-            bg.paste(im, mask=im.split()[-1])
-            return bg
+        if is_clear(im):
+            return on_ground(im)
         return im if im.mode == "RGB" else im.convert("RGB")
 
     def prepare(self, data: bytes) -> tuple[int, int, bytes]:

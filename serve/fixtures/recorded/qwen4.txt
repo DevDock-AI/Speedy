@@ -6,11 +6,11 @@ prompt "<|im_start|>system
        <|im_start|>assistant
        <think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4.", "reasoning_content": "Add them.\n"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 26, "completion_tokens": 10, "total_tokens": 36, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 26, "prompt_ms": 5.0, "prompt_per_token_ms": 0.192, "prompt_per_second": 5200.0, "predicted_n": 10, "predicted_ms": 100.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === answer, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Add"}, "finish_reason": null}]}
@@ -36,11 +36,11 @@ data: [DONE]
 === answer, whole: /v1/messages
 prompt of answer, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Add them.\n", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 10, "cache_creation_input_tokens": 25, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 26, "prompt_ms": 5.0, "prompt_per_token_ms": 0.192, "prompt_per_second": 5200.0, "predicted_n": 10, "predicted_ms": 100.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === answer, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 26, "output_tokens": 0}}}
 
@@ -89,11 +89,11 @@ data: {"type": "message_stop"}
 === answer, whole: /v1/responses
 prompt of answer, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add them.\n"}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 26, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10, "output_tokens_details": {"reasoning_tokens": 5}, "total_tokens": 36}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 26, "prompt_ms": 5.0, "prompt_per_token_ms": 0.192, "prompt_per_second": 5200.0, "predicted_n": 10, "predicted_ms": 100.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === answer, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -178,11 +178,11 @@ prompt "<|im_start|>system
        <|im_start|>assistant
        <think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "I read it.", "reasoning_content": "Look.\n", "tool_calls": [{"id": "<call 1>", "type": "function", "function": {"name": "read", "arguments": "{\"path\":\"a.py\",\"lines\":20}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 299, "completion_tokens": 50, "total_tokens": 349, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 50, "predicted_ms": 500.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool call, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Look"}, "finish_reason": null}]}
@@ -224,11 +224,11 @@ data: [DONE]
 === tool call, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Look.\n", "signature": ""}, {"type": "text", "text": "I read it."}, {"type": "tool_use", "id": "<call 1>", "name": "read", "input": {"path": "a.py", "lines": 20}}], "stop_reason": "tool_use", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 50, "cache_creation_input_tokens": 298, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 50, "predicted_ms": 500.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool call, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 299, "output_tokens": 0}}}
 
@@ -304,11 +304,11 @@ data: {"type": "message_stop"}
 === tool call, whole: /v1/responses
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look.\n"}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I read it.", "annotations": [], "logprobs": []}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\":\"a.py\",\"lines\":20}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 299, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 50, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 349}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 50, "predicted_ms": 500.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool call, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -438,11 +438,11 @@ prompt "<|im_start|>system
        <|im_start|>assistant
        <think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": null, "reasoning_content": "More.\n", "tool_calls": [{"id": "<call 1>", "type": "function", "function": {"name": "read", "arguments": "{\"path\":\"a.py\",\"lines\":20}"}}, {"id": "<call 2>", "type": "function", "function": {"name": "ping", "arguments": "{}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 363, "completion_tokens": 61, "total_tokens": 424, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 363, "prompt_ms": 5.0, "prompt_per_token_ms": 0.014, "prompt_per_second": 72600.0, "predicted_n": 61, "predicted_ms": 610.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === two calls after a result, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "More"}, "finish_reason": null}]}
@@ -482,11 +482,11 @@ data: [DONE]
 === two calls after a result, whole: /v1/messages
 prompt of two calls after a result, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "More.\n", "signature": ""}, {"type": "tool_use", "id": "<call 1>", "name": "read", "input": {"path": "a.py", "lines": 20}}, {"type": "tool_use", "id": "<call 2>", "name": "ping", "input": {}}], "stop_reason": "tool_use", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 61, "cache_creation_input_tokens": 362, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 363, "prompt_ms": 5.0, "prompt_per_token_ms": 0.014, "prompt_per_second": 72600.0, "predicted_n": 61, "predicted_ms": 610.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === two calls after a result, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 363, "output_tokens": 0}}}
 
@@ -595,11 +595,11 @@ prompt "<|im_start|>system
        <|im_start|>assistant
        <think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": "Be brief.", "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "More.\n"}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\":\"a.py\",\"lines\":20}"}, {"id": "<item 3>", "type": "function_call", "status": "completed", "call_id": "<call 2>", "name": "ping", "arguments": "{}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 361, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 61, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 422}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 361, "prompt_ms": 5.0, "prompt_per_token_ms": 0.014, "prompt_per_second": 72200.0, "predicted_n": 61, "predicted_ms": 610.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === two calls after a result, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": "Be brief.", "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -678,11 +678,11 @@ data: {"type": "response.completed", "sequence_number": 24, "response": {"id": "
 === undeclared tool, whole: /v1/chat/completions
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "I look.", "reasoning_content": "Look.\n", "tool_calls": [{"id": "<call 1>", "type": "function", "function": {"name": "search", "arguments": "{\"q\":\"x\"}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 299, "completion_tokens": 35, "total_tokens": 334, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 35, "predicted_ms": 350.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === undeclared tool, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Look"}, "finish_reason": null}]}
@@ -712,11 +712,11 @@ data: [DONE]
 === undeclared tool, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Look.\n", "signature": ""}, {"type": "text", "text": "I look."}, {"type": "tool_use", "id": "<call 1>", "name": "search", "input": {"q": "x"}}], "stop_reason": "tool_use", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 35, "cache_creation_input_tokens": 298, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 35, "predicted_ms": 350.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === undeclared tool, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 299, "output_tokens": 0}}}
 
@@ -774,11 +774,11 @@ data: {"type": "message_stop"}
 === undeclared tool, whole: /v1/responses
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look.\n"}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I look.", "annotations": [], "logprobs": []}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "search", "arguments": "{\"q\":\"x\"}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 299, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 35, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 334}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 35, "predicted_ms": 350.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === undeclared tool, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -851,29 +851,29 @@ data: {"type": "response.completed", "sequence_number": 22, "response": {"id": "
 === tool_choice none, whole: /v1/chat/completions
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4.", "reasoning_content": "No tools.\n"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 299, "completion_tokens": 10, "total_tokens": 309, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 10, "predicted_ms": 100.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool_choice none, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "No tools.\n", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 10, "cache_creation_input_tokens": 298, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 10, "predicted_ms": 100.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool_choice none, whole: /v1/responses
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "No tools.\n"}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "none", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 299, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10, "output_tokens_details": {"reasoning_tokens": 5}, "total_tokens": 309}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 10, "predicted_ms": 100.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === call cut off, whole: /v1/chat/completions
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 40, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": null, "reasoning_content": "Look.\n"}, "finish_reason": "length"}], "usage": {"prompt_tokens": 299, "completion_tokens": 40, "total_tokens": 339, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}, "speedy_rejected_tool_calls": [{"name": "read", "reason": "unfinished"}]}
 
 === call cut off, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Look"}, "finish_reason": null}]}
@@ -939,11 +939,11 @@ data: [DONE]
 === call cut off, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 40, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Look.\n", "signature": ""}], "stop_reason": "max_tokens", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 40, "cache_creation_input_tokens": 298, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}, "speedy_rejected_tool_calls": [{"name": "read", "reason": "unfinished"}]}
 
 === call cut off, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 299, "output_tokens": 0}}}
 
@@ -1049,11 +1049,11 @@ data: {"type": "message_stop"}
 === call cut off, whole: /v1/responses
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 40, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "incomplete", "background": false, "error": null, "incomplete_details": {"reason": "max_output_tokens"}, "instructions": null, "max_output_tokens": 40, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look.\n"}]}, {"id": "<item 2>", "type": "function_call", "status": "incomplete", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\":\"a b c d e f g h i j k l m n o p q r s t u v"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 299, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 40, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 339}, "user": null, "metadata": {}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === call cut off, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 40, "model": "qwen4-35b-a3b", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -1170,11 +1170,11 @@ prompt "<|im_start|>system
        <|im_start|>assistant
        <think></think>"
 engine {"max_new": 4000, "presence_penalty": 1.5, "temperature": 0.7, "top_k": 20, "top_p": 0.8}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 27, "completion_tokens": 5, "total_tokens": 32, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 27, "prompt_ms": 5.0, "prompt_per_token_ms": 0.185, "prompt_per_second": 5400.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === thinking off, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"content": "It"}, "finish_reason": null}]}
@@ -1192,11 +1192,11 @@ data: [DONE]
 === thinking off, whole: /v1/messages
 prompt of thinking off, whole: /v1/chat/completions
 engine {"max_new": 4000, "presence_penalty": 1.5, "temperature": 0.7, "top_k": 20, "top_p": 0.8}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 5, "cache_creation_input_tokens": 26, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 27, "prompt_ms": 5.0, "prompt_per_token_ms": 0.185, "prompt_per_second": 5400.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === thinking off, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 27, "output_tokens": 0}}}
 
@@ -1227,11 +1227,11 @@ data: {"type": "message_stop"}
 === thinking off, whole: /v1/responses
 prompt of thinking off, whole: /v1/chat/completions
 engine {"max_new": 4000, "presence_penalty": 1.5, "temperature": 0.7, "top_k": 20, "top_p": 0.8}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [{"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "none", "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 27, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 5, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 32}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 27, "prompt_ms": 5.0, "prompt_per_token_ms": 0.185, "prompt_per_second": 5400.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === thinking off, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "none", "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -1276,29 +1276,29 @@ prompt "<|im_start|>system
        <|im_start|>assistant
        <think>"
 engine {"max_new": 4000, "seed": 7, "temperature": 0.5, "top_k": 20, "top_p": 0.9}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4.", "reasoning_content": "Add.\n"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 26, "completion_tokens": 9, "total_tokens": 35, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 26, "prompt_ms": 5.0, "prompt_per_token_ms": 0.192, "prompt_per_second": 5200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === low effort, sampling, whole: /v1/messages
 prompt of low effort, sampling, whole: /v1/chat/completions
 engine {"max_new": 4000, "seed": 7, "temperature": 0.5, "top_k": 20, "top_p": 0.9}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Add.\n", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 9, "cache_creation_input_tokens": 25, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 26, "prompt_ms": 5.0, "prompt_per_token_ms": 0.192, "prompt_per_second": 5200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === low effort, sampling, whole: /v1/responses
 prompt of low effort, sampling, whole: /v1/chat/completions
 engine {"max_new": 4000, "seed": 7, "temperature": 0.5, "top_k": 20, "top_p": 0.9}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add.\n"}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "low", "summary": null}, "store": false, "temperature": 0.5, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": 0.9, "truncation": "disabled", "usage": {"input_tokens": 26, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 9, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 35}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 26, "prompt_ms": 5.0, "prompt_per_token_ms": 0.192, "prompt_per_second": 5200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === stop string, whole: /v1/chat/completions
 prompt of answer, whole: /v1/chat/completions
 engine {"max_new": 4000, "stop": ["END"], "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4. ", "reasoning_content": "Add.\n"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 26, "completion_tokens": 9, "total_tokens": 35, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 26, "prompt_ms": 5.0, "prompt_per_token_ms": 0.192, "prompt_per_second": 5200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === stop string, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Add"}, "finish_reason": null}]}
@@ -1324,11 +1324,11 @@ data: [DONE]
 === stop string, whole: /v1/messages
 prompt of answer, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Add.\n", "signature": ""}, {"type": "text", "text": "It is 4. "}], "stop_reason": "stop_sequence", "stop_sequence": "END", "usage": {"input_tokens": 1, "output_tokens": 9, "cache_creation_input_tokens": 25, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 26, "prompt_ms": 5.0, "prompt_per_token_ms": 0.192, "prompt_per_second": 5200.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === stop string, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 26, "output_tokens": 0}}}
 
@@ -1386,11 +1386,11 @@ prompt "<|im_start|>system
        <|im_start|>assistant
        <think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "{\"sum\":4}", "reasoning_content": "Add.\n"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 135, "completion_tokens": 13, "total_tokens": 148, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 135, "prompt_ms": 5.0, "prompt_per_token_ms": 0.037, "prompt_per_second": 27000.0, "predicted_n": 13, "predicted_ms": 130.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === json schema, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"content": "{\"sum\":4}", "reasoning_content": "Add.\n"}, "finish_reason": null}]}
@@ -1402,11 +1402,11 @@ data: [DONE]
 === json schema, whole: /v1/responses
 prompt of json schema, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add.\n"}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "{\"sum\":4}", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "json_schema", "name": "s", "strict": true, "schema": {"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"], "additionalProperties": false}}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 135, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 13, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 148}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 135, "prompt_ms": 5.0, "prompt_per_token_ms": 0.037, "prompt_per_second": 27000.0, "predicted_n": 13, "predicted_ms": 130.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === json schema, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "json_schema", "name": "s", "strict": true, "schema": {"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"], "additionalProperties": false}}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -1474,7 +1474,7 @@ prompt "<|im_start|>system
        <|im_start|>assistant
        <think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-502 application/json
+502 application/json; charset=utf-8
 {"error": {"type": "structured_output_failed", "code": "structured_output_failed", "message": "model did not return valid JSON: Expecting value: line 1 column 1 (char 0)"}}
 
 === json schema missed, whole: /v1/responses
@@ -1482,19 +1482,19 @@ prompt of json schema, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
 prompt of json schema missed, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-502 application/json
+502 application/json; charset=utf-8
 {"error": {"message": "model did not return valid JSON: Expecting value: line 1 column 1 (char 0)", "type": "server_error", "param": null, "code": "structured_output_failed"}}
 
 === picture refused, whole: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "this server was started without the vision encoder (run setup again and choose 'vision'), so it cannot read images"}}
 
 === picture refused, whole: /v1/messages
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "this server was started without the vision encoder (run setup again and choose 'vision'), so it cannot read images"}}
 
 === picture refused, whole: /v1/responses
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"message": "this server was started without the vision encoder (run setup again and choose 'vision'), so it cannot read images", "type": "invalid_request_error", "param": "input", "code": null}}
 
 === tool_choice ping, whole: /v1/chat/completions
@@ -1531,11 +1531,11 @@ prompt "<|im_start|>system
        <function=ping>
        "
 engine {"max_new": 3987, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "<tool_call>\n<function=ping>\nNow.\n</think>\n\n", "reasoning_content": "Now.\n"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 299, "completion_tokens": 19, "total_tokens": 318, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 10.0, "prompt_per_token_ms": 0.033, "prompt_per_second": 29900.0, "predicted_n": 19, "predicted_ms": 100.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool_choice ping, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Now"}, "finish_reason": null}]}
@@ -1559,11 +1559,11 @@ prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
 prompt of tool_choice ping, whole: /v1/chat/completions
 engine {"max_new": 3987, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Now.\n", "signature": ""}, {"type": "text", "text": "<tool_call>\n<function=ping>\nNow.\n</think>\n\n"}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 19, "cache_creation_input_tokens": 298, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 10.0, "prompt_per_token_ms": 0.033, "prompt_per_second": 29900.0, "predicted_n": 19, "predicted_ms": 100.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool_choice ping, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 299, "output_tokens": 0}}}
 
@@ -1609,80 +1609,78 @@ data: {"type": "message_stop"}
 === tool_choice nothing, whole: /v1/chat/completions
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": null, "reasoning_content": "It is 4."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 299, "completion_tokens": 5, "total_tokens": 304, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool_choice nothing, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "It is 4.", "signature": ""}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 5, "cache_creation_input_tokens": 298, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 299, "prompt_ms": 5.0, "prompt_per_token_ms": 0.017, "prompt_per_second": 59800.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === no JSON: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}}
 
 === no messages: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
 
 === no messages: /v1/messages
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
+
+=== no input: /v1/responses
 prompt "<|im_start|>system
        Reasoning effort is set to high.<|im_end|>
        <|im_start|>assistant
        <think>"
 engine {"max_new": 2000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
-{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Add.\n", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 9, "cache_creation_input_tokens": 14, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 15, "prompt_ms": 5.0, "prompt_per_token_ms": 0.333, "prompt_per_second": 3000.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
-
-=== no input: /v1/responses
-prompt of no messages: /v1/messages
-engine {"max_new": 2000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 2000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add.\n"}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 15, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 9, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 24}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 15, "prompt_ms": 5.0, "prompt_per_token_ms": 0.333, "prompt_per_second": 3000.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === a role that is no text: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "messages[0].role must be a string"}}
 
 === temperature that is no number: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "temperature: a number"}}
 
 === temperature that is no number: /v1/responses
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"message": "temperature: a number", "type": "invalid_request_error", "param": "temperature", "code": null}}
 
 === too many stop strings: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "stop takes at most 4 strings"}}
 
 === tools that are no list: /v1/messages
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "tools must be a list of tool objects, each {\"name\": ..., \"input_schema\": {...}}"}}
 
 === previous_response_id: /v1/responses
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"message": "this server keeps no responses (stateless): send the whole conversation in input instead of previous_response_id", "type": "invalid_request_error", "param": "previous_response_id", "code": "unsupported_parameter"}}
 
 === schema with tools: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "structured response_format with tools/MCP is not supported"}}
 
 === a prompt that is too long: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "request exceeds the context window: prompt (40021 tokens) leaves no room to answer in the context (32768); requests are never truncated"}}
 
 === a prompt that is too long: /v1/responses
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"message": "request exceeds the context window: prompt (40021 tokens) leaves no room to answer in the context (32768); requests are never truncated", "type": "invalid_request_error", "param": "input", "code": "context_length_exceeded"}}
 
 === no such endpoint: /v1/completions
-404 application/json
+404 application/json; charset=utf-8
 {"error": {"message": "not found"}}
 
 === count: /v1/messages/count_tokens
-200 application/json
+200 application/json; charset=utf-8
 {"input_tokens": 299}
 
 === picture, whole: /v1/chat/completions
@@ -1693,17 +1691,17 @@ prompt "<|im_start|>system
        <|im_start|>assistant
        <think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "qwen4-35b-a3b", "choices": [{"index": 0, "message": {"role": "assistant", "content": "A grey square.", "reasoning_content": "Look.\n"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 29, "completion_tokens": 9, "total_tokens": 38, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 29, "prompt_ms": 5.0, "prompt_per_token_ms": 0.172, "prompt_per_second": 5800.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === picture, whole: /v1/messages
 prompt of picture, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "qwen4-35b-a3b", "content": [{"type": "thinking", "thinking": "Look.\n", "signature": ""}, {"type": "text", "text": "A grey square."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 9, "cache_creation_input_tokens": 28, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 29, "prompt_ms": 5.0, "prompt_per_token_ms": 0.172, "prompt_per_second": 5800.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === picture, whole: /v1/responses
 prompt of picture, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_k": 20, "top_p": 0.95}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "qwen4-35b-a3b", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look.\n"}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "A grey square.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 29, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 9, "output_tokens_details": {"reasoning_tokens": 4}, "total_tokens": 38}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 29, "prompt_ms": 5.0, "prompt_per_token_ms": 0.172, "prompt_per_second": 5800.0, "predicted_n": 9, "predicted_ms": 90.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}

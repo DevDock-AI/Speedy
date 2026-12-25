@@ -101,6 +101,32 @@ class Reply(unittest.TestCase):
             self.assertEqual((c, calls, p.lost[0]["outcome"]), ("", [], "cut"))
         self.assertEqual(read([" to=write_file", B, broken], reason="length", stream_tools=False)[1], broken)
 
+    def test_a_call_that_stops_behind_its_json(self):
+        """The closing tags left out behind a whole list or object: the call it is.  Everything else that lacks them stays unread."""
+        tools = [{"name": "edit", "parameters": {"type": "object", "required": ["path", "edits"], "properties": {
+            "path": {"type": "string"}, "edits": {"type": "array"}, "more": {"type": ["object", "null"]}}}}]
+        head = '<atem:function_calls>\n<atem:invoke name="edit">\n<atem:parameter name="path">a.py</atem:parameter>\n'
+        edits = [{"old": "</atem:parameter>", "new": "x ] }"}, {"old": "b", "new": ""}]
+        whole, want = head + '<atem:parameter name="edits">' + json.dumps(edits), [("edit", {"path": "a.py", "edits": edits})]
+        ends = ("", "\n", "</atem:invoke>", "\n</atem:invoke>\n</atem:function_calls>", "\n</atem:function_calls>")
+        for end in ends:
+            for stream in (True, False):
+                for close in ([T], [E], []):
+                    r, c, calls, evs, p = read([" to=edit", B, whole + end, *close], tools=tools, stream_tools=stream)
+                    self.assertEqual((c, calls), ("", want), (end, stream, close))
+                    self.assertTrue(p.notes)
+        both = read([" to=edit", B, whole, E, S, "assistant to=edit", B, whole, T], tools=tools)[2]     # two edits in one reply
+        self.assertEqual(both, want * 2)
+        self.assertEqual(read([" to=edit", B, head + '<atem:parameter name="more">{"a": 1}', T], tools=tools)[2], [("edit", {"path": "a.py", "more": {"a": 1}})])
+        no = [("edit", {})]
+        self.assertEqual(read([" to=edit", B, whole[:-1], T], tools=tools)[2], no)                      # half a list
+        self.assertEqual(read([" to=edit", B, head + '<atem:parameter name="edits">"x"', T], tools=tools)[2], no)
+        self.assertEqual(read([" to=edit", B, head + '<atem:parameter name="edits">{"a": 1}', T], tools=tools)[2], no)       # not the declared kind
+        self.assertEqual(read([" to=edit", B, '<atem:function_calls>\n<atem:invoke name="edit">\n<atem:parameter name="path">["a"]', T], tools=tools)[2], no)
+        self.assertEqual(read([" to=edit", B, whole + "\n" + whole, T], tools=tools)[2], no)            # two openers: no guess
+        for reason in ("length", "cancelled"):
+            self.assertEqual(read([" to=edit", B, whole], reason=reason, tools=tools)[2], [])           # cut off: never run
+
     def test_tags_as_text(self):
         self.assertEqual(read([" to=user", B, "the tag <|eom|> and ", "<|start|>"])[1], "the tag <|eom|> and <|start|>")
 

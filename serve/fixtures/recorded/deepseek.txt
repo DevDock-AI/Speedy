@@ -3,11 +3,11 @@ prompt "<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 75 (range 1
        
        <｜User｜>What is 2+2?<｜Assistant｜><think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4.", "reasoning_content": "Add them."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 36, "completion_tokens": 12, "total_tokens": 48, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 36, "prompt_ms": 5.0, "prompt_per_token_ms": 0.139, "prompt_per_second": 7200.0, "predicted_n": 12, "predicted_ms": 120.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === answer, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Add"}, "finish_reason": null}]}
@@ -31,11 +31,11 @@ data: [DONE]
 === answer, whole: /v1/messages
 prompt of answer, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "Add them.", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 12, "cache_creation_input_tokens": 35, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 36, "prompt_ms": 5.0, "prompt_per_token_ms": 0.139, "prompt_per_second": 7200.0, "predicted_n": 12, "predicted_ms": 120.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === answer, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 36, "output_tokens": 0}}}
 
@@ -81,11 +81,11 @@ data: {"type": "message_stop"}
 === answer, whole: /v1/responses
 prompt of answer, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add them."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 36, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 12, "output_tokens_details": {"reasoning_tokens": 7}, "total_tokens": 48}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 36, "prompt_ms": 5.0, "prompt_per_token_ms": 0.139, "prompt_per_second": 7200.0, "predicted_n": 12, "predicted_ms": 120.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === answer, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -173,11 +173,11 @@ prompt "<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 75 (range 1
        You MUST strictly follow the above defined tool name and parameter schemas to invoke tool calls.
        <｜User｜>What is 2+2?<｜Assistant｜><think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "I read it.", "reasoning_content": "Look.", "tool_calls": [{"id": "<call 1>", "type": "function", "function": {"name": "read", "arguments": "{\"path\":\"a.py\",\"lines\":20}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 455, "completion_tokens": 98, "total_tokens": 553, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 98, "predicted_ms": 980.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool call, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Look"}, "finish_reason": null}]}
@@ -217,11 +217,11 @@ data: [DONE]
 === tool call, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "Look.", "signature": ""}, {"type": "text", "text": "I read it."}, {"type": "tool_use", "id": "<call 1>", "name": "read", "input": {"path": "a.py", "lines": 20}}], "stop_reason": "tool_use", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 98, "cache_creation_input_tokens": 454, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 98, "predicted_ms": 980.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool call, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 455, "output_tokens": 0}}}
 
@@ -294,11 +294,11 @@ data: {"type": "message_stop"}
 === tool call, whole: /v1/responses
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I read it.", "annotations": [], "logprobs": []}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\":\"a.py\",\"lines\":20}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 455, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 98, "output_tokens_details": {"reasoning_tokens": 6}, "total_tokens": 553}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 98, "predicted_ms": 980.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool call, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -424,11 +424,11 @@ prompt "<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 75 (range 1
        
        So?<｜Assistant｜><think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": null, "reasoning_content": "More.", "tool_calls": [{"id": "<call 1>", "type": "function", "function": {"name": "read", "arguments": "{\"path\":\"a.py\",\"lines\":20}"}}, {"id": "<call 2>", "type": "function", "function": {"name": "ping", "arguments": "{}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 551, "completion_tokens": 129, "total_tokens": 680, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 551, "prompt_ms": 5.0, "prompt_per_token_ms": 0.009, "prompt_per_second": 110200.0, "predicted_n": 129, "predicted_ms": 1290.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === two calls after a result, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "More"}, "finish_reason": null}]}
@@ -466,11 +466,11 @@ data: [DONE]
 === two calls after a result, whole: /v1/messages
 prompt of two calls after a result, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "More.", "signature": ""}, {"type": "tool_use", "id": "<call 1>", "name": "read", "input": {"path": "a.py", "lines": 20}}, {"type": "tool_use", "id": "<call 2>", "name": "ping", "input": {}}], "stop_reason": "tool_use", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 129, "cache_creation_input_tokens": 550, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 551, "prompt_ms": 5.0, "prompt_per_token_ms": 0.009, "prompt_per_second": 110200.0, "predicted_n": 129, "predicted_ms": 1290.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === two calls after a result, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 551, "output_tokens": 0}}}
 
@@ -575,11 +575,11 @@ prompt "<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 75 (range 1
        
        So?<｜Assistant｜><think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": "Be brief.", "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "More."}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "read", "arguments": "{\"path\":\"a.py\",\"lines\":20}"}, {"id": "<item 3>", "type": "function_call", "status": "completed", "call_id": "<call 2>", "name": "ping", "arguments": "{}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 549, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 129, "output_tokens_details": {"reasoning_tokens": 6}, "total_tokens": 678}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 549, "prompt_ms": 5.0, "prompt_per_token_ms": 0.009, "prompt_per_second": 109800.0, "predicted_n": 129, "predicted_ms": 1290.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === two calls after a result, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": "Be brief.", "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -655,11 +655,11 @@ data: {"type": "response.completed", "sequence_number": 23, "response": {"id": "
 === undeclared tool, whole: /v1/chat/completions
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "I look.", "reasoning_content": "Look.", "tool_calls": [{"id": "<call 1>", "type": "function", "function": {"name": "search", "arguments": "{\"q\":\"x\"}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 455, "completion_tokens": 70, "total_tokens": 525, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 70, "predicted_ms": 700.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === undeclared tool, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Look"}, "finish_reason": null}]}
@@ -687,11 +687,11 @@ data: [DONE]
 === undeclared tool, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "Look.", "signature": ""}, {"type": "text", "text": "I look."}, {"type": "tool_use", "id": "<call 1>", "name": "search", "input": {"q": "x"}}], "stop_reason": "tool_use", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 70, "cache_creation_input_tokens": 454, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 70, "predicted_ms": 700.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === undeclared tool, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 455, "output_tokens": 0}}}
 
@@ -746,11 +746,11 @@ data: {"type": "message_stop"}
 === undeclared tool, whole: /v1/responses
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "I look.", "annotations": [], "logprobs": []}]}, {"id": "<item 2>", "type": "function_call", "status": "completed", "call_id": "<call 1>", "name": "search", "arguments": "{\"q\":\"x\"}"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 455, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 70, "output_tokens_details": {"reasoning_tokens": 6}, "total_tokens": 525}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 70, "predicted_ms": 700.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === undeclared tool, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -820,29 +820,29 @@ data: {"type": "response.completed", "sequence_number": 21, "response": {"id": "
 === tool_choice none, whole: /v1/chat/completions
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4.", "reasoning_content": "No tools."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 455, "completion_tokens": 12, "total_tokens": 467, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 12, "predicted_ms": 120.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool_choice none, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "No tools.", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 12, "cache_creation_input_tokens": 454, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 12, "predicted_ms": 120.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool_choice none, whole: /v1/responses
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "No tools."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "none", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 455, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 12, "output_tokens_details": {"reasoning_tokens": 7}, "total_tokens": 467}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 12, "predicted_ms": 120.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === call cut off, whole: /v1/chat/completions
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 40, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": null, "reasoning_content": "Look."}, "finish_reason": "length"}], "usage": {"prompt_tokens": 455, "completion_tokens": 40, "total_tokens": 495, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}, "speedy_rejected_tool_calls": [{"name": "read", "reason": "unfinished"}]}
 
 === call cut off, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Look"}, "finish_reason": null}]}
@@ -860,11 +860,11 @@ data: [DONE]
 === call cut off, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 40, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "Look.", "signature": ""}], "stop_reason": "max_tokens", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 40, "cache_creation_input_tokens": 454, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}, "speedy_rejected_tool_calls": [{"name": "read", "reason": "unfinished"}]}
 
 === call cut off, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 455, "output_tokens": 0}}}
 
@@ -898,11 +898,11 @@ data: {"type": "message_stop"}
 === call cut off, whole: /v1/responses
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 40, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "incomplete", "background": false, "error": null, "incomplete_details": {"reason": "max_output_tokens"}, "instructions": null, "max_output_tokens": 40, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}, {"id": "<item 2>", "type": "function_call", "status": "incomplete", "call_id": "<call 1>", "name": "read", "arguments": "{"}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 455, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 40, "output_tokens_details": {"reasoning_tokens": 6}, "total_tokens": 495}, "user": null, "metadata": {}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 40, "predicted_ms": 400.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === call cut off, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 40, "model": "deepseek-v4.1-flash", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [{"type": "function", "name": "read", "description": "Read a file.", "parameters": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}}}, {"type": "function", "name": "ping", "description": "Ping.", "parameters": {"type": "object", "properties": {}}}], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -942,11 +942,11 @@ data: {"type": "response.incomplete", "sequence_number": 11, "response": {"id": 
 === thinking off, whole: /v1/chat/completions
 prompt "<｜begin▁of▁sentence｜><｜User｜>What is 2+2?<｜Assistant｜></think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 13, "completion_tokens": 5, "total_tokens": 18, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 13, "prompt_ms": 5.0, "prompt_per_token_ms": 0.385, "prompt_per_second": 2600.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === thinking off, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"content": "It"}, "finish_reason": null}]}
@@ -964,11 +964,11 @@ data: [DONE]
 === thinking off, whole: /v1/messages
 prompt of thinking off, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 5, "cache_creation_input_tokens": 12, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 13, "prompt_ms": 5.0, "prompt_per_token_ms": 0.385, "prompt_per_second": 2600.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === thinking off, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 13, "output_tokens": 0}}}
 
@@ -999,11 +999,11 @@ data: {"type": "message_stop"}
 === thinking off, whole: /v1/responses
 prompt of thinking off, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [{"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "none", "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 13, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 5, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 18}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 13, "prompt_ms": 5.0, "prompt_per_token_ms": 0.385, "prompt_per_second": 2600.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === thinking off, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "none", "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -1045,29 +1045,29 @@ prompt "<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 50 (range 1
        
        <｜User｜>What is 2+2?<｜Assistant｜><think>"
 engine {"max_new": 4000, "seed": 7, "temperature": 0.5, "top_p": 0.9}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4.", "reasoning_content": "Add."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 36, "completion_tokens": 11, "total_tokens": 47, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 36, "prompt_ms": 5.0, "prompt_per_token_ms": 0.139, "prompt_per_second": 7200.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === low effort, sampling, whole: /v1/messages
 prompt of low effort, sampling, whole: /v1/chat/completions
 engine {"max_new": 4000, "seed": 7, "temperature": 0.5, "top_p": 0.9}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "Add.", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 11, "cache_creation_input_tokens": 35, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 36, "prompt_ms": 5.0, "prompt_per_token_ms": 0.139, "prompt_per_second": 7200.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === low effort, sampling, whole: /v1/responses
 prompt of low effort, sampling, whole: /v1/chat/completions
 engine {"max_new": 4000, "seed": 7, "temperature": 0.5, "top_p": 0.9}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": "low", "summary": null}, "store": false, "temperature": 0.5, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": 0.9, "truncation": "disabled", "usage": {"input_tokens": 36, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 11, "output_tokens_details": {"reasoning_tokens": 6}, "total_tokens": 47}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 36, "prompt_ms": 5.0, "prompt_per_token_ms": 0.139, "prompt_per_second": 7200.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === stop string, whole: /v1/chat/completions
 prompt of answer, whole: /v1/chat/completions
 engine {"max_new": 4000, "stop": ["END"], "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4. ", "reasoning_content": "Add."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 36, "completion_tokens": 11, "total_tokens": 47, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 36, "prompt_ms": 5.0, "prompt_per_token_ms": 0.139, "prompt_per_second": 7200.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === stop string, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"reasoning_content": "Add"}, "finish_reason": null}]}
@@ -1091,11 +1091,11 @@ data: [DONE]
 === stop string, whole: /v1/messages
 prompt of answer, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "Add.", "signature": ""}, {"type": "text", "text": "It is 4. "}], "stop_reason": "stop_sequence", "stop_sequence": "END", "usage": {"input_tokens": 1, "output_tokens": 11, "cache_creation_input_tokens": 35, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 36, "prompt_ms": 5.0, "prompt_per_token_ms": 0.139, "prompt_per_second": 7200.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === stop string, streamed: /v1/messages
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: message_start
 data: {"type": "message_start", "message": {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 36, "output_tokens": 0}}}
 
@@ -1145,11 +1145,11 @@ prompt "<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 75 (range 1
        JSON Schema:
        {\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}},\"required\":[\"sum\"],\"additionalProperties\":false}<｜User｜>What is 2+2?<｜Assistant｜><think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "{\"sum\":4}", "reasoning_content": "Add."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 139, "completion_tokens": 14, "total_tokens": 153, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 139, "prompt_ms": 5.0, "prompt_per_token_ms": 0.036, "prompt_per_second": 27800.0, "predicted_n": 14, "predicted_ms": 140.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === json schema, streamed: /v1/chat/completions
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 data: {"id": "<chat 1>", "object": "chat.completion.chunk", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
 
 data: ~{"content": "{\"sum\":4}", "reasoning_content": "Add."}, "finish_reason": null}]}
@@ -1161,11 +1161,11 @@ data: [DONE]
 === json schema, whole: /v1/responses
 prompt of json schema, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "{\"sum\":4}", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "json_schema", "name": "s", "strict": true, "schema": {"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"], "additionalProperties": false}}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 139, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 14, "output_tokens_details": {"reasoning_tokens": 6}, "total_tokens": 153}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 139, "prompt_ms": 5.0, "prompt_per_token_ms": 0.036, "prompt_per_second": 27800.0, "predicted_n": 14, "predicted_ms": 140.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === json schema, streamed: /v1/responses
-200 text/event-stream
+200 text/event-stream; charset=utf-8
 event: response.created
 data: {"type": "response.created", "sequence_number": 0, "response": {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "in_progress", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "json_schema", "name": "s", "strict": true, "schema": {"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"], "additionalProperties": false}}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": null, "user": null, "metadata": {}}}
 
@@ -1218,7 +1218,7 @@ prompt "<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 75 (range 1
        {\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}},\"required\":[\"sum\"],\"additionalProperties\":false}<｜User｜>What is 2+2?<｜Assistant｜></think>It is 4.<｜end▁of▁sentence｜><｜User｜>That answer was not accepted: model did not return valid JSON: Expecting value: line 1 column 1 (char 0)
        Write the whole JSON object again, with this corrected and everything else as it was.<｜Assistant｜><think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-502 application/json
+502 application/json; charset=utf-8
 {"error": {"type": "structured_output_failed", "code": "structured_output_failed", "message": "model did not return valid JSON: Expecting value: line 1 column 1 (char 0)"}}
 
 === json schema missed, whole: /v1/responses
@@ -1226,95 +1226,93 @@ prompt of json schema, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
 prompt of json schema missed, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-502 application/json
+502 application/json; charset=utf-8
 {"error": {"message": "model did not return valid JSON: Expecting value: line 1 column 1 (char 0)", "type": "server_error", "param": null, "code": "structured_output_failed"}}
 
 === picture refused, whole: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "this server was started without pictures for DeepSeek (--vision off, or a pack made without the picture reader): run speedy launch again without --vision off to read images"}}
 
 === picture refused, whole: /v1/messages
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "this server was started without pictures for DeepSeek (--vision off, or a pack made without the picture reader): run speedy launch again without --vision off to read images"}}
 
 === picture refused, whole: /v1/responses
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"message": "this server was started without pictures for DeepSeek (--vision off, or a pack made without the picture reader): run speedy launch again without --vision off to read images", "type": "invalid_request_error", "param": "input", "code": null}}
 
 === tool_choice nothing, whole: /v1/chat/completions
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "It is 4."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 455, "completion_tokens": 5, "total_tokens": 460, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === tool_choice nothing, whole: /v1/messages
 prompt of tool call, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 5, "cache_creation_input_tokens": 454, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 455, "prompt_ms": 5.0, "prompt_per_token_ms": 0.011, "prompt_per_second": 91000.0, "predicted_n": 5, "predicted_ms": 50.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === no JSON: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}}
 
 === no messages: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
 
 === no messages: /v1/messages
-prompt "<｜begin▁of▁sentence｜>"
-engine {"max_new": 2000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
-{"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "Add.", "signature": ""}, {"type": "text", "text": "It is 4."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 11, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 1, "prompt_ms": 5.0, "prompt_per_token_ms": 5.0, "prompt_per_second": 200.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
+400 application/json; charset=utf-8
+{"error": {"type": "invalid_request_error", "message": "messages must be a non-empty list: send at least one message"}}
 
 === no input: /v1/responses
-prompt of no messages: /v1/messages
+prompt "<｜begin▁of▁sentence｜>"
 engine {"max_new": 2000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 2000, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Add."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "It is 4.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 1, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 11, "output_tokens_details": {"reasoning_tokens": 6}, "total_tokens": 12}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 1, "prompt_ms": 5.0, "prompt_per_token_ms": 5.0, "prompt_per_second": 200.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === a role that is no text: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "messages[0].role must be a string"}}
 
 === temperature that is no number: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "temperature: a number"}}
 
 === temperature that is no number: /v1/responses
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"message": "temperature: a number", "type": "invalid_request_error", "param": "temperature", "code": null}}
 
 === too many stop strings: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "stop takes at most 4 strings"}}
 
 === tools that are no list: /v1/messages
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "tools must be a list of tool objects, each {\"name\": ..., \"input_schema\": {...}}"}}
 
 === previous_response_id: /v1/responses
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"message": "this server keeps no responses (stateless): send the whole conversation in input instead of previous_response_id", "type": "invalid_request_error", "param": "previous_response_id", "code": "unsupported_parameter"}}
 
 === schema with tools: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "structured response_format with tools/MCP is not supported"}}
 
 === a prompt that is too long: /v1/chat/completions
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"type": "invalid_request_error", "message": "request exceeds the context window: prompt (40031 tokens) leaves no room to answer in the context (32768); requests are never truncated"}}
 
 === a prompt that is too long: /v1/responses
-400 application/json
+400 application/json; charset=utf-8
 {"error": {"message": "request exceeds the context window: prompt (40031 tokens) leaves no room to answer in the context (32768); requests are never truncated", "type": "invalid_request_error", "param": "input", "code": "context_length_exceeded"}}
 
 === no such endpoint: /v1/completions
-404 application/json
+404 application/json; charset=utf-8
 {"error": {"message": "not found"}}
 
 === count: /v1/messages/count_tokens
-200 application/json
+200 application/json; charset=utf-8
 {"input_tokens": 455}
 
 === picture, whole: /v1/chat/completions
@@ -1324,17 +1322,17 @@ prompt "<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 75 (range 1
        
        <｜deepseek_image｜><｜deepseek_image｜><｜deepseek_image｜><｜deepseek_image｜><｜Assistant｜><think>"
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<chat 1>", "object": "chat.completion", "created": <time>, "model": "deepseek-v4.1-flash", "choices": [{"index": 0, "message": {"role": "assistant", "content": "A grey square.", "reasoning_content": "Look."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 39, "completion_tokens": 11, "total_tokens": 50, "prompt_tokens_details": {"cached_tokens": 0}}, "timings": {"cache_n": 0, "prompt_n": 39, "prompt_ms": 5.0, "prompt_per_token_ms": 0.128, "prompt_per_second": 7800.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === picture, whole: /v1/messages
 prompt of picture, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<msg 1>", "type": "message", "role": "assistant", "model": "deepseek-v4.1-flash", "content": [{"type": "thinking", "thinking": "Look.", "signature": ""}, {"type": "text", "text": "A grey square."}], "stop_reason": "end_turn", "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 11, "cache_creation_input_tokens": 38, "cache_read_input_tokens": 0}, "timings": {"cache_n": 0, "prompt_n": 39, "prompt_ms": 5.0, "prompt_per_token_ms": 0.128, "prompt_per_second": 7800.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
 
 === picture, whole: /v1/responses
 prompt of picture, whole: /v1/chat/completions
 engine {"max_new": 4000, "temperature": 1.0, "top_p": 1.0}
-200 application/json
+200 application/json; charset=utf-8
 {"id": "<resp 1>", "object": "response", "created_at": <time>, "status": "completed", "background": false, "error": null, "incomplete_details": null, "instructions": null, "max_output_tokens": 4000, "model": "deepseek-v4.1-flash", "output": [{"id": "<item 1>", "type": "reasoning", "status": "completed", "summary": [], "content": [{"type": "reasoning_text", "text": "Look."}]}, {"id": "<msg 1>", "type": "message", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": "A grey square.", "annotations": [], "logprobs": []}]}], "parallel_tool_calls": true, "previous_response_id": null, "reasoning": {"effort": null, "summary": null}, "store": false, "temperature": null, "text": {"format": {"type": "text"}}, "tool_choice": "auto", "tools": [], "top_p": null, "truncation": "disabled", "usage": {"input_tokens": 39, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 11, "output_tokens_details": {"reasoning_tokens": 6}, "total_tokens": 50}, "user": null, "metadata": {}, "completed_at": <time>, "timings": {"cache_n": 0, "prompt_n": 39, "prompt_ms": 5.0, "prompt_per_token_ms": 0.128, "prompt_per_second": 7800.0, "predicted_n": 11, "predicted_ms": 110.0, "predicted_per_token_ms": 10.0, "predicted_per_second": 100.0}}
