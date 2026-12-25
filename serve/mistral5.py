@@ -369,7 +369,7 @@ class MistralOutputParser(OutputParser):
             return self._stamp(self._as_text())
         if natural and (mended := self._mended()) is not None:
             return self._stamp(mended)
-        if self.unsure and (natural or not self.stream_tools):
+        if self.unsure and (natural or not self.stream_tools) or not self._declares_tool(self.call.name):
             return self._stamp(self._as_text())
         # the reply ended inside the arguments: never run, and said unless the finish reason says it ("length", a cancel)
         name, announced = self.call.name, self.stream_tools
@@ -424,7 +424,7 @@ class MistralOutputParser(OutputParser):
 
     def _as_text(self) -> list[Event]:
         """What was read of a call was none: it is the text it is."""
-        raw, name, announced = self.raw, self.call.name if self.call else "", self.call is not None and self.stream_tools
+        raw, name, announced = self.raw, self.call.name if self.call else "", self._announced()
         self._clear_call()
         self.state = "content"
         self.unread += 1
@@ -442,7 +442,11 @@ class MistralOutputParser(OutputParser):
                 self.unread_names.append(name[:80])
             return self._as_text()
         self.call = ToolCall(name=name, arguments={})
-        return [Event("tool_start", call=self.call)] if self.stream_tools else []
+        return [Event("tool_start", call=self.call)] if self._announced() else []
+
+    def _announced(self) -> bool:
+        """The call was sent to the client when it began.  One of a tool nobody declared waits for its end: it may be none."""
+        return self.call is not None and self.stream_tools and self._declares_tool(self.call.name)
 
     def _arguments(self, text: str) -> list[Event]:
         """The JSON object, character by character: strings and nesting are followed to find its end.  A raw line break inside a string
@@ -499,7 +503,7 @@ class MistralOutputParser(OutputParser):
         """The model ended a call whose arguments are no JSON.  mend_args, or, for a tool with required arguments, a call without any:
         the client refuses it, the model reads the error and writes it again.  As text it would end an agent's session, and a guess
         could write a wrong file.  None: neither."""
-        if self.call is None:
+        if self.call is None or self.schemas and not self._declares_tool(self.call.name):
             return None
         name, params = self.call.name, (self.schemas.get(self.call.name) or {}).get("parameters") or {}
         args = mend_args(self.raw.split(ARGS, 1)[1].strip(), params.get("properties"))
@@ -513,7 +517,7 @@ class MistralOutputParser(OutputParser):
         return self._done(json.dumps(args, ensure_ascii=False))
 
     def _done(self, whole: str) -> list[Event]:
-        call = self.call
+        call, start = self.call, [] if self._announced() else [Event("tool_start", call=self.call)]
         call.arguments = json.loads(whole, **FINITE)
         try:
             json.dumps(json.loads(whole), allow_nan=False)
@@ -521,7 +525,7 @@ class MistralOutputParser(OutputParser):
             whole = json.dumps(call.arguments, ensure_ascii=False)
         self._clear_call()
         self.state, self.lead = "content", True
-        out = [Event("tool_args", whole, call)] if self.stream_tools else []
+        out = [*start, Event("tool_args", whole, call)] if self.stream_tools else []
         return out + [Event("tool_call", call=call)]
 
 
