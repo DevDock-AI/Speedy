@@ -6101,6 +6101,12 @@ class Service:
                 "ram": {"used_gib": scaled(hw.get("ram_used"), 2 ** 30, 1),
                         "total_gib": scaled(hw.get("ram_total"), 2 ** 30, 1)} if hw.get("ram_total") else None}}
 
+    def _thinking_closed(self, ids) -> bool:
+        """The prompt ends behind a closed thinking block (a template that always writes an empty one): what follows is the answer."""
+        if self.inkling or self.family in (mistral5.FAMILY, muse.FAMILY):
+            return False
+        return self.tok.decode(list(ids[-16:])).rstrip().endswith(THINK_END)
+
     def _thinking_enabled(self, kwargs: dict) -> bool:
         """Whether the rendered prompt opens a thinking block.  Qwen4: from the normalized effort (Speedy #7782,
         411887d78); every other template: `enable_thinking` as before."""
@@ -6312,7 +6318,8 @@ class Service:
         ids = encoded_ids = self.encode_prompt(messages, tools, kwargs)
         if chars > 1000:
             self._tok_per_char = min(1.0, max(0.1, len(ids) / chars))
-        if force and (not self._thinking_enabled(kwargs) or self.inkling):   # Inkling: the call opens the reply
+        thinks = self._thinking_enabled(kwargs) and not self._thinking_closed(ids)
+        if force and (not thinks or self.inkling):   # Inkling: the call opens the reply
             ids = ids + self.tok.encode(force, parse_special=True)
         self.embeddings.path = None
         self.embeddings.keys = None
@@ -6434,7 +6441,7 @@ class Service:
             req["speedy_effort"] = mistral5.level_of(kwargs)       # (the default budget of this level: reasoning_budget)
         if self.family == muse.FAMILY and isinstance(req, dict):
             req["speedy_effort"] = muse.level_of(kwargs)
-        return ids, self._thinking_enabled(kwargs), max_new
+        return ids, thinks, max_new
 
     @staticmethod
     def deepseek_shared_start(messages) -> int:
