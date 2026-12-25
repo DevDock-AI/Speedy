@@ -39,7 +39,7 @@ def config(old: dict, model: Path, drafter: Path, cards: list, context: int, log
     return cfg
 
 
-def add(old_path: Path, new_path: Path, new: dict, check: bool, asked: bool, say) -> bool:
+def add(old_path: Path, new_path: Path, new: dict, check: bool, say) -> bool:
     """Write the new core's config, test both engines and, when the new core is kept, name it in the earlier config."""
     old = json.loads(old_path.read_text(encoding="utf-8"))
     new_path.parent.mkdir(parents=True, exist_ok=True)

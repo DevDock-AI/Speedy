@@ -8312,7 +8312,7 @@ def add_new_core(a, cfg_path: Path, cards: list, ram: float, model: Path, drafte
     new = F.config(cfg, model, Path(drafter), [(r[0].strip(), float(g["vram_gb"])) for r, g in zip(rows, cards)], a.context or 0,
                    Path(cfg["log"]).with_name(name + ".log"))
     free = all(int(r[1]) <= 2048 for r in rows)
-    return F.add(cfg_path, home() / "configs" / "mine" / (name + ".json"), new, free and not a.no_start_check, a.core == "new", say)
+    return F.add(cfg_path, home() / "configs" / "mine" / (name + ".json"), new, free and not a.no_start_check, say)
 
 
 # ------------------------------------------------------------------------------------------------ the rope config

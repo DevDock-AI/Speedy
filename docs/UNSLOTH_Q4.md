@@ -51,8 +51,8 @@ speedy launch --family unsloth --model UD-Q4_K_XL
 ## The new engine core (Linux, two cards)
 
 With an NVIDIA card of 20 GB or more and a second one of 10 GB or more (RTX 30, 40, 50) and about 96 GB of RAM or more, setup also writes a
-config for the new engine core. It starts both engines, asks a few questions, compares their speed, and keeps the new core unless it fails,
-answers wrong or is slower. The result is in `configs/mine/qwen3.8-core-check.txt`. It needs the ready-made engine of the release; one
+config for the new engine core. It starts the new core, asks a few questions, and keeps it unless it fails or answers
+wrong where the earlier engine is right. The result is in `configs/mine/qwen3.8-core-check.txt`. It needs the ready-made engine of the release; one
 compiled here does not have the new core.
 
 - **Measured** on an RTX 3080 20 GB + 10 GB, 128 GB of RAM: 21.9% faster than 0.7.4 on average over our test texts, 7.5% on the slowest one.
