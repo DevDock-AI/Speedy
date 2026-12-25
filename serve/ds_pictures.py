@@ -23,7 +23,7 @@ MERGE = 3
 MAX_TOKENS = 1024
 MIN_PIXELS = 0
 OFF_WORDS = ("off", "no", "false", "0")
-FORMATS = "JPEG, PNG, WebP, GIF or BMP"
+FORMATS = "JPEG, PNG, WebP, GIF, BMP, TIFF or AVIF"
 
 
 def picture_format(data: bytes) -> str:
@@ -39,6 +39,10 @@ def picture_format(data: bytes) -> str:
         return "GIF"
     if data[:2] == b"BM":
         return "BMP"
+    if data[:4] in (b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"):
+        return "TIFF"
+    if data[4:8] == b"ftyp" and any(b in (b"avif", b"avis") for b in (data[at:at + 4] for at in range(8, min(int.from_bytes(data[:4], "big"), 64), 4))):
+        return "AVIF"
     raise ValueError(f"this image format is not supported: send {FORMATS}")
 
 

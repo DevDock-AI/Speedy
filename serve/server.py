@@ -12,7 +12,7 @@ Tools from MCP servers (serve/mcp.py, `"mcp_servers"` in the config or --mcp-con
 ask for them with `"speedy_mcp": true` - the web app does; other clients see exactly the API they always saw.
 Images (optional, when the config has a "vision" entry): OpenAI image_url parts and Anthropic image blocks (base64
 data, http(s) URLs or local file paths) go through `speedy-vision` (the model's mmproj file) and reach the engine as
-embeddings (`GENI`).  JPEG/PNG/BMP/GIF go straight in; WebP (agents like omp send it) is
+embeddings (`GENI`).  JPEG/PNG/BMP/GIF go straight in; WebP (agents like omp send it), TIFF and AVIF are
 converted to PNG first with Pillow; other formats are refused (serve/ds_pictures.py picture_format).
 A request whose prompt alone does not fit the engine's context is REJECTED with 400, never truncated.  When the prompt
 fits but prompt plus max tokens does not (Claude Code asks for 32000, the Harness for 16384), max tokens is shortened to
@@ -3513,14 +3513,14 @@ class Vision:
 
     @staticmethod
     def normalize(data: bytes) -> bytes:
-        """The formats speedy-vision's decoder (stb_image) reads pass through; a WebP is converted to PNG, other
+        """The formats speedy-vision's decoder (stb_image) reads pass through; WebP, TIFF and AVIF are converted to PNG, other
         formats are refused (picture_format).
         A JPEG with an EXIF Orientation other than 1 is turned upright first (needs Pillow).  A PNG or GIF with transparent places is put on a
         ground: the decoder drops the transparency, and a black drawing whose clear pixels are black too was all black."""
         kind = picture_format(data)
         if kind in ("PNG", "GIF"):
             return Vision._grounded(data, kind)
-        if kind != "WEBP" and not (kind == "JPEG" and Vision._exif_rotated(data)):
+        if kind not in ("WEBP", "TIFF", "AVIF") and not (kind == "JPEG" and Vision._exif_rotated(data)):
             return data
         try:
             import io
