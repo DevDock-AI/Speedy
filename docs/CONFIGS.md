@@ -16,7 +16,7 @@ python3 configs/make_configs.py --data /opt/models/strata-data --packs /opt/mode
 | Preset | Pack | Role | Reasoning | Pack-specific settings |
 |---|---|---|---|---|
 | `speedy-q2_0-med` | Q2_0 (Speedy pack) | fast default | medium | - |
-| `speedy-q2_0-1m` | Q2_0 | 1M overflow tier | medium | `--max-context 1048576 --rope-scaling yarn --rope-scale 4 --yarn-orig-ctx 262144`; decode ~105 t/s at 600K, cold prompt reads slow (300K 449 t/s, 600K 405 t/s: the auto chunk falls to 512 tokens, see ROADMAP) |
+| `speedy-q2_0-1m` | Q2_0 | 1M overflow tier | medium | `--max-context 1048576 --rope-scaling yarn --rope-scale 4 --yarn-orig-ctx 262144`; decode ~105 t/s at 600K, cold prompt reads slow (300K 449 t/s, 600K 405 t/s: the auto chunk falls to 512 tokens) |
 | `speedy-q2_0-low` | Q2_0 | fast, short answers | low (smaller budget) | no `fit_max_tokens` |
 | `speedy-iq3_s` | IQ3_S | middle | medium | - |
 | `speedy-ud-iq4_xs` | Unsloth UD-IQ4_XS | **quality (recommended)** | medium | `--resident-budget-gib 80`, `SPEEDY_HC_Q8=1`, `SPEEDY_PREFILL_ROUTED_STREAM=1` |
@@ -27,7 +27,7 @@ decode ~95-120 t/s, 51 GB RAM left free on 128 GB). The short quality gate score
 your own tasks. Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Engine arguments shared by all presets
-| Flag | Why ([TUNING-HISTORY.md](TUNING-HISTORY.md)) |
+| Flag | Why |
 |---|---|
 | `--expert-cache auto --prefill auto` | the engine sizes the expert cache and the prompt chunk from free VRAM; explicit chunks were slower |
 | `--spec 4 --spec-min-p 0.5` + `--mtp <dir>` | MTP drafting at depth 4: best measured (3/5/6, no MTP, lookup-chain and suffix-draft rejected) |

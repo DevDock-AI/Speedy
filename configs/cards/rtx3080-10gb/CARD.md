@@ -50,8 +50,7 @@ Presets set `reasoning_budget_tokens` 32768 (the server default, written out) an
 
 ## Tuning notes
 
-- Every value in these presets was adopted after a same-window A/B and a quality gate; see
-  [docs/TUNING-HISTORY.md](../../../docs/TUNING-HISTORY.md).
+- Every value in these presets was adopted after a same-window A/B and a quality gate.
 - 10 GB is the limit that shapes these presets: `--kv-resident 20480`, `--vram-reserve-mib` (444 on one card, see below) and the
   layer split are sized for it. A card with more VRAM should start from here and raise them.
 - 2x UD-IQ4_XS (`2x/strata-ud-iq4_xs-2gpu-pw2.json`, 2026-11-06): `--prefill auto:16384` caps the prompt chunk at

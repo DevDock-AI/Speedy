@@ -48,6 +48,6 @@
 - [ ] Off by default, or the A/B and quality gate above justify a new default
 - [ ] One hypothesis in this PR
 - [ ] Builds on Linux; Windows impact considered (say if built/run there)
-- [ ] SPEEDY.md / CHANGELOG.md / docs/TUNING-HISTORY.md updated (including if rejected)
+- [ ] SPEEDY.md / CHANGELOG.md updated
 - [ ] Upstream authors credited (cherry-pick -x, NOTICE)
 - [ ] No secrets, personal data, machine paths, GPU UUIDs or assistant/tool attribution in code, configs, commits or screenshots

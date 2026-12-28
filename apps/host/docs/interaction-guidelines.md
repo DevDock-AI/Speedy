@@ -5,9 +5,8 @@ them is checked by `npm run audit` (static) or `npm run contrast` / `npm run
 measure` / `npm run motion` (runtime), so a violation fails a command rather than
 a code review.
 
-Companion documents: [`design-system-notes.md`](design-system-notes.md) for how
-the app maps onto the kit, [`dsh-recon.md`](dsh-recon.md) for the product this
-one is modelled on.
+Companion document: [`design-system-notes.md`](design-system-notes.md) for how
+the app maps onto the kit.
 
 ---
 

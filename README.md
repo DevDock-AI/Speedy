@@ -195,7 +195,7 @@ at a time, and keep a log of every run.
 | run a model | [Qwen4](docs/QWEN4.md) · [GLM-5.3](docs/GLM53.md) · [Mistral 5](docs/MISTRAL5.md) · [Muse](docs/MUSE.md) · [Inkling](docs/INKLING.md) · [DeepSeek](docs/DEEPSEEK41.md) · [all models](docs/MODELS.md) |
 | connect an agent | [Coding agents](docs/CODING_AGENTS.md) · [API and clients](docs/DETAILS.md) |
 | tune it | [Every setting](docs/CONFIGS.md) · [Defaults](docs/SPEEDY_DEFAULTS.md) · [Tuning](docs/TUNING.md) · [Two or more cards](docs/MULTI_GPU.md) · [LoRA](docs/LORA.md) |
-| see the proof | [Benchmarks](docs/BENCHMARKS.md) · [What we tried](docs/TUNING-HISTORY.md) |
+| see the proof | [Benchmarks](docs/BENCHMARKS.md) |
 | fix a problem | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 
 **Updating:** `./speedy-update` (Windows: `python serve\update.py`) shows what's new, asks, then updates. `--rollback` goes back.

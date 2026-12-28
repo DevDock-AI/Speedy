@@ -187,7 +187,7 @@ class RedactionTests(unittest.TestCase):
             self.assertNotIn(user, red(f"hello {user} world"))
 
     def test_a_folder_under_a_short_home_keeps_its_own_placeholder(self):
-        # issue #3326 with a fixed machine (user name "dgbox", the repository directly under the home folder):
+        # issue #3326 with a fixed machine (user name "someone", the repository directly under the home folder):
         # a name is wrapped in word bounds, which makes its pattern longer than the pattern of the folder
         # holding it, so the name won and the report kept the folder layout instead of <speedy> and <home>.
         def red(root, home, user, host, tmp):
@@ -198,17 +198,17 @@ class RedactionTests(unittest.TestCase):
                  mock.patch.object(B.tempfile, "gettempdir", return_value=tmp):
                 return B.redactor()
 
-        linux = red(PurePosixPath("/home/dgbox/Speedy"), PurePosixPath("/home/dgbox"), "dgbox", "dgbox-ubuntu-server", "/tmp")
-        self.assertEqual(linux("loading /home/dgbox/Speedy/strata-x.json"), "loading <speedy>/strata-x.json")
-        self.assertEqual(linux("dgbox-ubuntu-server wrote /home/dgbox/Speedy/bench/results/run/results.json"),
+        linux = red(PurePosixPath("/home/someone/Speedy"), PurePosixPath("/home/someone"), "someone", "someone-ubuntu-server", "/tmp")
+        self.assertEqual(linux("loading /home/someone/Speedy/strata-x.json"), "loading <speedy>/strata-x.json")
+        self.assertEqual(linux("someone-ubuntu-server wrote /home/someone/Speedy/bench/results/run/results.json"),
                          "<host> wrote <speedy>/bench/results/run/results.json")
-        self.assertEqual(linux("in /home/dgbox/data"), "in <home>/data")
-        self.assertEqual(linux("hello dgbox world"), "hello <user> world")
+        self.assertEqual(linux("in /home/someone/data"), "in <home>/data")
+        self.assertEqual(linux("hello someone world"), "hello <user> world")
         self.assertEqual(linux("log /tmp/speedy.log"), "log <tmp>/speedy.log")
-        win = red(PureWindowsPath(r"C:\Users\dgbox\Speedy"), PureWindowsPath(r"C:\Users\dgbox"), "dgbox", "dgbox-pc",
-                  r"C:\Users\dgbox\AppData\Local\Temp")
-        self.assertEqual(win(r"in C:\Users\dgbox\data"), r"in <home>\data")
-        self.assertEqual(win(r"loading C:\Users\dgbox\Speedy\strata-x.json"), r"loading <speedy>\strata-x.json")
+        win = red(PureWindowsPath(r"C:\Users\someone\Speedy"), PureWindowsPath(r"C:\Users\someone"), "someone", "someone-pc",
+                  r"C:\Users\someone\AppData\Local\Temp")
+        self.assertEqual(win(r"in C:\Users\someone\data"), r"in <home>\data")
+        self.assertEqual(win(r"loading C:\Users\someone\Speedy\strata-x.json"), r"loading <speedy>\strata-x.json")
 
     def test_objects_are_redacted_deeply(self):
         red = B.redactor()

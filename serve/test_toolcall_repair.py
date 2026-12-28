@@ -22,9 +22,9 @@ from serve.server import ByteTokenizer, MockEngine, Service, serve, toolcall_rep
 ROOT = Path(__file__).resolve().parent.parent
 OPEN = "<tool_call>\n<function="
 # the reply as the model wrote it (the `<function=NAME>` line is `<4>`)
-BROKEN = ("<tool_call>\n<4>\n<parameter name=\"path\">/Users/bubu/.t3/projects/3d-horse-bench\n</parameter>\n"
+BROKEN = ("<tool_call>\n<4>\n<parameter name=\"path\">/Users/me/projects/horse-bench\n</parameter>\n"
           "</function>\n</tool_call>")
-FIXED = "list>\n<parameter=path>\n/Users/bubu/.t3/projects/3d-horse-bench\n</parameter>\n</function>\n</tool_call>"
+FIXED = "list>\n<parameter=path>\n/Users/me/projects/horse-bench\n</parameter>\n</function>\n</tool_call>"
 THINK = "I will list the folder.</think>\n\n"          # the reply thinks first (thinking is on)
 CLEAN = "<tool_call>\n<function=list>\n<parameter=path>\n/tmp/x\n</parameter>\n</function>\n</tool_call>"
 
@@ -114,7 +114,7 @@ class Repair(unittest.TestCase):
         m = c["message"]
         self.assertEqual(c["finish_reason"], "tool_calls")
         self.assertEqual([(t["function"]["name"], json.loads(t["function"]["arguments"])) for t in m["tool_calls"]],
-                         [("list", {"path": "/Users/bubu/.t3/projects/3d-horse-bench"})])
+                         [("list", {"path": "/Users/me/projects/horse-bench"})])
         self.assertNotIn("<4>", m.get("content") or "")
         self.assertNotIn("<tool_call>", m.get("content") or "")
         self.assertIn("[speedy] tool call repaired: list", self.log)
@@ -127,7 +127,7 @@ class Repair(unittest.TestCase):
         self.assertNotIn("tool_call", r["content"])
         self.assertTrue(r["content"].startswith("Let me look."))
         self.assertEqual([(c["name"], json.loads(c["arguments"])) for c in r["calls"]],
-                         [("list", {"path": "/Users/bubu/.t3/projects/3d-horse-bench"})])
+                         [("list", {"path": "/Users/me/projects/horse-bench"})])
         self.assertIn("[speedy] tool call repaired: list", self.log)
 
     def test_a_retry_that_fails_again_returns_the_first_reply_as_before(self):

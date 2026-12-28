@@ -261,7 +261,7 @@ Prefill paths after the unlock (0.1.45; prefill / decode at 16K / 32K / 128K): Q
 | `SPEEDY_KV_PREFETCH=1` | Q2 32K 2557 -> 2595 (+1.5 %), 128K 2490 -> 2525 (+1.4 %), two of two blocks |
 | `--resident-budget-gib 80` (Q4 packs) | UD-Q4_K_XL decode 76 -> 95 t/s (+25 %), prefill +1 %, 41 GB RAM still free |
 
-Rejected changes with their numbers: [TUNING-HISTORY.md](TUNING-HISTORY.md). Per-change ledger: [SPEEDY.md](../SPEEDY.md).
+Per-change ledger: [SPEEDY.md](../SPEEDY.md).
 
 ## Repeatable output for test gates
 

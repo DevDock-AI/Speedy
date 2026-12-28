@@ -8,7 +8,7 @@
  Free space in that folder's drive: 47 GB   Not enough for 84 GB. You can still go on, but the download is
  likely to stop; pick a bigger drive.
  ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
- │  C:\Users\AI-Server\Documents\Speedy                                                                     │
+ │  C:\Users\you\Documents\Speedy                                                                           │
  └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 

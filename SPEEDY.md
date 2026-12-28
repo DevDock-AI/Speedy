@@ -1,7 +1,7 @@
 # Speedy patch ledger
 
 Base: **Strata v0.2.7.1** (upstream 46c152a1). The previous base, Strata v0.1.45 + patch 0001, is tagged
-`speedy-on-0.1.45`. Each change has its own branch (`exp/<ID>-<name>` or `exp/PR<n>`) and is merged only with an A/B
+`speedy-on-0.1.45`. Each change is merged only with an A/B
 on the reference machine plus a quality gate where the numbers change. The A/B rule is in
 [CONTRIBUTING.md](CONTRIBUTING.md). Reference machine: RTX 3080 10 GB LHR (unlocked), Threadripper PRO 5975WX, 128 GB,
 Debian 13, CUDA 13.4.
@@ -26,21 +26,3 @@ Debian 13, CUDA 13.4.
 |---|---|---|---|---|---|
 | #4283 routed prompt stream | Stefano Sinden (bitaccesscomau) | `SPEEDY_PREFILL_ROUTED_STREAM=1`, `_DEPTH` | issuer conflict with 0.2.7's copy events: off when `SPEEDY_PREFILL_COPY_EVENT_EVERY>1` or `_COPY_WAIT_DEDUPE=1` | ABBA, IQ4_XS: prefill +10.5/+8.9/+8.0 %, decode same. Q2: -1.0/-0.5 % (noise). IQ3_S: no gain on top of #4039 | on in the UD-IQ4_XS preset |
 | #4039 smaller prompt scratch | merbanan | `SPEEDY_PF_GROUP_SCRATCH=1 SPEEDY_PF_HC_REGION=1` | sizes fixed for 0.2.7's `SPEEDY_MMQ_WS` tables (bounds_ints in the count and in the host offset) | ABBA, IQ4_XS: auto chunk 3584 -> 5632, prefill +29/+33/+32 %; IQ3_S chunk 4864 -> 7680, +22/+24 %; Q2: chunk 7168 -> 8192, +5.6/+4.9 %; decode same; with #4283 IQ4_XS +41-44 %. Short gate PASS | **default on** |
-
-## Upstream PRs on integration branches (`integ/v02-prs`, `integ/v02-prs2`; opt-in, not in main)
-| PR | Author | Switch | Status |
-|---|---|---|---|
-| #4119 two-pass QSA select | Stefano Sinden | `SPEEDY_SELECT_TWO_PASS=1` | A/B pending |
-| #4567 QSA decode 32-cell chunks | Jackwwg83 | `SPEEDY_QSA_ATTN_VARIANT=2` | A/B pending (near-exact: needs the quality gate) |
-| #3919 KV ring from depth | Zac Chen (xyzzing) | `SPEEDY_KV_RING_ADAPT=1` | A/B pending |
-| #2968 resident-arena staging ring | sergqwer (sergiywith) | `SPEEDY_ARENA_PIN_GIB` | A/B pending |
-| #2964 adaptive fetch | sergqwer | `SPEEDY_ADAPT_FETCH=1` or `=2` | default =2 on 12.x cards <= 16 GiB (upstream v0.2.17); opt-in elsewhere |
-| #3307 drafter memory lent to long prompts | gopinath87607 | `SPEEDY_MTP_ROOM_MIN` | A/B pending |
-| #3310 prefill keep | gopinath87607 | `SPEEDY_PREFILL_KEEP` | A/B pending |
-| #3309 warm-up prompt | gopinath87607 | `SPEEDY_WARM_PROMPT` | A/B pending |
-| #4226 persistent disk conversation cache | G0-0000 | see the PR | A/B pending |
-
-## Not carried (reason)
-- C3 pinned bounce buffer: no gain (park 110 vs 98 ms); upstream `SPEEDY_CKPT_ASYNC` covers it.
-- J02 arm 2 pool dependency scheduling (branch `exp/J02-pool-dep`): decode is bound by RAM bandwidth, +0.8 % (noise).
-- Full list of what was rejected: [docs/TUNING-HISTORY.md](docs/TUNING-HISTORY.md). Dual-GPU items: [docs/ROADMAP.md](docs/ROADMAP.md).

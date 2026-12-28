@@ -2,7 +2,7 @@
 """Write Speedy's production presets (serve/server.py configs) for this machine.
 
 The presets are the settings measured on the reference machine (RTX 3080 10 GB LHR, Threadripper PRO 5975WX, 128 GB,
-Debian 13, CUDA 13.4); see docs/TUNING-HISTORY.md for why each flag is there and what was rejected.
+Debian 13, CUDA 13.4); docs/CONFIGS.md says why each flag is there.
 Every path comes from the command line (or the environment), so the same presets work on another box:
 
   python3 configs/make_configs.py --data /opt/models/strata-data --packs /opt/models/packs \

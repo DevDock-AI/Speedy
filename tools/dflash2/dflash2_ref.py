@@ -9,7 +9,7 @@ import torch
 import torch.nn.functional as F
 from safetensors import safe_open
 
-sys.path.insert(0, r"C:\Users\AI-Server\Desktop\Speedy\Public\Engine\third_party\llama.cpp\gguf-py")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "third_party/llama.cpp/gguf-py"))
 import gguf
 from gguf.quants import dequantize
 

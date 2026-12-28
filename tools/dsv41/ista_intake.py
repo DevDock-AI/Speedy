@@ -39,13 +39,13 @@ PORT = pathlib.Path("/data/dsv41-port")
 PY = "/data/dsv41/hfvenv/bin/python"
 HF = "/data/dsv41/hfvenv/bin/hf"
 TOOLS = PORT / "src/tools/dsv41"
-# the substitutions the published sets need today (HANDOVER.md §6; Phase 1 removes them)
+# the substitutions the published sets need today (Phase 1 removes them)
 # the Engram every live pack uses: the reference MXFP8 tables (shards 8/9 of the UD set, 203 GB).  The IST-DAS IQ4_NL
 # Engram (110.6 GB) is a separate Phase 1.3 experiment, so the intake does not depend on it.
-ENGRAM_DIR = pathlib.Path("/home/niko/dsv41-c0/t2/Engram")
+ENGRAM_DIR = pathlib.Path("/data/dsv41-c0/t2/Engram")
 DSPARK = pathlib.Path("/data/dsv41/source/dspark-DeepSeek-V4.1-Flash-1017-Q8_0.gguf")
-DENSE_WOA = pathlib.Path("/home/niko/dsv41-dense/woaQ5_K")
-DENSE_HEAD = pathlib.Path("/home/niko/dsv41-dense/headQ6_K")
+DENSE_WOA = pathlib.Path("/data/dsv41-dense/woaQ5_K")
+DENSE_HEAD = pathlib.Path("/data/dsv41-dense/headQ6_K")
 # the UD set's first shard carries the Engram hash parameters as ple.* metadata and the vision tower carries the mmproj
 ENGRAM_META = pathlib.Path("/data/dsv41/source/UD-Q8_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q8_K_XL-00001-of-00009.gguf")
 MMPROJ = pathlib.Path("/data/dsv41/source/mmproj-BF16.gguf")

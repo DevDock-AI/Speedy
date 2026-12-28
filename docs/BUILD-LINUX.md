@@ -56,7 +56,6 @@ Windows/Linux.
 
 Adopted at the platform level (2026-10-29): 8th DIMM (decode +22-55 %), BIOS ReBAR + PreferredIO (prefill +1.5 %),
 driver 615.71.10, and the optional third-party gpu-unlock module ([GPU-UNLOCK.md](GPU-UNLOCK.md); FP16/BF16 tensor throughput 62 -> 106 TFLOPS, Q2 prefill +10-12 %).
-See docs/TUNING-HISTORY.md.
 
 ## Known test results (v0.2.7.1 base, RTX 3080 10 GB, CUDA 13.4)
 `ctest -j 1` with the GPU free: all tests pass except three that do not depend on Speedy's changes:
@@ -76,5 +75,5 @@ pick, `--engine NAME` (or `SPEEDY_ENGINE`) forces one. Build it with
 
 ## See also
 [CONFIGS.md](CONFIGS.md) (presets), [SPEEDY_DEFAULTS.md](SPEEDY_DEFAULTS.md) (built-in defaults),
-[TUNING-HISTORY.md](TUNING-HISTORY.md) (what was tried), [GPU-UNLOCK.md](GPU-UNLOCK.md) (optional FP16 unlock),
+[GPU-UNLOCK.md](GPU-UNLOCK.md) (optional FP16 unlock),
 [../CONTRIBUTING.md](../CONTRIBUTING.md) (tests and the A/B rule).

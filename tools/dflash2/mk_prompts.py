@@ -2,7 +2,7 @@
 import json, sys
 from pathlib import Path
 
-REPO = Path(r"C:\Users\AI-Server\Desktop\Speedy\GitHub\wt-022-dflash2")
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO))
 import speedy_tokenizer as ST

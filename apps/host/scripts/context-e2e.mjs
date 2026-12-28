@@ -24,9 +24,9 @@ import { countTokens } from '../server/agent/context-fit.mjs';
 
 const REPO = join(import.meta.dirname, '..', '..', '..');
 const env = (name, fallback) => process.env[name] ?? fallback;
-const DOCS = env('E2E_DOCS', 'C:\\Users\\AI-Server\\Documents\\Speedy');
-const ENGINE = env('E2E_ENGINE', 'C:\\Users\\AI-Server\\Desktop\\Speedy\\GitHub\\wt-023-int\\build-cuda\\speedy.exe');
-const PROFILE = env('E2E_EXPERT_PROFILE', 'C:\\Users\\AI-Server\\AppData\\Local\\Programs\\Speedy\\control\\data\\expert-profile.bin');
+const DOCS = env('E2E_DOCS', join(tmpdir(), 'speedy-e2e-docs'));
+const ENGINE = env('E2E_ENGINE', join(REPO, 'build', 'speedy.exe'));
+const PROFILE = env('E2E_EXPERT_PROFILE', join(REPO, 'expert-profile.bin'));
 const PYTHON = env('E2E_PYTHON', 'python');
 const PORT = Number(env('E2E_PORT', '18590'));
 const MIN_FREE_GB = Number(env('E2E_MIN_FREE_GB', '7'));

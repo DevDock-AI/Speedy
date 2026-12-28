@@ -610,11 +610,10 @@ First public release.
 ### Dropped or rejected
 - C3 pinned bounce buffer (upstream `STRATA_CKPT_ASYNC` covers it; no gain measured).
 - J02 per-expert pool readiness (branch `exp/J02-pool-dep`): +0.8 %, inside noise.
-- Full list with numbers: [docs/TUNING-HISTORY.md](docs/TUNING-HISTORY.md).
 
 ### Project
 - Public layout: README with logo, NOTICE, licenses/, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, CITATION.cff, docs
-  (BUILD-LINUX, BENCHMARKS, CONFIGS, ARCHITECTURE, GPU-UNLOCK, ROADMAP, TUNING-HISTORY, SPEEDY_DEFAULTS). Strata's
+  (BUILD-LINUX, BENCHMARKS, CONFIGS, ARCHITECTURE, GPU-UNLOCK, SPEEDY_DEFAULTS). Strata's
   READMEs moved to docs/upstream/. Private hostnames and paths replaced with placeholders.
 - Published history: the Strata v0.2.7.1 import, then one commit for each cherry-picked upstream PR under its original
   author, then one "Speedy" commit.

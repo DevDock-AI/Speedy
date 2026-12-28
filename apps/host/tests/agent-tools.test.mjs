@@ -37,8 +37,8 @@ test('the gate: only commands that provably just look are allowed without a ques
 
 test('the gate: quoted text is data, so an & ( ) ; { } in a quoted path does not make a look-only command ask (2026-10-22)', () => {
   for (const ok of [
-    'Get-ChildItem "C:\\Users\\AI-Server\\Downloads\\GUI Q&A" | Select-Object -First 5 Name',
-    'Get-Content "C:\\Users\\AI-Server\\Downloads\\GUI Q&A\\a.txt"',
+    'Get-ChildItem "C:\\Users\\Ana\\Downloads\\GUI Q&A" | Select-Object -First 5 Name',
+    'Get-Content "C:\\Users\\Ana\\Downloads\\GUI Q&A\\a.txt"',
     "Get-ChildItem 'C:\\Users\\x\\Notes (old) {draft}; v2'",
     'Select-String -Path a.txt "a|b"',
     'Select-String needle "C:\\x\\a & b.txt" | Measure-Object',
