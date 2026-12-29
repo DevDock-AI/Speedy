@@ -100,6 +100,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ./setup.sh --family qwen4
 ```
 
+On Ubuntu 22.04, Speedy 0.8.1 needs [one small fix first](docs/TROUBLESHOOTING.md#while-installing-or-starting).
+
 ### 🪟 Windows
 
 Download the [latest release](https://github.com/DevDock-AI/Speedy/releases/latest) source, extract it, run `START-HERE.bat` and pick a model.

@@ -93,6 +93,19 @@ graphics card, and works out how much of the model fits on your GPU. The mouse c
 don't close the window.** The next starts are much faster. Still frozen after 10 minutes? Restart the PC, close other
 programs (browsers use a lot of RAM) and try again. If it keeps happening, pick a smaller size (Q2_0 or IQ2_XS).
 
+**Ubuntu 22.04: `No matching distribution found for pillow==13.0.0`.**
+Speedy 0.8.1 asks for a version of Pillow that does not exist for Python 3.10, the Python of Ubuntu 22.04.
+Ubuntu 24.04 and Debian 13 do not have this problem. Run this in the Speedy folder:
+
+```bash
+sed -i 's/^pillow==13.0.0$/pillow==12.3.0/' requirements.txt
+sudo apt install libgomp1
+./setup.sh
+```
+
+If the install stopped at `pip install -r requirements.txt`, run that line again before `./setup.sh`. The next release
+contains the fix; run `git checkout requirements.txt` before you update to it.
+
 **A download stopped.**
 Retry it in the app, or rerun the same `speedy launch` command. Completed model-download steps are reused. Check
 free space and the error message. For an interrupted Terminal installer, rerun the install command. Only a source
