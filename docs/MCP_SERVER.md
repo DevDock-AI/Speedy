@@ -25,7 +25,7 @@ direction: *your assistant* manages Speedy.
 This is an optional **source-checkout tool**. It is not required to install the released app or Terminal.
 For normal agent-assisted installation, use [AI_SETUP.md](AI_SETUP.md).
 
-You need a copy of Speedy: the zip from GitHub, or `git clone https://github.com/Niko1221/Strata`. Below,
+You need a copy of Speedy: the zip from GitHub, or `git clone https://github.com/DevDock-AI/Speedy.git`. Below,
 `C:\Users\you\Speedy` (Windows) and `/home/you/Speedy` (Linux) stand for that folder. Use `python3` on Linux. On
 Windows, use `py` if `python` is not on your PATH.
 

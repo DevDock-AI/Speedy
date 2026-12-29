@@ -16,55 +16,43 @@ existing executable defaults may differ, so inspect the plan and choose the fami
 Speedy has three parts:
 
 - **The app** (`apps/desktop`, the Tauri shell; `apps/host`, the Node host and the web UI). It is for people who do
-  not want a terminal. One installer per system ([latest release](https://github.com/Niko1221/Strata/releases/latest)):
-  `Strata-0.2.7-windows-x64-setup.exe`, `Strata-0.2.7-linux-x86_64.AppImage`, `Strata-0.2.7-macos-arm64.dmg`.
-  The Windows and Linux installers carry no engine: the app downloads the engine for the graphics card on first
-  start, or installs a file the user already has. The Mac dmg keeps its small Metal engine inside.
+  not want a terminal. Our releases have no installer for it.
 - **The Terminal** (`speedy.py`, `speedy_cli/`, `speedy_control/`): the `speedy` command. It sets up a model, serves
   it and watches it. Agents use this part.
 - **The engine and the server** (`src/`, `include/`, `metal/`, `sycl/` for the C++/CUDA/HIP/SYCL/Metal engine;
   `serve/` for the Python server with an OpenAI- and Anthropic-compatible API and a web page). `setup.py`, started by
-  `START-HERE.bat` or `setup.sh`, is setup from a source checkout, for developers. The release paths are the
-  installer and `speedy launch`.
+  `START-HERE.bat` or `setup.sh`, installs a model and starts it: the way to install Speedy.
 
 ## Installing Speedy for a user
 
-Follow **[docs/AI_SETUP.md](docs/AI_SETUP.md)**. For a user who wants the desktop app, send them to the installer
-for their system (above) and [docs/INSTALL.md](docs/INSTALL.md). For an agent that has a shell, use the Terminal; the
-short version is:
+Follow **[docs/AI_SETUP.md](docs/AI_SETUP.md)**. The short version is:
 
-1. Install the Terminal. It needs no administrator rights.
+1. Get the source folder. It needs no administrator rights.
 
    ```sh
-   curl -fsSL https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o install.sh && sh install.sh                  # Linux, Mac
-   irm https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | iex                         # Windows PowerShell
+   git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
    ```
 
-   On Windows, open a new terminal afterwards so that `speedy` is on the PATH.
+   Windows: unpack the *source code* zip of the [latest release](https://github.com/DevDock-AI/Speedy/releases/latest) and use `START-HERE.bat` instead of `./setup.sh`.
 2. Check what would happen. Nothing is changed:
 
    ```sh
-   speedy launch --plan --family qwen --model q2_0
+   ./setup.sh --check
+   ./setup.sh --family qwen4 --yes --dry-run
    ```
 
-3. Set up and serve without questions. It downloads the engine for the card and the model (tens of GB), starts the
-   server, prints the addresses and returns. The server keeps running.
+3. Set up without questions: it downloads the engine for the card and the model (about 39 GB). Then start it; it stays in the foreground.
 
    ```sh
-   speedy launch --family qwen --model q2_0 --yes --no-tui
+   ./setup.sh --family qwen4 --yes
+   ./setup.sh --port 8080
    ```
 
-   Useful flags (all of them: `speedy launch --help`): `--family`, `--model-path` (files the user already has),
-   `--data-dir`, `--context 32k|64k|128k`, `--vision off|on|gpu|cpu`, `--parallel N`, `--gpu 0,1`,
-   `--access local|lan|cloudflare|tailscale`, `--port`, `--api-key-env NAME`, `--new-key`, `--save-preset NAME`,
-   `--speed faster|full` (DeepSeek), `--output json`. `speedy launch --status` shows what is serving, `speedy launch --stop` stops it, and
-   `speedy launch --show-key` prints the API key.
-4. Connect the user's apps: `speedy connect` lists them, `speedy connect <app> --check` sends one prompt and one tool
+   All options: `./setup.sh --help`.
+4. Connect the user's apps: `bin/speedy connect` lists them, `bin/speedy connect <app> --check` sends one prompt and one tool
    call the way that app does.
 
-Keep the server on `127.0.0.1` unless the user asks for more. Beyond it an API key is recommended: `--access lan` makes one for you, and `--no-api-key` serves without one (a warning, never a refusal; on a public tunnel the warning is stronger). Source setup (`START-HERE.bat`, `setup.sh`) is the fallback for a developer or for a system with no release package; it is
-documented in [docs/SOURCE_INSTALL.md](docs/SOURCE_INSTALL.md). Those wrappers exist in a source checkout, not in the
-released app. Do not tell an app user to find a `.bat` file.
+Keep the server on `127.0.0.1` unless the user asks for more. Beyond it an API key is recommended ([SECURITY.md](SECURITY.md)).
 Source setup does not make an unsupported model or backend compatible. Speedy's MCP server ([docs/MCP_SERVER.md](docs/MCP_SERVER.md)) offers the same steps as tools.
 
 ## Tuning a config for the user's hardware

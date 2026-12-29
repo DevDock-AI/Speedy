@@ -1,12 +1,15 @@
 # `speedy launch`: set up, serve and watch
 
+> **Speedy 0.8.1:** its releases have no installer for the app or the Terminal, and `speedy launch` cannot download an engine ("The engine could not be installed").
+> Install and start models with `./setup.sh` in the source folder (Windows: `START-HERE.bat`); `speedy` is `bin/speedy` there.
+
 This page is for anyone who uses the installed Terminal. One command chooses a model, tunes it, starts serving and
 opens a monitor. It also connects your coding apps. Text previews of the screens are in
 [docs/terminal-previews/](terminal-previews/) (`launch-*.txt`).
 
 ## Quick start
 
-1. Install the Terminal with the one-line command in [INSTALL.md](INSTALL.md#the-terminal).
+1. Get the source folder ([INSTALL.md](INSTALL.md)).
 2. Run `speedy launch` and follow the screens, or run a command without screens:
 
 ```sh
@@ -23,19 +26,16 @@ speedy launch --stop
 Linux and Mac:
 
 ```sh
-curl -fsSL https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o install.sh && sh install.sh
+git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy && ./setup.sh --family qwen4 --yes
 ```
 
-Windows PowerShell (then open a new terminal):
+Windows, in the unpacked folder of the *source code* zip of the [latest release](https://github.com/DevDock-AI/Speedy/releases/latest):
 
-```powershell
-irm https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | iex
+```bat
+START-HERE.bat --family qwen4 --yes
 ```
 
-More in [INSTALL.md](INSTALL.md#the-terminal). The installer needs no administrator rights and puts `speedy` on your PATH.
-How far to trust a piped installer is in [SECURITY.md](../SECURITY.md). The engine (the part that talks to your graphics
-card) comes with the first model: `speedy launch` fetches the one for your card from the same release, checks its signature
-and test-starts it before using it.
+More in [INSTALL.md](INSTALL.md#the-terminal). Setup needs no administrator rights on a PC with Python and downloads the engine for your card.
 
 ## The screens
 

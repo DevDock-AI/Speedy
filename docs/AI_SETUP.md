@@ -1,14 +1,9 @@
 # Set up Speedy for a user
 
-Use this guide when a user asks an AI agent to install Speedy (version 0.2.5). There are two release routes. Pick
-one; do not start from a source checkout.
+> **Speedy 0.8.1:** its releases have no installer for the app or the Terminal, and `speedy launch` cannot download an engine ("The engine could not be installed").
+> Install and start models with `./setup.sh` in the source folder (Windows: `START-HERE.bat`); `speedy` is `bin/speedy` there.
 
-- **The Terminal and `speedy launch`** (below). This is the route for an agent that has a shell.
-- **The desktop app.** One installer per system: `Strata-0.2.7-windows-x64-setup.exe`,
-  `Strata-0.2.7-linux-x86_64.AppImage`, `Strata-0.2.7-macos-arm64.dmg`, from the
-  [latest release](https://github.com/Niko1221/Strata/releases/latest). The Windows and Linux installers carry no
-  engine: on first start the app shows the engine for the user's graphics card and downloads it, or installs a file the
-  user already has ("I already have the file"). Details: [INSTALL.md](INSTALL.md).
+Use this guide when a user asks an AI agent to install Speedy. Details: [INSTALL.md](INSTALL.md).
 
 Model availability, provider preference and API details are in [AI_REFERENCE.md](AI_REFERENCE.md).
 
@@ -31,26 +26,23 @@ Model availability, provider preference and API details are in [AI_REFERENCE.md]
 - Explain substantial downloads and follow the user's existing authorization and network/storage constraints.
   Do not install drivers or system build tools as an unannounced side effect of a normal Terminal install.
 
-## 2. Install the Terminal
+## 2. Install
 
-The installer downloads a private Python runtime and Control, verifies the release checksums and signed feed, and
-installs into the user's home folder. The engine and model are acquired during launch.
+Setup makes a Python environment in the source folder, then downloads the engine for the card and the model (about 39 GB).
 
 **Linux / Mac:**
 
 ```sh
-curl -fsSL https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o install.sh && sh install.sh
+git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy && ./setup.sh --family qwen4 --yes
 ```
 
-**Windows PowerShell:**
+**Windows**, in the unpacked folder of the *source code* zip of the [latest release](https://github.com/DevDock-AI/Speedy/releases/latest):
 
-```powershell
-irm https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | iex
+```bat
+START-HERE.bat --family qwen4 --yes
 ```
 
-Open a new terminal on Windows. On Linux and Mac, use the full executable path printed by the installer if
-`~/.local/bin` is not on PATH. Confirm with `speedy --version` and `speedy launch --help`.
-Do not search for `START-HERE.bat` in the installed app or Terminal: it is not part of them.
+Look first with `./setup.sh --check` and `./setup.sh --family qwen4 --yes --dry-run`. Start it with `./setup.sh --port 8080`.
 
 ## 3. Select a compatible pack and inspect the plan
 

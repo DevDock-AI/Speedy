@@ -1,5 +1,8 @@
 # Install Speedy
 
+> **Speedy 0.8.1:** its releases have no installer for the app or the Terminal, and `speedy launch` cannot download an engine ("The engine could not be installed").
+> Install and start models with `./setup.sh` in the source folder (Windows: `START-HERE.bat`); `speedy` is `bin/speedy` there.
+
 This page is for anyone installing or updating Speedy (version 0.2.5). Use the **desktop app** for a graphical
 interface, or the **Terminal** for `speedy launch` and coding tools. Both use released engine packages. A normal
 install does not need a source checkout or a startup `.bat` file.
@@ -8,9 +11,9 @@ install does not need a source checkout or a startup `.bat` file.
 
 | I want | Do this |
 | --- | --- |
-| A window with chat | Download the installer from the [latest release](https://github.com/DevDock-AI/Speedy/releases/latest) ([steps](#the-app)) |
-| The terminal, or my coding tool | Run the one-line install, then `speedy launch` ([steps](#the-terminal)) |
-| DeepSeek V4.1-Flash | Pick it in the app, or run `speedy launch --family deepseek41` ([model page](MODELS.md#deepseek-v41-flash)) |
+| Speedy on Linux or a Mac | `git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy`, then `./setup.sh` |
+| Speedy on Windows | Unpack the *source code* zip of the [latest release](https://github.com/DevDock-AI/Speedy/releases/latest), then run `START-HERE.bat` |
+| DeepSeek V4.1-Flash | `./setup.sh --family deepseek41` ([model page](MODELS.md#deepseek-v41-flash)) |
 
 [Requirements](#what-you-need) · [Desktop app](#the-app) · [Terminal](#the-terminal) ·
 [Update](#updating) · [Files and folders](#where-things-are-stored) · [Build from source](SOURCE_INSTALL.md)
@@ -36,23 +39,7 @@ hardware drivers. Models and updates need an internet connection to download.
 
 ## The app
 
-1. Open the [latest release](https://github.com/DevDock-AI/Speedy/releases/latest).
-2. Download the one installer for your system. There is one per system, not one per graphics card:
-   - **Windows:** run `Strata-0.2.7-windows-x64-setup.exe`. It installs for your user and needs no administrator rights.
-   - **Linux:** make `Strata-0.2.7-linux-x86_64.AppImage` executable, then open it. If FUSE is unavailable, run the
-     downloaded file with `--appimage-extract-and-run`. [Linux help](TROUBLESHOOTING.md).
-   - **Mac:** open `Strata-0.2.7-macos-arm64.dmg`, drag Speedy into Applications, then open it. [Mac help](MAC.md).
-3. On Windows and Linux the installer has no engine inside. On first start the app shows the engine for your
-   graphics card with its size and one **Download** button, with progress and resume. If you already downloaded the
-   engine file, choose **I already have the file** and it installs without internet. The Mac file keeps its small
-   Metal engine inside.
-4. Choose a model and its storage folder, let it download, then chat. DeepSeek V4.1-Flash is in the model list on
-   the supported cards ([model page](MODELS.md#deepseek-v41-flash)); it has three sizes, an 8K context and a **Speed**
-   choice, Faster or Full quality.
-
-The `strata-engine-…` and `speedy-control-…` archives on the release page are components, not installers. The
-installer is the same file for a first install and for an update. There is no Intel desktop installer yet; Intel Arc
-runs on Linux only, through the [Terminal](INTEL_ARC.md).
+Our releases have no installer for the desktop app. The server that setup starts has a chat page of its own at `http://127.0.0.1:8080`.
 
 The first launch can take time to check and prepare large model files. Watch its progress and logs; there is no fixed
 startup time for every model or computer. Closing the desktop app stops its managed engine.
@@ -62,44 +49,22 @@ Current app recommendations can differ; choose the model explicitly when you wan
 
 ## The Terminal
 
-Install once, then use `speedy launch`. The Terminal includes Python and downloads the engine for your computer.
-
-**Linux / Mac**
+It is in the source folder:
 
 ```sh
-curl -fsSL https://github.com/DevDock-AI/Speedy/releases/latest/download/install.sh -o install.sh && sh install.sh
+git clone https://github.com/DevDock-AI/Speedy.git speedy && cd speedy
+bin/speedy --version
 ```
 
-**Windows PowerShell**
-
-```powershell
-irm https://github.com/DevDock-AI/Speedy/releases/latest/download/install.ps1 | iex
-```
-
-On Windows, open a **new terminal** afterwards. On Linux and Mac, if `speedy` is not found, use the full path printed
-by the installer (normally `~/.local/bin/speedy`) or add that folder to your shell's PATH.
-
-```sh
-speedy launch
-```
-
-Follow the screens to choose a model, context, storage folder and access settings. The monitor opens after startup.
 Use the address printed by Speedy; the default local endpoint is `http://127.0.0.1:8080`.
 The Terminal opens a browser only when you add `--open`.
 
-For a script or AI agent, inspect a plan before downloading. This example selects ISTA-DASLab Q2_0 explicitly:
+For a script or AI agent:
 
 ```sh
-speedy launch --family qwen --model q2_0 --plan
-speedy launch --family qwen --model q2_0 --yes --no-tui
-```
-
-`--no-tui` leaves the server running in the background. Check it, connect a tool, or stop it:
-
-```sh
-speedy launch --status
-speedy connect
-speedy launch --stop
+./setup.sh --family qwen4 --yes --dry-run
+./setup.sh --family qwen4 --yes
+./setup.sh --port 8080
 ```
 
 If a model is already running with different settings, add `--restart` to replace that run; `--yes` alone does not
@@ -108,19 +73,13 @@ restart it. A restart interrupts current answers. See [all launch options](TERMI
 
 ## Updating
 
-**Desktop app:** open Settings and find the update controls, check for updates, and use the offered app or engine update.
-Unload running models before replacing the engine. Your model files and settings are kept.
-
-**Terminal:**
+Stop the model first, then:
 
 ```sh
-speedy update --check
-speedy update
-speedy --version
+git pull && ./setup.sh --update
 ```
 
-Stop models first. The next Terminal command uses the updated Control component. The app, Control and engine have
-separate version numbers, so they can differ.
+Windows: unpack the source code zip of the new release over the folder, then run `UPDATE.bat`.
 
 Use `speedy components rollback` to return to the previous engine. See [update details](../packaging/UPDATES.md).
 Source checkouts have a [separate update workflow](SOURCE_INSTALL.md#updating).
