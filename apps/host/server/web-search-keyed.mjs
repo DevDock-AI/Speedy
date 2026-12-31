@@ -53,7 +53,7 @@ export function createPerplexitySearch({ key }) {
       const apiKey = typeof key === 'function' ? key() : key;
       const body = await call('Perplexity', 'https://api.perplexity.ai/chat/completions', {
         method: 'POST',
-        headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', accept: 'application/json' },
+        headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', accept: 'application/json', 'x-pplx-integration': 'speedy' },
         body: JSON.stringify({ model: 'sonar', max_tokens: 1024, messages: [{ role: 'user', content: request.query }] }),
       }, signal);
       const content = body.choices?.[0]?.message?.content;
